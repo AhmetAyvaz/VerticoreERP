@@ -2243,6 +2243,16 @@ tbody tr:last-child td {
   grid-template-columns: 1fr 1fr 1fr;
   gap: 0.85rem 1.25rem;
 }
+/* bkz. kullanıcı talebi (5. tur, onaylanan taslak) - "kart kart" yapının yerini alan akan
+ * bölümlerde (`.form-section-flow`) kullanılır: sabit 2/3 sütun yerine mevcut genişliğe göre
+ * KENDİLİĞİNDEN sütun sayısını ayarlar (`auto-fit`) - dar ekranda tek sütuna düşer, geniş bir
+ * sayfada (artık tam genişlik kullanıldığından) 4-5 sütuna kadar açılabilir; `form-grid-2`/`-3`
+ * gibi elle "kaç sütun" kararı vermeye gerek KALMAZ. */
+.form-grid-flow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 0.85rem 1.25rem;
+}
 .form-col-span-2 {
   grid-column: span 2;
 }
@@ -2251,7 +2261,8 @@ tbody tr:last-child td {
 }
 @media (max-width: 640px) {
   .form-grid-2,
-  .form-grid-3 {
+  .form-grid-3,
+  .form-grid-flow {
     grid-template-columns: 1fr;
   }
   .form-col-span-2,
@@ -2264,7 +2275,8 @@ tbody tr:last-child td {
  * label üstte (satır içi metin + zorunlu yıldızı), kontrol hücrenin TAM genişliğini
  * doldurur (field-grid-4 deseniyle AYNI). */
 .form-section-card .form-grid-2 > label,
-.form-section-card .form-grid-3 > label {
+.form-section-card .form-grid-3 > label,
+.form-section-card .form-grid-flow > label {
   display: block;
   font-size: 0.85rem;
   font-weight: 600;
@@ -2278,7 +2290,11 @@ tbody tr:last-child td {
 .form-section-card .form-grid-3 > label > input:not([type='checkbox']):not([type='radio']),
 .form-section-card .form-grid-3 > label > select,
 .form-section-card .form-grid-3 > label > textarea,
-.form-section-card .form-grid-3 > label > .searchable-select {
+.form-section-card .form-grid-3 > label > .searchable-select,
+.form-section-card .form-grid-flow > label > input:not([type='checkbox']):not([type='radio']),
+.form-section-card .form-grid-flow > label > select,
+.form-section-card .form-grid-flow > label > textarea,
+.form-section-card .form-grid-flow > label > .searchable-select {
   display: block;
   margin-top: 0.25rem;
   width: 100%;
@@ -2288,7 +2304,8 @@ tbody tr:last-child td {
 /* DateField sarmalayıcı span'i (doğrudan input çocuğu olan span) tam genişlik;
  * zorunlu-yıldızı span'i (input'suz) etkilenmez. */
 .form-section-card .form-grid-2 > label > span:has(> input),
-.form-section-card .form-grid-3 > label > span:has(> input) {
+.form-section-card .form-grid-3 > label > span:has(> input),
+.form-section-card .form-grid-flow > label > span:has(> input) {
   display: flex;
   margin-top: 0.25rem;
   width: 100%;
@@ -2297,11 +2314,14 @@ tbody tr:last-child td {
 .form-section-card .form-grid-2 > label > .searchable-select > input,
 .form-section-card .form-grid-3 > label > .searchable-select > input,
 .form-section-card .form-grid-2 > label > span:has(> input) > input,
-.form-section-card .form-grid-3 > label > span:has(> input) > input {
+.form-section-card .form-grid-3 > label > span:has(> input) > input,
+.form-section-card .form-grid-flow > label > .searchable-select > input,
+.form-section-card .form-grid-flow > label > span:has(> input) > input {
   width: 100%;
 }
 .form-section-card .form-grid-2 > label.field-checkbox,
-.form-section-card .form-grid-3 > label.field-checkbox {
+.form-section-card .form-grid-3 > label.field-checkbox,
+.form-section-card .form-grid-flow > label.field-checkbox {
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -2312,12 +2332,14 @@ tbody tr:last-child td {
   color: var(--color-text);
 }
 .form-section-card .form-grid-2 > label.field-checkbox > input,
-.form-section-card .form-grid-3 > label.field-checkbox > input {
+.form-section-card .form-grid-3 > label.field-checkbox > input,
+.form-section-card .form-grid-flow > label.field-checkbox > input {
   width: auto;
   margin-top: 0;
 }
 .form-section-card .form-grid-2 .form-hint,
-.form-section-card .form-grid-3 .form-hint {
+.form-section-card .form-grid-3 .form-hint,
+.form-section-card .form-grid-flow .form-hint {
   font-weight: 400;
   font-size: 0.75rem;
 }
@@ -3219,46 +3241,105 @@ tbody tr:last-child td {
   max-width: 1600px;
   margin: 0 auto;
 }
-/* `.form-page-body`nin YERİNE (aynı elemanda) kullanılır - bölüm kartları artık dikeyde tek
- * sütun istiflenmek yerine, ekran genişliğine göre 2-3'lü bir sıraya yayılır.
- * bkz. kullanıcı bulgusu (2. tur) - İLK sürüm CSS Grid + `auto-fit, minmax(420px,1fr)`
- * kullanıyordu: bu, viewport genişliğine göre SABİT bir sütun sayısı (ör. 3) hesaplayıp o
- * sayıda "track" açıyor, ama bir SIRADA o sayıdan AZ kart varsa (ör. sadece 2 kart) kartlar
- * kendi track'lerine sığacak kadar kalıp fazladan track'i BOŞ bırakıyordu - sonuç: bazı
- * satırlar tam genişliği kullanırken bazıları sağda büyük bir boşlukla bitiyordu (tam olarak
- * kullanıcının işaret ettiği "ahenksiz" görünüm). Flexbox + `flex-wrap` bunu YAPISAL olarak
- * çözer: her SATIR kendi içindeki kartlara göre BAĞIMSIZ olarak fazla boşluğu dağıtır (`flex-grow`)
- * - bir satırda 2 kart varsa ikisi de satırı dolduracak şekilde büyür, 3 kart varsa üçü birden
- * eşit büyür; hiçbir satır sağda boşluk bırakmadan biter (bkz. `align-items:start` kartların
- * farklı yüksekliklerde birbirine UZAMASINI önler). */
-.form-page-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-5);
-  align-items: start;
+/* bkz. kullanıcı talebi (5. tur) - "kart kart yapıdan kurtulalım": çok-kartlı grid/masonry
+ * denemelerinin hepsi aynı temel soruna çarptı (farklı yükseklikte kutuları yan yana paketleme).
+ * `.form-page-flow` + `.form-section-flow`, Notion/Stripe/Linear ayarlar sayfalarındaki gibi
+ * kart KUTUSUNU tamamen kaldırıp bölümleri düz, akan bir doküman olarak dizer - her bölüm kendi
+ * altına akar, sınırsız uzasa da (Adres/İletişim Kişileri gibi) hiçbir şeyi bozmaz, paketleme
+ * problemi YAPISAL olarak ortadan kalkar. Sayfa genişliği kart-ızgarasına göre daha dar tutulur
+ * (`.form-page-wide`in 1600px'i DEĞİL) - artık yan yana birden çok kart sığdırma amacı olmadığından
+ * geniş tutmanın faydası yok, tek ihtiyaç bir bölüm içindeki 2-3 alan sütununun rahat sığması
+ * (bkz. `.form-grid-2`/`.form-grid-3`). bkz. kullanıcı onayı (taslak artifact) - genişlik
+ * `.form-page-wide`den az ama TAM GENİŞLİK hissi verecek kadar geniş (1400px) tutuldu. */
+.form-page-flow {
+  max-width: 1400px;
+  margin: 0 auto;
 }
-.form-page-grid > .form-section-card {
-  flex: 1 1 420px;
-  min-width: 0;
+/* `.form-section-card`in YANINDA (aynı elemanda, className birleşimiyle) kullanılır - alttaki
+ * `.form-grid-2`/`.form-grid-3`/`.form-grid-flow` alan stilleri `.form-section-card` seçicisine
+ * bağlı olduğundan o sınıf KALIR, burada sadece kutu görünümü (arka plan/kenarlık/gölge/köşe/
+ * dolgu) sıfırlanır - bkz. onaylanan taslak (artifact).
+ * bkz. GERÇEK HATA (kullanıcı bulgusu, 6. tur) - bu kural eskiden TEK sınıf seçiciydi
+ * (`.form-section-flow { ... }`), ama `.form-section-card` (kutu stilini VEREN taban kural)
+ * dosyada DAHA SONRA tanımlı olduğundan ve İKİSİ DE tek-sınıf (eşit özgüllük) olduğundan, kaynak
+ * sırası gereği `.form-section-card` SESSİZCE kazanıyordu - sınıf DOM'da doğruydu ama
+ * `getComputedStyle` hâlâ beyaz arka plan/kenarlık/24px dolgu gösteriyordu (ETTN/span-2 ile
+ * AYNI hata sınıfı, bkz. yukarıdaki eski yorumlar). Seçici `.form-section-card.form-section-flow`
+ * olarak iki sınıfa çıkarılıp özgüllük kaynak sırasından BAĞIMSIZ, kasıtlı olarak yukarıdakinden
+ * yüksek tutuldu. */
+.form-section-card.form-section-flow {
+  background: none;
+  border: none;
+  border-radius: 0;
+  padding: 0;
 }
-/* bkz. GERÇEK HATA (kullanıcı bulgusu, 3. tur) - bu iki kural eskiden TEK sınıf seçiciydi
- * (`.form-section-card-span-2 { flex:... }`), ama yukarıdaki `.form-page-grid > .form-section-card`
- * İKİ sınıf içerdiğinden (0,2,0) CSS özgüllüğü DAHA YÜKSEKTİ ve onu SESSİZCE eziyordu - kart
- * DOM'da doğru sınıfı taşıyordu ama tarayıcı hesaplanmış stilinde HALA `flex:1 1 420px` kalıyordu
- * (bkz. `getComputedStyle` ile doğrulandı). Seçici burada üç sınıfa çıkarılıp özgüllük kasıtlı
- * olarak yukarıdakinden yüksek tutuldu. İçinde `form-grid-3` ya da çok sayıda alan barındıran
- * "ağır" kartlar (ör. Bordro Bilgileri, e-Dönüşüm/Sicil/Fiyat Boyutu) `-span-2` ile bilinçli
- * olarak ~2 birim taban genişlikte başlar VE komşularına göre 2 kat daha istekli büyür
- * (`flex-grow:2`) - böylece bir satırı normal bir kartla paylaştığında da orantılı biçimde daha
- * geniş kalır (bkz. yukarıdaki `.form-page-grid` yorumundaki satır-bağımsız dağıtım). Gerçek
- * geniş bir veri tablosu barındıran kartlar (ör. Birimler, Depo Lokasyonları) `-span-full` ile
- * HER ZAMAN kendi satırını tek başına kaplar. */
-.form-page-grid > .form-section-card.form-section-card-span-2 {
-  flex: 2 1 864px;
+.form-section-flow + .form-section-flow {
+  margin-top: var(--space-6);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--color-border);
 }
-.form-page-grid > .form-section-card.form-section-card-span-full {
-  flex: 1 1 100%;
+.form-section-flow .form-section-card-title {
+  font-size: 1.05rem;
 }
+/* bkz. onaylanan taslak - ikon artık çıplak değil, yumuşak mavi bir "rozet" karesi içinde;
+ * açıklama/alan ızgarası rozetin genişliği kadar (28px + 0.75rem boşluk) içeri kaydırılır ki
+ * başlıkla aynı dikey hizada dursun (taslaktaki 42px girinti ile AYNI oran). */
+.form-section-flow .form-section-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-bg-soft);
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+.form-section-flow .form-section-card-header {
+  border-bottom: none;
+  margin-bottom: var(--space-2);
+  padding-bottom: 0;
+}
+.form-section-flow .form-section-card-description {
+  margin: 0 0 var(--space-5) calc(28px + var(--space-3));
+  max-width: 62ch;
+}
+/* bkz. bileşen yorumu (FormSectionCard.tsx) - `flat` modunda TÜM içerik (form-grid'ler,
+ * Adres/İletişim Kişisi gibi dinamik liste yöneticilerinin ürettiği rastgele DOM yapısı dahil)
+ * tek bir sarmalayıcıya alınır ki hangi alt bileşenin hangi sınıfı kullandığını tek tek takip
+ * etmeye gerek kalmadan hepsi başlıkla AYNI dikey hizada, rozet genişliği kadar içeri kaysın. */
+.form-section-flow-body {
+  margin-left: calc(28px + var(--space-3));
+}
+/* bkz. onaylanan taslak - Adres/İletişim Kişisi/Banka Hesabı/İletişim Kanalı yöneticilerindeki
+ * "+ ... Ekle" butonu, akan (kutusuz) bölümlerin sade diline uyacak şekilde kenarlıklı/dolgulu
+ * ikincil buton yerine düz bir metin bağlantısına çevrildi (madde 44'teki eski `.btn
+ * .btn-secondary` YERİNE - bu bileşenler SADECE Müşteri/Tedarikçi/Personel formlarında
+ * kullanıldığından değişiklik başka hiçbir ekranı etkilemez). */
+.btn-add-row {
+  margin-top: var(--space-3);
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-primary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn-add-row:hover {
+  color: var(--color-primary-hover);
+  text-decoration: underline;
+}
+/* bkz. kullanıcı bulgusu (4. tur, canlı test) - CSS Grid (auto-fit/minmax) VE flexbox
+ * (flex-wrap) denemelerinin İKİSİ de "satır senkron" düzenlerdi: bir SATIR paylaşan kartlardan
+ * biri (ör. Adres Bilgileri kullanıcı satır ekledikçe) çok uzayınca, o satırdaki KISA kartların
+ * (Genel Bilgiler vb.) ALTINDA dolmayan büyük bir boşluk kalıyordu - bu, hangi CSS düzeni
+ * seçilirse seçilsin kaçınılmaz bir sonuçtu. Çözüm artık CSS'te DEĞİL, `MasonryGrid.tsx`
+ * bileşeninde (JS ile ölçülen gerçek "en kısa kolona ekle" masonry) - `.form-page-grid` sınıfı
+ * ve `-span-2`/`-span-full` modifier'ları bu yüzden KALDIRILDI, kullanılmıyor. Gerçek geniş bir
+ * veri tablosu barındıran kartlar (ör. Birimler, Ekli Dosyalar) MasonryGrid'in DIŞINDA, düz
+ * `.form-page-body` (flex-column) akışında render edilir - flex-column'un varsayılan
+ * `align-self:stretch`i onlara zaten tam genişlik verir. */
 /* bkz. GÖREV bölüm 3.1 - Sticky Header: geri don + baslik + Kaydet/Vazgec,
  * sayfa kaydirilsa dahi `.content`in (kendi ic scroll kutusu, bkz. yukarida
  * `.topbar`in artik sticky DEGIL, `.main-area`nin sabit flex cocugu oldugu

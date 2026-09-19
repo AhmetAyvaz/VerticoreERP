@@ -192,7 +192,7 @@ export function WarehouseFormPage() {
   }
 
   return (
-    <div className="form-page form-page-wide">
+    <div className="form-page form-page-flow">
       <form id="warehouse-form" onSubmit={onSubmit}>
         <FormPageHeader
           backRoute="/inventory/warehouses"
@@ -202,10 +202,9 @@ export function WarehouseFormPage() {
           savingLabel={codeStatus === 'loading' ? 'Depo Kodu Bekleniyor...' : undefined}
         />
         <div className="form-page-body">
-          <div className="form-page-grid">
-
-          <FormSectionCard icon={WarehouseIcon} title="Genel Bilgiler">
-            <div className="form-grid-2">
+          
+          <FormSectionCard flat icon={WarehouseIcon} title="Genel Bilgiler">
+            <div className="form-grid-flow">
               <label>
                 Depo Kodu
                 {codeStatus === 'loading' && (
@@ -249,8 +248,8 @@ export function WarehouseFormPage() {
           {/* bkz. UI/UX yeniden tasarım paketi madde 14 - Cari/Tedarikçi'deki adres alanlarıyla
            * AYNI yapı (PartyAddressManager.tsx), ama bir depoda TEK adres olduğundan çoklu-adres
            * listesi/ekle-sil butonu/adres tipi/varsayılan fatura-sevkiyat alanları YOK. */}
-          <FormSectionCard icon={MapPin} title="Adres Bilgileri">
-            <div className="form-grid-2">
+          <FormSectionCard flat icon={MapPin} title="Adres Bilgileri">
+            <div className="form-grid-flow">
               <label>
                 Ulke
                 <select value={addressCountry} onChange={(e) => setAddressCountry(e.target.value)}>
@@ -318,8 +317,8 @@ export function WarehouseFormPage() {
             </div>
           </FormSectionCard>
 
-          <FormSectionCard icon={Info} title="Sorumlu Bilgileri">
-            <div className="form-grid-2">
+          <FormSectionCard flat icon={Info} title="Sorumlu Bilgileri">
+            <div className="form-grid-flow">
               <label>
                 Sorumlu Ad Soyad
                 <select value={responsibleName} onChange={(e) => setResponsibleName(e.target.value)}>
@@ -350,8 +349,8 @@ export function WarehouseFormPage() {
           {/* bkz. PROGRESS madde 141 - WMS Operasyon Kuralları: bu depoda Mal Kabul/Sevkiyat
            * akışının lokasyon takibi/staging/tetikleme/giriş yöntemi davranışını belirler.
            * Hiçbiri işaretlenmezse depo eskisi gibi (WMS'siz) davranmaya devam eder. */}
-          <FormSectionCard icon={Settings} title="⚙️ Operasyon Kuralları">
-            <div className="form-grid-2">
+          <FormSectionCard flat icon={Settings} title="⚙️ Operasyon Kuralları">
+            <div className="form-grid-flow">
               <label className="field-checkbox form-col-span-2">
                 <input type="checkbox" checked={isLocationRequired} onChange={(e) => setIsLocationRequired(e.target.checked)} />
                 Lokasyon Takibi Gerekli mi? (adresli depo lokasyonu zorunlu olsun)
@@ -399,7 +398,7 @@ export function WarehouseFormPage() {
            * bakıyordu). Checkbox kapalıyken zaten TANIMLI lokasyonlar varsa (sonradan kapatıldıysa)
            * kullanıcı şaşırmasın diye kısa bir bilgi notu gösterilir. */}
           {id && isLocationRequired && (
-            <FormSectionCard icon={Grid3x3} title="Depo İçi Lokasyonlar & Raf Yapısı" className="form-section-card-span-2">
+            <FormSectionCard flat icon={Grid3x3} title="Depo İçi Lokasyonlar & Raf Yapısı">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-2)' }}>
                 <span className="form-hint">{locations.length} lokasyon tanımlı</span>
                 <button
@@ -437,14 +436,13 @@ export function WarehouseFormPage() {
             </FormSectionCard>
           )}
           {id && !isLocationRequired && locations.length > 0 && (
-            <FormSectionCard icon={Grid3x3} title="Depo İçi Lokasyonlar & Raf Yapısı" className="form-section-card-span-2">
+            <FormSectionCard flat icon={Grid3x3} title="Depo İçi Lokasyonlar & Raf Yapısı">
               <p className="form-hint">
                 Bu depoda {locations.length} lokasyon tanımlı ama "Lokasyon Takibi Gerekli mi?" şu an kapalı - yeni lokasyon
                 eklenemez. Mevcut lokasyonlar silinmedi, yönetmek için checkbox'ı tekrar açın.
               </p>
             </FormSectionCard>
           )}
-          </div>
         </div>
       </form>
     </div>

@@ -328,7 +328,7 @@ export function CustomerFormPage() {
   }
 
   return (
-    <div className="form-page form-page-wide">
+    <div className="form-page form-page-flow">
       <form id="customer-form" onSubmit={onSubmit}>
         <FormPageHeader
           backRoute="/sales/customers"
@@ -339,9 +339,8 @@ export function CustomerFormPage() {
         />
         <div className="form-page-body">
           <fieldset disabled={readOnly} style={{ border: 'none', margin: 0, padding: 0 }}>
-          <div className="form-page-grid">
-          <FormSectionCard icon={User} title="Genel Bilgiler">
-            <div className="form-grid-2">
+          <FormSectionCard flat icon={User} title="Genel Bilgiler">
+            <div className="form-grid-flow">
               {companyNameActive && (
                 <label className="form-col-span-2">
                   Ticaret Unvani / Musteri Adi Soyadi{companyNameRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
@@ -416,12 +415,13 @@ export function CustomerFormPage() {
           </FormSectionCard>
 
           <FormSectionCard
+            flat
             ref={accountCodeCardRef}
             icon={Link2}
             title="Muhasebe Hesap Bağlantısı"
             description={'Bu müşterinin yevmiye kayıtlarında kullanılacağı muhasebe hesabı (bkz. Muhasebe > Kurulum > Cari Hesap Bağlantısı). Cari Grubu seçilince, o grup için bir eşleştirme tanımlıysa otomatik önerilir - elle değiştirilebilir.'}
           >
-            <div className="form-grid-2">
+            <div className="form-grid-flow">
               <label className="form-col-span-2">
                 Muhasebe Hesap Kodu <span style={{ color: 'var(--color-danger)' }}>*</span>
                 <AccountOrTokenPicker
@@ -439,8 +439,8 @@ export function CustomerFormPage() {
             {id != null && <CurrencyBalanceBreakdown partyId={id} kind="customers" />}
           </FormSectionCard>
 
-          <FormSectionCard icon={User} title="e-Dönüşüm / Sicil / Fiyat Boyutu" className="form-section-card-span-2">
-            <div className="form-grid-3">
+          <FormSectionCard flat icon={User} title="e-Dönüşüm / Sicil / Fiyat Boyutu">
+            <div className="form-grid-flow">
               <label>KEP Adresi<input value={ext.kepAddress} onChange={(e) => setExt({ ...ext, kepAddress: e.target.value })} placeholder="ornek@hs01.kep.tr" /></label>
               <label>MERSİS No<input value={ext.mersisNo} onChange={(e) => setExt({ ...ext, mersisNo: e.target.value })} /></label>
               <label>Ticaret Sicil No<input value={ext.tradeRegistryNo} onChange={(e) => setExt({ ...ext, tradeRegistryNo: e.target.value })} /></label>
@@ -453,6 +453,7 @@ export function CustomerFormPage() {
           </FormSectionCard>
 
           <FormSectionCard
+            flat
             icon={Mail}
             title="Iletisim"
             description="Bu cariyle iletisim kurulacak, amaca gore siniflandirilmis (Genel/Fatura/Muhasebe/Lojistik) e-posta/telefon kanallari."
@@ -461,6 +462,7 @@ export function CustomerFormPage() {
           </FormSectionCard>
 
           <FormSectionCard
+            flat
             ref={addressesCardRef}
             icon={MapPin}
             title="Adres Bilgileri"
@@ -470,6 +472,7 @@ export function CustomerFormPage() {
           </FormSectionCard>
 
           <FormSectionCard
+            flat
             ref={contactsCardRef}
             icon={Users}
             title="Iletisim Kisileri"
@@ -479,12 +482,13 @@ export function CustomerFormPage() {
           </FormSectionCard>
 
           <FormSectionCard
+            flat
             icon={CreditCard}
             title="Finans & Banka"
             description="Bir cari icin birden fazla banka hesabi/IBAN tanimlanabilir; biri Varsayilan Hesap olarak isaretlenir."
           >
             <PartyBankAccountManager value={bankAccounts} onChange={setBankAccounts} />
-            <div className="form-grid-2" style={{ marginTop: 'var(--space-4)' }}>
+            <div className="form-grid-flow" style={{ marginTop: 'var(--space-4)' }}>
               {riskLimitActive && (
                 <label>
                   Risk Limiti
@@ -518,7 +522,6 @@ export function CustomerFormPage() {
               )}
             </div>
           </FormSectionCard>
-          </div>
           </fieldset>
         </div>
       </form>

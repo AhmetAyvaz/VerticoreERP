@@ -95,7 +95,7 @@ export function MealTicketProviderFormPage() {
   if (!loaded) return <p className="form-hint">Yükleniyor…</p>
 
   return (
-    <div className="form-page">
+    <div className="form-page form-page-flow">
       <form id={FORM_ID} onSubmit={onSubmit}>
         <FormPageHeader
           backRoute="/finance/meal-tickets"
@@ -104,8 +104,8 @@ export function MealTicketProviderFormPage() {
           saving={saving}
         />
         <div className="form-page-body">
-          <FormSectionCard icon={CreditCard} title="Firma Bilgileri">
-            <div className="form-grid-2">
+          <FormSectionCard flat icon={CreditCard} title="Firma Bilgileri">
+            <div className="form-grid-flow">
               <label className="form-col-span-2">
                 Firma Adı<span style={{ color: 'var(--color-danger)' }}> *</span>
                 <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}

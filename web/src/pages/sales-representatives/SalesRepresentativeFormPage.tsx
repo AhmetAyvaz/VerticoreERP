@@ -91,7 +91,7 @@ export function SalesRepresentativeFormPage() {
   if (!loaded) return <p className="form-hint">Yükleniyor...</p>
 
   return (
-    <div className="form-page form-page-wide">
+    <div className="form-page form-page-flow">
       <form id="sales-rep-form" onSubmit={onSubmit}>
         <FormPageHeader
           backRoute="/sales/representatives"
@@ -100,9 +100,8 @@ export function SalesRepresentativeFormPage() {
           saving={saving}
         />
         <div className="form-page-body">
-          <div className="form-page-grid">
-          <FormSectionCard icon={UserRound} title="Genel Bilgiler">
-            <div className="form-grid-2">
+          <FormSectionCard flat icon={UserRound} title="Genel Bilgiler">
+            <div className="form-grid-flow">
               <label>
                 Plasiyer Kodu
                 <input
@@ -140,8 +139,8 @@ export function SalesRepresentativeFormPage() {
             </div>
           </FormSectionCard>
 
-          <FormSectionCard icon={MapPin} title="İletişim ve Bölge">
-            <div className="form-grid-2">
+          <FormSectionCard flat icon={MapPin} title="İletişim ve Bölge">
+            <div className="form-grid-flow">
               <label>
                 Telefon
                 <input value={phone} onChange={(e) => setPhone(e.target.value)} />
@@ -157,8 +156,8 @@ export function SalesRepresentativeFormPage() {
             </div>
           </FormSectionCard>
 
-          <FormSectionCard icon={Banknote} title="Finans & Durum">
-            <div className="form-grid-2">
+          <FormSectionCard flat icon={Banknote} title="Finans & Durum">
+            <div className="form-grid-flow">
               <label>
                 Prim Oranı (%)
                 <input
@@ -176,7 +175,6 @@ export function SalesRepresentativeFormPage() {
               </label>
             </div>
           </FormSectionCard>
-          </div>
         </div>
       </form>
     </div>

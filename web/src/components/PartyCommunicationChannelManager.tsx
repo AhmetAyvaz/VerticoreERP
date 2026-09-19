@@ -83,7 +83,7 @@ export function PartyCommunicationChannelManager({
           </div>
         ))}
       </div>
-      <button type="button" className="btn btn-secondary" style={{ marginTop: 'var(--space-4)' }} onClick={add}>
+      <button type="button" className="btn-add-row" onClick={add}>
         + Yeni İletişim Bilgisi Ekle
       </button>
     </div>

@@ -276,7 +276,7 @@ export function SupplierFormPage() {
   }
 
   return (
-    <div className="form-page form-page-wide">
+    <div className="form-page form-page-flow">
       <form id="supplier-form" onSubmit={onSubmit}>
         <FormPageHeader
           backRoute="/purchases/suppliers"
@@ -287,10 +287,9 @@ export function SupplierFormPage() {
         />
         <div className="form-page-body">
           <fieldset disabled={readOnly} style={{ border: 'none', margin: 0, padding: 0 }}>
-          <div className="form-page-grid">
 
-          <FormSectionCard icon={User} title="Genel Bilgiler">
-            <div className="form-grid-2">
+          <FormSectionCard flat icon={User} title="Genel Bilgiler">
+            <div className="form-grid-flow">
               {companyNameActive && (
                 <label className="form-col-span-2">
                   Ticaret Unvani{companyNameRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
@@ -340,6 +339,7 @@ export function SupplierFormPage() {
           </FormSectionCard>
 
           <FormSectionCard
+            flat
             ref={accountCodeCardRef}
             icon={Link2}
             title="Muhasebe Hesap Bağlantısı"
@@ -347,7 +347,7 @@ export function SupplierFormPage() {
               'Bu tedarikçinin yevmiye kayıtlarında kullanılacağı muhasebe hesabı (bkz. Muhasebe > Kurulum > Cari Hesap Bağlantısı). Tedarikçi Grubu seçilince, o grup için bir eşleştirme tanımlıysa otomatik önerilir - elle değiştirilebilir.'
             }
           >
-            <div className="form-grid-2">
+            <div className="form-grid-flow">
               <label className="form-col-span-2">
                 Muhasebe Hesap Kodu <span style={{ color: 'var(--color-danger)' }}>*</span>
                 <AccountOrTokenPicker
@@ -366,6 +366,7 @@ export function SupplierFormPage() {
           </FormSectionCard>
 
           <FormSectionCard
+            flat
             icon={Mail}
             title="Iletisim"
             description="Bu cariyle iletisim kurulacak, amaca gore siniflandirilmis (Genel/Fatura/Muhasebe/Lojistik) e-posta/telefon kanallari."
@@ -374,6 +375,7 @@ export function SupplierFormPage() {
           </FormSectionCard>
 
           <FormSectionCard
+            flat
             ref={addressesCardRef}
             icon={MapPin}
             title="Adres Bilgileri"
@@ -383,6 +385,7 @@ export function SupplierFormPage() {
           </FormSectionCard>
 
           <FormSectionCard
+            flat
             ref={contactsCardRef}
             icon={Users}
             title="Iletisim Kisileri"
@@ -392,13 +395,14 @@ export function SupplierFormPage() {
           </FormSectionCard>
 
           <FormSectionCard
+            flat
             ref={bankAccountsCardRef}
             icon={CreditCard}
             title="Finans & Banka"
             description="Bir cari icin birden fazla banka hesabi/IBAN tanimlanabilir; biri Varsayilan Hesap olarak isaretlenir."
           >
             <PartyBankAccountManager value={bankAccounts} onChange={setBankAccounts} />
-            <div className="form-grid-2" style={{ marginTop: 'var(--space-4)' }}>
+            <div className="form-grid-flow" style={{ marginTop: 'var(--space-4)' }}>
               {currencyActive && (
                 <label>
                   Para Birimi
@@ -426,8 +430,8 @@ export function SupplierFormPage() {
             </div>
           </FormSectionCard>
 
-          <FormSectionCard icon={Briefcase} title="Satin Alma">
-            <div className="form-grid-2">
+          <FormSectionCard flat icon={Briefcase} title="Satin Alma">
+            <div className="form-grid-flow">
               {supplierGroupActive && (
                 <label>
                   Tedarikci Grubu
@@ -472,7 +476,6 @@ export function SupplierFormPage() {
               )}
             </div>
           </FormSectionCard>
-          </div>
           </fieldset>
         </div>
       </form>

@@ -383,7 +383,7 @@ export function ProductFormPage() {
   }
 
   return (
-    <div className="form-page form-page-wide">
+    <div className="form-page form-page-flow">
       <form id="product-form" onSubmit={onSubmit}>
         <FormPageHeader
           backRoute="/inventory/products"
@@ -393,9 +393,8 @@ export function ProductFormPage() {
           savingLabel={barcodeGenerationStatus === 'loading' || barcodeGenerationStatus === 'retrying' ? 'Barkod Bekleniyor...' : undefined}
         />
         <div className="form-page-body">
-          <div className="form-page-grid">
-          <FormSectionCard icon={Package} title="Genel Bilgiler">
-            <div className="form-grid-2">
+          <FormSectionCard flat icon={Package} title="Genel Bilgiler">
+            <div className="form-grid-flow">
               <label>
                 Stok Kodu
                 <input value={stockCode} onChange={(e) => setStockCode(e.target.value)} placeholder="Bos birakilirsa otomatik olusturulur" />
@@ -443,7 +442,7 @@ export function ProductFormPage() {
             </div>
           </FormSectionCard>
 
-          <FormSectionCard ref={barcodeCardRef} icon={Barcode} title="Barkod Yonetimi">
+          <FormSectionCard flat ref={barcodeCardRef} icon={Barcode} title="Barkod Yonetimi">
             <ProductBarcodeManager
               value={barcodes}
               onChange={setBarcodes}
@@ -466,7 +465,7 @@ export function ProductFormPage() {
 
           {/* bkz. UI/UX Yeniden Tasarım Paketi madde 11 - Ürün çoklu resim. Yeni üründe (henüz
               productId yok) resimler istemci-içi bekletilir, Kaydet'te ürünle birlikte yüklenir. */}
-          <FormSectionCard icon={ImageIcon} title="Ürün Resimleri">
+          <FormSectionCard flat icon={ImageIcon} title="Ürün Resimleri">
             {id ? (
               <ProductImageGallery productId={id} />
             ) : (
@@ -475,8 +474,8 @@ export function ProductFormPage() {
           </FormSectionCard>
 
           {!isService && (
-            <FormSectionCard icon={Boxes} title="Stok / Depo Bilgileri">
-              <div className="form-grid-2">
+            <FormSectionCard flat icon={Boxes} title="Stok / Depo Bilgileri">
+              <div className="form-grid-flow">
                 {criticalStockLevelActive && (
                   <label>
                     Kritik Stok Seviyesi
@@ -566,8 +565,8 @@ export function ProductFormPage() {
             </FormSectionCard>
           )}
 
-          <FormSectionCard icon={DollarSign} title="Fiyatlandirma">
-            <div className="form-grid-2">
+          <FormSectionCard flat icon={DollarSign} title="Fiyatlandirma">
+            <div className="form-grid-flow">
               <label className="field-checkbox">
                 <input type="checkbox" checked={vatIncludedEntry} onChange={(e) => setVatIncludedEntry(e.target.checked)} />
                 Fiyatlari KDV Dahil Gir
@@ -652,8 +651,8 @@ export function ProductFormPage() {
           </FormSectionCard>
 
           {!isService && (
-            <FormSectionCard icon={DollarSign} title="Özel Vergiler (ÖTV / ÖİV)">
-              <div className="form-grid-2">
+            <FormSectionCard flat icon={DollarSign} title="Özel Vergiler (ÖTV / ÖİV)">
+              <div className="form-grid-flow">
                 <label className="field-checkbox">
                   <input type="checkbox" checked={isSpecialTaxLiable} onChange={(e) => setIsSpecialTaxLiable(e.target.checked)} />
                   ÖTV / ÖİV'ye Tabi Ürün
@@ -701,8 +700,8 @@ export function ProductFormPage() {
           )}
 
           {!isService && (
-            <FormSectionCard icon={Ruler} title="Lojistik / Ölçü / Tedarik" className="form-section-card-span-2">
-              <div className="form-grid-3">
+            <FormSectionCard flat icon={Ruler} title="Lojistik / Ölçü / Tedarik">
+              <div className="form-grid-flow">
                 <label>Brüt Ağırlık (kg)<input type="number" step="0.001" value={logi.grossWeightKg} onChange={(e) => setLogi({ ...logi, grossWeightKg: e.target.value })} /></label>
                 <label>Net Ağırlık (kg)<input type="number" step="0.001" value={logi.netWeightKg} onChange={(e) => setLogi({ ...logi, netWeightKg: e.target.value })} /></label>
                 <label>Hacim (m³)<input type="number" step="0.0001" value={logi.volumeM3} onChange={(e) => setLogi({ ...logi, volumeM3: e.target.value })} /></label>
@@ -721,8 +720,8 @@ export function ProductFormPage() {
             </FormSectionCard>
           )}
 
-          <FormSectionCard icon={Ruler} title="Birimler" className="form-section-card-span-full">
-            <div className="form-grid-2">
+          <FormSectionCard flat icon={Ruler} title="Birimler">
+            <div className="form-grid-flow">
               {unitActive && (
                 <label>
                   Ana Birim
@@ -860,7 +859,6 @@ export function ProductFormPage() {
               + Birim Ekle
             </button>
           </FormSectionCard>
-          </div>
         </div>
       </form>
     </div>

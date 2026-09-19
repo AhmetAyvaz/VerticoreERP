@@ -216,7 +216,7 @@ export function PartyAddressManager({
           )
         })}
       </div>
-      <button type="button" className="btn btn-secondary" style={{ marginTop: 'var(--space-4)' }} onClick={add}>
+      <button type="button" className="btn-add-row" onClick={add}>
         + Yeni Adres Ekle
       </button>
     </div>

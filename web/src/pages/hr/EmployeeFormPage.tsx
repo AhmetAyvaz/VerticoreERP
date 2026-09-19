@@ -157,7 +157,7 @@ export function EmployeeFormPage() {
   }
 
   return (
-    <div className="form-page form-page-wide">
+    <div className="form-page form-page-flow">
       <form id="employee-form" onSubmit={onSubmit}>
         <FormPageHeader
           backRoute="/hr/operations/employees"
@@ -166,10 +166,9 @@ export function EmployeeFormPage() {
           saving={saving}
         />
         <div className="form-page-body">
-          <div className="form-page-grid">
-
-          <FormSectionCard icon={User} title="Genel Bilgiler">
-            <div className="form-grid-2">
+          
+          <FormSectionCard flat icon={User} title="Genel Bilgiler">
+            <div className="form-grid-flow">
               <label className="form-col-span-2">
                 Ad Soyad *
                 <input ref={fullNameRef} type="text" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
@@ -261,11 +260,12 @@ export function EmployeeFormPage() {
           </FormSectionCard>
 
           <FormSectionCard
+            flat
             icon={Wallet}
             title="Bordro Bilgileri (Yasal)"
             description="Brutten hesap motoru icin: maas tipi, brut maas, engellilik derecesi, BES durumu, medeni hal ve cocuk sayisi. bkz. PROGRESS madde 132."
           >
-            <div className="form-grid-2">
+            <div className="form-grid-flow">
               <label>
                 Maas Tipi
                 <select value={form.salaryType ?? 'NET'} onChange={(e) => setForm({ ...form, salaryType: e.target.value as 'GROSS' | 'NET' })}>
@@ -373,6 +373,7 @@ export function EmployeeFormPage() {
           </FormSectionCard>
 
           <FormSectionCard
+            flat
             icon={MapPin}
             title="Iletisim & Adres Bilgileri"
             description="Personelin ikametgah, is veya acil durum adresleri - birden fazla adres eklenebilir."
@@ -381,10 +382,10 @@ export function EmployeeFormPage() {
           </FormSectionCard>
 
           <FormSectionCard
+            flat
             icon={Paperclip}
             title="Ekli Dosyalar"
             description="Ehliyet, Kimlik Fotokopisi, Is Sozlesmesi, Adli Sicil Kaydi vb. - hem yeni ekleme hem duzenleme sirasinda yuklenebilir."
-            className="form-section-card-span-2"
           >
             <div style={{ display: 'flex', gap: '0.5rem', marginBottom: 'var(--space-3)', alignItems: 'flex-end' }}>
               <label>
@@ -466,7 +467,6 @@ export function EmployeeFormPage() {
               </tbody>
             </table>
           </FormSectionCard>
-          </div>
         </div>
       </form>
     </div>

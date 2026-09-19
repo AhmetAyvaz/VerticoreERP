@@ -120,7 +120,7 @@ export function CashBankAccountFormPage() {
   }
 
   return (
-    <div className="form-page form-page-wide">
+    <div className="form-page form-page-flow">
       <FormPageHeader
         backRoute={BACK_ROUTE}
         backLabel="Kasa/Banka Listesine Dön"
@@ -213,6 +213,7 @@ export function CashBankAccountFormPage() {
           </div>
 
           <FormSectionCard
+            flat
             icon={Link2}
             title="Muhasebe Hesap Bağlantısı"
             description={
