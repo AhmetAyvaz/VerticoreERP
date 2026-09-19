@@ -168,7 +168,7 @@ export function EmployeeFormPage() {
         <div className="form-page-body">
           <div className="form-page-grid">
 
-          <FormSectionCard icon={User} title="Genel Bilgiler" className="form-section-card-span-2">
+          <FormSectionCard icon={User} title="Genel Bilgiler">
             <div className="form-grid-2">
               <label className="form-col-span-2">
                 Ad Soyad *
@@ -264,7 +264,6 @@ export function EmployeeFormPage() {
             icon={Wallet}
             title="Bordro Bilgileri (Yasal)"
             description="Brutten hesap motoru icin: maas tipi, brut maas, engellilik derecesi, BES durumu, medeni hal ve cocuk sayisi. bkz. PROGRESS madde 132."
-            className="form-section-card-span-2"
           >
             <div className="form-grid-2">
               <label>

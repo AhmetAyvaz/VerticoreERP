@@ -3220,27 +3220,44 @@ tbody tr:last-child td {
   margin: 0 auto;
 }
 /* `.form-page-body`nin YERİNE (aynı elemanda) kullanılır - bölüm kartları artık dikeyde tek
- * sütun istiflenmek yerine, ekran genişliğine göre 2-3'lü bir grid'e yayılır (`auto-fit` +
- * `minmax` - dar ekranda kendiliğinden tek sütuna düşer, bkz. aşağıdaki `align-items:start`
- * kartların farklı yüksekliklerde birbirine UZAMASINI önler). İçinde dinamik liste yöneticisi
- * (Adres/İletişim Kişisi/Banka Hesabı vb.) veya `form-grid-3` barındıran "ağır" kartlar
- * `.form-section-card-span-2`/`-full` ile bilinçli olarak daha geniş tutulur (aşağısı). */
+ * sütun istiflenmek yerine, ekran genişliğine göre 2-3'lü bir sıraya yayılır.
+ * bkz. kullanıcı bulgusu (2. tur) - İLK sürüm CSS Grid + `auto-fit, minmax(420px,1fr)`
+ * kullanıyordu: bu, viewport genişliğine göre SABİT bir sütun sayısı (ör. 3) hesaplayıp o
+ * sayıda "track" açıyor, ama bir SIRADA o sayıdan AZ kart varsa (ör. sadece 2 kart) kartlar
+ * kendi track'lerine sığacak kadar kalıp fazladan track'i BOŞ bırakıyordu - sonuç: bazı
+ * satırlar tam genişliği kullanırken bazıları sağda büyük bir boşlukla bitiyordu (tam olarak
+ * kullanıcının işaret ettiği "ahenksiz" görünüm). Flexbox + `flex-wrap` bunu YAPISAL olarak
+ * çözer: her SATIR kendi içindeki kartlara göre BAĞIMSIZ olarak fazla boşluğu dağıtır (`flex-grow`)
+ * - bir satırda 2 kart varsa ikisi de satırı dolduracak şekilde büyür, 3 kart varsa üçü birden
+ * eşit büyür; hiçbir satır sağda boşluk bırakmadan biter (bkz. `align-items:start` kartların
+ * farklı yüksekliklerde birbirine UZAMASINI önler). */
 .form-page-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-5);
   align-items: start;
 }
-.form-section-card-span-2 {
-  grid-column: span 2;
+.form-page-grid > .form-section-card {
+  flex: 1 1 420px;
+  min-width: 0;
 }
-.form-section-card-span-full {
-  grid-column: 1 / -1;
+/* bkz. GERÇEK HATA (kullanıcı bulgusu, 3. tur) - bu iki kural eskiden TEK sınıf seçiciydi
+ * (`.form-section-card-span-2 { flex:... }`), ama yukarıdaki `.form-page-grid > .form-section-card`
+ * İKİ sınıf içerdiğinden (0,2,0) CSS özgüllüğü DAHA YÜKSEKTİ ve onu SESSİZCE eziyordu - kart
+ * DOM'da doğru sınıfı taşıyordu ama tarayıcı hesaplanmış stilinde HALA `flex:1 1 420px` kalıyordu
+ * (bkz. `getComputedStyle` ile doğrulandı). Seçici burada üç sınıfa çıkarılıp özgüllük kasıtlı
+ * olarak yukarıdakinden yüksek tutuldu. İçinde `form-grid-3` ya da çok sayıda alan barındıran
+ * "ağır" kartlar (ör. Bordro Bilgileri, e-Dönüşüm/Sicil/Fiyat Boyutu) `-span-2` ile bilinçli
+ * olarak ~2 birim taban genişlikte başlar VE komşularına göre 2 kat daha istekli büyür
+ * (`flex-grow:2`) - böylece bir satırı normal bir kartla paylaştığında da orantılı biçimde daha
+ * geniş kalır (bkz. yukarıdaki `.form-page-grid` yorumundaki satır-bağımsız dağıtım). Gerçek
+ * geniş bir veri tablosu barındıran kartlar (ör. Birimler, Depo Lokasyonları) `-span-full` ile
+ * HER ZAMAN kendi satırını tek başına kaplar. */
+.form-page-grid > .form-section-card.form-section-card-span-2 {
+  flex: 2 1 864px;
 }
-@media (max-width: 900px) {
-  .form-section-card-span-2 {
-    grid-column: span 1;
-  }
+.form-page-grid > .form-section-card.form-section-card-span-full {
+  flex: 1 1 100%;
 }
 /* bkz. GÖREV bölüm 3.1 - Sticky Header: geri don + baslik + Kaydet/Vazgec,
  * sayfa kaydirilsa dahi `.content`in (kendi ic scroll kutusu, bkz. yukarida

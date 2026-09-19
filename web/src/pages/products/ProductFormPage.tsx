@@ -475,7 +475,7 @@ export function ProductFormPage() {
           </FormSectionCard>
 
           {!isService && (
-            <FormSectionCard icon={Boxes} title="Stok / Depo Bilgileri" className="form-section-card-span-2">
+            <FormSectionCard icon={Boxes} title="Stok / Depo Bilgileri">
               <div className="form-grid-2">
                 {criticalStockLevelActive && (
                   <label>
@@ -566,7 +566,7 @@ export function ProductFormPage() {
             </FormSectionCard>
           )}
 
-          <FormSectionCard icon={DollarSign} title="Fiyatlandirma" className="form-section-card-span-2">
+          <FormSectionCard icon={DollarSign} title="Fiyatlandirma">
             <div className="form-grid-2">
               <label className="field-checkbox">
                 <input type="checkbox" checked={vatIncludedEntry} onChange={(e) => setVatIncludedEntry(e.target.checked)} />
