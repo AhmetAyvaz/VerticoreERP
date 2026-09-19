@@ -6,6 +6,7 @@ import type { CreditNote, Customer, DeliveryNote, Invoice, JournalEntry } from '
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { LinkedDocumentsModal, type TraceStep } from '../../components/LinkedDocumentsModal'
 import { PageHeader } from '../../components/PageHeader'
+import { SummaryToggleButton } from '../../components/SummaryToggleButton'
 import { formatDateTR, formatMoney } from '../../utils/reportExport'
 
 type RowType = 'Fatura' | 'Irsaliye' | 'Iade'
@@ -244,6 +245,9 @@ export function SalesTransactionsPage() {
   const [customers, setCustomers] = useState<Customer[]>([])
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([])
   const [traceRow, setTraceRow] = useState<Row | null>(null)
+  // bkz. kullanıcı talebi - Stok Hareketleri'ndeki AYNI "Özeti Göster/Gizle" deseni; özet
+  // KPI kartları varsayılan olarak GİZLİ.
+  const [summaryCollapsed, setSummaryCollapsed] = useState(true)
 
   const load = () => {
     Promise.all([
@@ -432,8 +436,10 @@ export function SalesTransactionsPage() {
         breadcrumb={['Satış Yönetimi', 'Raporlar', 'Satis Hareketleri']}
         title="Satis Hareketleri"
         badge={{ icon: TrendingUp, text: `Toplam: ${rows.length} Hareket` }}
+        actions={<SummaryToggleButton collapsed={summaryCollapsed} onToggle={() => setSummaryCollapsed((v) => !v)} />}
       />
 
+      {!summaryCollapsed && (
       <div className="kpi-grid">
         <div className="kpi-card">
           <div className="kpi-card-label">
@@ -472,6 +478,7 @@ export function SalesTransactionsPage() {
           <div className="kpi-card-value">{kpi.cancelledCount}</div>
         </div>
       </div>
+      )}
 
       <DataTable
         rows={rows}
