@@ -9,19 +9,24 @@ import { PageHeader } from '../../components/PageHeader'
 import { useAuth } from '../../auth/AuthContext'
 import { useNotification } from '../../layout/NotificationContext'
 
+// bkz. kullanıcı talebi - tasarım Fatura/Sipariş Listesi ile TUTARLI hale getirildi
+// (paylaşılan `.status-badge` sınıf ailesi, inline stil renkleri DEĞİL). PENDING_APPROVAL
+// etiketi "Kaydedildi" oldu - Order/Invoice'daki AYNI anlamla (bkz. orderShared.ts
+// ORDER_STATUS_LABELS) tutarlı: "Kaydet" artık TÜM belge tiplerinde Taslak'ı atlayıp
+// buraya taşıyor, "birinin onayına gönderildi" DEĞİL sadece "kaydedildi" anlamına geliyor.
 const STATUS_LABEL: Record<PurchaseRequisitionStatus, string> = {
   DRAFT: 'Taslak',
-  PENDING_APPROVAL: 'Onaya Gönderildi',
+  PENDING_APPROVAL: 'Kaydedildi',
   APPROVED: 'Onaylandı',
   REJECTED: 'Reddedildi',
   CONVERTED_TO_ORDER: 'Siparişe Dönüştü',
 }
-const STATUS_COLOR: Record<PurchaseRequisitionStatus, string> = {
-  DRAFT: '#6b7280',
-  PENDING_APPROVAL: '#d97706',
-  APPROVED: '#16a34a',
-  REJECTED: '#dc2626',
-  CONVERTED_TO_ORDER: '#7c3aed',
+const STATUS_BADGE_CLASS: Record<PurchaseRequisitionStatus, string> = {
+  DRAFT: 'status-badge status-draft',
+  PENDING_APPROVAL: 'status-badge status-default',
+  APPROVED: 'status-badge status-approved',
+  REJECTED: 'status-badge status-cancelled',
+  CONVERTED_TO_ORDER: 'status-badge status-badge-purple',
 }
 const PRIORITY_LABEL: Record<string, string> = { NORMAL: 'Normal', ACIL: 'Acil', KRITIK: 'Kritik' }
 
@@ -65,7 +70,21 @@ export function PurchaseRequisitionListPage() {
   const pending = useMemo(() => rows.filter((r) => r.status === 'PENDING_APPROVAL').length, [rows])
 
   const columns: ColumnDef<PurchaseRequisition>[] = [
-    { key: 'requisitionNo', header: 'Talep No', accessor: (r) => r.requisitionNo ?? '-', filterType: 'text', searchable: true, width: '150px' },
+    {
+      key: 'requisitionNo',
+      header: 'Talep No',
+      accessor: (r) => r.requisitionNo ?? '-',
+      filterType: 'text',
+      searchable: true,
+      width: '150px',
+      // bkz. kullanıcı talebi - ayrı bir "Detay" butonu yerine (Fatura/İrsaliye Listesi'ndeki
+      // AYNI `.doc-number-badge` deseni) belge numarasının kendisi tıklanabilir link.
+      render: (r) => (
+        <button type="button" className="doc-number-badge" onClick={() => navigate(`/purchases/requisitions/${r.id}`)}>
+          {r.requisitionNo ?? '-'}
+        </button>
+      ),
+    },
     { key: 'requestDate', header: 'Talep Tarihi', accessor: (r) => r.requestDate ?? '-', filterType: 'dateRange', width: '130px' },
     { key: 'requester', header: 'Talep Eden', accessor: (r) => r.requesterUserName ?? '-' },
     { key: 'dept', header: 'Birim', accessor: (r) => r.requesterDept ?? '-' },
@@ -90,11 +109,7 @@ export function PurchaseRequisitionListPage() {
       filterType: 'enum',
       enumOptions: Object.values(STATUS_LABEL),
       width: '150px',
-      render: (r) => (
-        <span style={{ padding: '2px 8px', borderRadius: 999, fontSize: 12, color: '#fff', background: STATUS_COLOR[r.status ?? 'DRAFT'] }}>
-          {STATUS_LABEL[r.status ?? 'DRAFT']}
-        </span>
-      ),
+      render: (r) => <span className={STATUS_BADGE_CLASS[r.status ?? 'DRAFT']}>{STATUS_LABEL[r.status ?? 'DRAFT']}</span>,
     },
   ]
 
@@ -122,40 +137,32 @@ export function PurchaseRequisitionListPage() {
             {r.status === 'DRAFT' && (
               <>
                 <button type="button" title="Düzenle" onClick={() => navigate(`/purchases/requisitions/${r.id}`)}>
-                  <Pencil size={15} />
+                  <Pencil size={16} />
                 </button>
                 <button type="button" title="Onaya Gönder" onClick={() => act(r.id!, 'submit')}>
-                  <Send size={15} />
+                  <Send size={16} />
                 </button>
                 <button type="button" title="Sil" onClick={() => doDelete(r.id!)}>
-                  <Trash2 size={15} />
+                  <Trash2 size={16} />
                 </button>
               </>
             )}
             {r.status === 'PENDING_APPROVAL' && (
               <>
-                <button type="button" title="Detay" onClick={() => navigate(`/purchases/requisitions/${r.id}`)}>
-                  <ClipboardList size={15} />
-                </button>
                 {isAdminOrManager && (
                   <>
                     <button type="button" title="Onayla" onClick={() => act(r.id!, 'approve')}>
-                      <CheckCircle2 size={15} color="#16a34a" />
+                      <CheckCircle2 size={16} color="#16a34a" />
                     </button>
                     <button type="button" title="Reddet" onClick={() => { setRejectTarget(r); setRejectReason('') }}>
-                      <XCircle size={15} color="#dc2626" />
+                      <XCircle size={16} color="#dc2626" />
                     </button>
                   </>
                 )}
                 <button type="button" title="Taslağa Geri Al" onClick={() => act(r.id!, 'revert-to-draft')}>
-                  <RotateCcw size={15} />
+                  <RotateCcw size={16} />
                 </button>
               </>
-            )}
-            {(r.status === 'APPROVED' || r.status === 'CONVERTED_TO_ORDER') && (
-              <button type="button" title="Detay" onClick={() => navigate(`/purchases/requisitions/${r.id}`)}>
-                <ClipboardList size={15} />
-              </button>
             )}
             {r.status === 'APPROVED' && (
               <button
@@ -163,12 +170,12 @@ export function PurchaseRequisitionListPage() {
                 title="Siparişe Dönüştür"
                 onClick={() => navigate(`/purchases/orders/new?fromRequisition=${r.id}`)}
               >
-                <ShoppingCart size={15} color="#7c3aed" />
+                <ShoppingCart size={16} color="#7c3aed" />
               </button>
             )}
             {r.status === 'REJECTED' && (
               <button type="button" title="Taslağa Geri Al (revize et)" onClick={() => act(r.id!, 'revert-to-draft')}>
-                <RotateCcw size={15} />
+                <RotateCcw size={16} />
               </button>
             )}
           </div>
