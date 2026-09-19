@@ -97,7 +97,8 @@ public class MenuService {
             // bkz. "FİNANS MODÜLÜ RAPORLARI VE REFACTORING" master prompt bölüm 3 - "Müşteri
             // Alacak ve Yaşlandırma Raporu" buradan (SATIŞ) KALDIRILDI, Finans modülüne taşındı
             // (bkz. aşağıdaki FİNANS bloğu). Eski rota App.tsx'te yeni rotaya yönlendiriyor.
-            MenuEntryDefinition.always("/reports/pos-sales-analysis", "Sıcak Satış ve POS Kasa Raporu", "SALES"),
+            // bkz. kullanıcı talebi - "Sıcak Satış ve POS Kasa Raporu" TAMAMEN kaldırıldı
+            // (PosSale/PosSalesAnalysis* hiçbir yerde yazılmayan, ölü bir veri modeliydi).
 
             // SATIN ALMA (SS6)
             MenuEntryDefinition.always("/purchases/suppliers", "Tedarikçi Listesi", "PURCHASE"),

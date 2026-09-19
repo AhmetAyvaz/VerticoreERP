@@ -101,7 +101,6 @@ import { PayrollParametersPage } from './pages/hr/setup/PayrollParametersPage'
 import { PayrollItemDefinitionsPage } from './pages/hr/setup/PayrollItemDefinitionsPage'
 import { PayrollAccountMappingsPage } from './pages/accounting/PayrollAccountMappingsPage'
 import { ProfitLossStatementPage } from './pages/reports/ProfitLossStatementPage'
-import { PosSalesAnalysisPage } from './pages/reports/PosSalesAnalysisPage'
 import { SupplierAgingAnalysisPage } from './pages/reports/SupplierAgingAnalysisPage'
 import { SupplierPurchaseAnalysisPage } from './pages/reports/SupplierPurchaseAnalysisPage'
 import { ReturnFormPage } from './pages/returns/ReturnFormPage'
@@ -259,7 +258,6 @@ function App() {
            * Tedarikçi Yaşlandırma raporları Satış/Satın Alma modüllerinden Finans modülüne
            * TAŞINDI; eski rotalar (bookmark/link uyumluluğu için) yeni rotaya YÖNLENDİRİR. */}
           <Route path="reports/aging-analysis" element={<Navigate to="/finance/reports/customer-aging" replace />} />
-          <Route path="reports/pos-sales-analysis" element={<PosSalesAnalysisPage />} />
           {/* bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture"
            * master prompt bölüm 2 - eski "purchases/reports" (Satın Alma Raporları,
            * PurchaseReportsPage.tsx) rotası TAMAMEN kaldırıldı. */}

@@ -258,7 +258,6 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   // bkz. GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET YENİ RAPOR EKRANININ
   // EKLENMESİ" (madde 69).
   '/reports/b2b-sales-analysis': BarChart3,
-  '/reports/pos-sales-analysis': Receipt,
   // bkz. "PURCHASING MODULE REPORTING EXTENSION (SUPPLIER AGING & PURCHASE ANALYSIS)" master
   // prompt bölüm 1.
   '/purchases/reports/supplier-purchase-analysis': BarChart3,
@@ -446,7 +445,6 @@ const IMPLEMENTED_ROUTES = new Set([
   // bkz. GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET YENİ RAPOR EKRANININ
   // EKLENMESİ" (madde 69).
   '/reports/b2b-sales-analysis',
-  '/reports/pos-sales-analysis',
   '/purchases/reports/supplier-purchase-analysis',
   // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
   // REFACTORING" bölüm 9.

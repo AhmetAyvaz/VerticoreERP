@@ -1884,53 +1884,6 @@ export interface AgingInvoiceDrilldownRow {
   remainingBalance: number
 }
 
-// Rapor 3: Sıcak Satış ve POS Kasa Raporu.
-export interface PosSalesKpi {
-  totalRevenue: number
-  totalTransactions: number
-  averageBasket: number
-  paymentDistribution: Record<string, number>
-}
-
-export interface PosTerminalSummaryRow {
-  storeId: number
-  storeName: string | null
-  posTerminalId: number
-  terminalName: string | null
-  cashierUserId: number | null
-  cashierName: string | null
-  receiptCount: number
-  nakit: number
-  krediKarti: number
-  yemekKarti: number
-  netCiro: number
-}
-
-export interface PosReconciliationRow {
-  posTerminalId: number
-  terminalName: string | null
-  storeName: string | null
-  systemCashAmount: number
-  countedCashAmount: number | null
-  differenceAmount: number | null
-  status: 'DRAFT' | 'CONFIRMED'
-}
-
-export interface PosHourlyRow {
-  hour: number
-  receiptCount: number
-  revenue: number
-}
-
-export interface PosSalesAnalysisResponse {
-  kpi: PosSalesKpi
-  terminalSummary: PosTerminalSummaryRow[]
-  reconciliation: PosReconciliationRow[]
-  hourly: PosHourlyRow[]
-  dayLocked: boolean
-  allReconciled: boolean
-}
-
 export interface PosReceiptRow {
   id: number
   receiptNumber: string
