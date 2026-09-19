@@ -157,7 +157,7 @@ export function EmployeeFormPage() {
   }
 
   return (
-    <div className="form-page">
+    <div className="form-page form-page-wide">
       <form id="employee-form" onSubmit={onSubmit}>
         <FormPageHeader
           backRoute="/hr/operations/employees"
@@ -166,8 +166,9 @@ export function EmployeeFormPage() {
           saving={saving}
         />
         <div className="form-page-body">
+          <div className="form-page-grid">
 
-          <FormSectionCard icon={User} title="Genel Bilgiler">
+          <FormSectionCard icon={User} title="Genel Bilgiler" className="form-section-card-span-2">
             <div className="form-grid-2">
               <label className="form-col-span-2">
                 Ad Soyad *
@@ -263,6 +264,7 @@ export function EmployeeFormPage() {
             icon={Wallet}
             title="Bordro Bilgileri (Yasal)"
             description="Brutten hesap motoru icin: maas tipi, brut maas, engellilik derecesi, BES durumu, medeni hal ve cocuk sayisi. bkz. PROGRESS madde 132."
+            className="form-section-card-span-2"
           >
             <div className="form-grid-2">
               <label>
@@ -375,6 +377,7 @@ export function EmployeeFormPage() {
             icon={MapPin}
             title="Iletisim & Adres Bilgileri"
             description="Personelin ikametgah, is veya acil durum adresleri - birden fazla adres eklenebilir."
+            className="form-section-card-span-full"
           >
             <EmployeeAddressManager value={addresses} onChange={setAddresses} />
           </FormSectionCard>
@@ -383,6 +386,7 @@ export function EmployeeFormPage() {
             icon={Paperclip}
             title="Ekli Dosyalar"
             description="Ehliyet, Kimlik Fotokopisi, Is Sozlesmesi, Adli Sicil Kaydi vb. - hem yeni ekleme hem duzenleme sirasinda yuklenebilir."
+            className="form-section-card-span-full"
           >
             <div style={{ display: 'flex', gap: '0.5rem', marginBottom: 'var(--space-3)', alignItems: 'flex-end' }}>
               <label>
@@ -464,6 +468,7 @@ export function EmployeeFormPage() {
               </tbody>
             </table>
           </FormSectionCard>
+          </div>
         </div>
       </form>
     </div>

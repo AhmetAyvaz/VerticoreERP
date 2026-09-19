@@ -313,17 +313,23 @@ export function DataTable<T>({
     resizingRef.current = { key, startX: e.clientX, startWidth: rect?.width ?? 140 }
   }
 
-  const autoFitColumn = (col: ColumnDef<T>) => {
+  /** bkz. GÖREV bölüm 5.3 - cift-tiklama auto-fit VE asagidaki mount-time otomatik genislik
+   * efekti tarafindan PAYLASILAN olcum: bir kolonun mevcut sayfadaki en genis basligi/hucresini
+   * canvas ile olcup, kenar bosluguyla birlikte nihai piksel genisligi dondurur. */
+  const measureAutoWidth = (col: ColumnDef<T>, rowsToMeasure: T[]): number => {
     const headerFont = '700 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
     const cellFont = '13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
     let maxWidth = measureTextWidth(col.header, headerFont)
-    for (const row of pageRows) {
+    for (const row of rowsToMeasure) {
       const text = String(col.accessor(row) ?? '-')
       const w = measureTextWidth(text, cellFont)
       if (w > maxWidth) maxWidth = w
     }
-    const finalWidth = Math.min(MAX_COLUMN_WIDTH_PX, Math.max(MIN_COLUMN_WIDTH_PX, Math.ceil(maxWidth) + 44))
-    setColumnWidths((prev) => ({ ...prev, [col.key]: finalWidth }))
+    return Math.min(MAX_COLUMN_WIDTH_PX, Math.max(MIN_COLUMN_WIDTH_PX, Math.ceil(maxWidth) + 44))
+  }
+
+  const autoFitColumn = (col: ColumnDef<T>) => {
+    setColumnWidths((prev) => ({ ...prev, [col.key]: measureAutoWidth(col, pageRows) }))
   }
 
   const togglePin = (key: string) => {
@@ -512,6 +518,29 @@ export function DataTable<T>({
     () => sortedRows.slice(safePage * pageSize, safePage * pageSize + pageSize),
     [sortedRows, safePage, pageSize],
   )
+
+  // bkz. kullanıcı talebi (2. tur) - "hücreler alta geçmesin, o zaman kolon genişlesin": `width`
+  // BELİRTİLMEMİŞ kolonlar eskiden düz `1fr` alıp mevcut alanı bölüşüyordu, bu da uzun serbest
+  // metinli kolonların (ör. ETTN UUID'si) gereğinden dar kalıp satır içi kırılmasına yol
+  // açıyordu. Böyle kolonlar için, sayfa ilk yüklendiğinde (veya kolon kümesi değiştiğinde),
+  // kullanıcı manuel bir genişlik ayarlamadıysa, çift-tıkla-sığdır İLE AYNI ölçüm otomatik
+  // uygulanır - kolon artık mevcut sayfadaki gerçek içeriğe göre baştan doğru genişlikte açılır.
+  // `col.width` VERİLMİŞ kolonlara DOKUNULMAZ (sayfa yazarının bilinçli tercihi korunur).
+  useEffect(() => {
+    if (pageRows.length === 0) return
+    setColumnWidths((prev) => {
+      let changed = false
+      const next = { ...prev }
+      for (const col of columns) {
+        if (col.width) continue
+        if (next[col.key] != null) continue
+        next[col.key] = measureAutoWidth(col, pageRows)
+        changed = true
+      }
+      return changed ? next : prev
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageRows, columns])
 
   // bkz. PROGRESS madde 119 bölüm 4 - sanallaştırıcının kaydırma elemanı artık TEK
   // scrollport olan `.data-table-container` (eskiden ayrı `.data-table-scroll`). Sticky

@@ -192,7 +192,7 @@ export function WarehouseFormPage() {
   }
 
   return (
-    <div className="form-page">
+    <div className="form-page form-page-wide">
       <form id="warehouse-form" onSubmit={onSubmit}>
         <FormPageHeader
           backRoute="/inventory/warehouses"
@@ -202,6 +202,7 @@ export function WarehouseFormPage() {
           savingLabel={codeStatus === 'loading' ? 'Depo Kodu Bekleniyor...' : undefined}
         />
         <div className="form-page-body">
+          <div className="form-page-grid">
 
           <FormSectionCard icon={WarehouseIcon} title="Genel Bilgiler">
             <div className="form-grid-2">
@@ -398,7 +399,7 @@ export function WarehouseFormPage() {
            * bakıyordu). Checkbox kapalıyken zaten TANIMLI lokasyonlar varsa (sonradan kapatıldıysa)
            * kullanıcı şaşırmasın diye kısa bir bilgi notu gösterilir. */}
           {id && isLocationRequired && (
-            <FormSectionCard icon={Grid3x3} title="Depo İçi Lokasyonlar & Raf Yapısı">
+            <FormSectionCard icon={Grid3x3} title="Depo İçi Lokasyonlar & Raf Yapısı" className="form-section-card-span-full">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-2)' }}>
                 <span className="form-hint">{locations.length} lokasyon tanımlı</span>
                 <button
@@ -436,13 +437,14 @@ export function WarehouseFormPage() {
             </FormSectionCard>
           )}
           {id && !isLocationRequired && locations.length > 0 && (
-            <FormSectionCard icon={Grid3x3} title="Depo İçi Lokasyonlar & Raf Yapısı">
+            <FormSectionCard icon={Grid3x3} title="Depo İçi Lokasyonlar & Raf Yapısı" className="form-section-card-span-full">
               <p className="form-hint">
                 Bu depoda {locations.length} lokasyon tanımlı ama "Lokasyon Takibi Gerekli mi?" şu an kapalı - yeni lokasyon
                 eklenemez. Mevcut lokasyonlar silinmedi, yönetmek için checkbox'ı tekrar açın.
               </p>
             </FormSectionCard>
           )}
+          </div>
         </div>
       </form>
     </div>

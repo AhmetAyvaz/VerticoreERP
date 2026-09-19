@@ -328,7 +328,7 @@ export function CustomerFormPage() {
   }
 
   return (
-    <div className="form-page">
+    <div className="form-page form-page-wide">
       <form id="customer-form" onSubmit={onSubmit}>
         <FormPageHeader
           backRoute="/sales/customers"
@@ -339,6 +339,7 @@ export function CustomerFormPage() {
         />
         <div className="form-page-body">
           <fieldset disabled={readOnly} style={{ border: 'none', margin: 0, padding: 0 }}>
+          <div className="form-page-grid">
           <FormSectionCard icon={User} title="Genel Bilgiler">
             <div className="form-grid-2">
               {companyNameActive && (
@@ -438,7 +439,7 @@ export function CustomerFormPage() {
             {id != null && <CurrencyBalanceBreakdown partyId={id} kind="customers" />}
           </FormSectionCard>
 
-          <FormSectionCard icon={User} title="e-Dönüşüm / Sicil / Fiyat Boyutu">
+          <FormSectionCard icon={User} title="e-Dönüşüm / Sicil / Fiyat Boyutu" className="form-section-card-span-2">
             <div className="form-grid-3">
               <label>KEP Adresi<input value={ext.kepAddress} onChange={(e) => setExt({ ...ext, kepAddress: e.target.value })} placeholder="ornek@hs01.kep.tr" /></label>
               <label>MERSİS No<input value={ext.mersisNo} onChange={(e) => setExt({ ...ext, mersisNo: e.target.value })} /></label>
@@ -455,6 +456,7 @@ export function CustomerFormPage() {
             icon={Mail}
             title="Iletisim"
             description="Bu cariyle iletisim kurulacak, amaca gore siniflandirilmis (Genel/Fatura/Muhasebe/Lojistik) e-posta/telefon kanallari."
+            className="form-section-card-span-full"
           >
             <PartyCommunicationChannelManager value={communicationChannels} onChange={setCommunicationChannels} />
           </FormSectionCard>
@@ -464,6 +466,7 @@ export function CustomerFormPage() {
             icon={MapPin}
             title="Adres Bilgileri"
             description="Bir cari icin birden fazla adres tanimlanabilir. Fatura ve Sevkiyat icin ayri ayri varsayilan adres secilebilir."
+            className="form-section-card-span-full"
           >
             <PartyAddressManager value={addresses} onChange={setAddresses} />
           </FormSectionCard>
@@ -473,6 +476,7 @@ export function CustomerFormPage() {
             icon={Users}
             title="Iletisim Kisileri"
             description="Bu cariyle iletisimde olan kisiler (Finans Sorumlusu, Satin Alma, Depo, Genel Mudur vb.)."
+            className="form-section-card-span-full"
           >
             <PartyContactManager value={contacts} onChange={setContacts} />
           </FormSectionCard>
@@ -481,6 +485,7 @@ export function CustomerFormPage() {
             icon={CreditCard}
             title="Finans & Banka"
             description="Bir cari icin birden fazla banka hesabi/IBAN tanimlanabilir; biri Varsayilan Hesap olarak isaretlenir."
+            className="form-section-card-span-full"
           >
             <PartyBankAccountManager value={bankAccounts} onChange={setBankAccounts} />
             <div className="form-grid-2" style={{ marginTop: 'var(--space-4)' }}>
@@ -517,6 +522,7 @@ export function CustomerFormPage() {
               )}
             </div>
           </FormSectionCard>
+          </div>
           </fieldset>
         </div>
       </form>

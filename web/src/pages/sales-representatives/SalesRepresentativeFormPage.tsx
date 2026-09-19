@@ -91,7 +91,7 @@ export function SalesRepresentativeFormPage() {
   if (!loaded) return <p className="form-hint">Yükleniyor...</p>
 
   return (
-    <div className="form-page">
+    <div className="form-page form-page-wide">
       <form id="sales-rep-form" onSubmit={onSubmit}>
         <FormPageHeader
           backRoute="/sales/representatives"
@@ -100,6 +100,7 @@ export function SalesRepresentativeFormPage() {
           saving={saving}
         />
         <div className="form-page-body">
+          <div className="form-page-grid">
           <FormSectionCard icon={UserRound} title="Genel Bilgiler">
             <div className="form-grid-2">
               <label>
@@ -175,6 +176,7 @@ export function SalesRepresentativeFormPage() {
               </label>
             </div>
           </FormSectionCard>
+          </div>
         </div>
       </form>
     </div>

@@ -120,7 +120,7 @@ export function CashBankAccountFormPage() {
   }
 
   return (
-    <div className="form-page">
+    <div className="form-page form-page-wide">
       <FormPageHeader
         backRoute={BACK_ROUTE}
         backLabel="Kasa/Banka Listesine Dön"

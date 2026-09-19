@@ -383,7 +383,7 @@ export function ProductFormPage() {
   }
 
   return (
-    <div className="form-page">
+    <div className="form-page form-page-wide">
       <form id="product-form" onSubmit={onSubmit}>
         <FormPageHeader
           backRoute="/inventory/products"
@@ -393,6 +393,7 @@ export function ProductFormPage() {
           savingLabel={barcodeGenerationStatus === 'loading' || barcodeGenerationStatus === 'retrying' ? 'Barkod Bekleniyor...' : undefined}
         />
         <div className="form-page-body">
+          <div className="form-page-grid">
           <FormSectionCard icon={Package} title="Genel Bilgiler">
             <div className="form-grid-2">
               <label>
@@ -474,7 +475,7 @@ export function ProductFormPage() {
           </FormSectionCard>
 
           {!isService && (
-            <FormSectionCard icon={Boxes} title="Stok / Depo Bilgileri">
+            <FormSectionCard icon={Boxes} title="Stok / Depo Bilgileri" className="form-section-card-span-2">
               <div className="form-grid-2">
                 {criticalStockLevelActive && (
                   <label>
@@ -565,7 +566,7 @@ export function ProductFormPage() {
             </FormSectionCard>
           )}
 
-          <FormSectionCard icon={DollarSign} title="Fiyatlandirma">
+          <FormSectionCard icon={DollarSign} title="Fiyatlandirma" className="form-section-card-span-2">
             <div className="form-grid-2">
               <label className="field-checkbox">
                 <input type="checkbox" checked={vatIncludedEntry} onChange={(e) => setVatIncludedEntry(e.target.checked)} />
@@ -700,7 +701,7 @@ export function ProductFormPage() {
           )}
 
           {!isService && (
-            <FormSectionCard icon={Ruler} title="Lojistik / Ölçü / Tedarik">
+            <FormSectionCard icon={Ruler} title="Lojistik / Ölçü / Tedarik" className="form-section-card-span-2">
               <div className="form-grid-3">
                 <label>Brüt Ağırlık (kg)<input type="number" step="0.001" value={logi.grossWeightKg} onChange={(e) => setLogi({ ...logi, grossWeightKg: e.target.value })} /></label>
                 <label>Net Ağırlık (kg)<input type="number" step="0.001" value={logi.netWeightKg} onChange={(e) => setLogi({ ...logi, netWeightKg: e.target.value })} /></label>
@@ -720,7 +721,7 @@ export function ProductFormPage() {
             </FormSectionCard>
           )}
 
-          <FormSectionCard icon={Ruler} title="Birimler">
+          <FormSectionCard icon={Ruler} title="Birimler" className="form-section-card-span-full">
             <div className="form-grid-2">
               {unitActive && (
                 <label>
@@ -859,6 +860,7 @@ export function ProductFormPage() {
               + Birim Ekle
             </button>
           </FormSectionCard>
+          </div>
         </div>
       </form>
     </div>

@@ -2808,12 +2808,17 @@ tbody tr:last-child td {
   font-size: 0.75rem;
   font-weight: 500;
   color: #334155;
-  /* bkz. kullanıcı talebi - eskiden hücre içeriği kolon genişliğinden uzunsa "..." ile
-   * kesilip tam metin yalnızca hover tooltip'inde görünüyordu ("Akıllı Metin Taşma",
-   * madde 119) - artık metin HİÇ kesilmiyor, gerektiğinde satır içi kırılıyor; satır
-   * yüksekliği DataTable.tsx'teki `measureElement` ile buna göre otomatik büyüyor. */
-  overflow-wrap: break-word;
-  white-space: normal;
+  /* bkz. kullanıcı talebi (2. tur) - satır içi kırılma ("Akıllı Metin Taşma"nın kaldırılması,
+   * yukarıdaki eski yorum) satırları dengesiz/çok yüksek yapıyordu (ör. ETTN UUID'si 3 satıra
+   * bölünüyordu). Artık genişliği BELİRTİLMEMİŞ kolonlar DataTable.tsx'te sayfadaki gerçek
+   * içeriğe göre otomatik genişletiliyor (bkz. `col.width` verilmeyen kolonlar için mount'ta
+   * çalışan auto-fit efekti) - bu yüzden hücre metni normalde HİÇ kesilmeden TEK satırda sığar.
+   * Bu kural yalnızca gerçekten istisnai/çok uzun bir değer için son bir güvenlik ağı: o tek
+   * hücre '...' ile kesilir, satır yüksekliğini bozmaz; tam metin zaten `title` tooltip'inde
+   * (DataTable.tsx) görünür. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   display: flex;
   align-items: center;
 }
@@ -3201,6 +3206,41 @@ tbody tr:last-child td {
 .form-page {
   max-width: 960px;
   margin: 0 auto;
+}
+/* bkz. kullanıcı talebi - Müşteri/Tedarikçi/Ürün/Depo/Personel/Kasa-Banka/Plasiyer/Yemek Çeki
+ * Sağlayıcısı gibi kalem-tablosuz "sade kayıt" formları, sabit 960px'lik dar sütuna hapsolup
+ * geniş ekranlarda büyük boş alan bırakıyordu. `.form-page-wide` bu formlar için `.form-page`in
+ * YERİNE (aynı elemanda) kullanılır - genişlik `.content`in kalanına göre büyür, aşırı geniş
+ * ekranlarda okunabilirlik için 1600px'te tavanlanır (bkz. `.drawer-panel`deki AYNI tavan).
+ * Fatura/Sipariş/İrsaliye/Teklif/İade/Satınalma Talebi gibi kalem-tablolu belge formları
+ * BİLİNÇLİ olarak kapsam DIŞI - onlar zaten geniş bir kalem tablosu içerdiğinden farklı bir
+ * iç yapıya (`.card`) sahip, bu değişiklik onlara uygulanmaz. */
+.form-page-wide {
+  max-width: 1600px;
+  margin: 0 auto;
+}
+/* `.form-page-body`nin YERİNE (aynı elemanda) kullanılır - bölüm kartları artık dikeyde tek
+ * sütun istiflenmek yerine, ekran genişliğine göre 2-3'lü bir grid'e yayılır (`auto-fit` +
+ * `minmax` - dar ekranda kendiliğinden tek sütuna düşer, bkz. aşağıdaki `align-items:start`
+ * kartların farklı yüksekliklerde birbirine UZAMASINI önler). İçinde dinamik liste yöneticisi
+ * (Adres/İletişim Kişisi/Banka Hesabı vb.) veya `form-grid-3` barındıran "ağır" kartlar
+ * `.form-section-card-span-2`/`-full` ile bilinçli olarak daha geniş tutulur (aşağısı). */
+.form-page-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  gap: var(--space-5);
+  align-items: start;
+}
+.form-section-card-span-2 {
+  grid-column: span 2;
+}
+.form-section-card-span-full {
+  grid-column: 1 / -1;
+}
+@media (max-width: 900px) {
+  .form-section-card-span-2 {
+    grid-column: span 1;
+  }
 }
 /* bkz. GÖREV bölüm 3.1 - Sticky Header: geri don + baslik + Kaydet/Vazgec,
  * sayfa kaydirilsa dahi `.content`in (kendi ic scroll kutusu, bkz. yukarida
