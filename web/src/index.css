@@ -63,14 +63,17 @@
   /* bkz. kullanıcı geri bildirimi ("aynı tema değil... camsı yapısı, arka plandaki
    * sanatsallık lütfen aynı tema unsuru olsun... buton alan yazı div şekilleriyle hem
    * aynı tonda hem aynı palette") - VertiCore marka degradesi (sidebar logosu/aktif ikon
-   * chip'i ile AYNI indigo/mor aile) artık TEK bir paylaşılan token, ana aksiyon
+   * chip'i ile AYNI mavi aile) artık TEK bir paylaşılan token, ana aksiyon
    * butonlarında (`.btn-primary`, sayfalama "Sonraki"si, login) ve "camsı" (glassmorphism)
    * yüzeylerde (topbar/sidebar/filtre kontrolleri/popover'lar) TUTARLI şekilde kullanılır -
    * her sayfa AYNI paylaşılan sınıfları/token'ları kullandığından (Tahsilat, Stok, vb.
-   * DAHİL) tema OTOMATİK olarak her ekranda birebir aynı görünür. */
-  --gradient-brand: linear-gradient(135deg, #818cf8 0%, #6366f1 55%, #4f46e5 100%);
-  --gradient-brand-hover: linear-gradient(135deg, #93c5fd 0%, #6366f1 45%, #4338ca 100%);
-  --shadow-brand-glow: 0 6px 16px -4px rgba(79, 70, 229, 0.45), 0 2px 6px rgba(79, 70, 229, 0.25);
+   * DAHİL) tema OTOMATİK olarak her ekranda birebir aynı görünür.
+   * bkz. kullanıcı talebi ("mor ve tonları olan renklerin hepsini mavi ve tonları haline
+   * getir... temamız mavi") - önceki indigo/mor marka rengi TAMAMEN kaldırılıp yerine
+   * `--color-primary` ile aynı mavi aile (blue-400/500/600) kondu. */
+  --gradient-brand: linear-gradient(135deg, #60a5fa 0%, #3b82f6 55%, #2563eb 100%);
+  --gradient-brand-hover: linear-gradient(135deg, #93c5fd 0%, #3b82f6 45%, #1d4ed8 100%);
+  --shadow-brand-glow: 0 6px 16px -4px rgba(37, 99, 235, 0.45), 0 2px 6px rgba(37, 99, 235, 0.25);
 
   /* bkz. yukarıdaki yorum - "camsı" (glassmorphism) yüzeyler için paylaşılan token'lar.
    * Veri-yoğun yüzeyler (tablo gövdesi, kart/form içerikleri) OKUNABİLİRLİK için yüksek
@@ -98,7 +101,11 @@
  * bir önceki sürüm mor/pembe-fuşya katmanı fazla baskındı; kullanıcının paylaştığı
  * referans görsel BASKIN MAVİ/İNDİGO bir yıkama gösteriyor (mor sadece marka rengi
  * vurgularında, zeminde DEĞİL) - fuşya katmanı KALDIRILDI, geri kalan katmanlar
- * mavi/indigo ağırlıklı hale getirildi. Camsı (glassmorphism) yuzeyler (topbar/sidebar/
+ * mavi/indigo ağırlıklı hale getirildi.
+ * bkz. kullanıcı talebi ("arka planı bile mor gibi... hepsini mavi tonlarında istiyorum") -
+ * indigo tonlu 2 katman (rgba(129,140,248,..)/rgba(99,102,241,..)) ve indigo-50 katmanı
+ * (rgba(238,242,255,..)) net mavi (#60a5fa/#3b82f6 ailesi) karşılıklarıyla değiştirildi,
+ * artık zeminde mor/indigo izi kalmadı. Camsı (glassmorphism) yuzeyler (topbar/sidebar/
  * filtreler) bu zeminin ustunde YARI SAYDAM durdugundan gradyan onlarin ARDINDAN da
  * hafifce sizar. */
 body {
@@ -106,10 +113,10 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background:
     radial-gradient(1000px circle at -5% -10%, rgba(96, 130, 246, 0.55), transparent 55%),
-    radial-gradient(850px circle at 105% -5%, rgba(129, 140, 248, 0.45), transparent 50%),
-    radial-gradient(950px circle at 100% 105%, rgba(99, 102, 241, 0.3), transparent 55%),
+    radial-gradient(850px circle at 105% -5%, rgba(96, 165, 250, 0.45), transparent 50%),
+    radial-gradient(950px circle at 100% 105%, rgba(59, 130, 246, 0.3), transparent 55%),
     radial-gradient(900px circle at -10% 100%, rgba(96, 165, 250, 0.4), transparent 55%),
-    radial-gradient(1400px circle at 50% 50%, rgba(238, 242, 255, 0.9), transparent 60%),
+    radial-gradient(1400px circle at 50% 50%, rgba(239, 246, 255, 0.9), transparent 60%),
     #f4f6fd;
   background-attachment: fixed;
   color: var(--color-text);
@@ -158,24 +165,24 @@ select:disabled {
 }
 /* bkz. kullanıcının paylaştığı referans görsel - "Hızlı Oluştur"/"Fatura Oluştur" gibi
  * birincil aksiyon butonları düz mavi DEĞİL, sidebar'ın marka degradesiyle (bkz. yukarıdaki
- * `--gradient-brand`) AYNI, parlak indigo/mor bir "camsı/parlak" (glossy) buton. `.btn-primary`
+ * `--gradient-brand`) AYNI, parlak mavi bir "camsı/parlak" (glossy) buton. `.btn-primary`
  * TÜM uygulamada TEK, paylaşılan sınıf olduğundan (Kaydet/Onayla/Ekle dahil) bu tek değişiklik
  * her sayfada (Tahsilat, Stok, Fatura, vb.) OTOMATİK olarak aynı görünümü verir. */
 .btn-primary {
   background: var(--gradient-brand);
   color: white;
-  border-color: #4338ca;
+  border-color: #1d4ed8;
   box-shadow: var(--shadow-brand-glow);
   position: relative;
 }
 .btn-primary:hover {
   background: var(--gradient-brand-hover);
-  border-color: #4338ca;
-  box-shadow: 0 8px 20px -4px rgba(79, 70, 229, 0.55), 0 2px 6px rgba(79, 70, 229, 0.3);
+  border-color: #1d4ed8;
+  box-shadow: 0 8px 20px -4px rgba(37, 99, 235, 0.55), 0 2px 6px rgba(37, 99, 235, 0.3);
 }
 .btn-primary:disabled {
-  background: #c7d2fe;
-  border-color: #c7d2fe;
+  background: #bfdbfe;
+  border-color: #bfdbfe;
   cursor: default;
   box-shadow: none;
 }
@@ -188,9 +195,9 @@ select:disabled {
   border-color: var(--glass-border);
 }
 .btn-secondary:hover {
-  background: #eef2ff;
-  border-color: #a5b4fc;
-  color: #4338ca;
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1d4ed8;
 }
 .btn-danger {
   background: white;
@@ -265,8 +272,10 @@ select:disabled {
   flex-shrink: 0;
 }
 .kpi-card-icon-purple {
-  background: #ede9fe;
-  color: #7c3aed;
+  /* bkz. kullanıcı talebi - eski mor ikon rengi, hemen altındaki `.kpi-card-icon-blue`'dan
+   * (--color-primary) AYIRT EDİLEBİLİR kalması için sky/açık-mavi ailesine çevrildi. */
+  background: #e0f2fe;
+  color: #0369a1;
 }
 .kpi-card-icon-green {
   background: var(--color-success-bg-soft);
@@ -359,9 +368,9 @@ select:disabled {
   border-color: #cbd5e1;
 }
 .doc-type-badge-return {
-  background: #ede9fe;
-  color: #6d28d9;
-  border-color: #ddd6fe;
+  background: #e0f2fe;
+  color: #0369a1;
+  border-color: #7dd3fc;
 }
 /* bkz. "SERP UI Refactoring, IBAN Bypass & Multi-Despatch Invoicing Architecture" master
  * prompt bölüm 1 - "Hizalama ve Oran Standartı": 5 rapor filtre barı (Rapor 1/2/3 Satış +
@@ -651,13 +660,13 @@ select:disabled {
  * rozetleri eskiden HEPSİ tek, nötr `.status-default` ile aynı gri renkteydi; referans bu
  * kolonu (görselde "FATURA TİPİ" olarak adlandırılmış olsa da içerik BİREBİR bu kolonun
  * gerçek değerleri: "TİCARİ FATURA"/"TEMEL FATURA"/"E-ARŞİV FATURA") deger-bazli renklendirip
- * gosteriyordu (mavi/mor/amber). `.doc-type-badge-return`'un (madde 90) AYNI mor tonuyla
+ * gosteriyordu (mavi/mor/amber). `.doc-type-badge-return`'un (madde 90) AYNI tonla
  * tutarli yeni bir `.status-badge-*` varyanti eklendi (bkz. InvoiceListPage.tsx'teki
- * invoiceProfileBadgeClass). */
+ * invoiceProfileBadgeClass) - bkz. kullanıcı talebi, ikisi de artık AYNI sky-mavi tonda. */
 .status-badge-purple {
-  background: #f5f3ff;
-  color: #6d28d9;
-  border-color: #ddd6fe;
+  background: #e0f2fe;
+  color: #0369a1;
+  border-color: #7dd3fc;
 }
 /* bkz. PROGRESS madde 124 bölüm 3 - Yevmiye Fişi "Kapanış Fişi" rozeti (soft turuncu); amber'den
  * (Hammadde / e-Arşiv) ayrı, daha turuncu bir ton. */
@@ -733,7 +742,7 @@ select:disabled {
 
 /* bkz. PROGRESS madde 144/1 - Yaşlandırma raporlarındaki tıklanabilir tutar/bakiye hücreleri.
  * Kullanıcı bunların tıklanınca detay modalı açtığını göremiyordu; Yevmiye Fiş No badge'iyle
- * (`.doc-number-badge`) aynı açık-mavi/mor rounded-badge dilini kullanır ama sayısal hücre için
+ * (`.doc-number-badge`) aynı açık-mavi rounded-badge dilini kullanır ama sayısal hücre için
  * sağ hizalıdır. `.amount-badge-danger` 90+ gün / yüksek risk grubu için. */
 .amount-badge {
   display: inline-flex;
@@ -741,10 +750,10 @@ select:disabled {
   justify-content: flex-end;
   min-width: 4.5rem;
   padding: 0.12rem 0.5rem;
-  border: 1px solid #ddd6fe;
+  border: 1px solid #93c5fd;
   border-radius: 999px;
-  background: #f5f3ff;
-  color: #5b21b6;
+  background: #eff6ff;
+  color: #1d4ed8;
   font-weight: 600;
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
@@ -752,10 +761,10 @@ select:disabled {
   transition: background-color 0.12s, border-color 0.12s, color 0.12s, box-shadow 0.12s;
 }
 .amount-badge:hover {
-  background: #ede9fe;
-  border-color: #c4b5fd;
-  color: #4c1d95;
-  box-shadow: 0 1px 3px rgba(91, 33, 182, 0.18);
+  background: #dbeafe;
+  border-color: #60a5fa;
+  color: #1e3a8a;
+  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.18);
 }
 .amount-badge:disabled {
   cursor: default;
@@ -1074,8 +1083,8 @@ select:disabled {
 }
 .sidebar-collapse-btn:hover {
   color: var(--color-text);
-  border-color: #a5b4fc;
-  background: #eef2ff;
+  border-color: #93c5fd;
+  background: #eff6ff;
 }
 .sidebar-collapsed .sidebar-collapse-btn {
   padding: 0.5rem;
@@ -1111,7 +1120,7 @@ select:disabled {
   justify-content: center;
   background: var(--gradient-brand);
   color: white;
-  box-shadow: 0 0 14px rgba(99, 102, 241, 0.35);
+  box-shadow: 0 0 14px rgba(37, 99, 235, 0.35);
 }
 .sidebar-brand-text {
   font-weight: 800;
@@ -1203,13 +1212,13 @@ select:disabled {
 }
 /* bkz. GÖREV bölüm 4.B "Alt Modül Girintisi & Dikey Kılavuz Çizgisi" - açılan akordiyonun
  * alt elemanları sağa girintili VE solunda hiyerarşiyi belli eden ince bir dikey çizgi
- * var (indigo-100 tonunda, marka rengiyle TUTARLI bir vurgu). */
+ * var (blue-100 tonunda, marka rengiyle TUTARLI bir vurgu). */
 .sidebar-subgroup-items {
   display: flex;
   flex-direction: column;
   margin-left: 0.85rem;
   padding-left: 0.5rem;
-  border-left: 2px solid #e0e7ff;
+  border-left: 2px solid #dbeafe;
 }
 .sidebar-subgroup-items a {
   padding-left: 0.6rem;
@@ -1256,8 +1265,8 @@ select:disabled {
   transition: background-color 0.15s, color 0.15s;
 }
 .sidebar a:hover .sidebar-link-icon {
-  background: #e0e7ff;
-  color: #4f46e5;
+  background: #dbeafe;
+  color: #2563eb;
 }
 /* bkz. referans görsel + kullanıcı geri bildirimi ("aynı tonda hem aynı palette") -
  * aktif ikon chip'i, VertiCore logosundaki (`.sidebar-brand-mark`) AYNI paylaşılan
@@ -2154,7 +2163,7 @@ tbody tr:last-child td {
  * (`text-indigo-600 hover:bg-indigo-50 p-2 rounded-lg` / `text-red-600 hover:bg-red-50
  * p-2 rounded-lg`) bu projenin (Tailwind KULLANMAYAN) CSS custom-property sistemine
  * çevirisi - `.icon-btn`in DAHA BÜYÜK (p-2/rounded-lg'ye yakın) bir varyantı, renkli
- * (Düzenle=indigo, İşten Çıkar=kırmızı, Aktifleştir=yeşil) hover arka planlarıyla. */
+ * (Düzenle=mavi, İşten Çıkar=kırmızı, Aktifleştir=yeşil) hover arka planlarıyla. */
 .icon-btn-lg {
   display: inline-flex;
   align-items: center;
@@ -2167,10 +2176,10 @@ tbody tr:last-child td {
   flex-shrink: 0;
 }
 .icon-btn-edit {
-  color: #4f46e5;
+  color: #2563eb;
 }
 .icon-btn-edit:hover {
-  background: #eef2ff;
+  background: #eff6ff;
 }
 .icon-btn-danger {
   color: #dc2626;
@@ -2410,7 +2419,7 @@ tbody tr:last-child td {
   max-width: 160px;
 }
 .data-table-filter-select:hover {
-  border-color: #a5b4fc;
+  border-color: #93c5fd;
 }
 .data-table-filter-chip {
   display: inline-flex;
@@ -2877,13 +2886,13 @@ tbody tr:last-child td {
 }
 .data-table-page-btn-primary {
   background: var(--gradient-brand);
-  border-color: #4338ca;
+  border-color: #1d4ed8;
   color: white;
   box-shadow: var(--shadow-brand-glow);
 }
 .data-table-page-btn-primary:hover:not(:disabled) {
   background: var(--gradient-brand-hover);
-  border-color: #4338ca;
+  border-color: #1d4ed8;
 }
 .data-table-page-btn:disabled {
   opacity: 0.45;
@@ -3512,9 +3521,10 @@ tbody tr:last-child td {
 }
 /* bkz. GÖREV bölüm 3.B "BOOLEAN -> Mor Toggle Switch (bg-purple-600)" - `.switch` (madde 99'da
  * eklendi, Yevmiye Otomasyonu'nun Aktif/Pasif anahtarı için) yeşil dolar; parametre kartlarında
- * GÖREV'in AÇIKÇA istediği mor tonu için ayrı bir modifier. */
+ * GÖREV'in AÇIKÇA istediği ayrı bir modifier - bkz. kullanıcı talebi, artık ana `--color-primary`
+ * mavisinden ayırt edilebilir bir sky-mavi tonu (`.switch`in yeşilinden ve birincil maviden ayrı). */
 .switch-purple input:checked + .switch-slider {
-  background: #9333ea;
+  background: #0284c7;
 }
 
 /* bkz. GÖREV bölüm 2.A (madde 45) - Asenkron Sistem Barkodu durum rozeti (ProductBarcodeManager.tsx). */
@@ -4427,7 +4437,7 @@ tbody tr:last-child td {
 .doc-footer-row.grand {
   font-size: 1.15rem;
   font-weight: 700;
-  color: var(--color-primary, #4f46e5);
+  color: var(--color-primary, #2563eb);
   padding-top: 0.35rem;
   border-top: 2px solid var(--color-border, #e2e8f0);
   margin-top: 0.15rem;
@@ -4525,7 +4535,7 @@ tbody tr:last-child td {
 }
 .pill-tab-active {
   background: var(--color-surface, #fff);
-  color: var(--color-primary, #7c3aed);
+  color: var(--color-primary, #2563eb);
   border-color: var(--color-border, #e2e8f0);
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
 }
@@ -4539,7 +4549,7 @@ tbody tr:last-child td {
   color: var(--color-text-muted, #64748b);
 }
 .pill-tab-active .pill-tab-count {
-  background: var(--color-primary, #7c3aed);
+  background: var(--color-primary, #2563eb);
   color: #fff;
 }
 

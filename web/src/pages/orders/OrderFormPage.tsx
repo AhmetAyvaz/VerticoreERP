@@ -658,7 +658,7 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                         <td><input value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} disabled={readOnly || productLocked} style={{ width: '60px' }} /></td>
                         <td style={{ textAlign: 'right' }}>{p ? qty(p.currentStock) : '-'}</td>
                         <td style={{ textAlign: 'right' }}>{p ? qty(p.qtyReserved) : '-'}</td>
-                        <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--color-primary, #7C3AED)' }}>
+                        <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--color-primary, #2563eb)' }}>
                           {p ? qty(available(p)) : '-'}
                         </td>
                         {kind === 'PURCHASE' && <td style={{ textAlign: 'right' }}>{p ? qty(p.qtyOnWay) : '-'}</td>}

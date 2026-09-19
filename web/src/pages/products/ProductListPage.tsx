@@ -156,7 +156,7 @@ export function ProductListPage() {
         const avail = (p.currentStock ?? 0) - (p.qtyReserved ?? 0)
         const critical = (p.criticalStockLevel ?? 0) > 0 && avail < (p.criticalStockLevel ?? 0)
         return (
-          <span className={critical ? 'status-badge status-cancelled' : ''} style={{ fontWeight: 700, color: critical ? undefined : 'var(--color-primary, #7C3AED)' }}>
+          <span className={critical ? 'status-badge status-cancelled' : ''} style={{ fontWeight: 700, color: critical ? undefined : 'var(--color-primary, #2563eb)' }}>
             {avail.toLocaleString('tr-TR', { maximumFractionDigits: 3 })}
           </span>
         )

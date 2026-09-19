@@ -76,7 +76,7 @@ export function LinkedDocumentsModal({ steps, onClose }: { steps: TraceStep[]; o
                     width: '100%',
                     padding: '0.6rem 0.8rem',
                     borderRadius: 'var(--radius-md, 8px)',
-                    border: step.current ? '2px solid var(--color-primary, #4f46e5)' : '1px solid var(--color-border)',
+                    border: step.current ? '2px solid var(--color-primary, #2563eb)' : '1px solid var(--color-border)',
                     background: step.current ? 'rgba(79, 70, 229, 0.06)' : 'var(--color-surface, #fff)',
                     cursor: 'pointer',
                     textAlign: 'left',
@@ -94,7 +94,7 @@ export function LinkedDocumentsModal({ steps, onClose }: { steps: TraceStep[]; o
                     width: '100%',
                     padding: '0.6rem 0.8rem',
                     borderRadius: 'var(--radius-md, 8px)',
-                    border: step.current ? '2px solid var(--color-primary, #4f46e5)' : '1px solid var(--color-border)',
+                    border: step.current ? '2px solid var(--color-primary, #2563eb)' : '1px solid var(--color-border)',
                     background: step.current ? 'rgba(79, 70, 229, 0.06)' : 'var(--color-surface, #fff)',
                   }}
                 >

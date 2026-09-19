@@ -332,7 +332,7 @@ export function EdefterPage() {
       />
 
       {fy && !fy.edefterEnabled && (
-        <div className="card" style={{ borderLeft: '4px solid var(--color-primary, #4f46e5)' }}>
+        <div className="card" style={{ borderLeft: '4px solid var(--color-primary, #2563eb)' }}>
           <p style={{ margin: 0 }}>
             Bu mali yıl için e-Defter henüz etkinleştirilmedi. Etkinleştirildiğinde <strong>12 aylık</strong> e-Defter
             dönemi oluşturulur (yükleme tercihi: aylık).
@@ -359,7 +359,7 @@ export function EdefterPage() {
                   textAlign: 'left',
                   padding: '0.65rem',
                   cursor: 'pointer',
-                  border: p.id === selectedId ? '2px solid var(--color-primary, #4f46e5)' : '1px solid var(--color-border)',
+                  border: p.id === selectedId ? '2px solid var(--color-primary, #2563eb)' : '1px solid var(--color-border)',
                 }}
               >
                 <div style={{ fontWeight: 700, fontSize: '0.85rem' }}>{MONTHS[p.periodMonth - 1]}</div>

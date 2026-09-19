@@ -425,8 +425,8 @@ function TemplateStudioTab({ onChanged }: { onChanged: () => void }) {
                     border: 'none',
                     cursor: 'pointer',
                     fontSize: '0.83rem',
-                    background: selectedKey === t.key ? 'var(--color-primary-bg-soft, #ede9fe)' : 'transparent',
-                    color: selectedKey === t.key ? 'var(--color-primary, #6d28d9)' : 'inherit',
+                    background: selectedKey === t.key ? 'var(--color-primary-bg-soft, #eff6ff)' : 'transparent',
+                    color: selectedKey === t.key ? 'var(--color-primary, #2563eb)' : 'inherit',
                     fontWeight: selectedKey === t.key ? 700 : 400,
                   }}
                 >

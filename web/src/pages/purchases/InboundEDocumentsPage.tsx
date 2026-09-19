@@ -87,8 +87,8 @@ const STATUS_LABEL: Record<InboundEDocument['status'], string> = {
 const STATUS_COLOR: Record<InboundEDocument['status'], string> = {
   NEW: '#2563eb',
   MATCHED: '#0891b2',
-  MATCH_CANDIDATE: '#a21caf',
-  AUTO_DRAFTED: '#7c3aed',
+  MATCH_CANDIDATE: '#0ea5e9',
+  AUTO_DRAFTED: '#1e3a8a',
   SEALED: '#0d9488',
   IMPORTED: '#16a34a',
   REJECTED: '#dc2626',
@@ -304,7 +304,7 @@ export function InboundEDocumentsPage() {
               </button>
             )}
             {r.status === 'MATCH_CANDIDATE' && (
-              <button type="button" title="🔗 Mühürle" onClick={() => setSealTarget(r)} style={{ color: '#a21caf' }}>
+              <button type="button" title="🔗 Mühürle" onClick={() => setSealTarget(r)} style={{ color: '#0ea5e9' }}>
                 <Lock size={15} />
               </button>
             )}

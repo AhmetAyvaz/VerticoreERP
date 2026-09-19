@@ -10,7 +10,7 @@ import { todayLocalDate } from '../../utils/date'
 import { exportRowsAsCsv, formatMoney } from '../../utils/reportExport'
 import { DateField } from '../../components/DateField'
 
-const CHART_COLORS = ['#4f46e5', '#2563eb', '#16a34a', '#ca8a04', '#dc2626', '#0891b2', '#c2410c', '#9333ea']
+const CHART_COLORS = ['#1e3a8a', '#2563eb', '#16a34a', '#ca8a04', '#dc2626', '#0891b2', '#c2410c', '#0ea5e9']
 const safePct = (n: unknown) => (Number.isFinite(Number(n)) ? Number(n) : 0)
 const ABC_BADGE: Record<string, string> = { A: 'status-badge-green', B: 'status-badge-amber', C: 'status-badge-gray' }
 
@@ -312,7 +312,7 @@ export function B2bSalesAnalysisPage() {
                 <XAxis type="number" fontSize={11} tickFormatter={(v) => formatMoney(Number(v))} />
                 <YAxis type="category" dataKey="label" fontSize={11} width={110} />
                 <Tooltip formatter={(value) => `${formatMoney(Number(value))} ${data?.currency ?? ''}`} />
-                <Bar dataKey="netRevenue" fill="#4f46e5" name="Net Ciro" />
+                <Bar dataKey="netRevenue" fill="#2563eb" name="Net Ciro" />
               </BarChart>
             </ResponsiveContainer>
           </div>

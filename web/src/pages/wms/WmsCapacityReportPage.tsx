@@ -33,7 +33,7 @@ export function WmsCapacityReportPage() {
       render: (r) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           <div style={{ flex: 1, height: '8px', background: 'var(--color-border)', borderRadius: '4px', overflow: 'hidden' }}>
-            <div style={{ width: `${Math.min(r.occupancyPct, 100)}%`, height: '100%', background: 'var(--color-primary, #7C3AED)' }} />
+            <div style={{ width: `${Math.min(r.occupancyPct, 100)}%`, height: '100%', background: 'var(--color-primary, #2563eb)' }} />
           </div>
           <span>%{r.occupancyPct}</span>
         </div>

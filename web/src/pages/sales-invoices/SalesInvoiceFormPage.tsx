@@ -1492,7 +1492,7 @@ export function SalesInvoiceFormPage() {
                   disabled={isReadOnly} style={{ width: '100px', textAlign: 'right' }} />
               </label>
               {basketCampaignDiscount > 0 && (
-                <div className="doc-footer-row" style={{ color: 'var(--color-primary, #7c3aed)' }}>
+                <div className="doc-footer-row" style={{ color: 'var(--color-primary, #2563eb)' }}>
                   <span>🎁 Sepet Kampanya İndirimi (−)</span>
                   <span>{money(basketCampaignDiscount)}</span>
                 </div>

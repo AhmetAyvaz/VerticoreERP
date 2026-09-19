@@ -35,7 +35,7 @@ export function LineNotePopover({
         className="icon-btn"
         title={has ? `Satır notu: ${value}` : 'Satır notu ekle'}
         onClick={() => setOpen((o) => !o)}
-        style={{ color: has ? 'var(--color-primary, #4F46E5)' : undefined }}
+        style={{ color: has ? 'var(--color-primary, #2563eb)' : undefined }}
       >
         <MessageSquare size={15} fill={has ? 'currentColor' : 'none'} />
       </button>

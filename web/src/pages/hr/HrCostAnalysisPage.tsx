@@ -28,7 +28,7 @@ function presetRange(preset: Preset): { from: string; to: string } {
   }
 }
 
-const PIE_COLORS = ['#7c3aed', '#2563eb', '#16a34a', '#ca8a04', '#dc2626', '#0891b2', '#c2410c', '#9333ea']
+const PIE_COLORS = ['#1e3a8a', '#2563eb', '#16a34a', '#ca8a04', '#dc2626', '#0891b2', '#c2410c', '#0ea5e9']
 
 /**
  * bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ..." master prompt bölüm 3.D (Personel Maliyet & Departman
@@ -248,7 +248,7 @@ export function HrCostAnalysisPage() {
                 <XAxis dataKey="month" fontSize={12} />
                 <YAxis fontSize={12} />
                 <Tooltip formatter={(value) => `${formatMoney(Number(value))} TRY`} />
-                <Line type="monotone" dataKey="totalEmployerCost" stroke="#7c3aed" strokeWidth={2} name="Isveren Maliyeti" />
+                <Line type="monotone" dataKey="totalEmployerCost" stroke="#2563eb" strokeWidth={2} name="Isveren Maliyeti" />
               </LineChart>
             </ResponsiveContainer>
           </div>

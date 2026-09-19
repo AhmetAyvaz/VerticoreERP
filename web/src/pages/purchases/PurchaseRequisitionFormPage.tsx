@@ -262,7 +262,7 @@ export function PurchaseRequisitionFormPage() {
                         </td>
                         <td><input value={l.unit} disabled readOnly style={{ width: '64px' }} /></td>
                         <td style={{ textAlign: 'right' }}>{p ? (Number(p.currentStock) || 0) : '-'}</td>
-                        <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--color-primary, #7C3AED)' }}>
+                        <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--color-primary, #2563eb)' }}>
                           {p ? available(p) : '-'}
                         </td>
                         <td>

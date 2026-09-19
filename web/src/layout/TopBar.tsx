@@ -291,7 +291,7 @@ const NOTIF_ICON_BY_TYPE: Record<NotificationType, { Icon: typeof CheckCircle2; 
   success: { Icon: CheckCircle2, color: '#059669' },
   error: { Icon: XCircle, color: '#e11d48' },
   warning: { Icon: AlertTriangle, color: '#d97706' },
-  info: { Icon: Info, color: '#9333ea' },
+  info: { Icon: Info, color: '#2563eb' },
 }
 
 /** bkz. GÖREV bölüm 3 "Açılır Menü İşlevleri" - bildirime tıklandığında isRead: true olur. */
@@ -309,7 +309,7 @@ function NotificationRow({ notification, onRead }: { notification: { id: string;
         <span style={{ fontWeight: notification.isRead ? 500 : 700 }}>{notification.title}</span>
         <span style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', wordBreak: 'break-word' }}>{notification.message}</span>
       </span>
-      {!notification.isRead && <span style={{ marginLeft: 'auto', width: '7px', height: '7px', borderRadius: '50%', background: '#9333ea', flexShrink: 0, marginTop: '0.3rem' }} />}
+      {!notification.isRead && <span style={{ marginLeft: 'auto', width: '7px', height: '7px', borderRadius: '50%', background: '#2563eb', flexShrink: 0, marginTop: '0.3rem' }} />}
     </button>
   )
 }

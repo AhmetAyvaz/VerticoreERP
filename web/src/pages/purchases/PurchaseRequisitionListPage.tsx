@@ -170,7 +170,7 @@ export function PurchaseRequisitionListPage() {
                 title="Siparişe Dönüştür"
                 onClick={() => navigate(`/purchases/orders/new?fromRequisition=${r.id}`)}
               >
-                <ShoppingCart size={16} color="#7c3aed" />
+                <ShoppingCart size={16} color="#0369a1" />
               </button>
             )}
             {r.status === 'REJECTED' && (

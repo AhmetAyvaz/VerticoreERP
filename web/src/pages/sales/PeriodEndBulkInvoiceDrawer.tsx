@@ -84,7 +84,7 @@ export function PeriodEndBulkInvoiceDrawer({ onClose, onDone }: { onClose: () =>
       onClose={onClose}
       width="1100px"
       headerActions={
-        <span className="status-badge" style={{ background: '#4f46e5', color: '#fff' }}>
+        <span className="status-badge" style={{ background: '#2563eb', color: '#fff' }}>
           📊 {selectedGroups.length} Cari / Depo Grubu | {noteCount} İrsaliye Seçili
         </span>
       }

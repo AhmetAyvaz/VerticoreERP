@@ -42,7 +42,7 @@ const STYLE_BY_TYPE: Record<NotificationType, { stripe: string; iconColor: strin
   success: { stripe: '#10b981', iconColor: '#059669', Icon: CheckCircle2 },
   error: { stripe: '#f43f5e', iconColor: '#e11d48', Icon: XCircle },
   warning: { stripe: '#f59e0b', iconColor: '#d97706', Icon: AlertTriangle },
-  info: { stripe: '#a855f7', iconColor: '#9333ea', Icon: Info },
+  info: { stripe: '#60a5fa', iconColor: '#2563eb', Icon: Info },
 }
 
 function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: () => void }) {

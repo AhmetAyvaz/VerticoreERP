@@ -495,7 +495,7 @@ function SimLineResultCell({ result, vatRate }: { result?: CampaignSimulationLin
   const fmt = (n: number) => n.toLocaleString('tr-TR', { minimumFractionDigits: 2 })
   return (
     <div style={{ fontSize: '0.82rem' }}>
-      <div style={{ fontWeight: 700, color: 'var(--color-primary, #7c3aed)' }}>
+      <div style={{ fontWeight: 700, color: 'var(--color-primary, #2563eb)' }}>
         {fmt(base)} → {fmt(final)}
       </div>
       {discount > 0 && (
