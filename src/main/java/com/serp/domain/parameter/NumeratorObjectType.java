@@ -56,5 +56,7 @@ public enum NumeratorObjectType {
     WMS_OUTBOUND,
     /** Müşteri/Tedarikçi Grup No (ekranlarda görünen kimlik, Grup Adı'ndan ayrı) - `PartyGroupService.create()`'te üretilir. */
     CUSTOMER_GROUP_CODE,
-    SUPPLIER_GROUP_CODE
+    SUPPLIER_GROUP_CODE,
+    /** Ürün Tipi Kodu (UT-0001) - `ProductTypeService.create()`'te üretilir; `products.product_type` bu koda bağlıdır, değişmez. */
+    PRODUCT_TYPE_CODE
 }

@@ -50,12 +50,15 @@ public class FieldDefinitionValidationService {
     private final MasterDataItemRepository masterDataItemRepository;
     private final PartyGroupRepository partyGroupRepository;
     private final CategoryRepository categoryRepository;
+    private final com.serp.repository.ProductTypeRepository productTypeRepository;
 
     public FieldDefinitionValidationService(
             FieldDefinitionRepository fieldDefinitionRepository,
             MasterDataItemRepository masterDataItemRepository,
             PartyGroupRepository partyGroupRepository,
-            CategoryRepository categoryRepository) {
+            CategoryRepository categoryRepository,
+            com.serp.repository.ProductTypeRepository productTypeRepository) {
+        this.productTypeRepository = productTypeRepository;
         this.fieldDefinitionRepository = fieldDefinitionRepository;
         this.masterDataItemRepository = masterDataItemRepository;
         this.partyGroupRepository = partyGroupRepository;
@@ -188,6 +191,8 @@ public class FieldDefinitionValidationService {
     private static final String MASTER_DATA_PREFIX = "MASTER:";
     private static final String PARTY_GROUP_PREFIX = "PARTY_GROUP:";
     private static final String CATEGORY_PREFIX = "CATEGORY:";
+    /** Ürün Tip Listesi (product_types.code) - kullanıcı tanımlı tipler sabit listeyle reddedilmesin. */
+    private static final String PRODUCT_TYPE_PREFIX = "PRODUCT_TYPE:";
 
     /**
      * bkz. PROGRESS.md madde 34 - KDV orani/Birim gibi sayisal alanlar da artik
@@ -222,6 +227,14 @@ public class FieldDefinitionValidationService {
                     .findByIdAndCompanyIdAndPartyTypeAndIsDeletedFalse(id, companyId, PartyType.valueOf(partyType))
                     .isPresent();
             if (!exists) {
+                throw new IllegalArgumentException(f.getFieldLabel() + " gecerli bir secenek olmalidir");
+            }
+            return;
+        }
+
+        if (f.getDropdownOptions().startsWith(PRODUCT_TYPE_PREFIX)) {
+            // Pasif tip de geçerlidir (mevcut ürünün tipi sonradan pasife alınabilir); silinmiş olmamalı.
+            if (!productTypeRepository.existsByCompanyIdAndCodeIgnoreCaseAndIsDeletedFalse(companyId, value)) {
                 throw new IllegalArgumentException(f.getFieldLabel() + " gecerli bir secenek olmalidir");
             }
             return;

@@ -63,6 +63,7 @@ public class StockMovementController {
     private final SupplierRepository supplierRepository;
     private final PosReceiptRepository posReceiptRepository;
     private final com.serp.repository.WarehouseStockRepository warehouseStockRepository;
+    private final com.serp.repository.ProductTypeRepository productTypeRepository;
 
     public StockMovementController(
             StockMovementRepository stockMovementRepository,
@@ -77,7 +78,9 @@ public class StockMovementController {
             CustomerRepository customerRepository,
             SupplierRepository supplierRepository,
             PosReceiptRepository posReceiptRepository,
-            com.serp.repository.WarehouseStockRepository warehouseStockRepository) {
+            com.serp.repository.WarehouseStockRepository warehouseStockRepository,
+            com.serp.repository.ProductTypeRepository productTypeRepository) {
+        this.productTypeRepository = productTypeRepository;
         this.warehouseStockRepository = warehouseStockRepository;
         this.posReceiptRepository = posReceiptRepository;
         this.stockMovementRepository = stockMovementRepository;
@@ -171,7 +174,9 @@ public class StockMovementController {
             Product product = productRepository
                     .findById(line.getProductId())
                     .orElseThrow(() -> new IllegalArgumentException("Urun bulunamadi: id=" + line.getProductId()));
-            if ("HIZMET".equals(product.getProductType())) {
+            if (product.getProductType() != null
+                    && productTypeRepository.existsByCompanyIdAndCodeIgnoreCaseAndIsServiceTrueAndIsDeletedFalse(
+                            companyId, product.getProductType())) {
                 throw new BusinessRuleViolationException(
                         product.getProductName() + " bir Hizmet urunudur, stok acilis fisine dahil edilemez.");
             }

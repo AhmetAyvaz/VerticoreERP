@@ -1,6 +1,7 @@
 package com.serp.service;
 
 import com.serp.domain.inventory.ProductType;
+import com.serp.domain.parameter.NumeratorObjectType;
 import com.serp.repository.ProductRepository;
 import com.serp.repository.ProductTypeRepository;
 import com.serp.web.dto.ProductTypeDto;
@@ -20,10 +21,15 @@ public class ProductTypeService {
 
     private final ProductTypeRepository repository;
     private final ProductRepository productRepository;
+    private final DocumentNumberGenerator documentNumberGenerator;
 
-    public ProductTypeService(ProductTypeRepository repository, ProductRepository productRepository) {
+    public ProductTypeService(
+            ProductTypeRepository repository,
+            ProductRepository productRepository,
+            DocumentNumberGenerator documentNumberGenerator) {
         this.repository = repository;
         this.productRepository = productRepository;
+        this.documentNumberGenerator = documentNumberGenerator;
     }
 
     /** Tanım ekranı - aktif + pasif hepsi. */
@@ -43,10 +49,8 @@ public class ProductTypeService {
     @Transactional
     public ProductTypeDto create(Long companyId, ProductTypeDto request) {
         String name = requireName(request);
-        String code = resolveCode(request.getCode(), name);
-        if (repository.existsByCompanyIdAndCodeIgnoreCaseAndIsDeletedFalse(companyId, code)) {
-            throw new BusinessRuleViolationException("Bu kod ile bir ürün tipi zaten mevcut: " + code);
-        }
+        // Ürün Tipi Kodu otomatik üretilir (Numaratör Yönetimi > PRODUCT_TYPE_CODE); istekteki kod yok sayılır.
+        String code = generateCode(companyId);
         if (repository.existsByCompanyIdAndNameIgnoreCaseAndIsDeletedFalse(companyId, name)) {
             throw new BusinessRuleViolationException("Bu isimde bir ürün tipi zaten mevcut: " + name);
         }
@@ -74,25 +78,8 @@ public class ProductTypeService {
                 && repository.existsByCompanyIdAndNameIgnoreCaseAndIsDeletedFalse(companyId, name)) {
             throw new BusinessRuleViolationException("Bu isimde bir ürün tipi zaten mevcut: " + name);
         }
-        // bkz. sınıf yorumu - `code` ürün kartlarındaki `products.product_type` ile eşleştiğinden,
-        // çekirdek (is_system) tiplerin kodu ASLA değiştirilemez; diğerlerinde de yalnızca hiç
-        // ürün bağlı değilse değiştirilebilir (aksi halde mevcut ürünler "tipsiz" kalırdı).
-        if (request.getCode() != null && !request.getCode().isBlank()) {
-            String newCode = request.getCode().trim();
-            if (!newCode.equalsIgnoreCase(t.getCode())) {
-                if (Boolean.TRUE.equals(t.getIsSystem())) {
-                    throw new BusinessRuleViolationException("Çekirdek ürün tipinin kodu değiştirilemez: " + t.getCode());
-                }
-                if (productRepository.existsByCompanyIdAndProductTypeAndIsDeletedFalse(companyId, t.getCode())) {
-                    throw new BusinessRuleViolationException(
-                            "Bu tipe bağlı ürünler olduğundan kod değiştirilemez (önce ürünlerin tipini değiştirin).");
-                }
-                if (repository.existsByCompanyIdAndCodeIgnoreCaseAndIsDeletedFalse(companyId, newCode)) {
-                    throw new BusinessRuleViolationException("Bu kod ile bir ürün tipi zaten mevcut: " + newCode);
-                }
-                t.setCode(newCode);
-            }
-        }
+        // `code` ürün kartlarındaki `products.product_type` ile eşleştiğinden ve otomatik üretildiğinden
+        // DEĞİŞTİRİLEMEZ; istekteki kod yok sayılır.
         t.setName(name);
         t.setDescription(trimToNull(request.getDescription()));
         if (request.getSortOrder() != null) {
@@ -157,18 +144,16 @@ public class ProductTypeService {
         return request.getName().trim();
     }
 
-    /** Kod boşsa ad'dan türetilir: "Ticari Mal" -> "TICARI_MAL". */
-    private String resolveCode(String code, String name) {
-        String base = (code != null && !code.isBlank()) ? code : name;
-        String normalized = java.text.Normalizer.normalize(base, java.text.Normalizer.Form.NFD)
-                .replaceAll("\\p{M}", "")
-                .toUpperCase()
-                .replaceAll("[^A-Z0-9]+", "_")
-                .replaceAll("^_+|_+$", "");
-        if (normalized.isBlank()) {
-            throw new IllegalArgumentException("Geçerli bir kod türetilemedi, lütfen Kod alanını doldurun.");
+    /** Numaratörden bir sonraki Ürün Tipi Kodu; eski (elle girilmiş) bir kodla çakışırsa bir sonrakine geçer. */
+    private String generateCode(Long companyId) {
+        for (int i = 0; i < 20; i++) {
+            String code = documentNumberGenerator.generate(
+                    companyId, NumeratorObjectType.PRODUCT_TYPE_CODE, null, "UT", "PRODUCT_TYPE_CODE");
+            if (!repository.existsByCompanyIdAndCodeIgnoreCaseAndIsDeletedFalse(companyId, code)) {
+                return code;
+            }
         }
-        return normalized.length() > 30 ? normalized.substring(0, 30) : normalized;
+        throw new BusinessRuleViolationException("Benzersiz bir Ürün Tipi Kodu üretilemedi.");
     }
 
     private String trimToNull(String s) {

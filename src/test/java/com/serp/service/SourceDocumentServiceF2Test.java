@@ -41,6 +41,7 @@ class SourceDocumentServiceF2Test {
     @Autowired SalesOfferRepository salesOfferRepository;
     @Autowired CustomerRepository customerRepository;
     @Autowired ProductRepository productRepository;
+    @Autowired com.serp.repository.ProductTypeRepository productTypeRepository;
     @Autowired PurchaseOrderRepository purchaseOrderRepository;
     @Autowired SupplierRepository supplierRepository;
     @Autowired ExchangeRateRepository exchangeRateRepository;
@@ -270,7 +271,14 @@ class SourceDocumentServiceF2Test {
         Supplier s = supplier("SD-PO5");
         Product physical = product("SDP-PO5-MAL");
         Product serviceProduct = product("SDP-PO5-HIZ");
-        serviceProduct.setProductType("HIZMET");
+        // Hizmet davranışı artık sabit "HIZMET" koduna değil, tipin is_service bayrağına bağlı.
+        com.serp.domain.inventory.ProductType serviceType = new com.serp.domain.inventory.ProductType();
+        serviceType.setCompanyId(COMPANY);
+        serviceType.setCode("TST-SVC-F2");
+        serviceType.setName("Test Hizmet F2");
+        serviceType.setIsService(true);
+        productTypeRepository.save(serviceType);
+        serviceProduct.setProductType("TST-SVC-F2");
         productRepository.save(serviceProduct);
 
         PurchaseOrder o = new PurchaseOrder();

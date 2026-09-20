@@ -22,4 +22,7 @@ public interface ProductTypeRepository extends JpaRepository<ProductType, Long> 
 
     /** bkz. PROGRESS madde 125 bölüm 1 - stok hareket muafiyeti + kritik stok alarm dışlaması. */
     List<ProductType> findByCompanyIdAndIsServiceTrueAndIsDeletedFalse(Long companyId);
+
+    /** Ürün tipi kodunun "Hizmet Ürünü (Stok Takibi Yapılmaz)" işaretli olup olmadığı - sabit "HIZMET" kod kontrollerinin yerini alır. */
+    boolean existsByCompanyIdAndCodeIgnoreCaseAndIsServiceTrueAndIsDeletedFalse(Long companyId, String code);
 }

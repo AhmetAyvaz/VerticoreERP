@@ -62,6 +62,7 @@ class ProcurementDocumentMatchingEndToEndTest {
     @Autowired DeliveryNoteRepository deliveryNoteRepository;
     @Autowired SupplierRepository supplierRepository;
     @Autowired ProductRepository productRepository;
+    @Autowired com.serp.repository.ProductTypeRepository productTypeRepository;
     @Autowired WarehouseRepository warehouseRepository;
     @Autowired UserRepository userRepository;
 
@@ -70,7 +71,14 @@ class ProcurementDocumentMatchingEndToEndTest {
         Supplier supplier = persistSupplier("TED-E2E-1");
         Product physical = persistProduct("URN-E2E-MAL");
         Product service = persistProduct("URN-E2E-HIZ");
-        service.setProductType("HIZMET");
+        // Hizmet davranışı artık sabit "HIZMET" koduna değil, tipin is_service bayrağına bağlı.
+        com.serp.domain.inventory.ProductType serviceType = new com.serp.domain.inventory.ProductType();
+        serviceType.setCompanyId(COMPANY);
+        serviceType.setCode("TST-SVC-E2E");
+        serviceType.setName("Test Hizmet E2E");
+        serviceType.setIsService(true);
+        productTypeRepository.save(serviceType);
+        service.setProductType("TST-SVC-E2E");
         productRepository.save(service);
         Warehouse warehouse = persistWarehouse();
         Long userId = persistUser("e2e.user");

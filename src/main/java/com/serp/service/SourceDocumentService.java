@@ -60,13 +60,16 @@ public class SourceDocumentService {
     private final DeliveryNoteRepository deliveryNoteRepository;
     private final ProductRepository productRepository;
     private final ExchangeRateService exchangeRateService;
+    private final com.serp.repository.ProductTypeRepository productTypeRepository;
 
     public SourceDocumentService(SalesOfferRepository salesOfferRepository,
             SalesOrderRepository salesOrderRepository,
             PurchaseOrderRepository purchaseOrderRepository,
             DeliveryNoteRepository deliveryNoteRepository,
             ProductRepository productRepository,
-            ExchangeRateService exchangeRateService) {
+            ExchangeRateService exchangeRateService,
+            com.serp.repository.ProductTypeRepository productTypeRepository) {
+        this.productTypeRepository = productTypeRepository;
         this.exchangeRateService = exchangeRateService;
         this.salesOfferRepository = salesOfferRepository;
         this.salesOrderRepository = salesOrderRepository;
@@ -489,10 +492,14 @@ public class SourceDocumentService {
         return wanted == null || wanted.isBlank() || wanted.equalsIgnoreCase(actual == null ? "TRY" : actual);
     }
 
-    /** bkz. PROGRESS madde 161 FAZ 6 - {@code products.product_type = 'HIZMET'}. Ürün henüz
-     * çözülememişse (silinmiş/bulunamayan id) güvenli taraf: HİZMET SAYILMAZ (filtrelenmez). */
-    private static boolean isService(Product p) {
-        return p != null && "HIZMET".equalsIgnoreCase(p.getProductType());
+    /** bkz. PROGRESS madde 161 FAZ 6 - ürünün tipi "Hizmet Ürünü (Stok Takibi Yapılmaz)" işaretli mi
+     * (Ürün Tip Listesi'ndeki {@code is_service}). Ürün henüz çözülememişse (silinmiş/bulunamayan id)
+     * güvenli taraf: HİZMET SAYILMAZ (filtrelenmez). */
+    private boolean isService(Product p) {
+        return p != null
+                && p.getProductType() != null
+                && productTypeRepository.existsByCompanyIdAndCodeIgnoreCaseAndIsServiceTrueAndIsDeletedFalse(
+                        p.getCompanyId(), p.getProductType());
     }
 
     private static BigDecimal nz(BigDecimal v) {

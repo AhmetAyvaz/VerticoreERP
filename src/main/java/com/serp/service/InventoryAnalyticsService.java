@@ -236,8 +236,10 @@ public class InventoryAnalyticsService {
     }
 
     private List<Product> activeProducts(Long companyId) {
+        java.util.Set<String> serviceCodes = serviceTypeCodes(companyId);
         return productRepository.findByCompanyIdAndIsDeletedFalse(companyId).stream()
-                .filter(p -> Boolean.TRUE.equals(p.getIsActive()) && !"HIZMET".equals(p.getProductType()))
+                .filter(p -> Boolean.TRUE.equals(p.getIsActive())
+                        && (p.getProductType() == null || !serviceCodes.contains(p.getProductType().toUpperCase())))
                 .toList();
     }
 

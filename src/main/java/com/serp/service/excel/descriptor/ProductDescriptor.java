@@ -44,7 +44,7 @@ public class ProductDescriptor extends AbstractExcelDescriptor implements ExcelE
         return List.of(
                 ExcelColumn.opt("Stok Kodu"),
                 ExcelColumn.req("Ürün Adı"),
-                ExcelColumn.opt("Ürün Tipi (TICARI_MAL/HAMMADDE/YARI_MAMUL/MAMUL/HIZMET)"),
+                ExcelColumn.opt("Ürün Tipi Kodu"),
                 ExcelColumn.opt("Birim"),
                 ExcelColumn.opt("Kategori (isim)"),
                 ExcelColumn.opt("Para Birimi"),
@@ -76,7 +76,7 @@ public class ProductDescriptor extends AbstractExcelDescriptor implements ExcelE
             Map<String, String> r = new LinkedHashMap<>();
             r.put("Stok Kodu", str(d.getStockCode()));
             r.put("Ürün Adı", str(d.getProductName()));
-            r.put("Ürün Tipi (TICARI_MAL/HAMMADDE/YARI_MAMUL/MAMUL/HIZMET)", str(d.getProductType()));
+            r.put("Ürün Tipi Kodu", str(d.getProductType()));
             r.put("Birim", str(d.getUnit()));
             r.put("Kategori (isim)", lookups.categoryName(companyId, d.getCategoryId()));
             r.put("Para Birimi", str(d.getCurrency()));
@@ -103,7 +103,7 @@ public class ProductDescriptor extends AbstractExcelDescriptor implements ExcelE
         ProductDto dto = new ProductDto();
         dto.setStockCode(s(row, "Stok Kodu"));
         dto.setProductName(s(row, "Ürün Adı"));
-        dto.setProductType(s(row, "Ürün Tipi (TICARI_MAL/HAMMADDE/YARI_MAMUL/MAMUL/HIZMET)"));
+        dto.setProductType(s(row, "Ürün Tipi Kodu"));
         dto.setUnit(s(row, "Birim"));
         dto.setCategoryId(lookups.categoryId(companyId, s(row, "Kategori (isim)")));
         dto.setCurrency(s(row, "Para Birimi"));

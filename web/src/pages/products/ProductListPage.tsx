@@ -18,15 +18,8 @@ import { PermissionGuard } from '../../components/PermissionGuard'
  * rotalarina yonlendirir (bkz. ProductFormPage.tsx).
  */
 // bkz. PROGRESS madde 124 bölüm 3 - "TİP" kolonu: kod yerine Türkçe ad + değer-bazlı soft renkli
-// badge (Fatura Listesi rozet temasıyla tutarlı). Seed kodları için sabit renk eşlemesi; özel
-// eklenmiş tipler nötr `.status-badge` alır.
-const PRODUCT_TYPE_BADGE_CLASS: Record<string, string> = {
-  TICARI_MAL: 'status-badge-blue',
-  HAMMADDE: 'status-badge-amber',
-  YARI_MAMUL: 'status-badge-purple',
-  MAMUL: 'status-badge-green',
-  HIZMET: 'status-badge-gray',
-}
+// badge (Fatura Listesi rozet temasıyla tutarlı). Tipler artık kullanıcı tanımlı olduğundan sabit
+// kod-renk eşlemesi yok: "Hizmet Ürünü" işaretli tipler gri, diğerleri nötr `.status-badge` alır.
 
 export function ProductListPage() {
   const [products, setProducts] = useState<Product[]>([])
@@ -124,13 +117,11 @@ export function ProductListPage() {
       header: 'Tip',
       accessor: (p) => productTypeName(p.productType),
       filterType: 'enum',
-      enumOptions: productTypes.length
-        ? productTypes.map((t) => t.name)
-        : ['Ticari Mal', 'Hammadde', 'Yarı Mamul', 'Mamul', 'Hizmet'],
+      enumOptions: productTypes.map((t) => t.name),
       width: '130px',
       render: (p) =>
         p.productType ? (
-          <span className={`status-badge ${PRODUCT_TYPE_BADGE_CLASS[p.productType] ?? ''}`}>
+          <span className={`status-badge ${isServiceProduct(p) ? 'status-badge-gray' : ''}`}>
             {productTypeName(p.productType)}
           </span>
         ) : (

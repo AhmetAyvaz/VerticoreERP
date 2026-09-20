@@ -6971,6 +6971,15 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       Numaratör Yönetimi'nden ayarlanır), değişmez; ekranlarda kimlik Grup No, Grup Adı ayrı etikettir. Teknik
       `id` ve tüm bağlantılar aynen kalır. Seed'ler numara sırasını tüketmez (yeni kurulumda ilk grup MG-0001).
 
+- [x] **Ürün Tipi Kodu (otomatik UT-0001) + seed ürün tiplerinin temizliği** — V77'nin seed ettiği 5 tip
+      (TICARI_MAL/HAMMADDE/YARI_MAMUL/MAMUL/HIZMET) V217 ile soft-delete edildi (ürün kartında kullanılan
+      tip silinmez). `product_types.code` artık `PRODUCT_TYPE_CODE` numaratöründen otomatik üretilir ve
+      değişmez (`products.product_type` bu koda bağlı olduğundan mevcut kodlar yeniden numaralanmadı).
+      Sabit `"HIZMET"` kod kontrolleri (ProductController, StockMovementController, SourceDocumentService,
+      InventoryAnalyticsService, DeliveryNoteFormPage) "Hizmet Ürünü (Stok Takibi Yapılmaz)" (`is_service`)
+      bayrağına bağlandı. Ekstra hata: ürün kartındaki `product_type` alanı sabit listeyle doğrulandığından
+      kullanıcı tanımlı tipler reddediliyordu - doğrulama `PRODUCT_TYPE:` sentinel'i ile Ürün Tip Listesi'ne taşındı.
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü

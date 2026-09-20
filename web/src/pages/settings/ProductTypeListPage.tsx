@@ -52,7 +52,7 @@ export function ProductTypeListPage() {
   }
 
   const columns: ColumnDef<ProductType>[] = [
-    { key: 'code', header: 'Kod', accessor: (t) => t.code, filterType: 'text', width: '160px' },
+    { key: 'code', header: 'Ürün Tipi Kodu', accessor: (t) => t.code, filterType: 'text', width: '160px' },
     {
       key: 'name',
       header: 'Ürün Tip Adı',
@@ -127,7 +127,6 @@ export function ProductTypeListPage() {
 
 function ProductTypeForm({ productType, onSaved }: { productType?: ProductType; onSaved: () => void }) {
   const { showNotification } = useNotification()
-  const [code, setCode] = useState(productType?.code ?? '')
   const [name, setName] = useState(productType?.name ?? '')
   const [description, setDescription] = useState(productType?.description ?? '')
   const [sortOrder, setSortOrder] = useState(String(productType?.sortOrder ?? 0))
@@ -144,7 +143,6 @@ function ProductTypeForm({ productType, onSaved }: { productType?: ProductType; 
     setSaving(true)
     try {
       const payload = {
-        code: code.trim() || undefined,
         name: name.trim(),
         description: description.trim() || undefined,
         sortOrder: Number(sortOrder) || 0,
@@ -173,13 +171,8 @@ function ProductTypeForm({ productType, onSaved }: { productType?: ProductType; 
     <form onSubmit={onSubmit}>
       <div className="form-grid-2">
         <label>
-          Kod
-          <input
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            placeholder="Boş bırakılırsa addan türetilir"
-            disabled={productType?.isSystem}
-          />
+          Ürün Tipi Kodu
+          <input value={productType?.code ?? 'Kaydedilince otomatik verilir'} disabled readOnly />
         </label>
         <label>
           Sıra No

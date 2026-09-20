@@ -37,7 +37,7 @@ export function ProductFormPage() {
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [stockCode, setStockCode] = useState('')
   const [productName, setProductName] = useState('')
-  const [productType, setProductType] = useState('TICARI_MAL')
+  const [productType, setProductType] = useState('')
   // bkz. PROGRESS madde 123 bölüm 3 - "Ürün Tipi" dropdown'ı artık "Ürün Tip Listesi" tablosundan beslenir.
   const [productTypes, setProductTypes] = useState<ProductType[]>([])
   // bkz. UI/UX Yeniden Tasarım Paketi madde 12 - "Özel Vergi Listesi" (Muhasebe > Tanımlamalar).
@@ -124,10 +124,8 @@ export function ProductFormPage() {
   const shelfActive = isFieldActive(fields, 'raf_lokasyon_kodu')
   const shelfRequired = isFieldRequired(fields, 'raf_lokasyon_kodu')
   // bkz. PROGRESS madde 125 bölüm 1 - "Hizmet" artık Ürün Tip Listesi'ndeki `isService` bayrağından
-  // gelir (herhangi bir özel tip de stoksuz işaretlenebilir). Tipler yüklenmeden HIZMET koduna düşülür.
-  const isService = productTypes.length
-    ? productTypes.some((t) => t.code === productType && t.isService)
-    : productType === 'HIZMET'
+  // gelir (herhangi bir özel tip de stoksuz işaretlenebilir).
+  const isService = productTypes.some((t) => t.code === productType && t.isService)
 
   useEffect(() => {
     apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => setWarehouses(res.data))
@@ -151,7 +149,7 @@ export function ProductFormPage() {
         const p = res.data
         setStockCode(p.stockCode ?? '')
         setProductName(p.productName)
-        setProductType(p.productType ?? 'TICARI_MAL')
+        setProductType(p.productType ?? '')
         setBarcodes(p.barcodes ?? [])
         setCategoryId(p.categoryId ?? '')
         setUnit(p.unit ?? 'ADET')
@@ -422,6 +420,7 @@ export function ProductFormPage() {
                   {/* bkz. PROGRESS madde 123 bölüm 3 - seçenekler "Ürün Tip Listesi" tablosundan.
                    * Düzenlemede mevcut değer aktif listede yoksa (pasife alınmış) yine gösterilir. */}
                   <select value={productType} onChange={(e) => setProductType(e.target.value)}>
+                    <option value="">Seçiniz</option>
                     {productTypes.map((t) => (
                       <option key={t.id} value={t.code}>
                         {t.name}

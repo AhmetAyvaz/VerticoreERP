@@ -106,6 +106,13 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   const [parties, setParties] = useState<(Customer | Supplier)[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [products, setProducts] = useState<Product[]>([])
+  const [serviceTypeCodes, setServiceTypeCodes] = useState<Set<string>>(new Set())
+  useEffect(() => {
+    apiClient
+      .get<{ code: string; isService?: boolean }[]>('/api/inventory/product-types')
+      .then((res) => setServiceTypeCodes(new Set(res.data.filter((t) => t.isService).map((t) => t.code.toUpperCase()))))
+      .catch(() => {})
+  }, [])
   // bkz. aşağıdaki WMS depo-checkbox yorumu - null = filtre yok (Satın Alma / depo seçilmemiş).
   const [inStockProductIds, setInStockProductIds] = useState<Set<number> | null>(null)
   const [partyId, setPartyId] = useState('')
@@ -201,7 +208,8 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
   // yeni satır eklerken ürün seçiminde gizlenir (SourceDocumentService.isService ile AYNI ilke -
   // zaten formda olan bir satırın ürün çözümlemesi etkilenmesin diye `products` DEĞİL, yalnızca
   // bu türetilmiş liste filtrelenir).
-  const deliverableProducts = products.filter((p) => (p.productType ?? '').toUpperCase() !== 'HIZMET')
+  // Hizmet (stoksuz) tipli ürünler irsaliyeye eklenemez - "Hizmet Ürünü" işareti Ürün Tip Listesi'nden gelir.
+  const deliverableProducts = products.filter((p) => !serviceTypeCodes.has((p.productType ?? '').toUpperCase()))
 
   useEffect(() => {
     if (!editId) return

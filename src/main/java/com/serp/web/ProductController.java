@@ -48,6 +48,7 @@ public class ProductController {
     private final com.serp.repository.WarehouseStockRepository warehouseStockRepository;
     private final com.serp.repository.ConsignmentBalanceRepository consignmentBalanceRepository;
     private final com.serp.repository.ProductImageRepository productImageRepository;
+    private final com.serp.repository.ProductTypeRepository productTypeRepository;
 
     public ProductController(
             ProductRepository productRepository,
@@ -62,7 +63,9 @@ public class ProductController {
             com.serp.repository.ProductUnitRepository productUnitRepository,
             com.serp.repository.WarehouseStockRepository warehouseStockRepository,
             com.serp.repository.ConsignmentBalanceRepository consignmentBalanceRepository,
-            com.serp.repository.ProductImageRepository productImageRepository) {
+            com.serp.repository.ProductImageRepository productImageRepository,
+            com.serp.repository.ProductTypeRepository productTypeRepository) {
+        this.productTypeRepository = productTypeRepository;
         this.productImageRepository = productImageRepository;
         this.warehouseStockRepository = warehouseStockRepository;
         this.consignmentBalanceRepository = consignmentBalanceRepository;
@@ -417,7 +420,10 @@ public class ProductController {
         }
         product.setMaxStockLevel(request.getMaxStockLevel());
         // bkz. GÖREV bölüm 3.A.Stok - Urun Tipi=Hizmet ise depo zorunlulugu aranmaz.
-        product.setDefaultWarehouseId("HIZMET".equals(request.getProductType()) ? null : request.getDefaultWarehouseId());
+        boolean serviceType = request.getProductType() != null
+                && productTypeRepository.existsByCompanyIdAndCodeIgnoreCaseAndIsServiceTrueAndIsDeletedFalse(
+                        companyId, request.getProductType());
+        product.setDefaultWarehouseId(serviceType ? null : request.getDefaultWarehouseId());
         product.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
         // bkz. test.md STK-07 - ikincil birim seçiliyken çarpanın 0/boş kaydedilmesine izin
         // veriliyordu (doğrulama eksikliği) - ikincil birim bazlı her miktar/maliyet çevrimi
