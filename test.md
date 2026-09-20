@@ -15,7 +15,6 @@
 | ALS-01 | Satınalma | Satınalma Siparişi iskontosu faturaya aktarılırken tamamen kayboluyor | **Kritik** |
 | ALS-02 | Satınalma | Gelen Fatura formunda KDV Tevkifatı için hiç alan yok | **Kritik** |
 | ALS-03 | Satınalma | Döviz tedarikçisinin cari bakiyesi TL karşılığıyla artıyor (döviz tutarıyla değil) | **Kritik** |
-| STK-01 | Stok/Depo | Onaylı satış faturalarının %67'sinde "Depo" seçilmemiş, stok o depoda hiç düşmüyor | **Kritik** |
 | IK-01 | İK | Kıdem/İhbar Tazminatı, net sözleşmeli personelde net maaşı brüt gibi kullanıyor (~%20 eksik) | **Kritik** |
 | IK-02 | İK | "Eksik gün" SGK/vergi matrahını küçültmüyor, mükerrer kesinti yapılıyor | **Kritik** |
 | SIS-01 | Sistem | Yeni şirket admin'i için davet linki API'de asla dönmüyor — şirket hiç kullanılamıyor | **Kritik** |
@@ -24,7 +23,6 @@
 | SAT-03 | Satış | %20 KDV'li her satışta gereksiz "621.20 tanımlı değil" uyarısı düşüyor | Yüksek |
 | ALS-04 | Satınalma | Negatif birim fiyat backend'de sessizce pozitife çevriliyor | Yüksek |
 | ALS-05 | Satınalma | Negatif miktar sıfır-tutarlı "hayalet" fatura üretiyor | Yüksek |
-| STK-02 | Stok/Depo | Ürün kartı stoğu ile depo bazlı toplam birbirini tutmuyor (STK-01'in sonucu) | Yüksek |
 | MUH-01 | Muhasebe | Amortisman postalaması sıra kontrolü yapmıyor → atlanan aylar kalıcı postalanamaz kalıyor | Yüksek |
 | IK-03 | İK | İhbar/izin ücretinin gelir vergisi, personelin yıllık kümülatif matrahından bağımsız hesaplanıyor | Yüksek |
 | SIS-04 | Sistem | Eşleşmeyen özel rol kodu sessizce "Satış Personeli"ne düşüyor | Yüksek |
@@ -41,7 +39,7 @@
 | ALS-06 | Satınalma | `SourceDocumentTransferService` gerçekten ölü kod (temizlik önerisi) | Düşük |
 | SIS-07 | Sistem | Muhasebeleşmemiş bir Alış Faturası — seed veri şüphesiyle kanıtlanamadı | Düşük |
 
-**Toplam: 28 açık bulgu** (9 Kritik, 8 Yüksek, 7 Orta, 4 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1 ile SAT-01/SAT-02/SIS-05; FAZ 2 ile STK-03/STK-04/STK-06/STK-07; FAZ 3 ile FIN-01/FIN-02 kapandı — bkz. ilgili bölümler. STK-01/02/05 FAZ 2'de açık kalmaya devam ediyor.)
+**Toplam: 26 açık bulgu** (8 Kritik, 7 Yüksek, 7 Orta, 4 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1 ile SAT-01/SAT-02/SIS-05; FAZ 2 ile STK-01/02/03/04/06/07; FAZ 3 ile FIN-01/FIN-02 kapandı — bkz. ilgili bölümler. Sadece STK-05 FAZ 2'de açık kaldı.)
 
 ---
 
@@ -115,15 +113,17 @@ Temel KDV/yevmiye hesaplaması (TL, normal senaryo, tam dengeli), Mal Kabul otom
 
 # 3. STOK/DEPO (WMS) MODÜLÜ
 
-### STK-01 [KRİTİK] — Onaylı satış faturalarının %67'sinde "Depo" seçilmemiş, stok o depoda hiç düşmüyor
-
-**Kanıt (SQL):** 101 onaylı faturadan 68'inde (`%67`) `warehouse_id` boş. "Depo" alanının zorunluluğu koşullu bir bayrağa bağlı, backend depo boşsa hareket kaydını da boş depo ile yazıyor.
-
-**Etki:** Ürünün toplam stoğu düşüyor ama HANGİ depodan düştüğü hiçbir yerde kayıtlı değil — depo bazlı tüm raporlar (Lokasyon Stok Raporu, Depo Doluluk, Stok Hareketleri depo filtresi) satışların büyük çoğunluğunu görmüyor. Sistemik ve yaygın, tekil bir hata değil.
-
-### STK-02 [YÜKSEK] — Ürün kartı stoğu ile depo bazlı toplam birbirini tutmuyor
-
-STK-01'in doğrudan sonucu. Örnek: bir üründe (Bardak) ürün kartı "Fiili Stok" 398, depo raporlarının toplamı 565 — **167 birim fark**. Kullanıcı hangi ekrana bakarsa farklı bir "doğru" stok sayısı görüyor.
+> **STK-01/02 (KAPANDI, madde 242 FAZ 2)** — `sales.invoices.form` field_definitions'a (V210,
+> her şirket için) `warehouse_id` HEADER alanı `is_required=true` olarak eklendi;
+> `SalesInvoiceController#applyRequestToInvoice` artık bu değeri gerçekten haritaya yazıyor (ilk
+> denemede bu adım atlanmış, canlı testte "depo GÖNDERİLSE BİLE reddediliyor" şeklinde bir ek hata
+> olarak yakalanıp düzeltildi). Canlı doğrulandı: depo olmadan `400 Depo alanı zorunludur`, depoyla
+> normal oluşturma. Geçmiş veri: 92 depo'suz onaylı fatura satırından, ürünün "Varsayılan Depo"su
+> TANIMLI olan 35'i (V211) o depoya gerçek bir stok hareketiyle (movement_type=MANUEL, faturaya
+> referanslı) mahsup edildi. **Kalan 57 satır BİLİNÇLİ OLARAK dokunulmadı** - bu satırların
+> gerçekte hangi depodan çıktığına dair hiçbir veri sinyali yok, uydurma bir depo ataması yanlış
+> bir kesinlik yaratırdı; bu kalan fark fiziksel sayımla muhasebeci/depo sorumlusu tarafından
+> MANUEL mutabakat gerektiriyor (kod/veri ile daha fazlası yapılamaz).
 
 > **STK-03 (KAPANDI, madde 242 FAZ 2 — kısmen)** — `INV_ALLOW_NEGATIVE_STOCK` katalog varsayılanı
 > zaten `WARN_AND_ALLOW` idi ama mevcut şirketlerin satırı açıkça `ALLOW` olarak seedlenmişti

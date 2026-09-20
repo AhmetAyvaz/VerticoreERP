@@ -373,6 +373,10 @@ public class SalesInvoiceController {
         // zorunludur" hatasi alirdi.
         Map<String, Object> headerValues = new java.util.HashMap<>();
         headerValues.put("customer_id", customerId == null ? "" : customerId);
+        // bkz. test.md STK-01 - field_definitions'a eklenen warehouse_id zorunluluğunun (V210)
+        // gerçekten uygulanabilmesi için değerin haritaya YAZILMASI gerekiyor - anahtar hiç
+        // eklenmezse validasyon her zaman "boş" görüp isteğin gerçek değerinden BAĞIMSIZ reddederdi.
+        headerValues.put("warehouse_id", request.getWarehouseId() == null ? "" : request.getWarehouseId());
         headerValues.put("payment_type", request.getPaymentType() == null ? "" : request.getPaymentType());
         headerValues.put("tasiyici_firma", request.getCarrierCompany() == null ? "" : request.getCarrierCompany());
         headerValues.put("surucu_adi", request.getDriverName() == null ? "" : request.getDriverName());

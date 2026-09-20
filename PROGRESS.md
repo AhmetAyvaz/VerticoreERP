@@ -6858,7 +6858,15 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         kanıtlandı, YENİ hata yok. Canlı doğrulama: irsaliye→fatura dönüştürüldü, PUT ile kaydedildi,
         source alanları DB'de hayatta kaldı, irsaliye INVOICED kaldı, ikinci dönüştürme denemesi
         409 ile reddedildi. `test.md`'den SAT-01/SAT-02/SIS-05 silindi.
-  - [ ] FAZ 2 — Stok Bütünlüğü (STK-01→STK-07) — STK-03/04/06/07 KAPANDI, STK-01/02/05 AÇIK.
+  - [ ] FAZ 2 — Stok Bütünlüğü (STK-01→STK-07) — STK-01/02/03/04/06/07 KAPANDI, sadece STK-05 AÇIK.
+        - STK-01/02: `sales.invoices.form` field_definitions'a (V210, 3 şirket) `warehouse_id`
+          HEADER alanı `is_required=true` eklendi; `SalesInvoiceController#applyRequestToInvoice`
+          artık bu değeri `headerValues` haritasına YAZIYOR (ilk uygulamada bu adım unutulmuş,
+          canlı testte "depo gönderilse bile reddediliyor" ek hatası olarak bulunup düzeltildi).
+          Geçmiş veri: ürünün "Varsayılan Depo"su tanımlı olan 35/92 depo'suz satır (V211) gerçek
+          bir MANUEL stok hareketiyle mahsup edildi; kalan 57 satır (hiçbir depo sinyali yok)
+          BİLİNÇLİ OLARAK dokunulmadı - uydurma atama yanlış kesinlik yaratırdı, fiziksel sayımla
+          manuel mutabakat gerektiriyor.
         - STK-03 (kısmen): `INV_ALLOW_NEGATIVE_STOCK` katalog varsayılanı zaten WARN_AND_ALLOW idi
           ama V6/V133 uyuşmazlığı yüzünden mevcut 3 şirketin satırı hâlâ ALLOW'du (V209 migration
           ile düzeltildi) + hareket kaydı olmayan negatif depo-stok satırları (3 adet) sıfırlandı.

@@ -97,6 +97,10 @@ public class PosDayEndService {
 
         InvoiceDto dto = new InvoiceDto();
         dto.setCustomerId(retailCustomerId);
+        // bkz. test.md STK-01 - warehouse_id V210 ile zorunlu oldu; bu servis zaten kendi
+        // parametresi olarak bir depo alıyordu ama üretilen faturaya hiç yazmıyordu (ayrı,
+        // gerçek bir kaynak - Gün Sonu Z-Raporu faturaları da depo'suz kalıyordu).
+        dto.setWarehouseId(warehouseId);
         dto.setInvoiceDate(date);
         dto.setPaymentType("CASH");
         dto.setSource("POS");

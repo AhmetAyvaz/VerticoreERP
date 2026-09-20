@@ -123,10 +123,14 @@ public class SalesOrderToInvoiceService {
         // bkz. canlı bulgu (kullanıcı) - SalesOrderToDeliveryNoteService#validateFields ile AYNI
         // gerekçe: "Dönüştür" ile "Belge Çağır" (SalesInvoiceController#create) TEK doğrulama
         // kaynağını (field_definitions) paylaşmalı.
+        // bkz. test.md STK-01 - warehouse_id V210 ile zorunlu hale geldi; bu haritaya
+        // eklenmezse anahtar hiç yokmuş gibi (boş) davranılıp invoice'ta GERÇEKTEN dolu olsa
+        // bile reddedilirdi.
         fieldDefinitionValidationService.validateCreate(companyId, "sales.invoices.form", java.util.Map.of(
                 "customer_id", invoice.getCustomerId() == null ? "" : invoice.getCustomerId(),
                 "invoice_profile", invoice.getInvoiceProfile() == null ? "" : invoice.getInvoiceProfile(),
-                "invoice_type", invoice.getInvoiceType() == null ? "" : invoice.getInvoiceType()));
+                "invoice_type", invoice.getInvoiceType() == null ? "" : invoice.getInvoiceType(),
+                "warehouse_id", invoice.getWarehouseId() == null ? "" : invoice.getWarehouseId()));
     }
 
     @Transactional
