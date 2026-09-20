@@ -6990,3 +6990,12 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
 - [ ] Gelişmiş raporlama (BI)
 - [ ] 3. parti pazaryeri entegrasyonları
 - [ ] Mobil özel akışlar
+
+- [x] **Birim Kodu (otomatik BR-0001) + seed birim/kasa-banka temizliği + dinamik tablo genişliği** — `units.unit_no`
+      `UNIT_CODE` numaratöründen otomatik üretilir (V218); Birim Tanımlama ekranında "ID" → "Birim Kodu", "Kod" →
+      "Birim Kısaltması" (`units.code` ürün kartlarının bağlantı anahtarı olarak aynen kalır). V219: V189'un seed ettiği
+      15 çekirdek birim (ürün kartında kullanılanlar hariç) silindi ve sayaç sıfırlandı; V2'nin seed ettiği "Ana Kasa"
+      (100.01) / "Tedarikçi Ödeme Hesabı" (102.01) hareketsizse soft-delete edildi. `DataTable.tsx` `widthFor`: kolonlar
+      `minmax(taban px, ağırlık fr)` — tablo ekranı doldurur, kolon çoğalınca sıkışmaz, yatay kaydırılır; kaydedilmiş
+      (localStorage) sabit px genişlikler artık sağda boşluk bırakmaz; başlık tabanı kaydedilmiş genişliğe de uygulanır.
+      NOT: ürün formundaki ikincil/alternatif birim kaldırma kullanıcı kararıyla ATLANDI (UnitConversionService bağımlı).

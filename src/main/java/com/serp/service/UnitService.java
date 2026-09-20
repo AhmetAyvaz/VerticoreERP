@@ -1,6 +1,7 @@
 package com.serp.service;
 
 import com.serp.domain.inventory.Unit;
+import com.serp.domain.parameter.NumeratorObjectType;
 import com.serp.repository.ProductRepository;
 import com.serp.repository.ProductUnitRepository;
 import com.serp.repository.UnitRepository;
@@ -22,9 +23,11 @@ public class UnitService {
     private final UnitRepository repository;
     private final ProductRepository productRepository;
     private final ProductUnitRepository productUnitRepository;
+    private final DocumentNumberGenerator documentNumberGenerator;
 
     public UnitService(UnitRepository repository, ProductRepository productRepository,
-            ProductUnitRepository productUnitRepository) {
+            ProductUnitRepository productUnitRepository, DocumentNumberGenerator documentNumberGenerator) {
+        this.documentNumberGenerator = documentNumberGenerator;
         this.repository = repository;
         this.productRepository = productRepository;
         this.productUnitRepository = productUnitRepository;
@@ -50,6 +53,8 @@ public class UnitService {
         }
         Unit u = new Unit();
         u.setCompanyId(companyId);
+        u.setUnitNo(documentNumberGenerator.generate(
+                companyId, NumeratorObjectType.UNIT_CODE, null, "BR", "UNIT_CODE"));
         u.setCode(code);
         u.setName(name);
         u.setSortOrder(request.getSortOrder() == null ? 0 : request.getSortOrder());
@@ -128,6 +133,7 @@ public class UnitService {
     private UnitDto toDto(Long companyId, Unit u) {
         UnitDto dto = new UnitDto();
         dto.setId(u.getId());
+        dto.setUnitNo(u.getUnitNo());
         dto.setCode(u.getCode());
         dto.setName(u.getName());
         dto.setSortOrder(u.getSortOrder());

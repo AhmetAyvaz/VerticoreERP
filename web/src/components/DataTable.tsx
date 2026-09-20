@@ -386,17 +386,28 @@ export function DataTable<T>({
    * çöküp hücreler DİKEYDE alt alta yığılıyordu. Artık yalnızca DÜZ piksel değerlere taban
    * uygulanır; karmaşık track'ler olduğu gibi bırakılır. */
   const PLAIN_PX = /^\s*\d+(\.\d+)?px\s*$/
+  // Dinamik genişlik: her (sabitlenmemiş) kolon `minmax(taban px, ağırlık fr)` alır - tablo
+  // ekran genişliğini HER ZAMAN doldurur (sabit px'ler solda toplanıp sağda boşluk bırakmaz),
+  // kolon çoğalınca taban altına SIKIŞMAZ ve tablo yatay kaydırılır. Ağırlık = istenen px
+  // (kaydedilmiş/`width`), genişlik verilmemiş metin kolonları 240. Sabitlenmiş (pinned)
+  // kolonlar sticky `left` ofsetleri px'e dayandığından sabit px kalır.
+  const FLEX_DEFAULT_WEIGHT = 240
   const widthFor = (col: ColumnDef<T>): string => {
-    if (columnWidths[col.key] != null) return `${columnWidths[col.key]}px`
     const floor = headerFloorPx(col)
+    const pinned = pinnedColumns.some((p) => p.key === col.key)
+    const stored = columnWidths[col.key]
+    if (stored != null) {
+      const px = Math.max(stored, floor)
+      return pinned ? `${px}px` : `minmax(${px}px, ${px}fr)`
+    }
     if (col.width) {
       if (PLAIN_PX.test(col.width)) {
-        const px = Number.parseInt(col.width, 10)
-        return Number.isFinite(px) && px >= floor ? col.width : `minmax(${floor}px, ${col.width})`
+        const px = Math.max(Number.parseInt(col.width, 10), floor)
+        return pinned ? `${px}px` : `minmax(${px}px, ${px}fr)`
       }
       return col.width
     }
-    return `minmax(${Math.max(96, floor)}px, 1fr)`
+    return `minmax(${Math.max(96, floor)}px, ${FLEX_DEFAULT_WEIGHT}fr)`
   }
   /** `col.width` içindeki ilk `<n>px` değerini (track minimumu) çıkarır; yoksa header tabanı. */
   const trackMinFromWidth = (col: ColumnDef<T>): number => {
@@ -435,7 +446,7 @@ export function DataTable<T>({
   // ve `.data-table-container` yatay kaydırılır - her iki durumda header == gövde genişliği.
   const tableMinWidth = useMemo(() => {
     const trackMinPx = (c: ColumnDef<T>): number =>
-      columnWidths[c.key] != null ? columnWidths[c.key] : trackMinFromWidth(c)
+      columnWidths[c.key] != null ? Math.max(columnWidths[c.key], headerFloorPx(c)) : trackMinFromWidth(c)
     let total = selectable ? CHECKBOX_COLUMN_WIDTH_PX : 0
     for (const c of orderedColumns) total += trackMinPx(c)
     if (showActionsColumn) total += Number.parseInt(actionsColumnWidth, 10) || 60

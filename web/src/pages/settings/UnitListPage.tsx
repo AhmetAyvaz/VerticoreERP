@@ -53,8 +53,8 @@ export function UnitListPage() {
   }
 
   const columns: ColumnDef<Unit>[] = [
-    { key: 'id', header: 'ID', accessor: (u) => String(u.id ?? ''), width: '70px' },
-    { key: 'code', header: 'Kod', accessor: (u) => u.code, filterType: 'text', width: '140px' },
+    { key: 'unitNo', header: 'Birim Kodu', accessor: (u) => u.unitNo ?? '', filterType: 'text', width: '130px' },
+    { key: 'code', header: 'Birim Kısaltması', accessor: (u) => u.code, filterType: 'text', width: '170px' },
     {
       key: 'name',
       header: 'Birim Adı',
@@ -131,7 +131,7 @@ function UnitForm({ unit, onSaved }: { unit?: Unit; onSaved: () => void }) {
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!code.trim() || !name.trim()) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Kod ve Birim Adı zorunludur' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Birim Kısaltması ve Birim Adı zorunludur' })
       return
     }
     setSaving(true)
@@ -162,8 +162,12 @@ function UnitForm({ unit, onSaved }: { unit?: Unit; onSaved: () => void }) {
   return (
     <form onSubmit={onSubmit}>
       <div className="form-grid-2">
+        <label className="form-col-span-2">
+          Birim Kodu
+          <input value={unit?.unitNo ?? 'Kaydedilince otomatik verilir'} disabled readOnly />
+        </label>
         <label>
-          Kod <span style={{ color: 'var(--color-danger)' }}>*</span>
+          Birim Kısaltması <span style={{ color: 'var(--color-danger)' }}>*</span>
           <input
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase())}

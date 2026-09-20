@@ -190,6 +190,9 @@ export interface ProductType {
 /** bkz. UI/UX Yeniden Tasarım Paketi madde 2 - "Birim Tanımlama" (Stok > Tanımlamalar). */
 export interface Unit {
   id?: number
+  /** Salt-okunur, otomatik uretilen Birim Kodu (BR-0001). */
+  unitNo?: string
+  /** Birim Kisaltmasi (ADET, KG...). */
   code: string
   name: string
   sortOrder?: number

@@ -10,6 +10,9 @@ import lombok.Setter;
 @NoArgsConstructor
 public class UnitDto {
     private Long id;
+    /** Salt-okunur: otomatik üretilen Birim Kodu (istekte gönderilse bile yok sayılır). */
+    private String unitNo;
+    /** Birim Kısaltması (ADET, KG...). */
     private String code;
     private String name;
     private Integer sortOrder;

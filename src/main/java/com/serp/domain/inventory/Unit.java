@@ -25,6 +25,11 @@ public class Unit {
     @Column(name = "company_id", nullable = false)
     private Long companyId;
 
+    /** Kullanıcının gördüğü Birim Kodu (BR-0001, Numaratör Yönetimi'nden). Otomatik üretilir, değişmez. */
+    @Column(name = "unit_no", nullable = false, length = 50, updatable = false)
+    private String unitNo;
+
+    /** Birim Kısaltması (ADET, KG...) - ürün kartlarının bağlantı anahtarı. */
     @Column(nullable = false, length = 20)
     private String code;
 
