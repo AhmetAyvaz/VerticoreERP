@@ -9,6 +9,8 @@ import lombok.Setter;
 @NoArgsConstructor
 public class PartyGroupDto {
     private Long id;
+    /** Salt-okunur: otomatik üretilen Grup No (istekte gönderilse bile yok sayılır). */
+    private String groupNo;
     private String name;
     /** NULL = Ana Grup. */
     private Long parentId;

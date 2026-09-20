@@ -21,6 +21,8 @@ export interface MenuItem {
 /** bkz. GÖREV bölüm 2 (Musteri/Tedarikci Grup Yonetimi). */
 export interface PartyGroup {
   id?: number
+  /** Salt-okunur, otomatik uretilen Grup No (MG-0001 / TG-0001). */
+  groupNo?: string
   name: string
   parentId?: number | null
   isMainGroup?: boolean

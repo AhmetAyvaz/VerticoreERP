@@ -53,5 +53,8 @@ public enum NumeratorObjectType {
      * {@link com.serp.service.DocumentNumberGenerator} tür bazlı önek fallback'ine düşer
      * (MKB-/SVK-{YYYY}-{000000}, tür başına atomik sequence - STOCK_VOUCHER ile AYNI ilke). */
     WMS_INBOUND,
-    WMS_OUTBOUND
+    WMS_OUTBOUND,
+    /** Müşteri/Tedarikçi Grup No (ekranlarda görünen kimlik, Grup Adı'ndan ayrı) - `PartyGroupService.create()`'te üretilir. */
+    CUSTOMER_GROUP_CODE,
+    SUPPLIER_GROUP_CODE
 }

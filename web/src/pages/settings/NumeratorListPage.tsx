@@ -29,6 +29,8 @@ const OBJECT_TYPE_LABELS: Record<string, string> = {
   CUSTOMER_CODE: 'Müşteri Kodu',
   SUPPLIER_CODE: 'Tedarikçi Kodu',
   WAREHOUSE_CODE: 'Depo Kodu',
+  CUSTOMER_GROUP_CODE: 'Müşteri Grup No',
+  SUPPLIER_GROUP_CODE: 'Tedarikçi Grup No',
   // bkz. PROGRESS madde 114 bölüm 1 - Payment.paymentNumber alanı + V70 ile GERÇEK üretime
   // bağlandı: PaymentController.create her kayıtta NumeratorService.generate ile TAH-{YYYY}-000001
   // üretir (numaratör tanımlı değilse graceful olarak boş bırakır, liste #<id> gösterir).

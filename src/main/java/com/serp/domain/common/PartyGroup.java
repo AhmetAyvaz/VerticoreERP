@@ -34,6 +34,10 @@ public class PartyGroup {
     @Column(name = "party_type", nullable = false, length = 20)
     private PartyType partyType;
 
+    /** Kullanıcının gördüğü kimlik (MG-0001/TG-0001, Numaratör Yönetimi'nden). Otomatik üretilir, değişmez. */
+    @Column(name = "group_no", nullable = false, length = 50, updatable = false)
+    private String groupNo;
+
     @Column(nullable = false, length = 150)
     private String name;
 

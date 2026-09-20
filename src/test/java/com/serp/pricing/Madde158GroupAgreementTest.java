@@ -190,6 +190,7 @@ class Madde158GroupAgreementTest {
         g.setCompanyId(COMPANY);
         g.setPartyType(PartyType.CUSTOMER);
         g.setName(name + " " + (seq++));
+        g.setGroupNo("T-" + System.nanoTime());
         return partyGroupRepository.save(g);
     }
 

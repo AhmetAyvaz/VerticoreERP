@@ -31,5 +31,6 @@ export function usePartyGroups(partyType: 'CUSTOMER' | 'SUPPLIER') {
 
 /** Secim listesinde Alt Grup'lari "Ana Grup / Alt Grup" olarak insan-okur gosterir. */
 export function partyGroupLabel(group: PartyGroup): string {
-  return group.isMainGroup ? group.name : `${group.parentName ?? ''} / ${group.name}`
+  const name = group.isMainGroup ? group.name : `${group.parentName ?? ''} / ${group.name}`
+  return group.groupNo ? `${group.groupNo} - ${name}` : name
 }

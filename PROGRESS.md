@@ -6964,6 +6964,12 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   - [ ] FAZ 6 — İK Bordro/Tazminat Motoru (IK-01→IK-05, sadece ileriye dönük)
   - [ ] FAZ 7 — RBAC Tam Kapsam Refactor (SIS-02, SIS-03, SIS-04)
   - [ ] FAZ 8 — Risk Limiti Çift Sayım (SIS-06)
+- [x] **Müşteri/Tedarikçi Grup No + seed grup temizliği** — V17/V20'nin her yeni kurulumda geri getirdiği
+      8 örnek grup (KURUMSAL/BIREYSEL/BAYI/PERAKENDE, YERLI URETICI/ITHALATCI/DAGITICI/HIZMET SAGLAYICI)
+      V216 ile soft-delete edildi (müşteri/tedarikçi/kampanya bağlantıları boşaltıldı). `party_groups.group_no`
+      eklendi: otomatik üretilir (MG-0001/TG-0001, `CUSTOMER_GROUP_CODE`/`SUPPLIER_GROUP_CODE` numaratörleri,
+      Numaratör Yönetimi'nden ayarlanır), değişmez; ekranlarda kimlik Grup No, Grup Adı ayrı etikettir. Teknik
+      `id` ve tüm bağlantılar aynen kalır. Seed'ler numara sırasını tüketmez (yeni kurulumda ilk grup MG-0001).
 
 ## Faz 3 (kapsam dışı — gelecek, §14)
 

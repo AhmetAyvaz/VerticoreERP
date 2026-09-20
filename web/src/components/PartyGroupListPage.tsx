@@ -69,6 +69,7 @@ export function PartyGroupListPage({
   }
 
   const columns: ColumnDef<PartyGroup>[] = [
+    { key: 'groupNo', header: 'Grup No', accessor: (g) => g.groupNo ?? '', filterType: 'text' },
     { key: 'name', header: 'Grup Adi', accessor: (g) => g.name, filterType: 'text' },
     {
       key: 'isMainGroup',
@@ -173,6 +174,10 @@ function PartyGroupForm({
   return (
     <form onSubmit={onSubmit}>
       <div className="form-grid-2">
+        <label className="form-col-span-2">
+          Grup No
+          <input value={group?.groupNo ?? 'Kaydedilince otomatik verilir'} disabled readOnly />
+        </label>
         <label className="form-col-span-2">
           Grup Adi <span style={{ color: 'var(--color-danger)' }}>*</span>
           <input value={name} onChange={(e) => setName(e.target.value)} required />

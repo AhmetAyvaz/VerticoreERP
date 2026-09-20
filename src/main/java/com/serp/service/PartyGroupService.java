@@ -2,6 +2,7 @@ package com.serp.service;
 
 import com.serp.domain.common.PartyGroup;
 import com.serp.domain.common.PartyType;
+import com.serp.domain.parameter.NumeratorObjectType;
 import com.serp.repository.PartyGroupRepository;
 import com.serp.web.dto.PartyGroupDto;
 import java.time.LocalDateTime;
@@ -28,9 +29,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class PartyGroupService {
 
     private final PartyGroupRepository partyGroupRepository;
+    private final DocumentNumberGenerator documentNumberGenerator;
 
-    public PartyGroupService(PartyGroupRepository partyGroupRepository) {
+    public PartyGroupService(PartyGroupRepository partyGroupRepository, DocumentNumberGenerator documentNumberGenerator) {
         this.partyGroupRepository = partyGroupRepository;
+        this.documentNumberGenerator = documentNumberGenerator;
     }
 
     public List<PartyGroupDto> list(Long companyId, PartyType partyType) {
@@ -64,6 +67,13 @@ public class PartyGroupService {
         PartyGroup group = new PartyGroup();
         group.setCompanyId(companyId);
         group.setPartyType(partyType);
+        boolean customer = partyType == PartyType.CUSTOMER;
+        group.setGroupNo(documentNumberGenerator.generate(
+                companyId,
+                customer ? NumeratorObjectType.CUSTOMER_GROUP_CODE : NumeratorObjectType.SUPPLIER_GROUP_CODE,
+                null,
+                customer ? "MG" : "TG",
+                customer ? "CUSTOMER_GROUP_CODE" : "SUPPLIER_GROUP_CODE"));
         group.setName(request.getName().trim());
         group.setParentId(parentId);
         group.setCreatedAt(LocalDateTime.now());
@@ -157,6 +167,7 @@ public class PartyGroupService {
     private PartyGroupDto toDto(PartyGroup group, Map<Long, String> nameById) {
         PartyGroupDto dto = new PartyGroupDto();
         dto.setId(group.getId());
+        dto.setGroupNo(group.getGroupNo());
         dto.setName(group.getName());
         dto.setParentId(group.getParentId());
         dto.setIsMainGroup(group.getParentId() == null);
