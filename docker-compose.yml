@@ -1,0 +1,104 @@
+# VertiCore ERP - tam yığın Docker Compose kurulumu.
+#
+# Kullanım: docker compose up -d --build
+# İlk açılışta Flyway migration'ları (V1..V215+) otomatik çalışır ve
+# admin/admin123 kullanıcısı seed edilir (bkz. V4__seed_admin_user.sql).
+#
+# Host portları BİLİNÇLİ OLARAK yerel geliştirme ortamındaki (backend :8080,
+# frontend :5173, postgres :5433) portlarla ÇAKIŞMAYACAK şekilde seçildi -
+# bu stack, yerel dev sunucuları çalışırken de paralel ayağa kaldırılabilir.
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${SERP_DB_NAME:-serp}
+      POSTGRES_USER: ${SERP_DB_USER:-serp}
+      POSTGRES_PASSWORD: ${SERP_DB_PASSWORD:-serp}
+    volumes:
+      - serp_db_data:/var/lib/postgresql/data
+    ports:
+      - "${SERP_DB_HOST_PORT:-5434}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${SERP_DB_USER:-serp} -d ${SERP_DB_NAME:-serp}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [serp]
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${SERP_RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${SERP_RABBITMQ_PASSWORD:-guest}
+    volumes:
+      - serp_rabbitmq_data:/var/lib/rabbitmq
+    ports:
+      - "${SERP_RABBITMQ_HOST_PORT:-5672}:5672"
+      - "${SERP_RABBITMQ_MGMT_PORT:-15672}:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [serp]
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      SERP_DB_URL: jdbc:postgresql://db:5432/${SERP_DB_NAME:-serp}
+      SERP_DB_USER: ${SERP_DB_USER:-serp}
+      SERP_DB_PASSWORD: ${SERP_DB_PASSWORD:-serp}
+      SERP_RABBITMQ_HOST: rabbitmq
+      SERP_RABBITMQ_PORT: 5672
+      SERP_RABBITMQ_USER: ${SERP_RABBITMQ_USER:-guest}
+      SERP_RABBITMQ_PASSWORD: ${SERP_RABBITMQ_PASSWORD:-guest}
+      # bkz. SecretCodec/EdefterSecretService - system_parameters sırları +
+      # e-Defter imzalama sırları için AES-256-GCM master anahtarı (Base64,
+      # 32 bayt). .env'de KENDİ üretilmiş anahtarınızla EZİLMELİ (bkz.
+      # .env.example) - burada bırakılan varsayılan yalnızca "ilk çalıştırma
+      # sorunsuz olsun" diye var, gerçek/kalıcı bir kurulumda DEĞİŞTİRİN.
+      SERP_SECRET_KEY: ${SERP_SECRET_KEY:-B6GuyxrpzrMZLPwuIpA0YhcAf4Rp1/GTJGwHxOjKo/Y=}
+      serp.uploads.base-path: /app/uploads
+      edefter.storage.root: /app/uploads/edefter
+    volumes:
+      - serp_uploads:/app/uploads
+    ports:
+      - "${SERP_BACKEND_HOST_PORT:-8082}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:8080/api/auth/login"]
+      interval: 10s
+      timeout: 5s
+      start_period: 45s
+      retries: 10
+    networks: [serp]
+
+  frontend:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${SERP_FRONTEND_HOST_PORT:-8091}:80"
+    networks: [serp]
+
+networks:
+  serp:
+
+volumes:
+  serp_db_data:
+  serp_rabbitmq_data:
+  serp_uploads:
