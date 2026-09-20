@@ -194,6 +194,19 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Object> handleNotReadable(HttpMessageNotReadableException ex) {
+        // bkz. test.md MUH-04 - geçersiz bir enum değeri (ör. yanlış yazılmış bir durum/tip kodu)
+        // gönderildiğinde bu istisna hangi ALANIN ve hangi GEÇERLİ değerlerin beklendiğini hiç
+        // söylemiyordu - istemci sadece jenerik "biçim hatalı" mesajı görüyordu.
+        Throwable cause = ex.getCause();
+        if (cause instanceof com.fasterxml.jackson.databind.exc.InvalidFormatException ife
+                && ife.getTargetType() != null && ife.getTargetType().isEnum()) {
+            String field = ife.getPath().isEmpty() ? "?" : ife.getPath().get(ife.getPath().size() - 1).getFieldName();
+            String validValues = java.util.Arrays.stream(ife.getTargetType().getEnumConstants())
+                    .map(Object::toString)
+                    .collect(java.util.stream.Collectors.joining(", "));
+            return body(HttpStatus.BAD_REQUEST,
+                    "'" + field + "' alanı için geçersiz değer: '" + ife.getValue() + "'. Geçerli değerler: " + validValues + ".");
+        }
         return body(HttpStatus.BAD_REQUEST, "İstek gövdesi okunamadı: alan tipleri veya JSON biçimi hatalı olabilir.");
     }
 

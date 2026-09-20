@@ -24,15 +24,6 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
 
     boolean existsByCustomerId(Long customerId);
 
-    /** bkz. PROGRESS madde 130 (test.md OBS-C-007) - onaylanmış ama henüz GİB-onaylı (CONFIRMED)
-     * olmadığı için cari bakiyeye yansımamış faturaların toplamı; müşteri risk projeksiyonu için. */
-    @Query("SELECT COALESCE(SUM(i.grandTotal), 0) FROM Invoice i "
-            + "WHERE i.companyId = :companyId AND i.customerId = :customerId "
-            + "AND i.status = com.serp.domain.common.DocumentStatus.APPROVED "
-            + "AND (i.efaturaStatus IS NULL OR i.efaturaStatus <> com.serp.domain.common.EfaturaStatus.CONFIRMED)")
-    java.math.BigDecimal sumApprovedNotConfirmedTotal(
-            @Param("companyId") Long companyId, @Param("customerId") Long customerId);
-
     /** bkz. PROGRESS.md madde 37 - Musteri DataGrid'inde "Son Islem Tarihi" kolonu
      * icin TUM musterilerin son fatura tarihini TEK gruplu sorguyla getirir (N+1 degil). */
     @Query("SELECT i.customerId, MAX(i.invoiceDate) FROM Invoice i WHERE i.companyId = :companyId GROUP BY i.customerId")

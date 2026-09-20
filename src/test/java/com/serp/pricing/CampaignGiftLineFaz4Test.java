@@ -215,9 +215,11 @@ class CampaignGiftLineFaz4Test {
             assertThat(l.getAccountCode()).isEqualTo("631.01");
             assertThat(l.getDebit()).isEqualByComparingTo("120.00");
         });
-        // 621.01 (STMM) borç = yalnız satılan ürün 1 × 400 = 400 (hediye maliyeti KARIŞMAZ).
+        // bkz. test.md SAT-03 (madde 242 FAZ 5) - 621 artık KDV oranına bölünüyor (V213);
+        // satılan ürün %20 KDV'li → 621.01 fallback DEĞİL, 621.20.
+        // 621.20 (STMM) borç = yalnız satılan ürün 1 × 400 = 400 (hediye maliyeti KARIŞMAZ).
         assertThat(allLines).anySatisfy(l -> {
-            assertThat(l.getAccountCode()).isEqualTo("621.01");
+            assertThat(l.getAccountCode()).isEqualTo("621.20");
             assertThat(l.getDebit()).isEqualByComparingTo("400.00");
         });
     }

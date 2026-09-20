@@ -138,6 +138,15 @@ public class AccountMappingRuleService {
         repository.save(r);
     }
 
+    /** bkz. test.md MUH-05 - bir cari (Müşteri/Tedarikçi) silindiğinde (soft-delete) o cariye
+     * özel hesap eşleştirmesi artık anlamsız/yetim kalır - {@code dimension_value_id} bilinçli
+     * olarak FK olmadığından (bkz. sınıf yorumu) veritabanı bunu kendiliğinden temizlemez.
+     * CustomerController/SupplierController#softDelete tarafından çağrılır. */
+    @Transactional
+    public void deleteForParty(Long companyId, PartyType partyType, Long partyId) {
+        repository.deleteByCompanyIdAndPartyTypeAndDimensionValueId(companyId, partyType, partyId);
+    }
+
     /** bkz. CustomerController/SupplierController.groupNameMap ile AYNI desen - toplu map, N+1
      * önler (liste/arama/get/create/update'teki her toDto çağrısında kullanılır). */
     public Map<Long, String> cariAccountCodesByPartyId(Long companyId, PartyType partyType) {

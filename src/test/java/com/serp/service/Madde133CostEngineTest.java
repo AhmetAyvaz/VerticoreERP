@@ -175,7 +175,9 @@ class Madde133CostEngineTest {
         assertThat(debit).isEqualByComparingTo(credit);
         // 10 adet × 40 TL maliyet = 400
         assertThat(debit).isEqualByComparingTo("400.00");
-        assertThat(lines).anyMatch(l -> l.getAccountCode().equals("621.01") && l.getDebit().signum() > 0);
+        // bkz. test.md SAT-03 (madde 242 FAZ 5) - 621 artık 600/153 ile AYNI desende KDV oranına
+        // bölünüyor (V213); %20 KDV'li ürün → 621.01 fallback DEĞİL, 621.20.
+        assertThat(lines).anyMatch(l -> l.getAccountCode().equals("621.20") && l.getDebit().signum() > 0);
         // bkz. test.md BUG-0002 - stok relief'i ürünün KDV oranına göre 153.xx alt hesabına
         // bölünür ({VAT_SUBACCOUNT_153}); %20 KDV'li ürün → 153.20.
         assertThat(lines).anyMatch(l -> l.getAccountCode().equals("153.20") && l.getCredit().signum() > 0);

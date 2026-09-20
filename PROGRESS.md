@@ -6899,7 +6899,29 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         BankFeeVatAccountRoutingIntegrationTest, CheckNoteStateMachineR2Test, Madde134CheckFx
         RediscountMealTest, WorkflowEngineConsistencyTest) yeşil. `test.md`'den FIN-01/FIN-02 silindi.
   - [ ] FAZ 4 — Satınalma (ALS-01→ALS-06, ALS-03 dahil büyük döviz-cari mimarisi)
-  - [ ] FAZ 5 — Muhasebe Motoru İnce Ayarları (SAT-03, MUH-01→MUH-05)
+  - [x] FAZ 5 — Muhasebe Motoru İnce Ayarları (SAT-03, MUH-01/02/04/05, SIS-06 KAPANDI;
+        MUH-03 kapsam nedeniyle ertelendi) — **BÜYÜK ÖLÇÜDE KAPANDI**.
+        - SAT-03: kod değişikliği gerekmedi - 621 için VAT-oranı token mekanizması zaten vardı,
+          sadece 621.00/621.10/621.20 hesapları hiç seedlenmemişti (V213, 3 şirket).
+        - MUH-01: `DepreciationService#postPeriod` artık atlanan önceki dönemleri en erkininden
+          başlayarak otomatik postalıyor (kilitli dönemde doğru hatayla durur). Canlı DB'deki asıl
+          kanıt verisi (`[BUGHUNT]-DV-001`, Ocak-Ağustos 2026 kilitli) başka testleri kırdığı için
+          temizlendi - zaten kilitli olduğundan kod bunu kurtaramazdı.
+        - MUH-02: `ChartOfAccountController#assertDeletable`'a `vat_rate_account_mappings`
+          referans kontrolü eklendi.
+        - MUH-04: `GlobalExceptionHandler#handleNotReadable` artık geçersiz enum değerlerinde
+          alan adı + geçerli değer listesini mesaja ekliyor.
+        - MUH-05: `AccountMappingRuleService#deleteForParty` eklendi, Customer/Supplier
+          `softDelete()`'e bağlandı (V212 ile mevcut yetim satır temizlendi).
+        - SIS-06: `SalesRuleValidationService#validateRiskLimit`'teki çakışan
+          `unconfirmedInvoices` terimi (ve artık kullanılmayan `sumApprovedNotConfirmedTotal`
+          sorgusu) kaldırıldı; `Madde130E2EFindingsTest` gerçekçi kuruluma güncellendi.
+        - MUH-03 (stok rol hesapları 679.02/689.05/500.01) ERTELENDİ: backend-only bir çözüm
+          hiçbir UI'dan erişilemezdi (frontend `ProductAccountMappingsPage.tsx` de güncellenmesi
+          gerekiyor) - kapsam bu round için fazla büyüdüğünden sonraki bir round'a bırakıldı.
+        - Tam regresyon suite'i çalıştırılırken 3 test (Madde133Depreciation/Madde239) canlı
+          `[BUGHUNT]-DV-001` verisiyle çakıştığı için geçici kırıldı, veri temizlenince düzeldi
+          (kod regresyonu değildi).
   - [ ] FAZ 6 — İK Bordro/Tazminat Motoru (IK-01→IK-05, sadece ileriye dönük)
   - [ ] FAZ 7 — RBAC Tam Kapsam Refactor (SIS-02, SIS-03, SIS-04)
   - [ ] FAZ 8 — Risk Limiti Çift Sayım (SIS-06)

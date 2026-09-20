@@ -9,4 +9,8 @@ public interface DepreciationScheduleRepository extends JpaRepository<Depreciati
     void deleteByAssetId(Long assetId);
     List<DepreciationScheduleEntry> findByCompanyIdAndPeriodYearAndPeriodMonthAndPostedFalse(Long companyId, Integer periodYear, Integer periodMonth);
     List<DepreciationScheduleEntry> findByCompanyIdAndPeriodYearAndPeriodMonth(Long companyId, Integer periodYear, Integer periodMonth);
+
+    /** bkz. test.md MUH-01 - {@code postPeriod}'un, talep edilen dönemden ÖNCE atlanmış postalanmamış
+     * dönem olup olmadığını bulup otomatik telafi edebilmesi için. */
+    List<DepreciationScheduleEntry> findByCompanyIdAndPostedFalseOrderByPeriodYearAscPeriodMonthAsc(Long companyId);
 }

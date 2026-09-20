@@ -34,4 +34,10 @@ public interface AccountMappingRuleRepository extends JpaRepository<AccountMappi
 
     boolean existsByCompanyIdAndPartyTypeAndDimensionTypeAndDimensionValueIdAndIdNot(
             Long companyId, PartyType partyType, AccountMappingDimensionType dimensionType, Long dimensionValueId, Long id);
+
+    /** bkz. test.md MUH-05 - müşteri/tedarikçi silindiğinde (soft-delete) bu cariye özel hesap
+     * eşleştirmesi ARTIK anlamsız kalıyor ama {@code dimension_value_id} BİLİNÇLİ OLARAK bir FK
+     * olmadığından (yukarıdaki sınıf yorumuna bkz.) veritabanı bunu kendiliğinden temizlemez -
+     * çağıran (CustomerController/SupplierController#softDelete) bunu açıkça yapmalı. */
+    void deleteByCompanyIdAndPartyTypeAndDimensionValueId(Long companyId, PartyType partyType, Long dimensionValueId);
 }

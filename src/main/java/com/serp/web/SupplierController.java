@@ -314,6 +314,9 @@ public class SupplierController {
                             supplier.getCompanyId(), "PURCH_SUPP_DELETE_WITH_BALANCE_ACTION", hasRelatedRecords, force);
                     supplier.setIsDeleted(true);
                     supplierRepository.save(supplier);
+                    // bkz. test.md MUH-05 - cariye özel hesap eşleştirmesi (varsa) artık yetim
+                    // kalmasın.
+                    accountMappingRuleService.deleteForParty(supplier.getCompanyId(), PartyType.SUPPLIER, id);
                     return ResponseEntity.noContent().<Void>build();
                 })
                 .orElse(ResponseEntity.notFound().build());

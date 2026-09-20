@@ -205,6 +205,20 @@ public class ChartOfAccountController {
             throw new BusinessRuleViolationException(
                     "Bu hesap aktif bir Yevmiye Otomasyon kuralında kullanıldığı için silinemez: " + account.getAccountCode());
         }
+        // bkz. test.md MUH-02 - bu guard yalnızca posting_rule_lines'ı kontrol ediyordu;
+        // Vergi Hesap Bağlantısı'ndaki (vat_rate_account_mappings) hedef hesap referansları
+        // kontrolsüz kalıp silindiğinde KDV oran-bazlı postalama sessizce fallback formülüne düşerdi.
+        Number vatMappingUse = (Number) entityManager.createNativeQuery(
+                        "SELECT COUNT(*) FROM vat_rate_account_mappings "
+                                + "WHERE company_id = :cid AND is_active = true AND target_account_code = :acc")
+                .setParameter("cid", companyId)
+                .setParameter("acc", account.getAccountCode())
+                .getSingleResult();
+        if (vatMappingUse.longValue() > 0) {
+            throw new BusinessRuleViolationException(
+                    "Bu hesap aktif bir Vergi Hesap Bağlantısında (KDV oran eşleştirmesi) kullanıldığı için silinemez: "
+                            + account.getAccountCode());
+        }
     }
 
     /** bkz. GÖREV bölüm 1/21 - "Excel Import" butonu (Wizard'ın son adımı). Şablon: A=Hesap

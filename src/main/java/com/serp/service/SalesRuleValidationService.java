@@ -59,26 +59,24 @@ public class SalesRuleValidationService {
         if (customer.getRiskLimit() == null || customer.getRiskLimit().signum() <= 0) {
             return;
         }
-        // bkz. PROGRESS madde 130 (test.md OBS-C-007) - risk projeksiyonu artık yalnız
-        // cari bakiye + yeni belgeyi değil, cari bakiyeye HENÜZ yansımamış taahhütleri de
-        // içerir: onaylı ama GİB-onayı beklenen faturalar (daima) + açık onaylı siparişler
-        // (SALES_RISK_INCLUDE_OPEN_ORDERS=true ise; siparişten üretilen faturayla çift
-        // sayımı önlemek için varsayılan kapalı).
-        BigDecimal unconfirmedInvoices = nz(invoiceRepository.sumApprovedNotConfirmedTotal(companyId, customerId));
+        // bkz. test.md SIS-06 - "acik faturalar" (onayli-ama-GIB-onayi-beklenen) terimi
+        // ONCEDEN burada AYRICA ekleniyordu, ama customer.balance zaten fatura ONAY aninda
+        // (GIB onayindan BAGIMSIZ - bkz. SalesInvoiceService#approve) guncelleniyor; yani bu
+        // faturalar customer.getBalance()'in ICINDE zaten sayiliyordu - cift sayim. Kaldirildi.
+        // Acik onayli siparisler (SALES_RISK_INCLUDE_OPEN_ORDERS=true ise; siparisten uretilen
+        // faturayla cift sayimi onlemek icin varsayilan kapali) hala AYRI, gercek bir taahhut.
         BigDecimal openOrders = BigDecimal.ZERO;
         if (systemParameterService.getBoolean(companyId, "SALES_RISK_INCLUDE_OPEN_ORDERS", false)) {
             openOrders = nz(salesOrderRepository.sumOpenOrderTotal(companyId, customerId));
         }
         BigDecimal projectedBalance = customer.getBalance()
                 .add(nz(newInvoiceGrandTotal))
-                .add(unconfirmedInvoices)
                 .add(openOrders);
         if (projectedBalance.compareTo(customer.getRiskLimit()) > 0) {
             String detail = "Musteri risk limiti asiliyor: limit=" + customer.getRiskLimit()
                     + ", tahmini bakiye=" + projectedBalance
                     + " (cari bakiye " + customer.getBalance()
                     + " + yeni belge " + nz(newInvoiceGrandTotal)
-                    + " + acik faturalar " + unconfirmedInvoices
                     + (openOrders.signum() > 0 ? " + acik siparisler " + openOrders : "") + ")";
             if ("BLOCK".equals(action)) {
                 throw new BusinessRuleViolationException(detail);

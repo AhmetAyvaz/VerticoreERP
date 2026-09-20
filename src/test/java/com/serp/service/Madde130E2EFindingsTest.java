@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.serp.domain.common.DocumentStatus;
-import com.serp.domain.common.EfaturaStatus;
 import com.serp.domain.finance.AccountType;
 import com.serp.domain.finance.CashBankAccount;
 import com.serp.domain.inventory.Product;
@@ -39,7 +38,10 @@ import org.springframework.transaction.annotation.Transactional;
  *       ({@link OrderReferenceValidator#requireExplicitAllowedVatRates}).</li>
  *   <li>BUG-C-005: pasif (is_active=false) ürün/depo sipariş kalemine eklenemez.</li>
  *   <li>BUG-C-002 / BUG-C-003: Invoice + CashBankAccount optimistic locking.</li>
- *   <li>OBS-C-007: müşteri risk projeksiyonu onaylı-fakat-GİB-beklenen faturaları içerir.</li>
+ *   <li>OBS-C-007/SIS-06: müşteri risk projeksiyonu cari bakiye + yeni belge + açık siparişleri
+ *       içerir (bkz. madde 242 SIS-06 düzeltmesi - "onaylı-ama-GİB-onaysız faturalar" terimi
+ *       KALDIRILDI, çünkü customer.balance zaten fatura ONAY anında güncellenir - GİB onayından
+ *       BAĞIMSIZ - bu terim eskiden aynı tutarı İKİNCİ KEZ saydırıyordu).</li>
  * </ul>
  */
 @SpringBootTest
@@ -161,34 +163,29 @@ class Madde130E2EFindingsTest {
     // ─────────────── OBS-C-007 · risk projeksiyonu ───────────────
 
     @Test
-    void riskLimit_includesApprovedNotConfirmedInvoices() {
+    void riskLimit_projectsBalancePlusNewInvoiceWithoutDoubleCounting() {
         String original = systemParameterService.getString(COMPANY, "SALES_CUST_RISK_EXCEEDED_ACTION", "ALLOW");
         setParam("SALES_CUST_RISK_EXCEEDED_ACTION", "BLOCK");
         try {
             Customer c = customer();
-            c.setBalance(new BigDecimal("400"));
+            // bkz. SIS-06 düzeltmesi sonrası GERÇEKÇİ kurgu: customer.balance zaten fatura ONAY
+            // anında güncellenmiş DURUMU temsil eder (SalesInvoiceService#approve ile AYNI ilke -
+            // GİB onayından BAĞIMSIZ) - eskiden bu senaryoda AYRICA bir "açık fatura" terimi
+            // eklenip 500 İKİNCİ KEZ sayılıyordu.
+            c.setBalance(new BigDecimal("900"));
             c.setRiskLimit(new BigDecimal("1000"));
             customerRepository.saveAndFlush(c);
 
-            // onaylı ama GİB-onayı beklenen 500'lük fatura → bakiyeye henüz yansımadı
-            Invoice inv = new Invoice();
-            inv.setCompanyId(COMPANY);
-            inv.setCustomerId(c.getId());
-            inv.setInvoiceNumber("MADDE130-RISK-" + System.nanoTime());
-            inv.setInvoiceDate(LocalDate.now());
-            inv.setNetTotal(new BigDecimal("500"));
-            inv.setVatTotal(BigDecimal.ZERO);
-            inv.setGrandTotal(new BigDecimal("500"));
-            inv.setStatus(DocumentStatus.APPROVED);
-            inv.setEfaturaStatus(EfaturaStatus.PENDING);
-            invoiceRepository.saveAndFlush(inv);
-            entityManager.clear();
-
-            // 400 (bakiye) + 500 (açık fatura) + 200 (yeni) = 1100 > 1000 → bloke
+            // 900 (bakiye, onaylı fatura zaten dahil) + 200 (yeni) = 1100 > 1000 → bloke
             assertThatThrownBy(() ->
                     salesRuleValidationService.validateRiskLimit(COMPANY, c.getId(), new BigDecimal("200")))
                     .isInstanceOf(BusinessRuleViolationException.class)
                     .hasMessageContaining("risk limiti");
+
+            // 900 + 90 = 990 <= 1000 -> cift sayim OLSAYDI (900+500+90) bloke olurdu, olmamali.
+            assertThatCode(() ->
+                    salesRuleValidationService.validateRiskLimit(COMPANY, c.getId(), new BigDecimal("90")))
+                    .doesNotThrowAnyException();
         } finally {
             setParam("SALES_CUST_RISK_EXCEEDED_ACTION", original);
         }

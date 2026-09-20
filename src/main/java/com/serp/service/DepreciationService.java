@@ -183,6 +183,28 @@ public class DepreciationService {
      * eşleştirme tablosunda değil) tutuluyor. */
     @Transactional
     public JournalEntry postPeriod(Long companyId, int year, int month, Long userId) {
+        // bkz. test.md MUH-01 - önceden yalnızca TALEP EDİLEN dönem kontrol ediliyordu; atlanan
+        // önceki dönemler varsa (kullanıcı bir ayı hiç postalamadan sonraki ayı postalamaya
+        // çalışırsa) bunlar SESSİZCE hep "postalanmamış" kalıyor, sonra e-Defter kilidiyle
+        // birleşince KALICI olarak postalanamaz hale geliyordu. Otomatik telafi: en erken
+        // atlanan dönemden başlanıp talep edilen döneme kadar sırayla (her biri kendi ayı için,
+        // kendi accountingPeriodLockService kontrolünden geçerek) postalanır - kilitli bir ara
+        // dönem varsa o adımda mevcut, doğru hatayla durur (bu İSTENEN davranış).
+        int targetKey = year * 12 + month;
+        List<DepreciationScheduleEntry> unposted = scheduleRepository.findByCompanyIdAndPostedFalseOrderByPeriodYearAscPeriodMonthAsc(companyId);
+        java.util.Optional<int[]> earliestSkipped = unposted.stream()
+                .map(e -> new int[] {e.getPeriodYear(), e.getPeriodMonth()})
+                .filter(p -> p[0] * 12 + p[1] < targetKey)
+                .min(java.util.Comparator.comparingInt(p -> p[0] * 12 + p[1]));
+        if (earliestSkipped.isPresent()) {
+            int[] p = earliestSkipped.get();
+            postSinglePeriod(companyId, p[0], p[1], userId);
+            return postPeriod(companyId, year, month, userId);
+        }
+        return postSinglePeriod(companyId, year, month, userId);
+    }
+
+    private JournalEntry postSinglePeriod(Long companyId, int year, int month, Long userId) {
         List<DepreciationScheduleEntry> due = scheduleRepository
                 .findByCompanyIdAndPeriodYearAndPeriodMonthAndPostedFalse(companyId, year, month);
         if (due.isEmpty()) {

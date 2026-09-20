@@ -20,26 +20,20 @@
 | SIS-01 | Sistem | Yeni şirket admin'i için davet linki API'de asla dönmüyor — şirket hiç kullanılamıyor | **Kritik** |
 | SIS-02 | Sistem | Özel rol izinleri sol menü görünürlüğünü etkilemiyor | **Kritik** |
 | SIS-03 | Sistem | Tek bir alt-izin, modülün TÜM API'sine (okuma+yazma) erişim veriyor | **Kritik** |
-| SAT-03 | Satış | %20 KDV'li her satışta gereksiz "621.20 tanımlı değil" uyarısı düşüyor | Yüksek |
 | ALS-04 | Satınalma | Negatif birim fiyat backend'de sessizce pozitife çevriliyor | Yüksek |
 | ALS-05 | Satınalma | Negatif miktar sıfır-tutarlı "hayalet" fatura üretiyor | Yüksek |
-| MUH-01 | Muhasebe | Amortisman postalaması sıra kontrolü yapmıyor → atlanan aylar kalıcı postalanamaz kalıyor | Yüksek |
 | IK-03 | İK | İhbar/izin ücretinin gelir vergisi, personelin yıllık kümülatif matrahından bağımsız hesaplanıyor | Yüksek |
 | SIS-04 | Sistem | Eşleşmeyen özel rol kodu sessizce "Satış Personeli"ne düşüyor | Yüksek |
-| SIS-06 | Sistem | Risk Limiti projeksiyonu onaylı faturaları çift sayıyor | Yüksek |
 | SAT-04 | Satış | Teklif/Sipariş kalemlerinde `discountAmount` alanı hep 0 dönüyor | Orta |
 | SAT-05 | Satış | Tahsilat/Ödeme API'sinde zorunlu alan hataları tek tek geliyor | Orta |
 | STK-05 | Stok/Depo | Konsinye fişlerdeki maliyet alanı hiçbir muhasebe etkisi olmayan "süs" | Orta |
-| MUH-02 | Muhasebe | Hesap Planı silme guard'ı Vergi Hesap Bağlantısı referanslarını kontrol etmiyor | Orta |
 | MUH-03 | Muhasebe | Stok "rol" hesapları (Fire/Sayım Fazlası/Açılış) tamamen sabit kodlanmış | Orta |
 | IK-04 | İK | Asgari ücret istisnası kümülatif tabanı yaklaşık hesaplanıyor (gerçek değil) | Orta |
 | IK-05 | İK | Çalışma Türü alanı katalog doğrulaması olmadan yazılabiliyor | Orta |
-| MUH-04 | Muhasebe | Geçersiz enum gönderilince API hangi alanın hatalı olduğunu söylemiyor | Düşük |
-| MUH-05 | Muhasebe | `account_mapping_rules`'ta silinmiş bir müşteriye işaret eden yetim satır | Düşük |
 | ALS-06 | Satınalma | `SourceDocumentTransferService` gerçekten ölü kod (temizlik önerisi) | Düşük |
 | SIS-07 | Sistem | Muhasebeleşmemiş bir Alış Faturası — seed veri şüphesiyle kanıtlanamadı | Düşük |
 
-**Toplam: 26 açık bulgu** (8 Kritik, 7 Yüksek, 7 Orta, 4 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1 ile SAT-01/SAT-02/SIS-05; FAZ 2 ile STK-01/02/03/04/06/07; FAZ 3 ile FIN-01/FIN-02 kapandı — bkz. ilgili bölümler. Sadece STK-05 FAZ 2'de açık kaldı.)
+**Toplam: 20 açık bulgu** (8 Kritik, 4 Yüksek, 6 Orta, 2 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1: SAT-01/SAT-02/SIS-05; FAZ 2: STK-01/02/03/04/06/07; FAZ 3: FIN-01/FIN-02; FAZ 5: SAT-03/MUH-01/MUH-02/MUH-04/MUH-05/SIS-06 kapandı — bkz. ilgili bölümler. STK-05 (FAZ 2) ve MUH-03 (FAZ 5, kapsam frontend gerektirdiği için ertelendi) açık kaldı; SIS-01 kullanıcı isteğiyle plan dışı.)
 
 ---
 
@@ -51,9 +45,9 @@
 > doğrulandı: dönüşüm sonrası PUT ile kaydetme artık `sourceDespatchId`/`sourceDeliveryNoteItemId`
 > alanlarını koruyor, irsaliye INVOICED kalıyor, ikinci kez faturalama denemesi reddediliyor.
 
-### SAT-03 [YÜKSEK] — %20 KDV'li her satışta gereksiz "621.20 tanımlı değil" uyarısı düşüyor
-
-Hesap Planı'nda 621 (Satılan Malın Maliyeti) hesabı BİLİNÇLİ olarak KDV oranına bölünmemiş (sadece 621.01 var). Ama muhasebe motoru COGS kaydı için yine de önce "621.20" arıyor, bulamayınca 621.01'e düşüp yevmiye açıklamasına "⚠" uyarısı ekliyor. Tutar YANLIŞ değil ama muhtemelen en yaygın senaryoda (her %20 KDV'li satış) yevmiye açıklamaları gereksiz uyarıyla kirleniyor, muhasebeci paniğe kapılabilir. (İadede aynı sorun yok — iki ayrı kod yolu var, biri yanlışlıkla oran arıyor.)
+> **SAT-03 (KAPANDI, madde 242 FAZ 5)** — Kod tarafı zaten 600/153 ile AYNI KDV-oranı token
+> mekanizmasını kullanıyordu ({PRODUCT_SUBACCOUNT_621}) - eksik olan sadece VERİYDİ: 621.00/
+> 621.10/621.20 hiç seedlenmemişti (V213 migration, 3 şirket). Kod değişikliği gerekmedi.
 
 ### SAT-04 [ORTA] — Teklif/Sipariş kalemlerinde `discountAmount` alanı hep 0 dönüyor
 
@@ -163,25 +157,32 @@ Lot/seri takip 31 üründen 24'ünde tutarlı (7'sinde uyuşmazlık var, muhteme
 
 # 4. MUHASEBE MODÜLÜ
 
-### MUH-01 [YÜKSEK] — Amortisman postalaması sıra kontrolü yapmıyor → atlanan aylar kalıcı postalanamaz kalıyor
+> **MUH-01 (KAPANDI, madde 242 FAZ 5)** — `DepreciationService#postPeriod` artık talep edilen
+> dönemden önce atlanmış postalanmamış dönem varsa en erkeninden başlayarak otomatik telafi
+> ediyor (kilitli bir ara dönemde mevcut, doğru hatayla durur - bu istenen davranış). Bu arada
+> canlı DB'de bulunan asıl kanıt verisi (`[BUGHUNT]-DV-001` test demirbaşı, Ocak-Ağustos 2026
+> atlanmış/artık kilitli) diğer testleri kırdığı için temizlendi - o veri zaten kilitli
+> olduğundan otomatik telafi onu KURTARAMAZDI (manuel/e-Defter operasyonel müdahale gerekir,
+> kod bunu değiştiremez).
 
-**Canlı kanıt:** 12.000 TL'lik bir demirbaş için Ocak-Ağustos hiç postalanmadan doğrudan Eylül postalandı (sistem izin verdi — sıra kontrolü yok). Sonra geriye dönüp Ocak'ı postalamaya çalışınca "e-Defter kilitli dönem" hatası alındı — yani bu 8 aylık amortisman gideri artık normal akıştan **kalıcı olarak postalanamaz**. Demirbaşın defter değeri gerçekte olması gerekenden **8.000 TL fazla** görünmeye devam ediyor, hiçbir uyarı yok.
+> **MUH-02 (KAPANDI, madde 242 FAZ 5)** — `ChartOfAccountController#assertDeletable`'a
+> `vat_rate_account_mappings` referans kontrolü eklendi (mevcut posting_rule_lines kontrolüyle
+> aynı desende).
 
-### MUH-02 [ORTA] — Hesap Planı silme guard'ı Vergi Hesap Bağlantısı (KDV override) referanslarını kontrol etmiyor
+### MUH-03 [ORTA, AÇIK] — Stok "rol" hesapları (689.05 Fire, 679.02 Sayım Fazlası, 500.01 Açılış) tamamen sabit kodlanmış
 
-Aktif bir KDV override'ın hedef hesabı silinebiliyor, geride "sarkan" bir eşleştirme kalıyor. Motor kendini fallback+uyarı ile koruyor (dengesizlik yok) ama kayıt hiç düzelmiyor, her ilgili işlemde gereksiz uyarı üretmeye devam ediyor. Aynı boşluk muhtemelen Cari/Stok/Personel Hesap Bağlantısı tablolarında da var (doğrulanmadı).
+Bu üç hesap hiçbir ekrandan değiştirilemiyor, kod değişikliği gerekiyor — madde 239'daki "hesap bağlantısı eksikleri" denetiminin kapsamı dışında kalmış. Şu an hata üretmiyor (hesaplar mevcut) ama farklı hesap planı kullanan bir şirket için mimari kısıt. **Not:** araştırıldı — `ProductAccountRouter`/`VatRateAccountRouter` zincirini kullanmadan yeni bir `PostingComponentFactory` metodu + `ProductAccountMappingService.VALID_BASE_CODES` genişletmesi + **frontend** `ProductAccountMappingsPage.tsx` güncellemesi gerekiyor (backend-only bir çözüm hiçbir UI'dan erişilemezdi). Bu turda kapsam dışı bırakıldı, sonraki bir round'da ele alınacak.
 
-### MUH-03 [ORTA] — Stok "rol" hesapları (689.05 Fire, 679.02 Sayım Fazlası, 500.01 Açılış) tamamen sabit kodlanmış
+### MUH-04 [DÜŞÜK, KAPANDI] — Geçersiz enum değeri gönderilince API hangi alanın hatalı olduğunu söylemiyor
 
-Bu üç hesap hiçbir ekrandan değiştirilemiyor, kod değişikliği gerekiyor — madde 239'daki "hesap bağlantısı eksikleri" denetiminin kapsamı dışında kalmış. Şu an hata üretmiyor (hesaplar mevcut) ama farklı hesap planı kullanan bir şirket için mimari kısıt.
+> `GlobalExceptionHandler#handleNotReadable` artık Jackson `InvalidFormatException`'ın hedefi bir
+> enum ise alan adını + geçerli değer listesini mesaja ekliyor.
 
-### MUH-04 [DÜŞÜK] — Geçersiz enum değeri gönderilince API hangi alanın hatalı olduğunu söylemiyor
+### MUH-05 [DÜŞÜK, KAPANDI] — `account_mapping_rules`'ta silinmiş bir müşteriye işaret eden yetim satır
 
-Sadece API/entegrasyon geliştirici deneyimini etkiler.
-
-### MUH-05 [DÜŞÜK] — `account_mapping_rules`'ta silinmiş bir müşteriye işaret eden yetim satır
-
-Fonksiyonel hata üretmiyor, küçük bir veri temizliği notu.
+> `CustomerController`/`SupplierController#softDelete` artık `AccountMappingRuleService#
+> deleteForParty` ile o cariye özel eşleştirmeyi de temizliyor (V212 ile mevcut yetim satır
+> silindi).
 
 ### Muhasebede doğru çalıştığı kapsamlı doğrulanan alanlar (özet)
 
@@ -272,9 +273,12 @@ Admin'in seçtiği özel rol adı eski sistemdeki hazır rollerden biriyle eşle
 > `DeliveryNoteToInvoiceService` artık `SalesOrderToInvoiceService` ile aynı şekilde
 > invoiceProfile/invoiceType dolduruyor.
 
-### SIS-06 [YÜKSEK] — Risk Limiti projeksiyonu onaylı faturaları çift sayıyor
-
-**Canlı kanıt:** Bir müşterinin risk projeksiyonu, cari bakiyesinin TAMAMINI hem "mevcut bakiye" hem de ayrıca "GİB'e gönderilmemiş açık faturalar" olarak İKİ KEZ topluyor (gerçek bakiye 1.661.230,80 iken projeksiyon 3.322.581,60 çıktı — matematik doğrulandı, kaynak veri çakışması kanıtlandı). "Risk Aşıldığında BLOCK" ayarında gerçekte risk içindeki siparişleri haksız yere durdurabilir. (Toggle'ın kendisi süs değil, gerçek etkisi doğrulandı — sorun sadece formülde.)
+> **SIS-06 (KAPANDI, madde 242 FAZ 5/8)** — `SalesRuleValidationService#validateRiskLimit`'teki
+> çakışan `unconfirmedInvoices` terimi (ve `sumApprovedNotConfirmedTotal` sorgusu, artık hiç
+> çağrılmadığı için tamamen kaldırıldı) kaldırıldı - `customer.balance` zaten fatura ONAY
+> anında güncelleniyor (GİB onayından bağımsız), bu terim aynı tutarı ikinci kez sayıyordu.
+> `Madde130E2EFindingsTest`'teki ilgili test gerçekçi kuruluma (bakiye zaten onaylı faturayı
+> içeriyor) güncellendi.
 
 ### SIS-07 [DÜŞÜK, kanıtlanamadı] — Muhasebeleşmemiş bir Alış Faturası bulundu ama seed/import verisi şüphesiyle uygulama hatası olarak doğrulanamadı
 

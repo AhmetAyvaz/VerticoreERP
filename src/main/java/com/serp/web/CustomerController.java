@@ -379,6 +379,9 @@ public class CustomerController {
                             customer.getCompanyId(), "SALES_CUST_DELETE_WITH_BALANCE_ACTION", hasRelatedRecords, force);
                     customer.setIsDeleted(true);
                     customerRepository.save(customer);
+                    // bkz. test.md MUH-05 - cariye özel hesap eşleştirmesi (varsa) artık yetim
+                    // kalmasın.
+                    accountMappingRuleService.deleteForParty(customer.getCompanyId(), com.serp.domain.common.PartyType.CUSTOMER, id);
                     return ResponseEntity.noContent().<Void>build();
                 })
                 .orElse(ResponseEntity.notFound().build());
