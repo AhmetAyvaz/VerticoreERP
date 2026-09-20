@@ -6999,3 +6999,5 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       `minmax(taban px, ağırlık fr)` — tablo ekranı doldurur, kolon çoğalınca sıkışmaz, yatay kaydırılır; kaydedilmiş
       (localStorage) sabit px genişlikler artık sağda boşluk bırakmaz; başlık tabanı kaydedilmiş genişliğe de uygulanır.
       NOT: ürün formundaki ikincil/alternatif birim kaldırma kullanıcı kararıyla ATLANDI (UnitConversionService bağımlı).
+      Ürün formu Ana Birim: zaten Birim Tanımlama kataloğundan seçiliyordu; sabit `'ADET'` varsayılanı kaldırıldı
+      (katalog boşken "ADET (kataloğda yok)" görünüyordu), alan zorunlu (`required`) yapıldı.

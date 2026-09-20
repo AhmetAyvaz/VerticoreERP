@@ -50,7 +50,7 @@ export function ProductFormPage() {
   const [barcodeGenerationMessage, setBarcodeGenerationMessage] = useState<string | undefined>(undefined)
   const [barcodeConflicts, setBarcodeConflicts] = useState<Record<number, string>>({})
   const [categoryId, setCategoryId] = useState<number | ''>('')
-  const [unit, setUnit] = useState('ADET')
+  const [unit, setUnit] = useState('')
   const [purchasePrice, setPurchasePrice] = useState('0')
   const [salesPrice, setSalesPrice] = useState('0')
   const [purchaseVatRate, setPurchaseVatRate] = useState('20')
@@ -152,7 +152,7 @@ export function ProductFormPage() {
         setProductType(p.productType ?? '')
         setBarcodes(p.barcodes ?? [])
         setCategoryId(p.categoryId ?? '')
-        setUnit(p.unit ?? 'ADET')
+        setUnit(p.unit ?? '')
         setPurchasePrice(String(p.purchasePrice ?? 0))
         setSalesPrice(String(p.salesPrice ?? 0))
         setPurchaseVatRate(String(p.purchaseVatRate ?? 20))
@@ -727,7 +727,7 @@ export function ProductFormPage() {
                   {/* bkz. UI/UX Yeniden Tasarım Paketi madde 2 ek düzeltme - serbest metin/ayrı
                       admin-yapılandırılabilir liste yerine "Birim Tanımlama" (Stok > Tanımlamalar)
                       katalogundan seçim, İkincil Birim ile AYNI kaynak. */}
-                  <select value={unit} onChange={(e) => setUnit(e.target.value)}>
+                  <select value={unit} required onChange={(e) => setUnit(e.target.value)}>
                     <option value="">Seçiniz...</option>
                     {units.map((u) => (
                       <option key={u.id} value={u.code}>
