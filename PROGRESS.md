@@ -6898,8 +6898,7 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         PostingEngineFinancePaymentShadowTest, PaymentFxSupportIntegrationTest, Madde133PosSplitTest,
         BankFeeVatAccountRoutingIntegrationTest, CheckNoteStateMachineR2Test, Madde134CheckFx
         RediscountMealTest, WorkflowEngineConsistencyTest) yeşil. `test.md`'den FIN-01/FIN-02 silindi.
-  - [ ] FAZ 4 — Satınalma (ALS-01→ALS-06) — ALS-01/02/04/05/06 KAPANDI, sadece ALS-03 (büyük
-        döviz-cari mimarisi) AÇIK.
+  - [x] FAZ 4 — Satınalma (ALS-01→ALS-06) — **TAMAMEN KAPANDI**.
         - ALS-01: `purchase_invoice_items`'ta iskonto alanı hiç yoktu (discount_3/discount_4
           V119'dan kalma ölü kolonlardı). `PurchaseOrderItem` ile simetrik discount1/2/3/
           discountAmount eklendi (V215) - entity, DTO, mapper, `PurchaseInvoiceController`,
@@ -6915,7 +6914,19 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
           bulundu) miktar>0/fiyat≥0 guard'ı eklendi.
         - ALS-06: `SourceDocumentTransferService` + ilgili DTO/test/POST endpoint (gerçekten ölü,
           doğrulandı) silindi; canlı GET (liste) ucu dokunulmadı.
-        - Tam regresyon suite'i (826 test) her adımda baseline'ın (15 önceden var olan hata)
+        - ALS-03: derinlemesine araştırıldı - ÖNCEKİ turdaki "yeni `party_currency_balances`
+          tablosu + ~30 çağıran nokta" planı YANLIŞ TEŞHİSE dayanıyordu. `Customer.balance`/
+          `Supplier.balance`'ın TL karşılığıyla güncellenmesi madde 233 Bölüm G'de BİLİNÇLİ
+          olarak karara bağlanmış bir mimari karar; o karar için zaten TAM ÇALIŞAN bir
+          native-döviz kırılımı mekanizması VAR (`InvoicePaymentStatusService`'in FIFO ile
+          bakımını yaptığı `Invoice.remainingBalance` + `sumOpenBalanceByCurrency` +
+          `CurrencyBalanceBreakdown.tsx` - Müşteri/Tedarikçi formunda zaten gösteriliyor, canlı
+          doğrulandı: "USD: 240,00" doğru). Gerçek bulgu: `CustomerListPage`/`SupplierListPage`
+          liste kolonlarında "Güncel Bakiye" (TL) ile "Para Birimi" (cari'nin varsayılanı, TL
+          bakiyenin DEĞİL) yan yana durunca yanıltıcıydı - başlıklar netleştirildi ("Güncel
+          Bakiye (TL)" / "Varsayılan Para Birimi"), hesap/veri DEĞİŞMEDİ. Canlı Chrome'da
+          doğrulandı, backend'e dokunulmadı (sadece 2 frontend dosyası).
+        - Tam regresyon suite'i (822 test) her adımda baseline'ın (15 önceden var olan hata)
           üzerine çıkmadı.
   - [x] FAZ 5 — Muhasebe Motoru İnce Ayarları (SAT-03, MUH-01/02/04/05, SIS-06 KAPANDI;
         MUH-03 kapsam nedeniyle ertelendi) — **BÜYÜK ÖLÇÜDE KAPANDI**.

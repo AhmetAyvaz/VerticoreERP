@@ -12,7 +12,6 @@
 
 | # | Modül | Bulgu | Önem |
 |---|---|---|---|
-| ALS-03 | Satınalma | Döviz tedarikçisinin cari bakiyesi TL karşılığıyla artıyor (döviz tutarıyla değil) | **Kritik** |
 | IK-01 | İK | Kıdem/İhbar Tazminatı, net sözleşmeli personelde net maaşı brüt gibi kullanıyor (~%20 eksik) | **Kritik** |
 | IK-02 | İK | "Eksik gün" SGK/vergi matrahını küçültmüyor, mükerrer kesinti yapılıyor | **Kritik** |
 | SIS-01 | Sistem | Yeni şirket admin'i için davet linki API'de asla dönmüyor — şirket hiç kullanılamıyor | **Kritik** |
@@ -28,7 +27,7 @@
 | IK-05 | İK | Çalışma Türü alanı katalog doğrulaması olmadan yazılabiliyor | Orta |
 | SIS-07 | Sistem | Muhasebeleşmemiş bir Alış Faturası — seed veri şüphesiyle kanıtlanamadı | Düşük |
 
-**Toplam: 15 açık bulgu** (6 Kritik, 2 Yüksek, 6 Orta, 1 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1: SAT-01/SAT-02/SIS-05; FAZ 2: STK-01/02/03/04/06/07; FAZ 3: FIN-01/FIN-02; FAZ 4: ALS-01/02/04/05/06; FAZ 5: SAT-03/MUH-01/MUH-02/MUH-04/MUH-05/SIS-06 kapandı — bkz. ilgili bölümler. STK-05 (FAZ 2) ve MUH-03 (FAZ 5, kapsam frontend gerektirdiği için ertelendi) açık kaldı; ALS-03 (FAZ 4, büyük döviz-cari mimarisi) sırada; SIS-01 kullanıcı isteğiyle plan dışı.)
+**Toplam: 14 açık bulgu** (5 Kritik, 2 Yüksek, 6 Orta, 1 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1: SAT-01/SAT-02/SIS-05; FAZ 2: STK-01/02/03/04/06/07; FAZ 3: FIN-01/FIN-02; **FAZ 4 TAMAMEN KAPANDI**: ALS-01/02/03/04/05/06; FAZ 5: SAT-03/MUH-01/MUH-02/MUH-04/MUH-05/SIS-06 kapandı — bkz. ilgili bölümler. STK-05 ve MUH-03 (ikisi de ayrı, daha büyük alt-görev olarak ertelendi) açık kaldı; SIS-01 kullanıcı isteğiyle plan dışı. Kalan: IK-01→05 (FAZ 6) + SIS-02/03/04 (FAZ 7) + SAT-04/05.)
 
 ---
 
@@ -82,11 +81,21 @@ Teklif hesaplama/durum makinesi, Teklif→Sipariş veri taşıma, Sipariş onay 
 > deseniyle SİMETRİK (V214, varsayılan pasif - opsiyonel/gelişmiş alan) `PurchaseInvoiceFormPage`e
 > Tevkifat Kodu kolonu eklendi.
 
-### ALS-03 [KRİTİK] — Döviz tedarikçisinin cari bakiyesi TL karşılığıyla artıyor (döviz tutarıyla değil)
-
-**Canlı kanıt:** 120 USD'lik (2×50 USD net + KDV) bir fatura onaylandıktan sonra, USD tedarikçisinin bakiyesi 120 artması gerekirken **5.843,90** (TL karşılığı) arttı — kod her zaman `tlEquivalent(invoice)` çağırıyor. Ekranda hâlâ "USD" etiketiyle gösteriliyor, dolayısıyla doğrudan yanıltıcı.
-
-**Etki:** Döviz cinsinden çalışılan HER tedarikçi için cari bakiye ekranı yanlış.
+> **ALS-03 (KAPANDI, madde 242 FAZ 4)** — Derinlemesine araştırıldı, ÖNCEKİ turdaki "yeni
+> `party_currency_balances` tablosu + ~30 çağıran nokta" planı YANLIŞ TEŞHİSE dayanıyordu.
+> Gerçek durum: `Customer.balance`/`Supplier.balance`'ın `tlEquivalent(invoice)` ile
+> güncellenmesi **bilinçli bir mimari karar** (madde 233 Bölüm G, "blended TL DEĞİŞMEZ" diye
+> AÇIKÇA karara bağlanmış) - ve bu karar için zaten TAM ÇALIŞAN bir native-döviz kırılımı
+> mekanizması VAR: `InvoicePaymentStatusService`'in FIFO ile bakımını yaptığı her faturanın
+> KENDİ `remainingBalance`'ı (kendi `currency`'siyle), `InvoiceRepository/PurchaseInvoiceRepository
+> #sumOpenBalanceByCurrency` ile toplanıp `CurrencyBalanceBreakdown.tsx` bileşeniyle
+> Müşteri/Tedarikçi DÜZENLE formunda ZATEN gösteriliyor ("Açık Fatura Bakiyesi (döviz bazlı):
+> USD: 240,00" gibi) - canlı doğrulandı, doğru çalışıyor. **Gerçek bulgu**: `CustomerListPage`/
+> `SupplierListPage`'deki "Güncel Bakiye" (TL) kolonu, hemen yanındaki "Para Birimi" (cari'nin
+> varsayılan/tercih işlem para birimi - bakiyenin DEĞİL) kolonuyla yan yana durunca bakiyenin
+> O para biriminde olduğu YANLIŞ izlenimini veriyordu - bug-hunt fork'unun "USD etiketiyle
+> gösteriliyor" gözlemi buydu. Düzeltme: iki kolon başlığı netleştirildi ("Güncel Bakiye (TL)" /
+> "Varsayılan Para Birimi") - veri/hesap DEĞİŞMEDİ (zaten doğruydu). Canlı Chrome'da doğrulandı.
 
 > **ALS-04/ALS-05 (KAPANDI, madde 242 FAZ 4)** — Araştırılan gerçek kök neden: negatif fiyat
 > "pozitife çevrilmiyordu", `PricingCalculator#computeLine`'daki `net.signum()<0 → net=0`

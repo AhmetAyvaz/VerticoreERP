@@ -81,8 +81,13 @@ export function SupplierListPage() {
     { key: 'email', header: 'E-Posta', accessor: (s) => s.email ?? '-', filterType: 'text', width: '200px' },
     { key: 'phone', header: 'Telefon', accessor: (s) => s.phone ?? '-', filterType: 'text', width: '140px' },
     {
+      // bkz. test.md ALS-03 (madde 242 FAZ 4) - bu kolon hemen yanındaki "Para Birimi"
+      // kolonuyla yan yana durunca bakiyenin O para biriminde olduğu izlenimini veriyordu;
+      // gerçekte `balance` HER ZAMAN TL'dir (madde 233 Bölüm G'nin bilinçli kararı - döviz
+      // bazlı kırılım detay formunda `CurrencyBalanceBreakdown` ile ayrıca gösteriliyor).
+      // Başlık netleştirildi, veri/hesap DEĞİŞMEDİ.
       key: 'balance',
-      header: 'Guncel Bakiye',
+      header: 'Güncel Bakiye (TL)',
       width: '140px',
       accessor: (s) => s.balance ?? 0,
       filterType: 'numberRange',
@@ -92,8 +97,10 @@ export function SupplierListPage() {
       },
     },
     {
+      // bkz. test.md ALS-03 - bu kolon bakiyenin DEĞİL, carinin varsayılan/tercih edilen
+      // işlem para biriminin (fatura/form varsayılanı) etiketidir - başlık netleştirildi.
       key: 'currency',
-      header: 'Para Birimi',
+      header: 'Varsayılan Para Birimi',
       accessor: (s) => s.currency ?? 'TRY',
       filterType: 'enum',
       enumOptions: ['TRY', 'USD', 'EUR', 'GBP'],
