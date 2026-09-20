@@ -62,6 +62,7 @@ public class DeliveryNoteToInvoiceService {
     private final PartyAddressRepository partyAddressRepository;
     private final CustomerRepository customerRepository;
     private final SupplierRepository supplierRepository;
+    private final SystemParameterService systemParameterService;
 
     private static final String SALES_SCREEN_KEY = "sales.invoices.form";
     private static final String PURCHASE_SCREEN_KEY = "purchases.invoices.form";
@@ -81,7 +82,8 @@ public class DeliveryNoteToInvoiceService {
             com.serp.service.pricing.DocumentPricingService documentPricingService,
             PartyAddressRepository partyAddressRepository,
             CustomerRepository customerRepository,
-            SupplierRepository supplierRepository) {
+            SupplierRepository supplierRepository,
+            SystemParameterService systemParameterService) {
         this.orderReferenceValidator = orderReferenceValidator;
         this.documentPricingService = documentPricingService;
         this.deliveryNoteRepository = deliveryNoteRepository;
@@ -97,6 +99,7 @@ public class DeliveryNoteToInvoiceService {
         this.partyAddressRepository = partyAddressRepository;
         this.customerRepository = customerRepository;
         this.supplierRepository = supplierRepository;
+        this.systemParameterService = systemParameterService;
     }
 
     /** bkz. kullanıcının "cari kartındaki vade bilgisi" talimatı -
@@ -234,6 +237,11 @@ public class DeliveryNoteToInvoiceService {
         invoice.setInvoiceDate(resolveInvoiceDate(deliveryNotes, invoiceDate));
         invoice.setPaymentType(PaymentType.CREDIT);
         invoice.setSource(first.getSource());
+        // bkz. test.md SAT-02/SIS-05 - bu dönüşüm yolu invoiceProfile/invoiceType'ı hiç
+        // doldurmuyordu (SalesOrderToInvoiceService#applyInvoiceDefaultsAndValidate ile AYNI
+        // varsayılan parametreler kullanılır - iki dönüşüm yolu artık TUTARLI).
+        invoice.setInvoiceProfile(systemParameterService.getString(first.getCompanyId(), "SALES_INV_DEFAULT_PROFILE", "TEMEL_FATURA"));
+        invoice.setInvoiceType(systemParameterService.getString(first.getCompanyId(), "SALES_INV_DEFAULT_TYPE", "SATIS"));
         // bkz. GIB_GONDERIM_DENETIM_RAPORU.md ile aynı denetim - kullanıcının "cari kartındaki
         // vade bilgisi" talimatı: bu dönüşüm yolu ÖNCEDEN dueDate'i hiç set etmiyordu.
         invoice.setDueDate(resolveDueDateFromCustomer(first.getCompanyId(), invoice.getCustomerId(), invoice.getInvoiceDate()));

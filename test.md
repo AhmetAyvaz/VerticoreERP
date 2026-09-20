@@ -1,333 +1,294 @@
-# Parametrik Yapı Denetimi — "Gizli Sabit Kod" Bulguları
+# Kapsamlı Bug Hunting Raporu — Tüm Modüller
 
-**Tarih:** 2026-09-16
-**Amaç:** Sistemin "her şirket kendi iş kurallarını/listelerini tanımlar" (parametrik) iddiasını
-gerçekte bozan yerleri bulmak. Üç kategori arandı:
-1. Frontend'de sabit kodlanmış (hardcoded) iş-değeri listeleri (olması gereken ayrı bir
-   tanımlama tablosu/sayfası yerine).
-2. Backend'de sabit Java enum'u olan, olması gereken bir tanımlama tablosu yerine geçen alanlar.
-3. **"Kontrol" problemi** (kullanıcının kendi tabiriyle): sistem parametrik bir motor sunuyor gibi
-   görünse bile, kayıt bazında (müşteri/tedarikçi/vergi kodu vb.) hangi hedefe (hesap kodu vb.)
-   gideceğine dair açık, kullanıcının seçtiği bir karar noktası olup olmadığı.
+**Tarih:** 2026-09-19
+**Kapsam:** Satış, Satınalma, Stok/Depo, Muhasebe, Finans/Kasa-Banka/POS, İK, Sistem/Ayarlar/Raporlar — sistemin tamamı.
+**Yöntem:** Her modül, o modülün gerçek kullanıcısının (Satış Müdürü, Satınalma Müdürü, Depo Müdürü, Mali Müşavir, Finans Sorumlusu, İK Uzmanı, ERP Mimarı) rolüne bürünülerek, gerçek kayıtlar oluşturulup onaylanarak, sonuçlar veritabanından SQL ile ve elle yapılan hesaplamalarla çapraz doğrulanarak test edildi. Test verileri `[BUGHUNT]` etiketiyle işaretlendi. **Hiçbir uygulama kodu değiştirilmedi — bu rapor sadece bulgu tespitidir.**
 
-Kapsam dışı bırakılanlar (kullanıcı onayıyla): DRAFT/ACTIVE/CANCELLED gibi workflow/durum
-enum'ları, PartyType gibi teknik/yapısal ayrımlar, GİB/resmi mevzuata bağlı sabit değerler
-(e-Belge tipleri, çek/senet gibi yasal araçlar).
+**Not:** Paralel çalışan testler zaman zaman aynı Chrome sekmesini paylaştığından bazı modüllerde (Satış, Satınalma, Stok) test stratejisi canlı tıklamadan doğrudan API+SQL doğrulamasına kaydı — bu, hesap/tutar doğruluğu için UI testinden daha kesin bir kanıt sağlar (tam sayısal kanıt), ama "buton görünüyor mu/tıklanabiliyor mu" türü saf görsel kontroller bu modüllerde eksik kalmış olabilir; ilgili bölümlerde ayrıca not edildi.
 
 ---
 
-## ÖZET TABLO
+## ÖZET TABLO (önem sırasına göre, modül içinde)
 
-| # | Bulgu | Kategori | Önem | Çözüm karmaşıklığı |
-|---|---|---|---|---|
-| 1 | **Genel Hesap Eşleştirme Kuralları mekanizması** (Cari/Cari Grubu — Ürün Kategorisi/Tipi boyutu hâlâ açık) | Kontrol | **Yüksek** | **✅ Cari/Cari Grubu KAPANDI (madde 225/226/227)** — canlı doğrulandı |
-| 2 | ÖTV/ÖİV tutarı tek hesaba yığılıyor, tanım bazlı ayrışmıyor | Kontrol | **Yüksek** | **✅ KAPANDI (madde 228)** — canlı doğrulandı |
-| 3 | Ödeme Tipi iki ayrı sabit enum (satış + POS) | Backend enum | **Yüksek** | Büyük |
-| 4 | Fire/Zayi Sebep Kodları tamamen sabit, backend karşılığı yok | Frontend | **Yüksek** | Küçük |
-| 5 | Satın Alma Talebi Öncelik Seviyeleri sabit (backend'de enum bile değil) | Frontend | Orta | Küçük |
-| 6 | Personel Belge Tipleri sabit enum (HR'ın geri kalanı zaten çözülmüş) | Backend enum | Orta | Küçük |
-| 7 | Cari İletişim Tipi sabit enum | Backend enum | Orta | Küçük |
-| 8 | Taşıyıcı Tipi sabit enum (Şirket/Şahıs) | Backend enum | Düşük | Küçük |
-| 9 | Depo Lokasyon Tipi isimlendirmesi sabit (yapı doğru, isim sabit) | Frontend | Düşük | Küçük |
-| 10 | Yevmiye Otomasyonu'ndaki tüm dinamik token'ların envanteri — **Banka Masrafı hesapları** (`{BANK_FEE_EXPENSE_ACCOUNT}`, `{BANK_FEE_VAT_ACCOUNT}`) hâlâ sabit/formülle, admin kontrolü yok | Kontrol | Orta | **✅ KAPANDI (madde 230)** — backend uçtan uca + tarayıcıda canlı doğrulandı |
-
-**Kontrol edilip SORUN OLMADIĞI doğrulananlar** (referans için, ek iş gerekmiyor):
-- KDV → hesap eşleştirmesi: `VatRateAccountRouter` ile oran bazlı otomatik alt hesaba (600.20 gibi)
-  ayrılıyor, admin tarafından Otomatik Yevmiye Kuralları ekranında görülüp değiştirilebiliyor.
-  Kullanıcının "sihirli/kontrolsüz" dediği türden değil — doğru pattern zaten uygulanmıştı. **Güncelleme
-  (madde 229):** kullanıcı haklı bir itiraz getirdi - "formülle otomatik" olması, "admin'in şirkete
-  özel bir hesaba yönlendirebilmesi"nin YERİNE geçmiyordu; artık `vat_rate_account_mappings` ile
-  motorun kullandığı 5 tabanın (600/391/153/191/610) her biri, her oran için AYRI AYRI override
-  edilebiliyor (Vergi Hesap Bağlantısı ekranı) - tanımlamazsa formül AYNEN çalışmaya devam ediyor.
-- `master_data_items` kapsamındaki 9 tip (CURRENCY, HR_DEPARTMENT, HR_EMPLOYMENT_TYPE,
-  HR_JOB_TITLE, HR_LEAVE_TYPE, INVOICE_PROFILE, INVOICE_TYPE, PAYMENT_TYPE, TAX_OFFICE, VAT_RATE):
-  hepsinin gerçek bir admin CRUD sayfası var, eksik yok.
-- İade (CREDIT_NOTE) muhasebeleştirmesi satış/alıştan ayrı, tutarsız bir yol izlemiyor — aynı
-  motor (PostingRuleEngine) üzerinden geçiyor.
-- Yapısal/regülasyona bağlı olduğu için parametrikleştirilmemesi gerekenler: WarehouseType
-  (FIXED/VEHICLE/TRANSIT/SCRAP/CONSIGNMENT — van-sales akışı bu değerlere kilitli),
-  finance/AccountType (KASA/BANKA/POS), finance/InstrumentType (ÇEK/SENET — yasal olarak sabit),
-  e-Belge tipleri (GİB standardına bağlı).
-
----
-
-## DETAYLI BULGULAR VE ÇÖZÜM ÖNERİLERİ
-
-### 1. Genel Hesap Eşleştirme Kuralları Mekanizması (YÜKSEK ÖNCELİK — ✅ Cari/Cari Grubu KAPANDI)
-
-**Durum:** Cari/Cari Grubu boyutları uygulandı, test edildi ve canlı doğrulandı — bkz.
-PROGRESS.md madde 225 (mekanizmanın kendisi, opsiyonel/override-only), madde 226 (her cari için
-bir hesap bağlantısını ZORUNLU kılma - Müşteri/Tedarikçi formuna eklenen "Muhasebe Hesap Kodu"
-alanı + grup bazlı otomatik öneri) ve madde 227 ({PARTY_ACCOUNT} düzeltmesi - Tahsilat/Ödeme,
-Cari Mahsup, POS Tahsilat Fişi ve Kur Değerleme akışlarının da aynı eşleştirmeyi kullanması,
-eski 4 kırık çağrı noktası kapandı) için tam detay (dosyalar, testler, canlı kanıt). Aşağıdaki
-tasarım notları tarihsel referans olarak bırakıldı. Ürün Kategorisi/Tipi ve Özel Vergi Tanımı
-boyutları henüz yapılmadı (ayrı, daha büyük bir sonraki faz - `PostingContext`'in line-level
-breakdown ile yapısal genişlemesini gerektirir).
-
-**Not:** Bu madde, sohbette derinlemesine tartışılıp netleştirildi (eski "Müşteri/Tedarikçi →
-Hesap Planı eşleştirmesi yok" maddesinin yerine geçti — çok daha genel ve kapsamlı bir çözüm).
-
-**Problem:** Sistemin muhasebeleştirme motoru (Otomatik Yevmiye Kuralları / PostingRule) yalnızca
-BELGE SEVİYESİNDE (olay tipi: satış/alış/iade) karar verebiliyor; belirli bir CARİ, ÜRÜN
-KATEGORİSİ/TİPİ ya da ÖZEL VERGİ TANIMI bazında farklı bir hesaba yönlendirme yapamıyor —
-çünkü bu boyutlar motorun karar context'ine (PostingContext) hiç girmiyor. Örnekler: bütün
-müşteriler tek bir paylaşılan hesaba (120.01) yazılıyor; ürün kategorisine göre farklı stok/SMM
-hesabı (150/151/152/153) seçilemiyor.
-
-**Kabul edilen mimari — iki katman:**
-1. **Olay katmanı (mevcut, dokunulmuyor):** Hangi olayın (satış onayı/iadesi, alış onayı/iadesi)
-   hangi TARAF hesaba (120 mi 320 mi, 391 mi 191 mi, borç mu alacak mı) gideceğini zaten Otomatik
-   Yevmiye Kuralları ekranı belirliyor — bu doğru çalışıyor, değişmiyor.
-2. **Eşleştirme katmanı (yeni):** O taban hesabın HANGİ SPESİFİK alt kodunu kullanacağını
-   belirleyen, OLAYDAN BAĞIMSIZ bir eşleştirme — çünkü bir cari/kategori/vergi tanımı hangi olayda
-   kullanılırsa kullanılsın hep AYNI hesaba gitmeli (ör. bir müşterinin iadesi de kendi cari
-   hesabına işlenir). Mevcut `VatRateAccountRouter` + `{VAT_SUBACCOUNT_600}` token deseninin
-   GENELLEŞTİRİLMİŞ hali: yeni token tipleri (`{PARTY_ACCOUNT}`, `{PRODUCT_CATEGORY_STOCK_ACCOUNT}`
-   gibi) PostingRule satırlarının içine gömülür, olay hangi rule'a bağlıysa o rule'un token'ı
-   eşleştirme tablosuna bakar.
-
-**Boyut Tipleri (kapsam):** Cari (Müşteri/Tedarikçi — ayrı kayıtlar, ayrı eşleştirme), Cari Grubu,
-Ürün Kategorisi, Ürün Tipi, Özel Vergi Tanımı (madde 2'yi de kapsar — bkz. aşağıda). İleride yeni
-boyut eklemek (örn. Depo, Satış Kanalı) kolay — sadece yeni bir "Boyut Tipi" seçeneği + resolver.
-
-**Öncelik/fallback zinciri:** Cari-özel eşleşme varsa o kullanılır → yoksa Cari Grubu eşleşmesi →
-o da yoksa bugünkü gibi PostingRule'daki sabit varsayılan hesaba düşer. Hiçbir şey KIRILMAZ,
-kullanmayan şirket için davranış aynen sürer.
-
-**UI tasarımı:** Ağırlıklı merkezi sayfa + kart üzerinde opsiyonel bilgi notu:
-- **Ana yönetim yeri:** "Hesap Eşleştirmeleri" adında TEK bir sayfa (Muhasebe > Kurulum, Otomatik
-  Yevmiye Kuralları'nın yanına) — Boyut Tipi seç → Değer seç (arama kutusu) → Hesap Kodu gir.
-  Tüm eşleştirmeler tek listede aranabilir/filtrelenebilir (denetim/genel bakış kolaylığı).
-  Gruplar da buradan doğal olarak yönetilir (Boyut Tipi = Cari Grubu / Ürün Kategorisi seçilir).
-- **Kart üzerinde küçük kolaylık (opsiyonel, MVP dışı bırakılabilir):** Müşteri/Tedarikçi kartında,
-  Özel Vergi Tanımı seçimindeki salt-okunur bilgi satırı gibi, "Bu cari için özel hesap
-  eşleştirmesi: 120.05 (değiştirmek için Hesap Eşleştirmeleri sayfasına gidin)" notu.
-
-*Neden kart-altı alan yerine merkezi sayfa: grup/kategori gibi boyutlar için zaten ayrı bir ekran
-gerekiyor (kart-altı yaklaşım bile her boyut için ayrı forma dokunmayı gerektirir), merkezi sayfa
-hem tüm boyutları TEK yerden yönetir hem de denetim/genel bakışı kolaylaştırır.*
-
-**Kod referansları:** `PostingRule.java`, `PostingRuleLine.java` (`accountCode`/token deseni),
-`VatRateAccountRouter.java` + `VatRateSubAccountToken.java` (mirror alınacak referans desen),
-`PostingContext.java` (yeni boyutları taşıyacak şekilde genişletilecek), `Customer.java`/
-`Supplier.java` (hesap kodu alanı yok, değişmeyecek — eşleştirme ayrı tabloda tutulacak),
-`CariMovementService.java:44,65-70` (bakiye hesaplaması `party_id` ile çalışıyor, etkilenmez).
-
----
-
-### 2. ÖTV/ÖİV tutarı tek hesaba yığılıyor (YÜKSEK ÖNCELİK — ✅ KAPANDI)
-
-**Durum:** Uygulandı, test edildi ve canlı doğrulandı — bkz. PROGRESS.md madde 228 için tam
-detay (dosyalar, testler, canlı kanıt). Aşağıdaki tasarım notları tarihsel referans olarak
-bırakıldı. Ayrıca kullanıcı isteğiyle salt-okunur bir ÖTV kolonu (Fatura/Sipariş/İrsaliye/Teklif)
-ve "Vergi Hesap Bağlantısı"/"Banka Kasa Hesap Bağlantısı" domain-bazlı sayfaları da eklendi.
-
-**Eski durum (KDV'nin aksine — bkz. yukarıdaki "sorun değil" listesi):** özel vergi (ÖTV/ÖİV)
-tutarları oran/tanıma göre AYRIŞMIYORDU — tüm özel vergi tanımlarının tutarı tek bir toplamda
-birleşip PostingRule'da o taban için tanımlı TEK sabit hesaba yazılıyordu. Birden fazla ÖTV
-tanımınız (farklı GİB kodu/oranı) varsa hepsi aynı hesaba karışıyordu.
-
-**Kod referansları:** `JournalPostingService.java:88`, `AmountBasis.java:44`,
-`PostingContext.java:40,92` (`specialTaxTotal` / `SPECIAL_TAX_TOTAL`).
-
-**Çözüm önerisi:** KDV için zaten var olan `VatRateAccountRouter` + `{VAT_SUBACCOUNT_600}` token
-deseni ÖTV'ye de uygulanır — her Özel Vergi Tanımı'nın (zaten bir `code`/GİB kodu var, madde 217)
-kendi hesap koduna yönlenebilmesi için `{SPECIAL_TAX_SUBACCOUNT_XXX}` gibi bir token eklenir.
-Mevcut mimariyi TEKRAR KULLANAN, tutarlı bir çözüm — yeni bir motor gerekmiyor.
-
----
-
-### 3. Ödeme Tipi iki ayrı sabit enum (YÜKSEK ÖNCELİK, büyük iş)
-
-**Durum:** `sales/PaymentType.java` (`CASH, CREDIT` — Peşin/Vadeli, 43 dosyada kullanılıyor) ile
-`pos/PosPaymentType.java` (`NAKIT, KREDI_KARTI, YEMEK_KARTI, HEDIYE_CEKI, HAVALE`, 6 dosyada
-kullanılıyor) birbirinden habersiz, iki ayrı sabit liste. Yeni bir ödeme yöntemi (kapıda ödeme,
-QR/kripto, ayrı yemek kartı sağlayıcıları) eklemek kod değişikliği + deploy gerektiriyor.
-
-**Çözüm seçenekleri:**
-- **(A) Küçük adım:** `master_data_items`'a yeni bir `PAYMENT_METHOD` tipi eklenip POS ekranındaki
-  seçenekler oradan beslenir (HR modülünün yaptığı gibi) — satıştaki Peşin/Vadeli ayrımı (asıl bir
-  ödeme YÖNTEMİ değil, vade MODELİ) olduğu gibi kalır.
-- **(B) Büyük adım:** Tam bir "Ödeme Tipleri Tanımlama" sayfası (Birim Tanımlama şablonu) açılıp
-  hem satış hem POS aynı tablodan beslenir. Daha tutarlı ama satış/POS/finans tarafındaki 49
-  dosyanın gözden geçirilmesini gerektirir — büyük ölçekli bir iş.
-
-*Önerim: Önce (A), ihtiyaç büyürse (B)'ye geçiş.*
-
----
-
-### 4. Fire/Zayi Sebep Kodları tamamen sabit (YÜKSEK ÖNCELİK, küçük iş)
-
-**Durum:** `StockVoucherFormPage.tsx:54` içindeki `SCRAP_REASONS` (FIRE, BOZULMA, SKT_GEÇTİ,
-ÇALINTI_KAYIP, RESMİ_İMHA) — backend'de karşılığı bile yok, salt frontend'e gömülü. Gıda
-firmasıyla elektronik firmasının fire sebepleri çok farklı olur.
-
-**Çözüm önerisi:** Özel Vergi Listesi / Birim Tanımlama şablonunda küçük, bağımsız bir
-"Fire/Zayi Sebep Kodları" tanımlama sayfası (Stok > Tanımlamalar). Küçük, düşük riskli, hızlı iş.
-
----
-
-### 5. Satın Alma Talebi Öncelik Seviyeleri (ORTA ÖNCELİK, küçük iş)
-
-**Durum:** `PurchaseRequisitionListPage.tsx:26` / `PurchaseRequisitionFormPage.tsx` — NORMAL/ACİL/
-KRİTİK sabit liste; backend'de bu alan enum bile değil, düz `String priority` (PurchaseRequisition
-.java:61) — yani sınırlama sadece frontend'in kendi kuralı.
-
-**Çözüm önerisi:** `master_data_items`'a `PURCHASE_REQUISITION_PRIORITY` tipi eklenip dropdown
-oradan beslenir — backend zaten serbest string kabul ettiğinden şema değişikliği gerekmez.
-
----
-
-### 6. Personel Belge Tipleri (ORTA ÖNCELİK, küçük iş)
-
-**Durum:** `EmployeeDocumentType.java` (EHLİYET, KİMLİK, SÖZLEŞME, ADLİ_SİCİL, DİĞER) — HR
-modülündeki DİĞER tüm liste alanları (Departman, Ünvan, İstihdam Tipi, İzin Tipi) zaten
-`master_data_items` ile çözülmüş, bu enum tutarsızlığın dışında kalmış tek alan.
-
-**Çözüm önerisi:** `master_data_items`'a `HR_DOCUMENT_TYPE` eklenip aynı deseni tamamlamak —
-zaten kurulu HR Tanımlamalar sayfası şablonuna küçük bir ekleme.
-
----
-
-### 7. Cari İletişim Tipi (ORTA ÖNCELİK, küçük iş)
-
-**Durum:** `PartyCommunicationType.java` (GENEL, FATURA, MUHASEBE, LOJİSTİK) — cari iletişim
-bilgisinin "amaç" sınıflandırması, 4 dosyada kullanılıyor.
-
-**Çözüm önerisi:** `master_data_items`'a `PARTY_COMMUNICATION_TYPE` eklemek.
-
----
-
-### 8. Taşıyıcı Tipi (DÜŞÜK ÖNCELİK)
-
-**Durum:** `CarrierType.java` (ŞİRKET, ŞAHIS) — 6 dosyada kullanılıyor, basit ikili ayrım ama
-lojistik firması/kurye/3PL gibi ek tiplere ihtiyaç olabilir.
-
-**Çözüm önerisi:** Talep gelirse `master_data_items`'a eklenir; şu an aciliyeti düşük.
-
----
-
-### 9. Depo Lokasyon Tipi isimlendirmesi (DÜŞÜK ÖNCELİK)
-
-**Durum:** `WarehouseLocationsPage.tsx:21-30` — ZONE/AISLE/RACK/CABINET/DRAWER/BIN hiyerarşisi
-backend'deki `WarehouseLocationService#LOCATION_TYPE_LEVEL` ile bilerek birebir eşleşiyor (kod
-yorumunda açıklanmış). Hiyerarşi SEVİYE SAYISI yapısal kalabilir, ama İSİMLENDİRME ("Raf" yerine
-"Blok" diyen firmalar var) şirkete göre değişebilir.
-
-**Çözüm önerisi:** Şimdilik dokunmaya gerek yok — düşük etkili, isimlendirme özelleştirmesi ayrı
-bir istekle ele alınabilir.
-
----
-
-### 10. Yevmiye Otomasyonu — Tüm Dinamik Token'ların Tam Envanteri (ORTA ÖNCELİK — ✅ KAPANDI)
-
-**Durum:** Envanterlendi (bu bölüm) ve gerçek eksik (Banka Masrafı hesapları) kapatıldı — bkz.
-PROGRESS.md madde 230 tam detay (dosyalar, testler, canlı kanıt) için. Aşağıdaki bulgular
-tarihsel referans olarak bırakıldı.
-
-**Kullanıcının sorusu (özetle):** Otomatik Yevmiye Kuralları ekranında `{VAT_SUBACCOUNT_153}` ve
-`{PARTY_ACCOUNT}` gibi "dinamik" yazan token'lar görüldü — "yarın müşteriye gittiğimde 'ben bunu
-şu hesaba, bunu bu hesaba işliyorum' derse, bu dinamik olanları sabit bir seçime çevirmem için
-hangi tanımlama/eşleştirme ekranlarına ihtiyacım var?" Bu madde, ekrandaki İKİ örnekle sınırlı
-kalmayıp **sistemdeki TÜM kuralları** (`posting_rule_lines`, tüm event_type'lar, tüm 70 kural
-satırı) tek tek tarayarak çıkarılan tam envanterdir.
-
-**Yöntem:** `psql` ile `posting_rule_lines.account_code LIKE '{%'` olan TÜM satırlar (company_id
-dahil tüm şirketler — sistemde şu an tek şirket var, id=1) çekildi, her token için kaynak Java
-kodu (`engine/token/*.java`, ilgili Controller/Service) okunarak "bu değer nereden geliyor, admin
-tarafından değiştirilebiliyor mu, hangi ekrandan" tek tek doğrulandı. Toplam **17 farklı token**,
-**70 kural satırında** kullanılıyor.
-
-**Sonuç tablosu:**
-
-| Token | Nerede kullanılıyor | Nasıl çözülüyor | Admin kontrolü |
+| # | Modül | Bulgu | Önem |
 |---|---|---|---|
-| `{VAT_SUBACCOUNT_600/391/153/191/610}` | 21 satır — Satış/Alış/İade/SMM faturaları, iptaller, Hediye Ürün Maliyeti | `VatRateAccountRouter`: override tanımlıysa oradan, yoksa taban+oran formülü | ✅ **Vergi Hesap Bağlantısı** (madde 229) |
-| `{SPECIAL_TAX_SUBACCOUNT_360}` | SPECIAL_TAX_POSTED/CANCELLED | `SpecialTaxAccountRouter`: tanımın `accountCode`'u varsa oradan, yoksa 360.05 | ✅ **Vergi Hesap Bağlantısı** / ÖTV seçeneği (madde 228) |
-| `{PARTY_ACCOUNT}` | Cari Bakiye Mahsup Fişi, Tahsilat/Ödeme (5 kural), Kur Değerleme | `AccountMappingResolverService.resolveOverride(...)` | ✅ **Cari Hesap Bağlantısı** (madde 226/227) — ekranda hâlâ `{PARTY_ACCOUNT}` YAZIYOR ama arkasındaki değer artık gerçekten cariye özel hesaba bağlı, formül DEĞİL |
-| `{PARTY_OVERRIDE_ACCOUNT_120}` / `{...320}` | Satış/Alış Faturası + İade + İptal (7 kural) | Aynı `resolveOverride`, doğrudan | ✅ **Cari Hesap Bağlantısı** |
-| `{PARTY_ACCOUNT}` (POS Kasa Fişi, BORÇ satırı) | POS_RECEIPT_POSTED | **DİKKAT — isim yanıltıcı:** bu satırda cari hesabı DEĞİL, ödeme bileşeninin (Nakit/Kredi Kartı/Yemek Çeki/Havale) kasa hesabı taşınıyor (`PosReceiptService.java:341` → `POS_ACCT_<yöntem>` parametresi) | ✅ **Parametreler** (`POS_ACCT_NAKIT`/`_KREDI_KARTI`/`_YEMEK_CEKI`/`_HEDIYE_CEKI`/`_HAVALE`) — kontrol VAR ama token adı ("PARTY") yanlış izlenim veriyor |
-| `{DEFAULT_CASH_ACCOUNT}` | Peşin/Tevkifatlı Satış Faturası + İptal (4 kural) | `SALES_INV_DEFAULT_CASH_ACCOUNT_ID` / `POS_...` / `SALES_VAN_SALES_...` sistem parametresi | ✅ **Parametreler** |
-| `{SELECTED_CASH_ACCOUNT}`, `{SELECTED_COMMISSION_EXPENSE_ACCOUNT}`, `{SELECTED_COMMISSION_VAT_ACCOUNT}` | Tahsilat/Ödeme (POS/Banka masraflı/masrafsız — 8 satır) | Kullanıcının işlem anında SEÇTİĞİ Kasa/Banka/POS kartının kendi `accountCode`/`commissionExpenseAccountCode`/`commissionVatAccountCode` alanları | ✅ **Banka/Kasa Hesap Bağlantısı** (madde 229) + kartın kendi formu — bunlar "sorun" değil, doğru tasarım (her kart farklı hesaba bağlanabiliyor) |
-| `{SOURCE_ACCOUNT}` / `{TARGET_ACCOUNT}` | Kasa/Banka İç Transfer (Virman) | Kullanıcının o transfer işleminde seçtiği Çıkış/Giriş kartı | ✅ Doğası gereği işlem-bazlı — bir tanımlama ekranına ihtiyaç YOK, zaten her işlemde kullanıcının kendi seçimi |
-| `{DEFAULT_PAYMENT_ACCOUNT}` | *(kodda var, şu an hiçbir kuralda kullanılmıyor)* | `PURCH_INV_DEFAULT_PAYMENT_ACCOUNT_ID` sistem parametresi | ✅ **Parametreler** (hazır, henüz bir kural bağlamıyor) |
-| **`{BANK_FEE_EXPENSE_ACCOUNT}`** | Masraflı Banka Havale Ödeme + Tahsilat (2 kural) | `PaymentController.java:494` — **SABİT Java literal `"770.03"`** | ❌ **YOK** — parametre kataloğunda kaydı bile yok, hiçbir ekrandan değiştirilemiyor |
-| **`{BANK_FEE_VAT_ACCOUNT}`** | Masraflı Banka Havale Ödeme + Tahsilat (2 kural) | `PaymentController.java:495` — kendi yerel formülü `"191." + oran`; **`vat_rate_account_mappings`'i (191 tabanını) BYPASS ediyor** — madde 229'da 191 tabanı için tanımlanan bir override burada uygulanmıyor | ❌ **YOK** |
+| ALS-01 | Satınalma | Satınalma Siparişi iskontosu faturaya aktarılırken tamamen kayboluyor | **Kritik** |
+| ALS-02 | Satınalma | Gelen Fatura formunda KDV Tevkifatı için hiç alan yok | **Kritik** |
+| ALS-03 | Satınalma | Döviz tedarikçisinin cari bakiyesi TL karşılığıyla artıyor (döviz tutarıyla değil) | **Kritik** |
+| STK-01 | Stok/Depo | Onaylı satış faturalarının %67'sinde "Depo" seçilmemiş, stok o depoda hiç düşmüyor | **Kritik** |
+| FIN-01 | Finans/POS | "Ödeme" + Kredi Kartı/Sanal POS seçilince kendi kasanıza para EKLENİYOR | **Kritik** |
+| FIN-02 | Finans/POS | Dövizli Çek/Senet kabulünde kur hiç uygulanmıyor | **Kritik** |
+| IK-01 | İK | Kıdem/İhbar Tazminatı, net sözleşmeli personelde net maaşı brüt gibi kullanıyor (~%20 eksik) | **Kritik** |
+| IK-02 | İK | "Eksik gün" SGK/vergi matrahını küçültmüyor, mükerrer kesinti yapılıyor | **Kritik** |
+| SIS-01 | Sistem | Yeni şirket admin'i için davet linki API'de asla dönmüyor — şirket hiç kullanılamıyor | **Kritik** |
+| SIS-02 | Sistem | Özel rol izinleri sol menü görünürlüğünü etkilemiyor | **Kritik** |
+| SIS-03 | Sistem | Tek bir alt-izin, modülün TÜM API'sine (okuma+yazma) erişim veriyor | **Kritik** |
+| SAT-03 | Satış | %20 KDV'li her satışta gereksiz "621.20 tanımlı değil" uyarısı düşüyor | Yüksek |
+| ALS-04 | Satınalma | Negatif birim fiyat backend'de sessizce pozitife çevriliyor | Yüksek |
+| ALS-05 | Satınalma | Negatif miktar sıfır-tutarlı "hayalet" fatura üretiyor | Yüksek |
+| STK-02 | Stok/Depo | Ürün kartı stoğu ile depo bazlı toplam birbirini tutmuyor (STK-01'in sonucu) | Yüksek |
+| STK-04 | Stok/Depo | Sıfır maliyetli Açılış/Fire fişleri "onaylandı" görünüyor ama muhasebeye hiç düşmüyor | Yüksek |
+| MUH-01 | Muhasebe | Amortisman postalaması sıra kontrolü yapmıyor → atlanan aylar kalıcı postalanamaz kalıyor | Yüksek |
+| IK-03 | İK | İhbar/izin ücretinin gelir vergisi, personelin yıllık kümülatif matrahından bağımsız hesaplanıyor | Yüksek |
+| SIS-04 | Sistem | Eşleşmeyen özel rol kodu sessizce "Satış Personeli"ne düşüyor | Yüksek |
+| SIS-06 | Sistem | Risk Limiti projeksiyonu onaylı faturaları çift sayıyor | Yüksek |
+| SAT-04 | Satış | Teklif/Sipariş kalemlerinde `discountAmount` alanı hep 0 dönüyor | Orta |
+| SAT-05 | Satış | Tahsilat/Ödeme API'sinde zorunlu alan hataları tek tek geliyor | Orta |
+| STK-05 | Stok/Depo | Konsinye fişlerdeki maliyet alanı hiçbir muhasebe etkisi olmayan "süs" | Orta |
+| STK-06 | Stok/Depo | Mal Kabul'de beklenenin 2,6 katı kabul edilen kayıt "Fazla Kabul" işaretlenmemiş | Orta |
+| MUH-02 | Muhasebe | Hesap Planı silme guard'ı Vergi Hesap Bağlantısı referanslarını kontrol etmiyor | Orta |
+| MUH-03 | Muhasebe | Stok "rol" hesapları (Fire/Sayım Fazlası/Açılış) tamamen sabit kodlanmış | Orta |
+| IK-04 | İK | Asgari ücret istisnası kümülatif tabanı yaklaşık hesaplanıyor (gerçek değil) | Orta |
+| IK-05 | İK | Çalışma Türü alanı katalog doğrulaması olmadan yazılabiliyor | Orta |
+| STK-07 | Stok/Depo | Bir üründe ikincil birim çarpanı 0 kayıtlı (test verisi) | Düşük |
+| MUH-04 | Muhasebe | Geçersiz enum gönderilince API hangi alanın hatalı olduğunu söylemiyor | Düşük |
+| MUH-05 | Muhasebe | `account_mapping_rules`'ta silinmiş bir müşteriye işaret eden yetim satır | Düşük |
+| ALS-06 | Satınalma | `SourceDocumentTransferService` gerçekten ölü kod (temizlik önerisi) | Düşük |
+| SIS-07 | Sistem | Muhasebeleşmemiş bir Alış Faturası — seed veri şüphesiyle kanıtlanamadı | Düşük |
 
-**Gerçek boşluk (tek madde):** Banka masraflı Tahsilat/Ödeme kurallarında (`Masraflı Banka Havale
-Ödeme`/`Tahsilat`) komisyon/masraf hesapları (`{BANK_FEE_EXPENSE_ACCOUNT}`,
-`{BANK_FEE_VAT_ACCOUNT}`) hem sabit kodlanmış HEM DE 191 KDV tabanı için az önce kurulan
-`vat_rate_account_mappings` mekanizmasından habersiz kendi formülünü kullanıyor — madde 227'de
-tespit edilen `{PARTY_ACCOUNT}` ile AYNI şekle sahip bir gedik, sadece farklı bir alanda.
+**Toplam: 33 açık bulgu** (11 Kritik, 9 Yüksek, 8 Orta, 5 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1 ile SAT-01/SAT-02/SIS-05 kapandı; FAZ 2 ile STK-03 kapandı — bkz. ilgili bölümler.)
 
-**Çözüm önerisi (iki seçenek, ikisi de küçük iş):**
-- **A) Basit:** `770.03` ve `191.XX` formülü yerine iki yeni `ParameterCatalog` kaydı
-  (`BANK_FEE_EXPENSE_ACCOUNT`/`BANK_FEE_VAT_ACCOUNT`, `FX_REVAL_AR_ACCOUNT`/`AP_ACCOUNT` ile AYNI
-  desen) — şirket-geneli TEK bir varsayılan hesap, Parametreler ekranından değiştirilebilir.
-- **B) Tutarlı (önerilen):** `bank_fee_vat_account_code` hesaplamasını kendi formülü yerine
-  DOĞRUDAN `VatRateAccountRouter`'ın 191 tabanı için zaten kurduğu `vat_rate_account_mappings`
-  override'ına yönlendirmek (A'daki gibi ayrı bir tablo yerine, KDV Hesap Bağlantısı'ndaki 191
-  satırını yeniden kullanmak) — `BANK_FEE_EXPENSE_ACCOUNT` için yine (A)'daki gibi tek parametre
-  yeterli (o bir KDV oranına bağlı değil, sabit bir gider hesabı).
+---
 
-**Kapsam dışı / not:** `{PARTY_ACCOUNT}` (POS Kasa Fişi BORÇ satırı) ve genel `{PARTY_ACCOUNT}`
-token adı arasındaki isim çakışması ("aynı token adı, iki farklı anlam") kafa karıştırıcı ama
-FONKSİYONEL bir sorun değil — ikisi de zaten admin tarafından kontrol edilebiliyor. İsteğe bağlı
-bir netlik/okunabilirlik iyileştirmesi olarak ayrı bir token adına (ör.
-`{POS_LEG_CASH_ACCOUNT}`) geçirilebilir ama bu, ACİL bir düzeltme değil.
+# 1. SATIŞ MODÜLÜ
 
-#### 10.1 İkinci geçiş — "Zaten bir Parametreler ekranında var" yeterli mi?
+> **SAT-01 / SAT-02 (KAPANDI, madde 242 FAZ 1)** — Fatura PUT'ta kaynak-belge bağlantısının
+> silinmesi ve İrsaliye→Fatura dönüşümünde Fatura Senaryosu/Tipi'nin doldurulmaması düzeltildi
+> (bkz. `SalesInvoiceController#applyRequestToInvoice`, `DeliveryNoteToInvoiceService`). Canlıda
+> doğrulandı: dönüşüm sonrası PUT ile kaydetme artık `sourceDespatchId`/`sourceDeliveryNoteItemId`
+> alanlarını koruyor, irsaliye INVOICED kalıyor, ikinci kez faturalama denemesi reddediliyor.
 
-Kullanıcı haklı bir itiraz getirdi: "bir yerde tanımlı olması" ile "DOĞRU yerde tanımlı olması"
-aynı şey değil. Yukarıdaki tabloda "✅ Parametreler" diye işaretlenen kalemler ikinci bir gözle
-(anahtarı var mı / doğru ekranda mı) yeniden tarandı.
+### SAT-03 [YÜKSEK] — %20 KDV'li her satışta gereksiz "621.20 tanımlı değil" uyarısı düşüyor
 
-**Ayrım kriteri:** Bir değerin arkasında bir ANAHTAR (hangi cariye göre / hangi orana göre / hangi
-karta göre) var mı ve bu anahtarın sayısı KULLANICI tarafından çoğaltılabiliyor mu (yeni cari,
-yeni kart ekleyebiliyor mu)? Öyleyse bu gerçek bir **EŞLEŞTİRME** olmalı (satır satır CRUD tablosu
-— Cari/Vergi/Banka-Kasa Hesap Bağlantısı'nın yaptığı gibi), sabit bir **PARAMETRE** (tek değerlik
-ayar) olarak kalması yanlıştır. Anahtarı yoksa ya da anahtar sayısı yapısal olarak sabitse
-(kod değişmeden yeni bir tanesi eklenemiyorsa), o zaman gerçek bir parametredir — ama yine de
-DOĞRU EKRANDA (konusuyla ilgili sayfada) gösterilmesi gerekir, "Sistem Kontrol Paneli"nin genel
-sekmelerinde gömülü kalmamalı.
+Hesap Planı'nda 621 (Satılan Malın Maliyeti) hesabı BİLİNÇLİ olarak KDV oranına bölünmemiş (sadece 621.01 var). Ama muhasebe motoru COGS kaydı için yine de önce "621.20" arıyor, bulamayınca 621.01'e düşüp yevmiye açıklamasına "⚠" uyarısı ekliyor. Tutar YANLIŞ değil ama muhtemelen en yaygın senaryoda (her %20 KDV'li satış) yevmiye açıklamaları gereksiz uyarıyla kirleniyor, muhasebeci paniğe kapılabilir. (İadede aynı sorun yok — iki ayrı kod yolu var, biri yanlışlıkla oran arıyor.)
 
-| Kalem | Anahtarı ne? | Değerlendirme | Öneri |
-|---|---|---|---|
-| `POS_ACCT_NAKIT/KREDI_KARTI/YEMEK_CEKI/HEDIYE_CEKI/HAVALE` | Ödeme yöntemi | **Gerçek eşleştirme, sahte parametre olarak duruyor** — yeni bir ödeme yöntemi (ör. Temassız Kart) eklenirse kullanıcı ekrandan satır ekleyemez, kod+migration gerekir. KDV'nin madde 229'dan ÖNCEKİ haliyle AYNI şekil. | Kendi küçük eşleştirme sayfası ("Ödeme Yöntemi Hesap Eşleştirmesi") AYRI mı, yoksa mevcut Banka/Kasa Hesap Bağlantısı'na bir boyut olarak mı eklenmeli — TARTIŞILACAK, karar bekliyor. |
-| `POS_DEFAULT_CASH_ACCOUNT_ID` / `SALES_INV_DEFAULT_CASH_ACCOUNT_ID` / `SALES_VAN_SALES_DEFAULT_CASH_ACCOUNT_ID` / `PURCH_INV_DEFAULT_PAYMENT_ACCOUNT_ID` | Satış/alış kanalı (yapısal olarak sabit sayıda — kullanıcı yeni kanal açamaz) | Gerçek eşleştirme DEĞİL (anahtar sayısı sabit) ama **yanlış ekranda** — "hangi kart bu kanalın varsayılanı" bilgisi Banka/Kasa Hesap Bağlantısı'nda (ya da ilgili kartın kendi formunda) gösterilmeli, genel Parametreler'de gömülü kalmamalı. | Banka/Kasa Hesap Bağlantısı ekranına/kart formuna taşı (gösterim + düzenleme). |
-| `FX_REVAL_AR_ACCOUNT` / `FX_REVAL_AP_ACCOUNT` | Yok (cari eşleştirmesi yoksa düşülecek tek varsayılan) | Parametre olarak DOĞRU ama **yanlış ekranda** — anlamı tam olarak Cari Hesap Bağlantısı'nın "genel varsayılan" bilgisi. | Cari Hesap Bağlantısı ekranına taşı/göster. |
-| `BANK_FEE_EXPENSE_ACCOUNT` (henüz yok) | Yok | Parametre olarak doğru, ama Banka/Kasa Hesap Bağlantısı'nın yakınında durması daha okunaklı. | Banka/Kasa Hesap Bağlantısı ekranına yakın bir parametre olarak ekle. |
-| `BANK_FEE_VAT_ACCOUNT` (henüz yok) | KDV oranı (191 tabanı) | Anahtarı zaten Vergi Hesap Bağlantısı'nda var. | Vergi Hesap Bağlantısı'ndaki 191 satırına bağla (bkz. yukarıdaki "B" çözümü). |
-| `SOURCE_ACCOUNT` / `TARGET_ACCOUNT` (Virman) | Yok — işlem anında sorulur, hiç kayıtlı değil | Gerçekten hiçbir ekrana taşınmasına gerek yok. | Değişiklik gerekmiyor. |
+### SAT-04 [ORTA] — Teklif/Sipariş kalemlerinde `discountAmount` alanı hep 0 dönüyor
 
-**Sonuç:** Tek gerçek "eşleştirme kaçağı" (yeni bir mapping sayfası/boyutu tartışılması gereken)
-`POS_ACCT_*` ailesi. Diğerleri ("yanlış ekranda duran ayar" seviyesindekiler — FX_REVAL_*,
-kanal varsayılan kasaları) DOĞRU EKRANA TAŞINMALI ama yeni bir CRUD/mapping tablosu gerektirmiyor,
-zaten var olan Cari/Banka-Kasa Hesap Bağlantısı ekranlarına gösterim/düzenleme alanı olarak
-eklenebilirler.
+Üst toplam doğru hesaplanıyor ama satır bazlı "İskonto Tutarı" alanı hiç doldurulmuyor — bu alanı gösteren bir ekran/kolon varsa hep "0,00" görünecek.
 
-**Karar (madde 230'da uygulandı) — kullanıcıyla "muhasebeci `{}` bilmemeli" ilkesi üzerinden
-netleşti:**
-1. `POS_ACCT_*`: ayrı bir sayfa AÇILMADI — mevcut kural motorunun zaten var olan ama hiç
-   kullanılmayan KOŞUL mekanizması kullanıldı; `POS_RECEIPT_POSTED` yeni bir `pos_leg_method`
-   koşuluyla 5 ayrı, gerçek-hesap-kodlu kurala bölündü.
-2. Kanal varsayılan kasaları (`SALES_INV_DEFAULT_CASH_ACCOUNT_ID` vb.): AYNI mantık —
-   `{DEFAULT_CASH_ACCOUNT}` kullanan 3 kural, `source` koşuluyla (Standart/Sıcak Satış) ayrı
-   kurallara bölündü, DataTable'a yeni kolon EKLENMEDİ.
-3. `FX_REVAL_AR_ACCOUNT`/`AP_ACCOUNT`: Cari Hesap Bağlantısı sayfasına, DataTable'ın ÜSTÜNE sade
-   bir "Eşleşmeyen cariler hangi hesaba yazılsın?" alanı olarak eklendi.
-4. Banka Masrafı: **B seçildi** — `{BANK_FEE_VAT_ACCOUNT}` artık Vergi Hesap Bağlantısı'ndaki 191
-   override'ını kullanıyor; `{BANK_FEE_EXPENSE_ACCOUNT}` tamamen kaldırılıp gerçek hesap koduna
-   (770.03) çevrildi.
+### SAT-05 [ORTA] — Tahsilat/Ödeme API'sinde zorunlu alan hataları tek tek geliyor
 
-Tam uygulama detayı (dosyalar, testler, canlı kanıt): PROGRESS.md madde 230.
+Sadece doğrudan API kullanan entegrasyonlar için sorun (UI zaten dropdown'dan doğru değer seçtiriyor) — geçerli değerler hata mesajında yazmıyor.
+
+### Satışta doğru çalıştığı doğrulanan alanlar (13 madde, tam liste raporun ayrıntısında)
+
+Teklif hesaplama/durum makinesi, Teklif→Sipariş veri taşıma, Sipariş onay akışı, İrsaliye durum makinesi + stok zamanlaması (TASLAK'ta stok hareketi yok, ONAYLANDI'da tam doğru), fatura muhasebeleştirmesi (gelir tarafı, dengeli), tahsilat, kısmi iade (iade fiyatı orijinali aşamıyor kuralı, dengeli yevmiye), fiyatlandırma motoru (sözleşme önceliği doğru), gerçek e-Belge görüntüleme (sahte değil), temel validasyonlar.
+
+**Test edilemeyen:** Satış Hareketleri/Analiz raporlarının rakam doğrulaması, kampanya motoru, döviz kurlu satış faturası, gerçek GİB gönderimi, kısmi sevkiyat.
+
+---
+
+# 2. SATINALMA MODÜLÜ
+
+### ALS-01 [KRİTİK] — Satınalma Siparişi iskontosu, faturaya aktarılırken tamamen kayboluyor
+
+"Belge Çağır" ile sipariş kalemleri faturaya çekilince, kalem bazlı 3 kademeli iskonto hiç taşınmıyor — hem ekran bu alanları okumuyor hem de backend'in fatura kalemi veri yapısında iskonto alanı bile YOK. Satış tarafında (simetrik akış) bu doğru yapılıyor, satınalmada unutulmuş.
+
+**Etki:** Pazarlıkla alınan iskonto faturaya hiç yansımıyor — fatura tam (iskontosuz) fiyattan kesiliyor, tedarikçiye ödenecek tutar, indirilecek KDV ve stok maliyeti olması gerekenden fazla hesaplanıyor. Doğrudan mali tabloyu etkiliyor.
+
+### ALS-02 [KRİTİK] — Gelen Fatura formunda KDV Tevkifatı (sorumlu sıfatıyla) girişi hiç yok
+
+Backend tamamen hazır (kod ve veri alanları var) ama ekranda tevkifat kodu/oranı seçilecek hiçbir alan yok. Canlı testte API'ye doğrudan tevkifat verisi gönderilince backend de bunu otomatik hesaplamıyor (`withholdingTaxTotal: 0`).
+
+**Etki:** Temizlik, güvenlik, yapım işleri, danışmanlık gibi KDV tevkifatına tabi hizmet faturaları sistemde DOĞRU girilemiyor.
+
+### ALS-03 [KRİTİK] — Döviz tedarikçisinin cari bakiyesi TL karşılığıyla artıyor (döviz tutarıyla değil)
+
+**Canlı kanıt:** 120 USD'lik (2×50 USD net + KDV) bir fatura onaylandıktan sonra, USD tedarikçisinin bakiyesi 120 artması gerekirken **5.843,90** (TL karşılığı) arttı — kod her zaman `tlEquivalent(invoice)` çağırıyor. Ekranda hâlâ "USD" etiketiyle gösteriliyor, dolayısıyla doğrudan yanıltıcı.
+
+**Etki:** Döviz cinsinden çalışılan HER tedarikçi için cari bakiye ekranı yanlış.
+
+### ALS-04 [YÜKSEK] — Negatif birim fiyat backend'de sessizce pozitife çevriliyor
+
+`-100` gönderilince kabul ediliyor ama işaret değiştirilip `100` olarak kaydediliyor — frontend'de kontrol var ama backend'de yok, herhangi bir otomatik/entegrasyon akışı bu korumayı atlayabilir.
+
+### ALS-05 [YÜKSEK] — Negatif miktar sıfır-tutarlı "hayalet" fatura üretiyor
+
+`-5` miktar gönderilince reddedilmesi gerekirken, `0,00` tutarlı ama numara almış, gerçek görünen bir fatura kaydı oluşuyor.
+
+### ALS-06 [DÜŞÜK, temizlik] — `SourceDocumentTransferService` gerçekten ölü kod
+
+Frontend hiçbir yerden çağırmıyor, doğrulandı. Silinecekse önce içindeki hesaplama mantığının ALS-01'i çözüp çözmediği kontrol edilmeli.
+
+### Satınalmada doğru çalıştığı doğrulanan alanlar
+
+Temel KDV/yevmiye hesaplaması (TL, normal senaryo, tam dengeli), Mal Kabul otomatik taslak açma mekanizması (depo ayarına göre stoğu doğrudan artırmama — bilinçli tasarım, doğru), döviz fatura kur snapshot'ı, Satınalma Talebi→Sipariş veri bütünlüğü, Idempotency-Key desteği.
+
+**Test edilemeyen (Chrome çakışması nedeniyle):** Gelen e-Belgeler otomatik eşleştirme motorunun canlı UI testi, form alan-alan UI doğrulaması, satınalma raporlarının rakam tutarlılığı.
+
+---
+
+# 3. STOK/DEPO (WMS) MODÜLÜ
+
+### STK-01 [KRİTİK] — Onaylı satış faturalarının %67'sinde "Depo" seçilmemiş, stok o depoda hiç düşmüyor
+
+**Kanıt (SQL):** 101 onaylı faturadan 68'inde (`%67`) `warehouse_id` boş. "Depo" alanının zorunluluğu koşullu bir bayrağa bağlı, backend depo boşsa hareket kaydını da boş depo ile yazıyor.
+
+**Etki:** Ürünün toplam stoğu düşüyor ama HANGİ depodan düştüğü hiçbir yerde kayıtlı değil — depo bazlı tüm raporlar (Lokasyon Stok Raporu, Depo Doluluk, Stok Hareketleri depo filtresi) satışların büyük çoğunluğunu görmüyor. Sistemik ve yaygın, tekil bir hata değil.
+
+### STK-02 [YÜKSEK] — Ürün kartı stoğu ile depo bazlı toplam birbirini tutmuyor
+
+STK-01'in doğrudan sonucu. Örnek: bir üründe (Bardak) ürün kartı "Fiili Stok" 398, depo raporlarının toplamı 565 — **167 birim fark**. Kullanıcı hangi ekrana bakarsa farklı bir "doğru" stok sayısı görüyor.
+
+> **STK-03 (KAPANDI, madde 242 FAZ 2 — kısmen)** — `INV_ALLOW_NEGATIVE_STOCK` katalog varsayılanı
+> zaten `WARN_AND_ALLOW` idi ama mevcut şirketlerin satırı açıkça `ALLOW` olarak seedlenmişti
+> (V6/V133 uyuşmazlığı) — V209 migration ile 3 şirketin de parametresi `WARN_AND_ALLOW`'a taşındı;
+> hareket kaydı olmayan negatif satırlar (0'a) temizlendi. Hareket kaydı OLAN negatif satırlar
+> STK-01/02 depo-zorunluluğu çalışmasıyla birlikte ayrıca ele alınacak (henüz kapanmadı).
+
+### STK-04 [YÜKSEK] — Sıfır maliyetli Açılış/Fire fişleri "onaylandı" görünüyor ama muhasebeye hiç düşmüyor
+
+**Kanıt (SQL):** 51 onaylı Açılış fişinden 23'ü, 7 onaylı Fire fişinden 3'ü hiç yevmiye kaydı üretmemiş — kod, maliyet 0 ise yevmiye oluşturma bloğunu sessizce atlıyor. Ekranda hiçbir uyarı yok; "onaylandı" yazan bir belgenin arkasında muhasebe kaydı olup olmadığını anlamanın hiçbir yolu yok.
+
+### STK-05 [ORTA] — Konsinye fişlerdeki maliyet alanı hiçbir muhasebe etkisi olmayan "süs"
+
+Form kullanıcıdan birim fiyat isteyip "Toplam Tutar: 1.200,00" gibi bir rakam gösteriyor ama bu rakam hiçbir yevmiye kaydına gitmiyor (kasıtlı tasarım, ama kullanıcı yanıltıcı bulabilir).
+
+### STK-06 [ORTA] — Mal Kabul'de beklenenin 2,6 katı kabul edilen kayıt "Fazla Kabul" işaretlenmemiş
+
+3 adet beklenirken 8 adet (beklenenin %267'si) kabul edilmiş bir kayıt, "Fazla Kabul" yerine sıradan "Tamamlandı" olarak kapanmış — envanterin planlı mı plansız mı arttığı ayrımı güvenilmez.
+
+### STK-07 [DÜŞÜK] — Bir üründe ikincil birim çarpanı 0 kayıtlı
+
+"1 KOLI = 0 ADET" gibi anlamsız bir tanım mümkün, form `>0` doğrulaması yapmıyor (tek kayıt, muhtemelen eski test verisi, ama doğrulama eksikliği canlı veri için de geçerli).
+
+### Stokta doğru çalıştığı doğrulanan alanlar
+
+Lot/seri takip 31 üründen 24'ünde tutarlı (7'sinde uyuşmazlık var, muhtemelen STK-01 ile aynı kök neden ama ayrıca incelenmedi), Depo Kodu otomatik üretimi, İç Transfer fişlerinin bilinçli olarak muhasebeleşmemesi (doğru tasarım).
+
+**Test edilemeyen (Chrome çakışması nedeniyle):** Canlı UI buton/modal kontrolleri.
+
+---
+
+# 4. MUHASEBE MODÜLÜ
+
+### MUH-01 [YÜKSEK] — Amortisman postalaması sıra kontrolü yapmıyor → atlanan aylar kalıcı postalanamaz kalıyor
+
+**Canlı kanıt:** 12.000 TL'lik bir demirbaş için Ocak-Ağustos hiç postalanmadan doğrudan Eylül postalandı (sistem izin verdi — sıra kontrolü yok). Sonra geriye dönüp Ocak'ı postalamaya çalışınca "e-Defter kilitli dönem" hatası alındı — yani bu 8 aylık amortisman gideri artık normal akıştan **kalıcı olarak postalanamaz**. Demirbaşın defter değeri gerçekte olması gerekenden **8.000 TL fazla** görünmeye devam ediyor, hiçbir uyarı yok.
+
+### MUH-02 [ORTA] — Hesap Planı silme guard'ı Vergi Hesap Bağlantısı (KDV override) referanslarını kontrol etmiyor
+
+Aktif bir KDV override'ın hedef hesabı silinebiliyor, geride "sarkan" bir eşleştirme kalıyor. Motor kendini fallback+uyarı ile koruyor (dengesizlik yok) ama kayıt hiç düzelmiyor, her ilgili işlemde gereksiz uyarı üretmeye devam ediyor. Aynı boşluk muhtemelen Cari/Stok/Personel Hesap Bağlantısı tablolarında da var (doğrulanmadı).
+
+### MUH-03 [ORTA] — Stok "rol" hesapları (689.05 Fire, 679.02 Sayım Fazlası, 500.01 Açılış) tamamen sabit kodlanmış
+
+Bu üç hesap hiçbir ekrandan değiştirilemiyor, kod değişikliği gerekiyor — madde 239'daki "hesap bağlantısı eksikleri" denetiminin kapsamı dışında kalmış. Şu an hata üretmiyor (hesaplar mevcut) ama farklı hesap planı kullanan bir şirket için mimari kısıt.
+
+### MUH-04 [DÜŞÜK] — Geçersiz enum değeri gönderilince API hangi alanın hatalı olduğunu söylemiyor
+
+Sadece API/entegrasyon geliştirici deneyimini etkiler.
+
+### MUH-05 [DÜŞÜK] — `account_mapping_rules`'ta silinmiş bir müşteriye işaret eden yetim satır
+
+Fonksiyonel hata üretmiyor, küçük bir veri temizliği notu.
+
+### Muhasebede doğru çalıştığı kapsamlı doğrulanan alanlar (özet)
+
+Dinamik Muhasebe Motoru'nun ana akışları — Satış Faturası+KDV+Cari override, COGS+uyarı mekanizması, Banka masraflı Tahsilat, Stok Fişi Fire/Sayım Fazlası, Kur Değerleme (çoklu fiş bölünmesi doğru), Hesap Planı CRUD + silme guard'ının diğer 4 kontrolü (alt hesap/yevmiye/kasa-banka/posting-rule), Vergi Hesap Bağlantısı KDV override'ı canlı doğrulandı, Kıdem/İhbar Tazminatı hesap+postalama tam dengeli, Dönem Sonu Kapanış (Yansıtma + Sonuç Aktarımı zinciri), e-Defter dönem yeniden hesaplama (313 fiş, ₺17,8M tam dengeli), e-Fatura XML'de XSS/injection koruması.
+
+**Test edilemeyen (blast radius/zaman):** Mali Yıl Kapanışı (paylaşılan ortamı kilitleyeceği için canlı çalıştırılmadı, sadece kod incelendi — çift sayım riski görünmüyor), Cari Mahsup, Banka/Kasa ve Personel Hesap Bağlantısı CRUD, ÖTV/360 taban override'ları, e-Defter imzalama/gönderim.
+
+---
+
+# 5. FİNANS / KASA-BANKA / POS MODÜLÜ
+
+### FIN-01 [KRİTİK] — "Ödeme" + Kredi Kartı/Sanal POS seçilince kendi kasanıza para EKLENİYOR
+
+**Canlı kanıt:** Tedarikçiye 1.000 TL "Ödeme" (Kredi Kartı yöntemiyle) yapıldı. Tedarikçi borcu doğru şekilde 1.000 TL azaldı — AMA aynı anda kendi POS kartınızın bakiyesi de **0'dan 976 TL'ye arttı** (komisyon/KDV düşülmüş net tutar, azalması ya da değişmemesi gerekirken eklenmiş). Kod, işlem yönünü (Tahsilat/Ödeme) Kredi Kartı/Sanal POS dalında hiç dikkate almıyor — Nakit ve Havale/EFT'de bu doğru yapılıyor.
+
+**Etki:** "Bedava para" yaratan çift-kayıt hatası — standart ekrandan, hiçbir özel adım gerektirmeden tetiklenebiliyor. Ayrıca bu kombinasyon için otomatik yevmiye kuralı da tanımlı değil (muhasebe fişi hiç kesilmiyor).
+
+### FIN-02 [KRİTİK] — Dövizli Çek/Senet kabulünde kur hiç uygulanmıyor
+
+**Canlı kanıt:** 1.000 USD (kur ≈48,77) tutarında bir çek kabul edildi. Beklenen: ~48.770 TL olarak kayda geçmesi. Gerçekte: hem muhasebe fişi hem müşteri bakiyesi **1.000 TL** olarak kaydedildi — gerçek değerin yaklaşık **1/49'u**. Kur Değerleme modülü de "tutar zaten TL'ye çevrilmiş" varsayımıyla çalıştığından bu hatayı dönem sonunda da düzeltmiyor.
+
+**Etki:** Döviz cinsinden çek/senet kullanan (ithalat/ihracat yapan) her firma için alacak/borç hesapları ciddi şekilde yanlış.
+
+### Finans/POS'ta doğru çalıştığı doğrulanan alanlar
+
+Havale/EFT + banka masrafı + KDV yönlendirmesi (tam doğru, dengeli), kuruş yuvarlama güvenlik ağı (iki ayrı motor yolunda da mevcut ve tutarlı), POS Nakit satış hesaplaması (net/KDV/toplam doğru), Senet Reeskontu/Yemek Çeki Mutabakatı'nın zaten döviz desteği vaat etmediği (dolayısıyla FIN-02 sınıfı hatayı taşımadığı) doğrulandı.
+
+Küçük bir gözlem: eski/legacy bir POS ödeme alanı yanlış davranabilir ama gerçek ekrandan hiç erişilemiyor (savunma amaçlı düzeltme önerilir, aktif risk değil).
+
+**Test edilemeyen (zaman kısıtı):** İç Transfer/Virman (özellikle çapraz döviz), Kur Değerleme çalıştırma ekranı, Cari Mahsup, POS Gün Sonu/vardiya/ÖKC Mutabakatı, Çek/Senet Tahsil→Ters Kayıt döngüsü, fiş iptal/kısmi iade.
+
+---
+
+# 6. İK (HR) MODÜLÜ
+
+### IK-01 [KRİTİK] — Kıdem/İhbar Tazminatı, net sözleşmeli personelde net maaşı brüt gibi kullanıyor
+
+**Canlı kanıt:** 45.000 TL net sözleşmeli bir personel için hesaplanan tazminat, sistemin kendi bordro motorunun ürettiği gerçek brüt karşılığı (56.484,99 TL) yerine doğrudan 45.000 TL üzerinden hesaplanmış — rakamlar (74.634,68 TL kıdem net) elle birebir doğrulandı. **Bu sistemde net sözleşmeli olmak İSTİSNA DEĞİL, tipik durum** — yani bu hata neredeyse her kıdem/ihbar hesabını etkiliyor, gerçek tutarın ~%20 eksiği ödeniyor. Hiçbir uyarı yok.
+
+**Etki:** Şirketi işçi alacağı davasına (kıdem/ihbar farkı) açık bırakan, parasal olarak ciddi bir hata.
+
+### IK-02 [KRİTİK] — "Eksik gün" (ücretsiz izin/rapor) SGK/vergi matrahını hiç küçültmüyor, mükerrer kesinti yapılıyor
+
+Personel 1 gün eksik çalışsa bile SGK primi ve gelir vergisi TAM AY üzerinden kesiliyor (matrah küçülmüyor — motorun kendi "eksik gün oranı" parametresi kodda var ama her zaman sabit "1" gönderiliyor), SONRA ayrıca net'ten bir günlük ücret daha düşülüyor. Personel iki kez "cezalandırılmış" oluyor, ayrıca SGK'ya bildirilen prim günü/matrahı gerçekte olması gerekenden yüksek — resmi bildirim hatası.
+
+### IK-03 [YÜKSEK] — İhbar/izin ücretinin gelir vergisi, personelin yıllık kümülatif matrahından bağımsız, sıfırdan hesaplanıyor
+
+Türk gelir vergisi aynı yıl içindeki TÜM ücret gelirlerinin (maaş+ihbar+izin) TEK kümülatif diliminde hesaplanır. Bu sistemde ihbar/izin tazminatı her zaman en düşük dilimden (%15) başlıyor — kod yorumunda bu açıkça "kümülatif taşınmıyor" diye itiraf edilmiş. Yıl sonuna doğru işten çıkarılan/yüksek maaşlı personelde ciddi bir gelir vergisi eksik kesintisi riski.
+
+### IK-04 [ORTA] — Asgari ücret istisnası kümülatif tabanı yaklaşık hesaplanıyor, gerçek değil
+
+Gerçek birikmiş taban yerine "ay sırası × güncel asgari ücret" formülü kullanılıyor. Yıl içi işe giren personelde istisna olması gerekenden fazla çıkıyor, yıl içinde asgari ücret değiştiyse (zam) geçmiş aylar hiç hesaba katılmıyor.
+
+### IK-05 [ORTA] — Çalışma Türü alanı katalog doğrulaması olmadan yazılabiliyor
+
+Listede bazı personeller ham kod ("BELİRSİZ_SÜRELİ") gösteriyor çünkü bu değer tanım kataloğunda hiç yok — backend'de doğrulama/foreign-key yok.
+
+### İK'da doğru çalıştığı kapsamlı doğrulanan alanlar
+
+Brütten-nete temel motor (SGK/GV/damga/istisna/net — tek tek elle hesaplanıp birebir eşleşti), yevmiye kaydı dengeli, İK Maliyet Analizi raporu kuruşuna kadar doğru, Personel Kartı formu düzgün çalışıyor, kıdem tavanı doğru uygulanıyor, ihbar süresi kademeleri doğru.
+
+**Test edilemeyen:** Personel Hesap Bağlantısı→yevmiye eşleştirmesi canlı (şu an tanımlı eşleştirme yok, fallback yolu doğrulandı), MUHSGK export, dosya yükleme, puantaj→bordro akışı (Chrome çakışması + zaman kısıtı).
+
+---
+
+# 7. SİSTEM / AYARLAR / RAPORLAR / UÇTAN UCA TUTARLILIK
+
+### SIS-01 [KRİTİK] — Yeni şirket admin'i için davet linki API'de asla dönmüyor — şirket hiç kullanılamıyor
+
+Yeni şirket + ilk admin oluşturulunca, veritabanında davet token'ı gerçekten üretiliyor ama API yanıtında hep `null` dönüyor (kod içinde sabit/hardcoded). Frontend zaten bunu hiçbir yerde göstermiyor. Kaçış yolu da yok — yeniden davet ucu çağıranın kendi şirketine kilitli, başka şirket için sessizce hiçbir şey yapmıyor. **"Çoklu Şirket" özelliğinin en temel akışı (yeni şirket açıp kullanmaya başlamak) uçtan uca çalışmıyor** — tek çözüm doğrudan veritabanına girip token'ı elle okumak.
+
+### SIS-02 [KRİTİK] — Özel rol izinleri sol menü görünürlüğünü neredeyse hiç etkilemiyor
+
+**Canlı kanıt:** Sadece "Ürün Listesi görüntüleme" izni verilen bir kullanıcı, 110 menü öğesinden **98'ini** görüyor (Satış/Satınalma/Finans/Muhasebe modüllerinin neredeyse tamamı). Sol menü filtrelemesi Rol Yönetimi'nin ürettiği ayrıntılı izin ağacını hiç kullanmıyor, sadece eski/genel bir kontrol kullanıyor.
+
+### SIS-03 [KRİTİK] — Tek bir alt-izin, modülün TÜM API'sine (okuma+yazma) erişim veriyor
+
+**Canlı kanıt:** Sadece "Müşteri" izni verilen bir kullanıcı, Satış modülündeki TÜM belgeleri (fatura/sipariş/teklif/irsaliye) okuyabiliyor VE sipariş OLUŞTURABİLİYOR. Rol Yönetimi ekranındaki ayrı ayrı checkbox'lar ("bunlar bağımsız kontrol edilebilir" izlenimi veriyor) ile gerçek davranış (modül seviyesinde hepsi-ya-da-hiçbiri) çelişiyor — "en az yetki" ilkesi fiilen çalışmıyor.
+
+### SIS-04 [YÜKSEK] — Eşleşmeyen özel rol kodu sessizce "Satış Personeli"ne düşüyor
+
+Admin'in seçtiği özel rol adı eski sistemdeki hazır rollerden biriyle eşleşmiyorsa (ki normalde HİÇBİR özel rol eşleşmez), kullanıcı sessizce "Satış Personeli" rolünün ek (legacy) yetkilerini de kazanıyor — admin'in haberi/seçimi olmadan. Bu ortamda etkisi küçük ama üretimde bu role geniş yetki tanımlıysa sessiz bir yetki sızıntısı olur.
+
+> **SIS-05 (KAPANDI, madde 242 FAZ 1)** — bkz. SAT-01/SAT-02 notu (Satış Modülü bölümü):
+> `DeliveryNoteToInvoiceService` artık `SalesOrderToInvoiceService` ile aynı şekilde
+> invoiceProfile/invoiceType dolduruyor.
+
+### SIS-06 [YÜKSEK] — Risk Limiti projeksiyonu onaylı faturaları çift sayıyor
+
+**Canlı kanıt:** Bir müşterinin risk projeksiyonu, cari bakiyesinin TAMAMINI hem "mevcut bakiye" hem de ayrıca "GİB'e gönderilmemiş açık faturalar" olarak İKİ KEZ topluyor (gerçek bakiye 1.661.230,80 iken projeksiyon 3.322.581,60 çıktı — matematik doğrulandı, kaynak veri çakışması kanıtlandı). "Risk Aşıldığında BLOCK" ayarında gerçekte risk içindeki siparişleri haksız yere durdurabilir. (Toggle'ın kendisi süs değil, gerçek etkisi doğrulandı — sorun sadece formülde.)
+
+### SIS-07 [DÜŞÜK, kanıtlanamadı] — Muhasebeleşmemiş bir Alış Faturası bulundu ama seed/import verisi şüphesiyle uygulama hatası olarak doğrulanamadı
+
+Bir kayıt onaylı ama hiç yevmiye fişi yok; ancak numaralandırma formatı ve boş `created_by` alanı bunun uygulama akışından değil bir veri yükleme scriptinden geldiğine işaret ediyor. İleride benzer bir vaka (özellikle gelen e-Fatura onay akışında) görülürse tekrar bakılmalı.
+
+### Bilgi notu (yeni değil, zaten bilinen bir açık) — Çoklu Şirket izolasyonu RLS olmadan, tamamen uygulama kodu filtrelemesine dayanıyor
+
+Veritabanı seviyesinde hiçbir tabloda Row-Level Security yok (zaten PROGRESS.md'de "FAZ 4 açık" diye takip ediliyor). Test edilen 2 uç noktada uygulama katmanı filtrelemesi doğru çalıştı, ama bu her sorgunun tek tek doğru yazılmasına bağlı kırılgan bir garanti — kapsamlı bir tarama bu turda yapılamadı.
+
+### Sistem/Raporlarda doğru çalıştığı kapsamlı doğrulanan alanlar
+
+Teklif→Sipariş→İrsaliye zinciri (satır seviyesinde tutarlı), onaylı fatura→Muhasebe/Stok/Cari tutarlılığı (mükemmel dengeli), fatura iptali/ters kayıt (tüm fişler doğru ters çevriliyor), Satınalma Talebi→PO zinciri, Fiyatlandırma Motoru'nun non-stackable "en yüksek indirim" kuralı (canlı doğrulandı), Sistem Kontrol Paneli toggle'ının gerçek etkisi, Numaratör Yönetimi (şablon değişikliği doğru uygulandı), RBAC legacy katmanının kendisi (fail-closed, güvenli).
 
 ---
 
 ## SONRAKİ ADIM
 
-Kullanıcı bu listeden hangi maddeleri (hangi öncelikte, hangi çözüm seçeneğiyle) ele almak
-istediğini seçtikten sonra plan moduna geçilecek. Madde 10/10.1 için kullanıcıyla önce yukarıdaki
-4 açık karardan (POS_ACCT_* nereye, kanal varsayılanları nasıl gösterilecek, FX_REVAL_*
-nereye, Banka Masrafı A mı B mi) netleşmek gerekiyor — sonra plan moduna geçilecek.
+Düzeltme planı hazır ve onaylandı (madde 242, `.claude/plans/fluttering-bubbling-puddle.md`).
+FAZ 1 (SAT-01, SAT-02, SIS-05) ve FAZ 2'nin STK-03 kısmı tamamlanıp canlı doğrulandı, ilgili
+girdiler bu dosyadan silindi. Kalan 33 açık bulgu FAZ 2'den (STK-01/02/04/05/06/07) itibaren
+sırayla, her fazdan sonra kullanıcı onayıyla ele alınacak.

@@ -669,6 +669,13 @@ public class SalesInvoiceController {
             // fatura taslağında işaretli gönderir; SalesInvoiceService#approve bunu görüp depo
             // stoğu yerine ConsignmentBalance'ı kapatır.
             item.setIsConsignmentSettlement(Boolean.TRUE.equals(itemDto.getIsConsignmentSettlement()));
+            // bkz. test.md SAT-01 - update() her seferinde invoice.getItems().clear() edip bu
+            // döngüyle yeniden kurduğu için, kaynak-belge FK'leri (irsaliye/sipariş kalemi)
+            // buraya kopyalanmazsa taslak faturayı bir kez düzenleyip kaydetmek (PUT) bu izi
+            // SESSİZCE siliyordu - aynı irsaliye/sipariş bir daha faturalanabilir hale geliyordu.
+            item.setSourceDespatchId(itemDto.getSourceDespatchId());
+            item.setSourceOrderItemId(itemDto.getSourceOrderItemId());
+            item.setSourceDeliveryNoteItemId(itemDto.getSourceDeliveryNoteItemId());
             item.setInvoice(invoice);
             invoice.getItems().add(item);
             net = net.add(totals.net()).add(lineSpecialTax);

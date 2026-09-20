@@ -6840,6 +6840,36 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     Service` bağımlılığı nedeniyle motor zaten inert olduğundan ayrı, açıkça istenirse ele
     alınacak bir adım olarak bırakıldı).
 
+- [ ] **madde 242 — Bug Hunting Raporu (test.md) 37 Bulgunun Düzeltilmesi** — kullanıcının talimatıyla
+      7 paralel derin denetim ile sistem genelinde 37 bulgu bulundu (`test.md`, 13 Kritik/11
+      Yüksek/8 Orta/5 Düşük), sonra kullanıcıyla ~12 karar noktası netleştirilip ayrıntılı bir
+      düzeltme planı hazırlandı (plan dosyası: `.claude/plans/fluttering-bubbling-puddle.md`).
+      Fazlar tek tek, her fazdan sonra kullanıcı onayıyla ilerler; her madde gerçekten düzeltilip
+      doğrulandığında `test.md`'den o girdi silinir. SIS-01 kullanıcının isteğiyle bu kapsama
+      DAHİL EDİLMEDİ (iş bitince ayrıca ele alınacak).
+  - [x] FAZ 1 — Satış Zinciri Kırılması (SAT-01, SAT-02, SIS-05) — **KAPANDI**. Kök neden
+        `SalesInvoiceController#applyRequestToInvoice`'ın item-yeniden-kurma döngüsünde
+        `sourceDespatchId`/`sourceOrderItemId`/`sourceDeliveryNoteItemId`'yi hiç kopyalamaması
+        (her PUT bu FK'leri silip aynı irsaliyeyi tekrar faturalanabilir hale getiriyordu) —
+        3 setter eklendi. Ayrıca `DeliveryNoteToInvoiceService` artık `SalesOrderToInvoiceService`
+        ile aynı invoiceProfile/invoiceType varsayılanlarını dolduruyor (SAT-02/SIS-05). Tam
+        regresyon suite'i A/B (git stash) ile karşılaştırıldı - 15 pre-existing/flaky hata (paylaşılan
+        dev DB kirliliği, ör. `ux_vat_rate_account_mappings` duplicate key) FIX'TEN BAĞIMSIZ olduğu
+        kanıtlandı, YENİ hata yok. Canlı doğrulama: irsaliye→fatura dönüştürüldü, PUT ile kaydedildi,
+        source alanları DB'de hayatta kaldı, irsaliye INVOICED kaldı, ikinci dönüştürme denemesi
+        409 ile reddedildi. `test.md`'den SAT-01/SAT-02/SIS-05 silindi.
+  - [ ] FAZ 2 — Stok Bütünlüğü (STK-01→STK-07) — STK-03 KISMEN KAPANDI: `INV_ALLOW_NEGATIVE_STOCK`
+        katalog varsayılanı zaten WARN_AND_ALLOW idi ama V6/V133 uyuşmazlığı yüzünden mevcut 3
+        şirketin satırı hâlâ ALLOW'du (V209 migration ile düzeltildi) + hareket kaydı olmayan
+        negatif depo-stok satırları (3 adet) sıfırlandı. Hareket kaydı OLAN negatif satırlar
+        (9 adet) STK-01/02 depo-zorunluluğu çalışmasıyla birlikte ele alınacak. STK-01/02/04/05/06/07 açık.
+  - [ ] FAZ 3 — Finans/Kasa (FIN-01, FIN-02)
+  - [ ] FAZ 4 — Satınalma (ALS-01→ALS-06, ALS-03 dahil büyük döviz-cari mimarisi)
+  - [ ] FAZ 5 — Muhasebe Motoru İnce Ayarları (SAT-03, MUH-01→MUH-05)
+  - [ ] FAZ 6 — İK Bordro/Tazminat Motoru (IK-01→IK-05, sadece ileriye dönük)
+  - [ ] FAZ 7 — RBAC Tam Kapsam Refactor (SIS-02, SIS-03, SIS-04)
+  - [ ] FAZ 8 — Risk Limiti Çift Sayım (SIS-06)
+
 ## Faz 3 (kapsam dışı — gelecek, §14)
 
 - [ ] Üretim/BOM/Reçete modülü
