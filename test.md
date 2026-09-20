@@ -19,15 +19,13 @@
 | SIS-03 | Sistem | Tek bir alt-izin, modülün TÜM API'sine (okuma+yazma) erişim veriyor | **Kritik** |
 | IK-03 | İK | İhbar/izin ücretinin gelir vergisi, personelin yıllık kümülatif matrahından bağımsız hesaplanıyor | Yüksek |
 | SIS-04 | Sistem | Eşleşmeyen özel rol kodu sessizce "Satış Personeli"ne düşüyor | Yüksek |
-| SAT-04 | Satış | Teklif/Sipariş kalemlerinde `discountAmount` alanı hep 0 dönüyor | Orta |
-| SAT-05 | Satış | Tahsilat/Ödeme API'sinde zorunlu alan hataları tek tek geliyor | Orta |
 | STK-05 | Stok/Depo | Konsinye fişlerdeki maliyet alanı hiçbir muhasebe etkisi olmayan "süs" | Orta |
 | MUH-03 | Muhasebe | Stok "rol" hesapları (Fire/Sayım Fazlası/Açılış) tamamen sabit kodlanmış | Orta |
 | IK-04 | İK | Asgari ücret istisnası kümülatif tabanı yaklaşık hesaplanıyor (gerçek değil) | Orta |
 | IK-05 | İK | Çalışma Türü alanı katalog doğrulaması olmadan yazılabiliyor | Orta |
 | SIS-07 | Sistem | Muhasebeleşmemiş bir Alış Faturası — seed veri şüphesiyle kanıtlanamadı | Düşük |
 
-**Toplam: 14 açık bulgu** (5 Kritik, 2 Yüksek, 6 Orta, 1 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1: SAT-01/SAT-02/SIS-05; FAZ 2: STK-01/02/03/04/06/07; FAZ 3: FIN-01/FIN-02; **FAZ 4 TAMAMEN KAPANDI**: ALS-01/02/03/04/05/06; FAZ 5: SAT-03/MUH-01/MUH-02/MUH-04/MUH-05/SIS-06 kapandı — bkz. ilgili bölümler. STK-05 ve MUH-03 (ikisi de ayrı, daha büyük alt-görev olarak ertelendi) açık kaldı; SIS-01 kullanıcı isteğiyle plan dışı. Kalan: IK-01→05 (FAZ 6) + SIS-02/03/04 (FAZ 7) + SAT-04/05.)
+**Toplam: 12 açık bulgu** (5 Kritik, 2 Yüksek, 4 Orta, 1 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1: SAT-01/SAT-02/SIS-05; FAZ 2: STK-01/02/03/04/06/07; FAZ 3: FIN-01/FIN-02; **FAZ 4 TAMAMEN KAPANDI**: ALS-01/02/03/04/05/06; FAZ 5: SAT-03/MUH-01/MUH-02/MUH-04/MUH-05/SIS-06; ayrıca SAT-04/SAT-05 kapandı — bkz. ilgili bölümler. STK-05 ve MUH-03 (ikisi de ayrı, daha büyük alt-görev olarak ertelendi) açık kaldı; SIS-01 kullanıcı isteğiyle plan dışı. Kalan: IK-01→05 (FAZ 6) + SIS-02/03/04 (FAZ 7).)
 
 ---
 
@@ -43,13 +41,22 @@
 > mekanizmasını kullanıyordu ({PRODUCT_SUBACCOUNT_621}) - eksik olan sadece VERİYDİ: 621.00/
 > 621.10/621.20 hiç seedlenmemişti (V213 migration, 3 şirket). Kod değişikliği gerekmedi.
 
-### SAT-04 [ORTA] — Teklif/Sipariş kalemlerinde `discountAmount` alanı hep 0 dönüyor
+> **SAT-04 (KAPANDI, madde 242 — yeniden doğrulandı, bulgu tekrarlanamadı)** — Canlı API testi:
+> hem Sipariş hem Teklif kaleminde `discountAmount` açıkça gönderilince (örn. 50/75 TL) hem
+> create yanıtında hem sonraki GET'te DOĞRU olarak persist edilip döndüğü doğrulandı
+> (`OfferOrderMapper` her iki yönde de alanı zaten doğru eşliyor). Orijinal bulgu muhtemelen bu
+> alanın YALNIZCA sabit-tutar (TL) iskontoyu temsil ettiğini (yüzdesel iskontolardan - discount1/
+> 2/3 - AYRI, otomatik türetilmiş bir "toplam iskonto" DEĞİL) gözden kaçırmış bir test/yorumlama
+> hatasıydı. Kod değişikliği yapılmadı.
 
-Üst toplam doğru hesaplanıyor ama satır bazlı "İskonto Tutarı" alanı hiç doldurulmuyor — bu alanı gösteren bir ekran/kolon varsa hep "0,00" görünecek.
-
-### SAT-05 [ORTA] — Tahsilat/Ödeme API'sinde zorunlu alan hataları tek tek geliyor
-
-Sadece doğrudan API kullanan entegrasyonlar için sorun (UI zaten dropdown'dan doğru değer seçtiriyor) — geçerli değerler hata mesajında yazmıyor.
+> **SAT-05 (KAPANDI, madde 242)** — `FieldDefinitionValidationService`'in 3 giriş noktası
+> (`validateCreate`/`validateUpdate`/`validateLineItemCreate`) artık İLK eksik/geçersiz alanda
+> durup tek hata fırlatmak yerine TÜM alanları kontrol edip TÜM ihlalleri TEK bir istisnada
+> (";" ile ayrılmış) topluyor - her alanın kendi kuralı (zorunlu/min-max/format/dropdown) hiç
+> değişmedi. Canlı doğrulandı: boş bir Tahsilat/Ödeme isteği artık TEK yanıtta 5 eksik alanın
+> HEPSİNİ birden listeliyor ("İşlem Tipi ... ; Cari Tipi ... ; Cari ... ; Kasa/Banka Hesabı ... ;
+> Tarih alanı zorunludur"), eskiden yalnızca ilkini gösterip kullanıcıyı deneme-yanılmaya
+> zorluyordu. Geçerli istekler (fatura/ödeme) etkilenmeden çalışmaya devam ediyor.
 
 ### Satışta doğru çalıştığı doğrulanan alanlar (13 madde, tam liste raporun ayrıntısında)
 

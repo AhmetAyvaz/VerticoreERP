@@ -63,24 +63,41 @@ public class FieldDefinitionValidationService {
     }
 
     public void validateCreate(Long companyId, String screenKey, Map<String, Object> values) {
-        for (FieldDefinition f : activeFields(companyId, screenKey, FieldScope.HEADER)) {
-            validateField(companyId, f, values, true);
-        }
+        runAllCollectingErrors(activeFields(companyId, screenKey, FieldScope.HEADER),
+                f -> validateField(companyId, f, values, true));
     }
 
     public void validateUpdate(Long companyId, String screenKey, Map<String, Object> values) {
-        for (FieldDefinition f : activeFields(companyId, screenKey, FieldScope.HEADER)) {
-            if (!values.containsKey(f.getFieldKey())) {
-                continue;
-            }
-            validateField(companyId, f, values, true);
-        }
+        runAllCollectingErrors(activeFields(companyId, screenKey, FieldScope.HEADER),
+                f -> {
+                    if (values.containsKey(f.getFieldKey())) {
+                        validateField(companyId, f, values, true);
+                    }
+                });
     }
 
     /** Bir kalem/satir (LINE_ITEM kapsamli alanlar) icin - her satir icin ayri cagrilir. */
     public void validateLineItemCreate(Long companyId, String screenKey, Map<String, Object> values) {
-        for (FieldDefinition f : activeFields(companyId, screenKey, FieldScope.LINE_ITEM)) {
-            validateField(companyId, f, values, true);
+        runAllCollectingErrors(activeFields(companyId, screenKey, FieldScope.LINE_ITEM),
+                f -> validateField(companyId, f, values, true));
+    }
+
+    /** bkz. test.md SAT-05 - eskiden ilk alanda `throw` edip DURUYORDU; kullanıcı/entegrasyon
+     * hatayı tek tek, deneme-yanılmayla keşfediyordu. Artık TÜM alanlar kontrol edilir, tüm
+     * ihlaller TEK bir istisnada (";" ile ayrılmış) birlikte döner - davranış değişikliği
+     * yalnızca "kaç istisna" ile ilgili, her alanın KENDİ doğrulama kuralı (zorunlu/min/max/
+     * format/dropdown) AYNI kalır. */
+    private void runAllCollectingErrors(List<FieldDefinition> fields, java.util.function.Consumer<FieldDefinition> check) {
+        List<String> errors = new java.util.ArrayList<>();
+        for (FieldDefinition f : fields) {
+            try {
+                check.accept(f);
+            } catch (IllegalArgumentException e) {
+                errors.add(e.getMessage());
+            }
+        }
+        if (!errors.isEmpty()) {
+            throw new IllegalArgumentException(String.join("; ", errors));
         }
     }
 

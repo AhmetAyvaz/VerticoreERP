@@ -6858,6 +6858,16 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         kanıtlandı, YENİ hata yok. Canlı doğrulama: irsaliye→fatura dönüştürüldü, PUT ile kaydedildi,
         source alanları DB'de hayatta kaldı, irsaliye INVOICED kaldı, ikinci dönüştürme denemesi
         409 ile reddedildi. `test.md`'den SAT-01/SAT-02/SIS-05 silindi.
+  - [x] SAT-04/SAT-05 — **KAPANDI** (planın parçası olmayan, ayrıca ele alınan Satış modülü
+        kalıntı maddeleri). SAT-04 (Teklif/Sipariş `discountAmount` hep 0): canlı API testiyle
+        yeniden doğrulandı - `discountAmount` açıkça gönderilince hem Sipariş hem Teklif'te
+        doğru persist ediliyor (`OfferOrderMapper` zaten doğru eşliyor), bulgu tekrarlanamadı,
+        kod değişikliği yapılmadı. SAT-05 (Tahsilat/Ödeme API'sinde zorunlu alan hataları tek
+        tek geliyor): `FieldDefinitionValidationService`'in 3 giriş noktası artık İLK hatada
+        durmuyor, TÜM alanları kontrol edip TÜM ihlalleri TEK istisnada (";" ayrılmış) topluyor
+        - her alanın kendi kuralı değişmedi. Canlı doğrulandı: boş bir Tahsilat isteği artık 5
+        eksik alanın hepsini tek yanıtta listeliyor; geçerli istekler etkilenmedi. Tam regresyon
+        suite'i (822 test) baseline'da (15 önceden var olan hata) kaldı.
   - [ ] FAZ 2 — Stok Bütünlüğü (STK-01→STK-07) — STK-01/02/03/04/06/07 KAPANDI, sadece STK-05 AÇIK.
         - STK-01/02: `sales.invoices.form` field_definitions'a (V210, 3 şirket) `warehouse_id`
           HEADER alanı `is_required=true` eklendi; `SalesInvoiceController#applyRequestToInvoice`
