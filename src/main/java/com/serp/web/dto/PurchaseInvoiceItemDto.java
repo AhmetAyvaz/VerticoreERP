@@ -13,6 +13,12 @@ public class PurchaseInvoiceItemDto {
     private BigDecimal quantity;
     private BigDecimal unitPrice;
     private BigDecimal vatRate;
+    /** bkz. test.md ALS-01 (madde 242 FAZ 4) - InvoiceItemDto (Satış) ile SİMETRİK 3 kademeli
+     * + sabit tutar iskonto (PurchaseOrderItem ile aynı şekil). */
+    private BigDecimal discount1;
+    private BigDecimal discount2;
+    private BigDecimal discount3;
+    private BigDecimal discountAmount;
     /** bkz. PROGRESS madde 132 FAZ A - KDV tevkifatı (sorumlu sıfatıyla). */
     private String withholdingCode;
     private Integer withholdingNumerator;

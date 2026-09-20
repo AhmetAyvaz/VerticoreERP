@@ -1420,6 +1420,18 @@ export interface PurchaseInvoiceItem {
   quantity: number
   unitPrice: number
   vatRate: number
+  /** bkz. test.md ALS-01 (madde 242 FAZ 4) - PurchaseOrderItem ile SİMETRİK 3 kademeli + sabit
+   * tutar iskonto (Belge Çağır ile taşınır, manuel de girilebilir). */
+  discount1?: number
+  discount2?: number
+  discount3?: number
+  discountAmount?: number
+  /** bkz. test.md ALS-02 (madde 242 FAZ 4) - InvoiceItem (Satış) ile SİMETRİK; backend zaten
+   * hesaplıyordu, sadece bu ekranda hiç alan yoktu. */
+  withholdingCode?: string
+  withholdingNumerator?: number
+  withholdingDenominator?: number
+  withholdingTaxAmount?: number
   lineTotal?: number
   /** bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-001]) - mal kabulde lot/seri/SKT. */
   lotNo?: string

@@ -7,7 +7,6 @@ import lombok.Setter;
 
 /**
  * bkz. PROGRESS madde 184 - kit/BOM bileşen kalemi için çalışma-zamanı lot/seri seçimi.
- * {@code SourceDocumentTransferRequest.Selection/Line} kalıbını izler.
  */
 @Getter
 @Setter

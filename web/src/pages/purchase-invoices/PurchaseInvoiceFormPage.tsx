@@ -17,18 +17,27 @@ import { mutateWithConfirm } from '../../components/DataTable'
 
 const SCREEN_KEY = 'purchases.invoices.form'
 
-const emptyItem: PurchaseInvoiceItem = { productId: 0, quantity: 1, unitPrice: 0, vatRate: 20, unitMultiplier: 1, isSecondaryUnit: false }
+const emptyItem: PurchaseInvoiceItem = { productId: 0, quantity: 1, unitPrice: 0, vatRate: 20, discount1: 0, discount2: 0, discount3: 0, discountAmount: 0, unitMultiplier: 1, isSecondaryUnit: false }
+
+interface WithholdingCode { code: string; name: string; numerator: number; denominator: number }
 
 /** bkz. GÖREV bölüm 4 (madde 46) - unitPrice DAİMA Ana Birim fiyatıdır; İkincil Birim
  * seçilince (unitMultiplier>1) brüt tutar da bu çarpanla büyür. */
-function computeLineTotals(item: PurchaseInvoiceItem, product?: Product) {
+function computeLineTotals(item: PurchaseInvoiceItem, product?: Product, whCodes: WithholdingCode[] = []) {
   // bkz. PROGRESS madde 134 FAZ C ([TC-BIRIM-003]) - değişken tartılı kalemde brüt = fiili ağırlık × birim fiyat.
   const catchWeightLine = (item.catchWeight || 0) > 0
   const multiplier = catchWeightLine ? 1 : item.unitMultiplier || 1
   const effectiveQty = catchWeightLine ? item.catchWeight || 0 : item.quantity || 0
   // bkz. PROGRESS madde 115 QA bulgusu (FINDING-25) - negatif miktar/fiyat geçersiz satır.
   const gross = Math.max(0, effectiveQty * (item.unitPrice || 0) * multiplier)
-  const net = Math.round(gross * 100) / 100
+  // bkz. test.md ALS-01 (madde 242 FAZ 4) - SalesInvoiceFormPage.computeLineTotals ile AYNI
+  // 3 kademeli + sabit tutar iskonto formülü (backend PricingCalculator#computeLine ile birebir).
+  const afterD1 = gross * (100 - (item.discount1 || 0)) / 100
+  const afterD2 = afterD1 * (100 - (item.discount2 || 0)) / 100
+  const afterD3 = afterD2 * (100 - (item.discount3 || 0)) / 100
+  let net = afterD3 - (item.discountAmount || 0)
+  if (net < 0) net = 0
+  net = Math.round(net * 100) / 100
   // bkz. "Hesap Eşleştirme Kuralları" ÖTV/ÖİV - SalesInvoiceFormPage.computeLineTotals ile AYNI
   // formül (ürünün kendi ÖTV alanlarından, salt-okunur gösterim amaçlı).
   let specialTax = 0
@@ -36,13 +45,20 @@ function computeLineTotals(item: PurchaseInvoiceItem, product?: Product) {
     specialTax = Math.round((net * (product.specialTaxRate || 0) / 100 + effectiveQty * multiplier * (product.specialTaxFixedAmount || 0)) * 100) / 100
   }
   const vat = Math.round(((net + specialTax) * (item.vatRate || 0)) / 100 * 100) / 100
-  return { net: net + specialTax, specialTax, vat, grand: net + specialTax + vat }
+  // bkz. test.md ALS-02 (madde 242 FAZ 4) - SalesInvoiceFormPage.computeLineTotals ile AYNI
+  // formül; sunucudaki nihai tutar (VERGI_TEVKIFAT_ALT_SINIR dahil) onay sırasında hesaplanır,
+  // burası salt-gösterim amaçlı anlık tahmindir.
+  let withheld = 0
+  const wc = item.withholdingCode ? whCodes.find((w) => w.code === item.withholdingCode) : undefined
+  if (wc && vat > 0) withheld = Math.round((vat * wc.numerator) / wc.denominator * 100) / 100
+  return { net: net + specialTax, specialTax, vat, grand: net + specialTax + vat, withheld }
 }
 
 /** bkz. serp-spec.md SS2.3 (Satin Alma Faturasi Giris), docs/ui-patterns.md SS5, SS0.1/SS1/SS4/SS13.
  * bkz. PROGRESS.md madde 39 - Para Birimi, urun secildiginde Birim/Fiyat/KDV otomatik doldurma,
  * dip toplamlar (anlik) ve `?editId=` ile Duzenle destegi eklendi (bkz. SalesInvoiceFormPage,
- * ayni desen - GiB/e-Fatura otomasyonu ve iskonto burada YOK, satin alma faturasinda ilgisiz). */
+ * ayni desen - GiB/e-Fatura otomasyonu burada YOK). bkz. test.md ALS-01 (madde 242 FAZ 4) -
+ * 3 kademeli iskonto artik OrderFormPage (Satin Alma Siparisi) ile SIMETRIK burada da var. */
 export function PurchaseInvoiceFormPage() {
   const { fields } = useFieldDefinitions(SCREEN_KEY)
   const navigate = useNavigate()
@@ -60,6 +76,7 @@ export function PurchaseInvoiceFormPage() {
   const { items: currencyItems } = useMasterData('CURRENCY')
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [products, setProducts] = useState<Product[]>([])
+  const [whCodes, setWhCodes] = useState<WithholdingCode[]>([])
 
   const [supplierId, setSupplierId] = useState<number | ''>('')
   // bkz. PROGRESS madde 175 - canlı bulgu (bug-hunting fork'u, madde 174'ün Satın Alma
@@ -120,6 +137,8 @@ export function PurchaseInvoiceFormPage() {
   const unitPriceActive = isFieldActive(fields, 'unit_price')
   const unitPriceRequired = isFieldRequired(fields, 'unit_price')
   const vatRateActive = isFieldActive(fields, 'vat_rate')
+  // bkz. test.md ALS-02 (madde 242 FAZ 4) - SalesInvoiceFormPage ile AYNI Kurulum-toggle deseni.
+  const withholdingActive = isFieldActive(fields, 'tevkifat')
   const invoiceProfileActive = isFieldActive(fields, 'invoice_profile')
   const invoiceProfileRequired = isFieldRequired(fields, 'invoice_profile')
   const invoiceTypeActive = isFieldActive(fields, 'invoice_type')
@@ -134,6 +153,7 @@ export function PurchaseInvoiceFormPage() {
     apiClient.get<Supplier[]>('/api/purchases/suppliers').then((res) => setSuppliers(res.data))
     apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => setWarehouses(res.data))
     apiClient.get<Product[]>('/api/inventory/products', { params: { activeCategoryOnly: true } }).then((res) => setProducts(res.data))
+    apiClient.get<WithholdingCode[]>('/api/accounting/tax-reference/withholding-codes').then((r) => setWhCodes(r.data)).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -178,11 +198,10 @@ export function PurchaseInvoiceFormPage() {
   const updateItem = (index: number, patch: Partial<PurchaseInvoiceItem>) => {
     setItems((prev) => prev.map((it, i) => (i === index ? { ...it, ...patch } : it)))
   }
-  // bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI, ÜRÜN İSKONTO OTO-DOLDURMA..."
-  // master prompt bölüm 2 - bilinçli kapsam notu: `PurchaseInvoiceItem`de (sınıf yorumunda
-  // ZATEN dokümante edildiği üzere, "iskonto burada YOK, satın alma faturasında ilgisiz")
-  // hiç iskonto alanı yok - ürünün `defaultDiscountRate`i bu yüzden yalnızca SalesInvoiceFormPage
-  // tarafında otomatik aktarılır, burada uygulanacak bir hedef alan YOKTUR.
+  // bkz. test.md ALS-01 (madde 242 FAZ 4) - `Product.defaultDiscountRate` yalnızca SATIŞ tarafı
+  // için tanımlı bir alan (alışta karşılığı yok) - ürün değişince iskonto otomatik doldurulmaz,
+  // önceki ürünün iskontosunun yeni ürüne sessizce taşınmaması için sıfırlanır (kullanıcı manuel
+  // girer - PO/"Belge Çağır" ile gelen satırlar zaten kilitli, bu yol yalnızca manuel satırlarda çalışır).
   const onProductChange = (index: number, productId: number) => {
     const product = products.find((p) => p.id === productId)
     updateItem(index, {
@@ -191,6 +210,10 @@ export function PurchaseInvoiceFormPage() {
       vatRate: product?.purchaseVatRate ?? 20,
       unitMultiplier: 1,
       isSecondaryUnit: false,
+      discount1: 0,
+      discount2: 0,
+      discount3: 0,
+      discountAmount: 0,
     })
   }
   /** bkz. GÖREV bölüm 4 (madde 46) - bkz. SalesInvoiceFormPage'teki AYNI mantık. */
@@ -235,7 +258,7 @@ export function PurchaseInvoiceFormPage() {
 
   const totals = items.reduce(
     (acc, item) => {
-      const t = computeLineTotals(item, products.find((p) => p.id === item.productId))
+      const t = computeLineTotals(item, products.find((p) => p.id === item.productId), whCodes)
       return { net: acc.net + t.net, vat: acc.vat + t.vat, grand: acc.grand + t.grand, specialTax: acc.specialTax + t.specialTax }
     },
     { net: 0, vat: 0, grand: 0, specialTax: 0 },
@@ -567,6 +590,13 @@ export function PurchaseInvoiceFormPage() {
                 {quantityActive && <th>Miktar{quantityRequired && ' *'}</th>}
                 {unitPriceActive && <th>Birim Fiyat{unitPriceRequired && ' *'}</th>}
                 {vatRateActive && <th>KDV %</th>}
+                {/* bkz. test.md ALS-01 (madde 242 FAZ 4) - OrderFormPage'in (Satın Alma Siparişi)
+                    her zaman gösterdiği 3 kademeli iskonto ile AYNI, koşulsuz (bir Kurulum
+                    toggle'ı gerektirmiyor - Sipariş ekranında da toggle yok). */}
+                <th>İsk 1 %</th>
+                <th>İsk 2 %</th>
+                <th>İsk 3 %</th>
+                {withholdingActive && <th>Tevkifat Kodu</th>}
                 <th>Lot / Seri / SKT</th>
                 {hasSpecialTax && <th>ÖTV</th>}
                 <th>Tutar</th>
@@ -576,7 +606,7 @@ export function PurchaseInvoiceFormPage() {
             <tbody>
               {items.map((item, index) => {
                 const product = products.find((p) => p.id === item.productId)
-                const lineTotals = computeLineTotals(item, product)
+                const lineTotals = computeLineTotals(item, product, whCodes)
                 const locked = isLockedLine(item)
                 return (
                   <tr key={index} style={locked ? { background: 'var(--color-surface-alt, #f8fafc)' } : undefined}>
@@ -661,6 +691,38 @@ export function PurchaseInvoiceFormPage() {
                             </option>
                           ))}
                         </select>
+                      </td>
+                    )}
+                    <td>
+                      <input type="number" step="0.01" min={0} max={100} value={item.discount1 ?? 0}
+                        onChange={(e) => updateItem(index, { discount1: Number(e.target.value) })} disabled={locked} style={{ width: '58px' }} />
+                    </td>
+                    <td>
+                      <input type="number" step="0.01" min={0} max={100} value={item.discount2 ?? 0}
+                        onChange={(e) => updateItem(index, { discount2: Number(e.target.value) })} disabled={locked} style={{ width: '58px' }} />
+                    </td>
+                    <td>
+                      <input type="number" step="0.01" min={0} max={100} value={item.discount3 ?? 0}
+                        onChange={(e) => updateItem(index, { discount3: Number(e.target.value) })} disabled={locked} style={{ width: '58px' }} />
+                    </td>
+                    {withholdingActive && (
+                      <td>
+                        <select
+                          value={item.withholdingCode ?? ''}
+                          onChange={(e) => updateItem(index, { withholdingCode: e.target.value || undefined })}
+                          disabled={locked || isReadOnly}
+                          style={{ minWidth: '150px' }}
+                        >
+                          <option value="">— Yok —</option>
+                          {whCodes.map((w) => (
+                            <option key={w.code} value={w.code}>
+                              {w.code} ({w.numerator}/{w.denominator}) {w.name.slice(0, 32)}
+                            </option>
+                          ))}
+                        </select>
+                        {lineTotals.withheld > 0 && (
+                          <div className="form-hint">Tevkif: {money(lineTotals.withheld)}</div>
+                        )}
                       </td>
                     )}
                     <td>

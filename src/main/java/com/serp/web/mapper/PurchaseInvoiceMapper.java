@@ -72,6 +72,11 @@ public class PurchaseInvoiceMapper {
             itemDto.setQuantity(item.getQuantity());
             itemDto.setUnitPrice(item.getUnitPrice());
             itemDto.setVatRate(item.getVatRate());
+            // bkz. test.md ALS-01 (madde 242 FAZ 4) - InvoiceMapper (Satış) ile AYNI.
+            itemDto.setDiscount1(item.getDiscount1());
+            itemDto.setDiscount2(item.getDiscount2());
+            itemDto.setDiscount3(item.getDiscount3());
+            itemDto.setDiscountAmount(item.getDiscountAmount());
             itemDto.setWithholdingCode(item.getWithholdingCode());
             itemDto.setWithholdingNumerator(item.getWithholdingNumerator());
             itemDto.setWithholdingDenominator(item.getWithholdingDenominator());
@@ -96,7 +101,8 @@ public class PurchaseInvoiceMapper {
             itemDto.setIsConsignmentSettlement(item.getIsConsignmentSettlement());
             // bkz. GÖREV bölüm 4 (madde 48) - InvoiceMapper ile AYNI.
             com.serp.service.PricingCalculator.LineTotals totals = com.serp.service.PricingCalculator.computeLine(
-                    item.getQuantity(), item.getUnitPrice(), null, null, null, item.getVatRate(),
+                    item.getQuantity(), item.getUnitPrice(), item.getDiscount1(), item.getDiscount2(), item.getDiscount3(), null,
+                    item.getDiscountAmount(), item.getVatRate(),
                     item.getUnitMultiplier() == null ? java.math.BigDecimal.ONE : item.getUnitMultiplier());
             itemDto.setVatAmount(totals.vat());
             items.add(itemDto);

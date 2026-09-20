@@ -6898,7 +6898,25 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         PostingEngineFinancePaymentShadowTest, PaymentFxSupportIntegrationTest, Madde133PosSplitTest,
         BankFeeVatAccountRoutingIntegrationTest, CheckNoteStateMachineR2Test, Madde134CheckFx
         RediscountMealTest, WorkflowEngineConsistencyTest) yeşil. `test.md`'den FIN-01/FIN-02 silindi.
-  - [ ] FAZ 4 — Satınalma (ALS-01→ALS-06, ALS-03 dahil büyük döviz-cari mimarisi)
+  - [ ] FAZ 4 — Satınalma (ALS-01→ALS-06) — ALS-01/02/04/05/06 KAPANDI, sadece ALS-03 (büyük
+        döviz-cari mimarisi) AÇIK.
+        - ALS-01: `purchase_invoice_items`'ta iskonto alanı hiç yoktu (discount_3/discount_4
+          V119'dan kalma ölü kolonlardı). `PurchaseOrderItem` ile simetrik discount1/2/3/
+          discountAmount eklendi (V215) - entity, DTO, mapper, `PurchaseInvoiceController`,
+          `PurchaseOrderToInvoiceService` (convert+convertMany), `DeliveryNoteToInvoiceService
+          #convertToPurchaseInvoice` (aynı hata ikinci bir "Belge Çağır" yolunda da bulundu) +
+          frontend İsk 1/2/3 kolonları. Canlı doğrulandı: PO'dan aktarılan iskonto artık
+          PUT (yeniden kaydetme) sonrasında da KAYBOLMUYOR (asıl regresyon riski buydu).
+        - ALS-02: backend hesaplaması aslında hep doğruydu (ilk bulgu VERGI_TEVKIFAT_ALT_SINIR
+          eşiğinin altında test edilmiş olmalı - yanlış pozitif); gerçek eksik olan tevkifat
+          UI'ı `PurchaseInvoiceFormPage`e eklendi (V214, sales ile simetrik Kurulum-toggle).
+        - ALS-04/05: kök neden `PricingCalculator#computeLine`'ın negatif-net-koruma kelepçesiydi
+          (meşru amacı korunuyor); girdi kaynağında (hem alış hem SATIŞ - aynı hata orada da
+          bulundu) miktar>0/fiyat≥0 guard'ı eklendi.
+        - ALS-06: `SourceDocumentTransferService` + ilgili DTO/test/POST endpoint (gerçekten ölü,
+          doğrulandı) silindi; canlı GET (liste) ucu dokunulmadı.
+        - Tam regresyon suite'i (826 test) her adımda baseline'ın (15 önceden var olan hata)
+          üzerine çıkmadı.
   - [x] FAZ 5 — Muhasebe Motoru İnce Ayarları (SAT-03, MUH-01/02/04/05, SIS-06 KAPANDI;
         MUH-03 kapsam nedeniyle ertelendi) — **BÜYÜK ÖLÇÜDE KAPANDI**.
         - SAT-03: kod değişikliği gerekmedi - 621 için VAT-oranı token mekanizması zaten vardı,

@@ -12,16 +12,12 @@
 
 | # | Modül | Bulgu | Önem |
 |---|---|---|---|
-| ALS-01 | Satınalma | Satınalma Siparişi iskontosu faturaya aktarılırken tamamen kayboluyor | **Kritik** |
-| ALS-02 | Satınalma | Gelen Fatura formunda KDV Tevkifatı için hiç alan yok | **Kritik** |
 | ALS-03 | Satınalma | Döviz tedarikçisinin cari bakiyesi TL karşılığıyla artıyor (döviz tutarıyla değil) | **Kritik** |
 | IK-01 | İK | Kıdem/İhbar Tazminatı, net sözleşmeli personelde net maaşı brüt gibi kullanıyor (~%20 eksik) | **Kritik** |
 | IK-02 | İK | "Eksik gün" SGK/vergi matrahını küçültmüyor, mükerrer kesinti yapılıyor | **Kritik** |
 | SIS-01 | Sistem | Yeni şirket admin'i için davet linki API'de asla dönmüyor — şirket hiç kullanılamıyor | **Kritik** |
 | SIS-02 | Sistem | Özel rol izinleri sol menü görünürlüğünü etkilemiyor | **Kritik** |
 | SIS-03 | Sistem | Tek bir alt-izin, modülün TÜM API'sine (okuma+yazma) erişim veriyor | **Kritik** |
-| ALS-04 | Satınalma | Negatif birim fiyat backend'de sessizce pozitife çevriliyor | Yüksek |
-| ALS-05 | Satınalma | Negatif miktar sıfır-tutarlı "hayalet" fatura üretiyor | Yüksek |
 | IK-03 | İK | İhbar/izin ücretinin gelir vergisi, personelin yıllık kümülatif matrahından bağımsız hesaplanıyor | Yüksek |
 | SIS-04 | Sistem | Eşleşmeyen özel rol kodu sessizce "Satış Personeli"ne düşüyor | Yüksek |
 | SAT-04 | Satış | Teklif/Sipariş kalemlerinde `discountAmount` alanı hep 0 dönüyor | Orta |
@@ -30,10 +26,9 @@
 | MUH-03 | Muhasebe | Stok "rol" hesapları (Fire/Sayım Fazlası/Açılış) tamamen sabit kodlanmış | Orta |
 | IK-04 | İK | Asgari ücret istisnası kümülatif tabanı yaklaşık hesaplanıyor (gerçek değil) | Orta |
 | IK-05 | İK | Çalışma Türü alanı katalog doğrulaması olmadan yazılabiliyor | Orta |
-| ALS-06 | Satınalma | `SourceDocumentTransferService` gerçekten ölü kod (temizlik önerisi) | Düşük |
 | SIS-07 | Sistem | Muhasebeleşmemiş bir Alış Faturası — seed veri şüphesiyle kanıtlanamadı | Düşük |
 
-**Toplam: 20 açık bulgu** (8 Kritik, 4 Yüksek, 6 Orta, 2 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1: SAT-01/SAT-02/SIS-05; FAZ 2: STK-01/02/03/04/06/07; FAZ 3: FIN-01/FIN-02; FAZ 5: SAT-03/MUH-01/MUH-02/MUH-04/MUH-05/SIS-06 kapandı — bkz. ilgili bölümler. STK-05 (FAZ 2) ve MUH-03 (FAZ 5, kapsam frontend gerektirdiği için ertelendi) açık kaldı; SIS-01 kullanıcı isteğiyle plan dışı.)
+**Toplam: 15 açık bulgu** (6 Kritik, 2 Yüksek, 6 Orta, 1 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1: SAT-01/SAT-02/SIS-05; FAZ 2: STK-01/02/03/04/06/07; FAZ 3: FIN-01/FIN-02; FAZ 4: ALS-01/02/04/05/06; FAZ 5: SAT-03/MUH-01/MUH-02/MUH-04/MUH-05/SIS-06 kapandı — bkz. ilgili bölümler. STK-05 (FAZ 2) ve MUH-03 (FAZ 5, kapsam frontend gerektirdiği için ertelendi) açık kaldı; ALS-03 (FAZ 4, büyük döviz-cari mimarisi) sırada; SIS-01 kullanıcı isteğiyle plan dışı.)
 
 ---
 
@@ -67,17 +62,25 @@ Teklif hesaplama/durum makinesi, Teklif→Sipariş veri taşıma, Sipariş onay 
 
 # 2. SATINALMA MODÜLÜ
 
-### ALS-01 [KRİTİK] — Satınalma Siparişi iskontosu, faturaya aktarılırken tamamen kayboluyor
+> **ALS-01 (KAPANDI, madde 242 FAZ 4)** — Kök neden doğrulandı: `purchase_invoice_items`
+> tablosunda/entity'sinde/DTO'sunda iskonto alanı gerçekten hiç yoktu (discount_3/discount_4
+> kolonları V119'da satışla simetri için eklenmiş ama hiç kullanılmayan ölü kolonlardı).
+> `PurchaseOrderItem` (discountRate/discount2/discount3/discountAmount) ile SİMETRİK 4 alan
+> eklendi (V215): entity, DTO, mapper, `PurchaseInvoiceController`, `PurchaseOrderToInvoiceService`
+> (hem `convert` hem `convertMany`) ve `DeliveryNoteToInvoiceService#convertToPurchaseInvoice`
+> (aynı hata İKİNCİ bir "Belge Çağır" yolunda - İrsaliye→Fatura - da bulundu, o da düzeltildi)
+> güncellendi. Frontend'de İsk 1/2/3 kolonları eklendi. Canlı doğrulandı: %10+%5 iskontolu bir PO
+> (855 TL net) faturaya dönüştürüldü (855 TL doğru geldi) VE ayrıca kritik regresyon testi
+> yapıldı - fatura PUT ile (taslak düzenleyip) yeniden kaydedildi, iskonto artık KAYBOLMUYOR
+> (855 TL olarak kaldı; eski koddaki asıl hata tam burada ortaya çıkıyordu).
 
-"Belge Çağır" ile sipariş kalemleri faturaya çekilince, kalem bazlı 3 kademeli iskonto hiç taşınmıyor — hem ekran bu alanları okumuyor hem de backend'in fatura kalemi veri yapısında iskonto alanı bile YOK. Satış tarafında (simetrik akış) bu doğru yapılıyor, satınalmada unutulmuş.
-
-**Etki:** Pazarlıkla alınan iskonto faturaya hiç yansımıyor — fatura tam (iskontosuz) fiyattan kesiliyor, tedarikçiye ödenecek tutar, indirilecek KDV ve stok maliyeti olması gerekenden fazla hesaplanıyor. Doğrudan mali tabloyu etkiliyor.
-
-### ALS-02 [KRİTİK] — Gelen Fatura formunda KDV Tevkifatı (sorumlu sıfatıyla) girişi hiç yok
-
-Backend tamamen hazır (kod ve veri alanları var) ama ekranda tevkifat kodu/oranı seçilecek hiçbir alan yok. Canlı testte API'ye doğrudan tevkifat verisi gönderilince backend de bunu otomatik hesaplamıyor (`withholdingTaxTotal: 0`).
-
-**Etki:** Temizlik, güvenlik, yapım işleri, danışmanlık gibi KDV tevkifatına tabi hizmet faturaları sistemde DOĞRU girilemiyor.
+> **ALS-02 (KAPANDI, madde 242 FAZ 4)** — Araştırma: backend hesaplaması ASLINDA HER ZAMAN
+> doğru çalışıyordu (canlı testte 10.000 TL'lik bir kalemde 800 TL tevkifat doğru hesaplandı) -
+> ilk bug-hunt turundaki "backend de hesaplamıyor" gözlemi muhtemelen `VERGI_TEVKIFAT_ALT_SINIR`
+> (6.900 TL) eşiğinin altında bir tutarla test edilmiş olmasından kaynaklanıyordu (yanlış-pozitif).
+> Gerçek eksik doğrulandı: ekranda hiç alan yoktu. Sales tarafındaki `tevkifat` Kurulum-toggle
+> deseniyle SİMETRİK (V214, varsayılan pasif - opsiyonel/gelişmiş alan) `PurchaseInvoiceFormPage`e
+> Tevkifat Kodu kolonu eklendi.
 
 ### ALS-03 [KRİTİK] — Döviz tedarikçisinin cari bakiyesi TL karşılığıyla artıyor (döviz tutarıyla değil)
 
@@ -85,17 +88,21 @@ Backend tamamen hazır (kod ve veri alanları var) ama ekranda tevkifat kodu/ora
 
 **Etki:** Döviz cinsinden çalışılan HER tedarikçi için cari bakiye ekranı yanlış.
 
-### ALS-04 [YÜKSEK] — Negatif birim fiyat backend'de sessizce pozitife çevriliyor
+> **ALS-04/ALS-05 (KAPANDI, madde 242 FAZ 4)** — Araştırılan gerçek kök neden: negatif fiyat
+> "pozitife çevrilmiyordu", `PricingCalculator#computeLine`'daki `net.signum()<0 → net=0`
+> kelepçesi (aşırı TL iskontosundan doğan negatif net'i sıfırlamak için VAR OLMASI GEREKEN,
+> meşru bir korumaydı) negatif miktar/fiyat girişini de sessizce "0,00 tutarlı ama numara almış"
+> bir hayalet satıra çeviriyordu. `PurchaseInvoiceController` VE `SalesInvoiceController`'ın
+> (AYNI hata sınıfı satış tarafında da bulundu, orada da düzeltildi) kalem döngüsüne, girdi
+> kaynağında açıkça reddeden bir guard eklendi (miktar>0, birim fiyat≥0 zorunlu). Canlı
+> doğrulandı: hem alış hem satışta negatif miktar/fiyat artık 409 ile reddediliyor.
 
-`-100` gönderilince kabul ediliyor ama işaret değiştirilip `100` olarak kaydediliyor — frontend'de kontrol var ama backend'de yok, herhangi bir otomatik/entegrasyon akışı bu korumayı atlayabilir.
-
-### ALS-05 [YÜKSEK] — Negatif miktar sıfır-tutarlı "hayalet" fatura üretiyor
-
-`-5` miktar gönderilince reddedilmesi gerekirken, `0,00` tutarlı ama numara almış, gerçek görünen bir fatura kaydı oluşuyor.
-
-### ALS-06 [DÜŞÜK, temizlik] — `SourceDocumentTransferService` gerçekten ölü kod
-
-Frontend hiçbir yerden çağırmıyor, doğrulandı. Silinecekse önce içindeki hesaplama mantığının ALS-01'i çözüp çözmediği kontrol edilmeli.
+> **ALS-06 (KAPANDI, madde 242 FAZ 4)** — Doğrulandı: `POST /api/sales/source-documents/transfer`
+> (ve `SourceDocumentTransferService`) hiçbir yerden çağrılmıyordu - "Belge Çağır" modalı yalnızca
+> GET (liste) ucunu kullanıyor, gerçek belge oluşturma zaten SalesInvoiceController/
+> PurchaseOrderToInvoiceService/DeliveryNoteToInvoiceService üzerinden çalışıyor. İçindeki
+> hesaplama mantığı ALS-01'i ÇÖZMÜYORDU (ayrı, kullanılmayan bir kod yolu) - servis, DTO'su, testi
+> ve ölü uç silindi; canlı olan GET listeleme ucu dokunulmadan kaldı, doğrulandı.
 
 ### Satınalmada doğru çalıştığı doğrulanan alanlar
 

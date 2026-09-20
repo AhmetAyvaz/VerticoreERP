@@ -113,13 +113,23 @@ public class PurchaseOrderToInvoiceService {
                         "Fatura miktarı kalan sipariş miktarını aşamaz. Kalan: " + strip(remaining)
                                 + ", Talep: " + strip(qty) + " (kalem #" + oi.getId() + ").");
             }
+            // bkz. test.md ALS-01 (madde 242 FAZ 4) - eskiden yalnızca discountRate (1. kademe)
+            // geçiliyordu, discount2/discount3/discountAmount SESSİZCE yok sayılıyordu; ayrıca
+            // hesaba katılan iskonto oranları YENİ PurchaseInvoiceItem'a hiç YAZILMIYORDU - bu
+            // fatura ilk oluştuğunda toplam doğru olsa bile, taslak formda açılıp tekrar
+            // kaydedildiğinde (PUT, discount alanı olmayan eski DTO ile) iskonto sessizce kaybolurdu.
             LineTotals t = PricingCalculator.computeLine(
-                    qty, oi.getUnitPrice(), oi.getDiscountRate(), null, null, oi.getVatRate());
+                    qty, oi.getUnitPrice(), oi.getDiscountRate(), oi.getDiscount2(), oi.getDiscount3(), null,
+                    oi.getDiscountAmount(), oi.getVatRate(), BigDecimal.ONE);
             PurchaseInvoiceItem line = new PurchaseInvoiceItem();
             line.setProductId(oi.getProductId());
             line.setQuantity(qty);
             line.setUnitPrice(oi.getUnitPrice());
             line.setVatRate(oi.getVatRate());
+            line.setDiscount1(oi.getDiscountRate());
+            line.setDiscount2(oi.getDiscount2());
+            line.setDiscount3(oi.getDiscount3());
+            line.setDiscountAmount(oi.getDiscountAmount());
             line.setUnitMultiplier(BigDecimal.ONE);
             line.setLineTotal(t.grand());
             line.setSourceOrderItemId(oi.getId());
@@ -224,13 +234,19 @@ public class PurchaseOrderToInvoiceService {
                     throw new BusinessRuleViolationException(
                             "Fatura miktarı kalan sipariş miktarını aşamaz (kalem #" + oi.getId() + ").");
                 }
+                // bkz. test.md ALS-01 (madde 242 FAZ 4) - #convert ile AYNI düzeltme.
                 LineTotals t = PricingCalculator.computeLine(
-                        qty, oi.getUnitPrice(), oi.getDiscountRate(), null, null, oi.getVatRate());
+                        qty, oi.getUnitPrice(), oi.getDiscountRate(), oi.getDiscount2(), oi.getDiscount3(), null,
+                        oi.getDiscountAmount(), oi.getVatRate(), BigDecimal.ONE);
                 PurchaseInvoiceItem line = new PurchaseInvoiceItem();
                 line.setProductId(oi.getProductId());
                 line.setQuantity(qty);
                 line.setUnitPrice(oi.getUnitPrice());
                 line.setVatRate(oi.getVatRate());
+                line.setDiscount1(oi.getDiscountRate());
+                line.setDiscount2(oi.getDiscount2());
+                line.setDiscount3(oi.getDiscount3());
+                line.setDiscountAmount(oi.getDiscountAmount());
                 line.setUnitMultiplier(BigDecimal.ONE);
                 line.setLineTotal(t.grand());
                 line.setSourceOrderItemId(oi.getId());

@@ -33,6 +33,17 @@ public class PurchaseInvoiceItem {
     @Column(name = "vat_rate", precision = 5, scale = 2)
     private BigDecimal vatRate = new BigDecimal("20");
 
+    // ── bkz. test.md ALS-01 (madde 242 FAZ 4) - PurchaseOrderItem (discountRate/discount2/
+    // discount3/discountAmount) ile SİMETRİK 3 kademeli + sabit tutar iskonto (V215). ──
+    @Column(name = "discount_1", precision = 5, scale = 2)
+    private BigDecimal discount1 = BigDecimal.ZERO;
+    @Column(name = "discount_2", precision = 5, scale = 2)
+    private BigDecimal discount2 = BigDecimal.ZERO;
+    @Column(name = "discount_3", precision = 5, scale = 2)
+    private BigDecimal discount3 = BigDecimal.ZERO;
+    @Column(name = "discount_amount", precision = 18, scale = 2)
+    private BigDecimal discountAmount = BigDecimal.ZERO;
+
     // ── bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-003]) - KDV tevkifatı (sorumlu sıfatıyla) ──
     @Column(name = "withholding_code", length = 10)
     private String withholdingCode;

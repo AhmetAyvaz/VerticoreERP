@@ -406,12 +406,19 @@ public class DeliveryNoteToInvoiceService {
                                 "quantity", effectiveQuantity(dnItem) == null ? "" : effectiveQuantity(dnItem),
                                 "unit_price", unitPrice));
                 BigDecimal vatRate = resolveVatRate(product, false);
-                LineTotals totals = PricingCalculator.computeLine(qty, unitPrice, null, null, vatRate);
+                // bkz. test.md ALS-01 (madde 242 FAZ 4) - convertToSalesInvoice'taki (bu sınıfın
+                // satış tarafı) AYNI iskonto taşıma deseni - eskiden burada dnItem'ın iskontosu
+                // (sipariş zincirinden gelmiş olsa bile) tamamen yok sayılıyordu.
+                LineTotals totals = PricingCalculator.computeLine(qty, unitPrice,
+                        dnItem.getDiscount1(), dnItem.getDiscount2(), dnItem.getDiscount3(), null, null, vatRate, BigDecimal.ONE);
                 PurchaseInvoiceItem invoiceItem = new PurchaseInvoiceItem();
                 invoiceItem.setProductId(dnItem.getProductId());
                 invoiceItem.setQuantity(qty);
                 invoiceItem.setUnitPrice(unitPrice);
                 invoiceItem.setVatRate(vatRate);
+                invoiceItem.setDiscount1(dnItem.getDiscount1());
+                invoiceItem.setDiscount2(dnItem.getDiscount2());
+                invoiceItem.setDiscount3(dnItem.getDiscount3());
                 invoiceItem.setLineTotal(totals.grand());
                 invoiceItem.setPurchaseInvoice(invoice);
                 invoiceItem.setSourceDespatchId(deliveryNote.getId());

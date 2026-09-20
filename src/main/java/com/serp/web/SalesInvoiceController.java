@@ -500,6 +500,19 @@ public class SalesInvoiceController {
                             "product_id", itemDto.getProductId() == null ? "" : itemDto.getProductId(),
                             "quantity", itemDto.getQuantity() == null ? "" : itemDto.getQuantity(),
                             "unit_price", itemDto.getUnitPrice() == null ? "" : itemDto.getUnitPrice()));
+            // bkz. test.md ALS-04/ALS-05 (aynı kök neden Satış tarafında da bulundu) - negatif
+            // miktar/birim fiyat ÖNCEDEN reddedilmiyordu; PricingCalculator#computeLine sadece
+            // aşırı TL iskontosundan doğan negatif NET'i sıfıra kelepçeliyor (bu KORUNUR), ama bu
+            // kelepçe negatif miktar/fiyat girişini de sessizce "0,00 tutarlı ama numara almış"
+            // bir hayalet fatura satırına çeviriyordu. Girdi kaynağında (burada) açıkça reddedilir.
+            if (itemDto.getQuantity() != null && itemDto.getQuantity().signum() <= 0) {
+                throw new BusinessRuleViolationException(
+                        "Kalem miktarı sıfırdan büyük olmalıdır (ürün id=" + itemDto.getProductId() + ").");
+            }
+            if (itemDto.getUnitPrice() != null && itemDto.getUnitPrice().signum() < 0) {
+                throw new BusinessRuleViolationException(
+                        "Birim fiyat negatif olamaz (ürün id=" + itemDto.getProductId() + ").");
+            }
             // bkz. PROGRESS madde 155 FAZ 10 — % tavan kaldırıldı; tek kural: net tutar < 0 olamaz.
             salesRuleValidationService.validateMaxDiscount(
                     companyId, itemDto.getDiscount1(), itemDto.getDiscount2(), itemDto.getDiscount3(),

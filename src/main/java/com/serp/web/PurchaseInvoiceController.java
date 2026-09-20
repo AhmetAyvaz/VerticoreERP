@@ -321,6 +321,19 @@ public class PurchaseInvoiceController {
                             "product_id", itemDto.getProductId() == null ? "" : itemDto.getProductId(),
                             "quantity", itemDto.getQuantity() == null ? "" : itemDto.getQuantity(),
                             "unit_price", itemDto.getUnitPrice() == null ? "" : itemDto.getUnitPrice()));
+            // bkz. test.md ALS-04/ALS-05 - negatif miktar/birim fiyat ÖNCEDEN reddedilmiyordu;
+            // PricingCalculator#computeLine sadece aşırı TL iskontosundan doğan negatif NET'i
+            // sıfıra kelepçeliyor (bu KORUNUR - meşru bir davranış), ama bu kelepçe negatif
+            // miktar/fiyat girişini de sessizce "0,00 tutarlı ama numara almış" bir hayalet
+            // fatura satırına çeviriyordu. Girdi kaynağında (burada) açıkça reddedilir.
+            if (itemDto.getQuantity() != null && itemDto.getQuantity().signum() <= 0) {
+                throw new com.serp.service.BusinessRuleViolationException(
+                        "Kalem miktarı sıfırdan büyük olmalıdır (ürün id=" + itemDto.getProductId() + ").");
+            }
+            if (itemDto.getUnitPrice() != null && itemDto.getUnitPrice().signum() < 0) {
+                throw new com.serp.service.BusinessRuleViolationException(
+                        "Birim fiyat negatif olamaz (ürün id=" + itemDto.getProductId() + ").");
+            }
             BigDecimal unitMultiplier = itemDto.getUnitMultiplier() == null ? BigDecimal.ONE : itemDto.getUnitMultiplier();
             // bkz. PROGRESS madde 131 (test.md BUG-01) - alış tarafı fiyat motoru: tedarikçi
             // anlaşması / alış fiyat listesi / ürün kartı alış fiyatı sunucuda çözülür.
@@ -341,8 +354,12 @@ public class PurchaseInvoiceController {
             boolean catchWeightLine = itemDto.getCatchWeight() != null && itemDto.getCatchWeight().signum() > 0;
             BigDecimal pricingQty = catchWeightLine ? itemDto.getCatchWeight() : itemDto.getQuantity();
             BigDecimal pricingMultiplier = catchWeightLine ? BigDecimal.ONE : unitMultiplier;
+            // bkz. test.md ALS-01 (madde 242 FAZ 4) - SalesInvoiceController ile AYNI ilke:
+            // kalem bazlı 3 kademeli + sabit tutar iskonto artık net'e uygulanır (PO'dan
+            // "Belge Çağır" ile gelen ya da manuel girilen).
             LineTotals totals = PricingCalculator.computeLine(
-                    pricingQty, effectiveUnitPrice, null, null, null, itemDto.getVatRate(), pricingMultiplier);
+                    pricingQty, effectiveUnitPrice, itemDto.getDiscount1(), itemDto.getDiscount2(), itemDto.getDiscount3(), null,
+                    itemDto.getDiscountAmount(), itemDto.getVatRate(), pricingMultiplier);
 
             // bkz. PROGRESS madde 135 ([TC-VERGI-050]) - alış tarafında ÖTV: maliyete dahil (net+ÖTV),
             // KDV = (net+ÖTV) × oran (191 indirilecek KDV).
@@ -385,6 +402,12 @@ public class PurchaseInvoiceController {
             PurchaseInvoiceItem item = new PurchaseInvoiceItem();
             item.setProductId(itemDto.getProductId());
             item.setQuantity(itemDto.getQuantity());
+            // bkz. test.md ALS-01 (madde 242 FAZ 4) - iskonto artık kaydediliyor (aksi halde
+            // taslak yeniden kaydedildiğinde/PUT'ta iskonto sessizce kaybolurdu).
+            item.setDiscount1(itemDto.getDiscount1());
+            item.setDiscount2(itemDto.getDiscount2());
+            item.setDiscount3(itemDto.getDiscount3());
+            item.setDiscountAmount(itemDto.getDiscountAmount());
             item.setUnitPrice(effectiveUnitPrice);
             item.setVatRate(itemDto.getVatRate());
             item.setWithholdingCode(whCode);
