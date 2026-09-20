@@ -462,7 +462,15 @@ public class PaymentController {
             BigDecimal commissionVatRate = nz(account.getCommissionVatRate());
             BigDecimal commission = round2(gross.multiply(commissionRate).divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP));
             BigDecimal commissionVat = round2(commission.multiply(commissionVatRate).divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP));
-            BigDecimal net = gross.subtract(commission).subtract(commissionVat);
+            // bkz. test.md FIN-01 - burada iki şey eksikti: (1) yön - ÖDEME'de kasadan/POS'tan
+            // ÇIKAN tutar POZİTİF kalıyordu, kasa bakiyesi hatalı şekilde ARTIYORDU; (2) tutar -
+            // ÖDEME'de komisyon net'ten DÜŞÜLMEMELİ, tam tersine kasadan çıkan toplam tutara
+            // EKLENMELİ (aynen HAVALE_EFT dalındaki `amount.add(fee).add(feeVat).negate()` deseni -
+            // TAHSILAT'ta komisyon kasaya girecek net'i azaltır, ÖDEME'de ise kasadan çıkan
+            // toplamı artırır, çünkü komisyon her iki yönde de bizim maliyetimizdir).
+            BigDecimal net = paymentType == FinancePaymentType.ODEME
+                    ? gross.add(commission).add(commissionVat).negate()
+                    : gross.subtract(commission).subtract(commissionVat);
             // parti (cari) daima BRUT tutar kadar hareket eder (ALACAK 120.01 Brut Tutar).
             return new ComputedAmounts(gross, net, gross, commission, commissionVat, null, null, null, currency, rate);
         }
@@ -645,7 +653,13 @@ public class PaymentController {
         // Orijinal islemde uygulanmis GERCEK delta'yi geri turetir (cashDelta ayri
         // saklanmadigindan, ayni hesaplama mantigi burada TERSINDEN uygulanir).
         if (payment.getGrossAmount() != null && payment.getCommissionAmount() != null) {
-            return payment.getGrossAmount().subtract(nz(payment.getCommissionAmount())).subtract(nz(payment.getCommissionVatAmount()));
+            // bkz. test.md FIN-01 - burada da #computeAmounts'taki AYNI yön hatası vardı: ÖDEME
+            // için yön hiç kontrol edilmiyordu (computeAmounts düzeltilmeden ÖNCE bu iki formül
+            // "tutarlı şekilde yanlış" olduğundan iptal/ters kayıt kendi içinde denk kalıyordu -
+            // computeAmounts düzeltilince bu da AYNI yön+tutar mantığıyla güncellenmesi gerekti).
+            return payment.getPaymentType() == FinancePaymentType.ODEME
+                    ? payment.getGrossAmount().add(nz(payment.getCommissionAmount())).add(nz(payment.getCommissionVatAmount())).negate()
+                    : payment.getGrossAmount().subtract(nz(payment.getCommissionAmount())).subtract(nz(payment.getCommissionVatAmount()));
         }
         if (payment.getBankFeeAmount() != null && payment.getBankFeeAmount().compareTo(BigDecimal.ZERO) > 0) {
             BigDecimal totalFee = nz(payment.getBankFeeAmount()).add(nz(payment.getBankFeeVatAmount()));

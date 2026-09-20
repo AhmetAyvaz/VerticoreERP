@@ -168,6 +168,7 @@ class StockVoucherWmsGateTest {
         product.setProductName("Test Urun SVWMS");
         product.setUnit("ADET");
         product.setCurrentStock(initialStock);
+        product.setPurchasePrice(BigDecimal.TEN);
         return productRepository.save(product);
     }
 

@@ -198,6 +198,7 @@ class WmsLotTrackingStagingTest {
         product.setUnit("ADET");
         product.setCurrentStock(BigDecimal.ZERO);
         product.setTrackingType(trackingType);
+        product.setPurchasePrice(BigDecimal.TEN);
         return productRepository.save(product);
     }
 

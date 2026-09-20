@@ -107,6 +107,7 @@ class ProductDeleteStockGuardTest {
         product.setProductName("Test Urun M177");
         product.setUnit("ADET");
         product.setCurrentStock(BigDecimal.ZERO);
+        product.setPurchasePrice(BigDecimal.TEN);
         return productRepository.save(product);
     }
 

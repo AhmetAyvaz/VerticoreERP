@@ -71,6 +71,7 @@ public class CheckNoteController {
     private final SystemParameterService systemParameterService;
     private final com.serp.service.AccountingPeriodLockService accountingPeriodLockService;
     private final com.serp.service.WorkflowEngine workflowEngine;
+    private final com.serp.service.ExchangeRateService exchangeRateService;
 
     public CheckNoteController(
             CheckNoteRepository checkNoteRepository,
@@ -81,7 +82,8 @@ public class CheckNoteController {
             FinanceJournalPostingService financeJournalPostingService,
             SystemParameterService systemParameterService,
             com.serp.service.AccountingPeriodLockService accountingPeriodLockService,
-            com.serp.service.WorkflowEngine workflowEngine) {
+            com.serp.service.WorkflowEngine workflowEngine,
+            com.serp.service.ExchangeRateService exchangeRateService) {
         this.workflowEngine = workflowEngine;
         this.accountingPeriodLockService = accountingPeriodLockService;
         this.checkNoteRepository = checkNoteRepository;
@@ -91,6 +93,21 @@ public class CheckNoteController {
         this.journalEntryRepository = journalEntryRepository;
         this.financeJournalPostingService = financeJournalPostingService;
         this.systemParameterService = systemParameterService;
+        this.exchangeRateService = exchangeRateService;
+    }
+
+    /** bkz. test.md FIN-02 - dövizli Çek/Senet'te {@code checkNote.getAmount()} (KENDİ para
+     * biriminde, örn. USD) hiçbir postalama/cari-bakiye noktasında TL'ye çevrilmeden doğrudan
+     * kullanılıyordu. Kur, istemcinin gönderdiği (güvenilmez) {@code exchangeRate} DEĞİL,
+     * sunucuda o ANKİ (postalama tarihli) kurdan yeniden çözülür (PaymentController'daki "Strict
+     * Math Guard" ilkesiyle TUTARLI). TRY ise (en yaygın durum) hiçbir ek işlem yapmadan
+     * `amount`'ı aynen döner. */
+    private BigDecimal tlAmount(CheckNote checkNote) {
+        String currency = checkNote.getCurrency();
+        if (currency == null || "TRY".equalsIgnoreCase(currency)) {
+            return checkNote.getAmount();
+        }
+        return exchangeRateService.convert(checkNote.getCompanyId(), checkNote.getAmount(), currency, "TRY", LocalDate.now());
     }
 
     @GetMapping
@@ -162,13 +179,15 @@ public class CheckNoteController {
         Long companyId = checkNote.getCompanyId();
         String instrumentAccount = resolveInstrumentAccountCode(companyId, checkNote.getInstrumentType(), checkNote.getDirection());
         String partyAccount = partyAccountCode(checkNote.getPartyType());
+        // bkz. test.md FIN-02 - dövizli çek/senette TL karşılığı (native amount DEĞİL) postalanır.
+        BigDecimal tlAmount = tlAmount(checkNote);
         List<Line> lines = checkNote.getDirection() == CheckDirection.ALINAN
                 ? List.of(
-                        Line.debit(instrumentAccount, checkNote.getAmount()),
-                        Line.creditParty(partyAccount, checkNote.getAmount(), checkNote.getPartyType(), checkNote.getPartyId()))
+                        Line.debit(instrumentAccount, tlAmount),
+                        Line.creditParty(partyAccount, tlAmount, checkNote.getPartyType(), checkNote.getPartyId()))
                 : List.of(
-                        Line.debitParty(partyAccount, checkNote.getAmount(), checkNote.getPartyType(), checkNote.getPartyId()),
-                        Line.credit(instrumentAccount, checkNote.getAmount()));
+                        Line.debitParty(partyAccount, tlAmount, checkNote.getPartyType(), checkNote.getPartyId()),
+                        Line.credit(instrumentAccount, tlAmount));
         JournalEntry entry = financeJournalPostingService.post(
                 companyId,
                 LocalDate.now(),
@@ -178,7 +197,7 @@ public class CheckNoteController {
                 CurrentUser.get().userId(),
                 lines);
         checkNote.setJournalEntryId(entry.getId());
-        applyPartyBalanceDelta(checkNote.getPartyType(), checkNote.getPartyId(), checkNote.getAmount().negate());
+        applyPartyBalanceDelta(checkNote.getPartyType(), checkNote.getPartyId(), tlAmount.negate());
     }
 
     /** bkz. sınıf yorumu - AUDIT_REPORT.md v5 bulgu 3.1: hesap kodu artık Kontrol Paneli'nden
@@ -264,9 +283,13 @@ public class CheckNoteController {
 
         Long companyId = checkNote.getCompanyId();
         String instrumentAccount = resolveInstrumentAccountCode(companyId, checkNote.getInstrumentType(), checkNote.getDirection());
+        // bkz. test.md FIN-02 - Tahsilat/Ödeme aşamasında da AYNI TL çevrimi uygulanır (Kabul'de
+        // kullanılan `tlAmount` ile TUTARLI - aksi halde 101/121 hesabı dövizli tutarla, seçilen
+        // kasa/banka hesabı TL tutarla postalanır ve fiş DENGESİZ kalırdı).
+        BigDecimal tlAmount = tlAmount(checkNote);
         List<Line> lines = checkNote.getDirection() == CheckDirection.ALINAN
-                ? List.of(Line.debit(account.getAccountCode(), checkNote.getAmount()), Line.credit(instrumentAccount, checkNote.getAmount()))
-                : List.of(Line.debit(instrumentAccount, checkNote.getAmount()), Line.credit(account.getAccountCode(), checkNote.getAmount()));
+                ? List.of(Line.debit(account.getAccountCode(), tlAmount), Line.credit(instrumentAccount, tlAmount))
+                : List.of(Line.debit(instrumentAccount, tlAmount), Line.credit(account.getAccountCode(), tlAmount));
         JournalEntry entry = financeJournalPostingService.post(
                 companyId,
                 java.time.LocalDate.now(),
@@ -281,7 +304,7 @@ public class CheckNoteController {
         checkNote.setCashBankAccountId(account.getId());
         checkNote.setJournalEntryId(entry.getId());
 
-        BigDecimal balanceDelta = checkNote.getDirection() == CheckDirection.ALINAN ? checkNote.getAmount() : checkNote.getAmount().negate();
+        BigDecimal balanceDelta = checkNote.getDirection() == CheckDirection.ALINAN ? tlAmount : tlAmount.negate();
         // bkz. PROGRESS madde 131 (test.md CODE-07) - atomik bakiye hareketi.
         cashBankAccountRepository.applyBalanceDelta(account.getId(), balanceDelta);
     }
@@ -293,17 +316,21 @@ public class CheckNoteController {
      * ama gerçek senaryo - banka DAHA ÖNCE alacaklandırdığı bir tutarı SONRADAN ters çevirir)
      * hem Tahsilat hem Kabul fişi ters kaydedilir; aksi halde yalnızca Kabul fişi. */
     private void reverseAndReinstate(CheckNote checkNote, CheckStatus oldStatus) {
+        // bkz. test.md FIN-02 - ters kayıtta da AYNI TL çevrimi (Kabul/Tahsilat aşamasında
+        // uygulanan `tlAmount` ile TUTARLI - aksi halde döviz kurundaki değişim ters kayıtta
+        // kalıntı bir tutarsızlık bırakırdı).
+        BigDecimal tlAmount = tlAmount(checkNote);
         if (oldStatus == CheckStatus.TAHSIL_EDILDI) {
             reverseJournalEntry(checkNote, PostingEventType.CHECK_NOTE_COLLECTED, "İptal - Çek/Senet Tahsilatı");
             if (checkNote.getCashBankAccountId() != null) {
                 cashBankAccountRepository.findById(checkNote.getCashBankAccountId()).ifPresent(account -> {
-                    BigDecimal delta = checkNote.getDirection() == CheckDirection.ALINAN ? checkNote.getAmount().negate() : checkNote.getAmount();
+                    BigDecimal delta = checkNote.getDirection() == CheckDirection.ALINAN ? tlAmount.negate() : tlAmount;
                     cashBankAccountRepository.applyBalanceDelta(account.getId(), delta);
                 });
             }
         }
         reverseJournalEntry(checkNote, PostingEventType.CHECK_NOTE_ACCEPTED, "İptal - Çek/Senet Kabulü");
-        applyPartyBalanceDelta(checkNote.getPartyType(), checkNote.getPartyId(), checkNote.getAmount());
+        applyPartyBalanceDelta(checkNote.getPartyType(), checkNote.getPartyId(), tlAmount);
     }
 
     /** Kaynak olayına (`sourceEvent`) göre bulunan EN SON fişin satırlarını borç/alacak

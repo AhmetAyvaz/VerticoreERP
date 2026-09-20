@@ -169,6 +169,7 @@ class Madde187KitReversalTest {
         product.setCurrentStock(BigDecimal.ZERO);
         product.setTrackingType(trackingType);
         product.setIsKit(isKit);
+        product.setPurchasePrice(BigDecimal.TEN);
         return productRepository.save(product);
     }
 

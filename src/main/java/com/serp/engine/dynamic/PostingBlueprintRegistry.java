@@ -226,6 +226,12 @@ public class PostingBlueprintRegistry {
 
         // Öncelik 5, id 19 - Komisyonlu POS Tahsilat.
         Predicate<PostingContext> guardKomisyonluPos = isTahsilat.and(isPos);
+        // bkz. test.md FIN-01 - Komisyonlu POS/Kredi Kartı ÖDEME hiç tanımlı değildi (kasadan
+        // POS/kredi kartıyla çıkan tutar hiçbir zaman yevmiyeye düşmüyordu). guardKomisyonluPos'un
+        // ayna simetriği: PaymentController#computeAmounts artık ÖDEME'de net_cash_amount'ı
+        // (gross+komisyon+komisyonKDV) olarak hesaplıyor, bu yüzden DEBIT toplamı (GROSS+COMM+
+        // COMMVAT) CREDIT NET_CASH_AMOUNT'a (aynı toplam) eşitleniyor - dengeli.
+        Predicate<PostingContext> guardKomisyonluPosOdeme = isOdeme.and(isPos);
         // Öncelik 5, id 20 - Masraflı Banka Havale Ödeme (ODEME ile guardKomisyonluPos'tan zaten ayrık).
         Predicate<PostingContext> guardMasrafliOdeme = isOdeme.and(hasBankFee);
         // Öncelik 5, id 21 - Masraflı Banka Havale Tahsilat: guardKomisyonluPos'un OLUMSUZU eklendi.
@@ -240,6 +246,11 @@ public class PostingBlueprintRegistry {
                 f.guardedBy(guardKomisyonluPos, f.token("{SELECTED_COMMISSION_EXPENSE_ACCOUNT}", PostingSide.DEBIT, AmountBasis.COMMISSION_AMOUNT)),
                 f.guardedBy(guardKomisyonluPos, f.token("{SELECTED_COMMISSION_VAT_ACCOUNT}", PostingSide.DEBIT, AmountBasis.COMMISSION_VAT_AMOUNT)),
                 f.guardedBy(guardKomisyonluPos, f.token("{PARTY_ACCOUNT}", PostingSide.CREDIT, AmountBasis.GROSS_AMOUNT)),
+
+                f.guardedBy(guardKomisyonluPosOdeme, f.token("{PARTY_ACCOUNT}", PostingSide.DEBIT, AmountBasis.GROSS_AMOUNT)),
+                f.guardedBy(guardKomisyonluPosOdeme, f.token("{SELECTED_COMMISSION_EXPENSE_ACCOUNT}", PostingSide.DEBIT, AmountBasis.COMMISSION_AMOUNT)),
+                f.guardedBy(guardKomisyonluPosOdeme, f.token("{SELECTED_COMMISSION_VAT_ACCOUNT}", PostingSide.DEBIT, AmountBasis.COMMISSION_VAT_AMOUNT)),
+                f.guardedBy(guardKomisyonluPosOdeme, f.token("{SELECTED_CASH_ACCOUNT}", PostingSide.CREDIT, AmountBasis.NET_CASH_AMOUNT)),
 
                 f.guardedBy(guardMasrafliOdeme, f.token("{PARTY_ACCOUNT}", PostingSide.DEBIT, AmountBasis.GROSS_AMOUNT)),
                 f.guardedBy(guardMasrafliOdeme, f.fixedAccount("770.03", PostingSide.DEBIT, AmountBasis.BANK_FEE_AMOUNT)),

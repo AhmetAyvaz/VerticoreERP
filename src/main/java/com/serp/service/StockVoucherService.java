@@ -296,6 +296,18 @@ public class StockVoucherService {
                 }
                 default -> throw new BusinessRuleViolationException("Bilinmeyen fiş türü: " + v.getVoucherType());
             }
+            // bkz. test.md STK-04 - maliyeti sıfır/tanımsız (üründe ne kalem maliyeti ne de
+            // hareketli ortalama/alış fiyatı var) Açılış/Fire fişleri hiçbir uyarı olmadan
+            // "onaylandı" görünüyor ama sıfır tutar yüzünden yevmiyeye HİÇ düşmüyordu (satır 330
+            // - totalCost==0 VE totalVat==0 ise postalama tetiklenmiyor). LOCATION_TRANSFER'de
+            // sealedCost BİLİNÇLİ olarak sıfırdır (muhasebe etkisi yok) - kapsam dışı.
+            if ((v.getVoucherType() == StockVoucherType.SCRAP || v.getVoucherType() == StockVoucherType.OPENING)
+                    && sealedCost.signum() <= 0) {
+                throw new BusinessRuleViolationException(
+                        "Ürün '" + product.getProductName() + "' için maliyet sıfır ya da tanımsız - "
+                                + (v.getVoucherType() == StockVoucherType.OPENING ? "Açılış" : "Fire/Zayi")
+                                + " fişi bu şekilde onaylanamaz. Kalem üzerinde gerçek birim maliyeti girin.");
+            }
             it.setUnitCost(sealedCost.setScale(2, RoundingMode.HALF_UP));
             itemRepository.save(it);
             totalCost = totalCost.add(it.getQuantity().multiply(it.getUnitCost()).setScale(2, RoundingMode.HALF_UP));

@@ -16,8 +16,6 @@
 | ALS-02 | Satınalma | Gelen Fatura formunda KDV Tevkifatı için hiç alan yok | **Kritik** |
 | ALS-03 | Satınalma | Döviz tedarikçisinin cari bakiyesi TL karşılığıyla artıyor (döviz tutarıyla değil) | **Kritik** |
 | STK-01 | Stok/Depo | Onaylı satış faturalarının %67'sinde "Depo" seçilmemiş, stok o depoda hiç düşmüyor | **Kritik** |
-| FIN-01 | Finans/POS | "Ödeme" + Kredi Kartı/Sanal POS seçilince kendi kasanıza para EKLENİYOR | **Kritik** |
-| FIN-02 | Finans/POS | Dövizli Çek/Senet kabulünde kur hiç uygulanmıyor | **Kritik** |
 | IK-01 | İK | Kıdem/İhbar Tazminatı, net sözleşmeli personelde net maaşı brüt gibi kullanıyor (~%20 eksik) | **Kritik** |
 | IK-02 | İK | "Eksik gün" SGK/vergi matrahını küçültmüyor, mükerrer kesinti yapılıyor | **Kritik** |
 | SIS-01 | Sistem | Yeni şirket admin'i için davet linki API'de asla dönmüyor — şirket hiç kullanılamıyor | **Kritik** |
@@ -27,7 +25,6 @@
 | ALS-04 | Satınalma | Negatif birim fiyat backend'de sessizce pozitife çevriliyor | Yüksek |
 | ALS-05 | Satınalma | Negatif miktar sıfır-tutarlı "hayalet" fatura üretiyor | Yüksek |
 | STK-02 | Stok/Depo | Ürün kartı stoğu ile depo bazlı toplam birbirini tutmuyor (STK-01'in sonucu) | Yüksek |
-| STK-04 | Stok/Depo | Sıfır maliyetli Açılış/Fire fişleri "onaylandı" görünüyor ama muhasebeye hiç düşmüyor | Yüksek |
 | MUH-01 | Muhasebe | Amortisman postalaması sıra kontrolü yapmıyor → atlanan aylar kalıcı postalanamaz kalıyor | Yüksek |
 | IK-03 | İK | İhbar/izin ücretinin gelir vergisi, personelin yıllık kümülatif matrahından bağımsız hesaplanıyor | Yüksek |
 | SIS-04 | Sistem | Eşleşmeyen özel rol kodu sessizce "Satış Personeli"ne düşüyor | Yüksek |
@@ -35,18 +32,16 @@
 | SAT-04 | Satış | Teklif/Sipariş kalemlerinde `discountAmount` alanı hep 0 dönüyor | Orta |
 | SAT-05 | Satış | Tahsilat/Ödeme API'sinde zorunlu alan hataları tek tek geliyor | Orta |
 | STK-05 | Stok/Depo | Konsinye fişlerdeki maliyet alanı hiçbir muhasebe etkisi olmayan "süs" | Orta |
-| STK-06 | Stok/Depo | Mal Kabul'de beklenenin 2,6 katı kabul edilen kayıt "Fazla Kabul" işaretlenmemiş | Orta |
 | MUH-02 | Muhasebe | Hesap Planı silme guard'ı Vergi Hesap Bağlantısı referanslarını kontrol etmiyor | Orta |
 | MUH-03 | Muhasebe | Stok "rol" hesapları (Fire/Sayım Fazlası/Açılış) tamamen sabit kodlanmış | Orta |
 | IK-04 | İK | Asgari ücret istisnası kümülatif tabanı yaklaşık hesaplanıyor (gerçek değil) | Orta |
 | IK-05 | İK | Çalışma Türü alanı katalog doğrulaması olmadan yazılabiliyor | Orta |
-| STK-07 | Stok/Depo | Bir üründe ikincil birim çarpanı 0 kayıtlı (test verisi) | Düşük |
 | MUH-04 | Muhasebe | Geçersiz enum gönderilince API hangi alanın hatalı olduğunu söylemiyor | Düşük |
 | MUH-05 | Muhasebe | `account_mapping_rules`'ta silinmiş bir müşteriye işaret eden yetim satır | Düşük |
 | ALS-06 | Satınalma | `SourceDocumentTransferService` gerçekten ölü kod (temizlik önerisi) | Düşük |
 | SIS-07 | Sistem | Muhasebeleşmemiş bir Alış Faturası — seed veri şüphesiyle kanıtlanamadı | Düşük |
 
-**Toplam: 33 açık bulgu** (11 Kritik, 9 Yüksek, 8 Orta, 5 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1 ile SAT-01/SAT-02/SIS-05 kapandı; FAZ 2 ile STK-03 kapandı — bkz. ilgili bölümler.)
+**Toplam: 28 açık bulgu** (9 Kritik, 8 Yüksek, 7 Orta, 4 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1 ile SAT-01/SAT-02/SIS-05; FAZ 2 ile STK-03/STK-04/STK-06/STK-07; FAZ 3 ile FIN-01/FIN-02 kapandı — bkz. ilgili bölümler. STK-01/02/05 FAZ 2'de açık kalmaya devam ediyor.)
 
 ---
 
@@ -136,21 +131,27 @@ STK-01'in doğrudan sonucu. Örnek: bir üründe (Bardak) ürün kartı "Fiili S
 > hareket kaydı olmayan negatif satırlar (0'a) temizlendi. Hareket kaydı OLAN negatif satırlar
 > STK-01/02 depo-zorunluluğu çalışmasıyla birlikte ayrıca ele alınacak (henüz kapanmadı).
 
-### STK-04 [YÜKSEK] — Sıfır maliyetli Açılış/Fire fişleri "onaylandı" görünüyor ama muhasebeye hiç düşmüyor
-
-**Kanıt (SQL):** 51 onaylı Açılış fişinden 23'ü, 7 onaylı Fire fişinden 3'ü hiç yevmiye kaydı üretmemiş — kod, maliyet 0 ise yevmiye oluşturma bloğunu sessizce atlıyor. Ekranda hiçbir uyarı yok; "onaylandı" yazan bir belgenin arkasında muhasebe kaydı olup olmadığını anlamanın hiçbir yolu yok.
+> **STK-04 (KAPANDI, madde 242 FAZ 2)** — `StockVoucherService#approve` artık Açılış/Fire
+> fişlerinde kalem maliyeti (gerçek girilen ya da hareketli ortalama/alış fiyatı fallback'i) 0
+> ise fişi `BusinessRuleViolationException` ile reddediyor (LOCATION_TRANSFER'in kasıtlı sıfır
+> maliyeti etkilenmedi). Bunu tetiklemesi beklenen ama beklenmeden kırılan 8 test dosyasındaki
+> ürün fikstürlerine gerçek bir `purchasePrice` eklendi (test.md'nin kendisiyle ilgisiz, salt
+> test-altyapı güncellemesi). Tam regresyon suite'i yeşil.
 
 ### STK-05 [ORTA] — Konsinye fişlerdeki maliyet alanı hiçbir muhasebe etkisi olmayan "süs"
 
-Form kullanıcıdan birim fiyat isteyip "Toplam Tutar: 1.200,00" gibi bir rakam gösteriyor ama bu rakam hiçbir yevmiye kaydına gitmiyor (kasıtlı tasarım, ama kullanıcı yanıltıcı bulabilir).
+Form kullanıcıdan birim fiyat isteyip "Toplam Tutar: 1.200,00" gibi bir rakam gösteriyor ama bu rakam hiçbir yevmiye kaydına gitmiyor (kasıtlı tasarım, ama kullanıcı yanıltıcı bulabilir). **Not:** kullanıcı kararı gereği bu alan kaldırılmayacak, gerçek muhasebe etkisi kazanacak (nazım/off-balance-sheet hesap) — yeni bir `PostingEventType`/bileşen gerektirdiğinden ayrı, daha büyük bir alt-görev olarak planlandı, henüz uygulanmadı.
 
-### STK-06 [ORTA] — Mal Kabul'de beklenenin 2,6 katı kabul edilen kayıt "Fazla Kabul" işaretlenmemiş
+> **STK-06 (KAPANDI, madde 242 FAZ 2 — kod değişikliği gerekmedi)** — İncelemede görüldü ki
+> `WmsInboundService#complete` (PROGRESS madde 180) ZATEN her kalemde kabul>beklenen durumunu
+> `OVER_RECEIVED` olarak işaretliyor, `COMPLETED`'a asla düşmüyor. Bahsedilen kayıt (header id
+> 1337) madde 180'in fix commit'inden (2026-09-14 13:15) SADECE 47 dakika ÖNCE (12:28) tamamlanmış
+> - yani gerçek, canlı bir bug DEĞİL, düzeltmeden hemen önce oluşmuş tek bir eski kayıt. O kayıt
+> `OVER_RECEIVED`'a düzeltildi, kod değişikliği gerekmedi.
 
-3 adet beklenirken 8 adet (beklenenin %267'si) kabul edilmiş bir kayıt, "Fazla Kabul" yerine sıradan "Tamamlandı" olarak kapanmış — envanterin planlı mı plansız mı arttığı ayrımı güvenilmez.
-
-### STK-07 [DÜŞÜK] — Bir üründe ikincil birim çarpanı 0 kayıtlı
-
-"1 KOLI = 0 ADET" gibi anlamsız bir tanım mümkün, form `>0` doğrulaması yapmıyor (tek kayıt, muhtemelen eski test verisi, ama doğrulama eksikliği canlı veri için de geçerli).
+> **STK-07 (KAPANDI, madde 242 FAZ 2)** — `ProductController`'a, ikincil birim seçiliyken
+> çarpanın `>0` olmasını zorunlu kılan bir doğrulama eklendi. Tek etkilenen kayıt (`[TEST_AUDIT]`
+> ön ekli, gerçek bir test artefaktı) temizlendi.
 
 ### Stokta doğru çalıştığı doğrulanan alanlar
 
@@ -192,17 +193,20 @@ Dinamik Muhasebe Motoru'nun ana akışları — Satış Faturası+KDV+Cari overr
 
 # 5. FİNANS / KASA-BANKA / POS MODÜLÜ
 
-### FIN-01 [KRİTİK] — "Ödeme" + Kredi Kartı/Sanal POS seçilince kendi kasanıza para EKLENİYOR
+> **FIN-01 (KAPANDI, madde 242 FAZ 3)** — `PaymentController#computeAmounts` KREDI_KARTI/SANAL_POS
+> dalı artık ÖDEME'de yönü (kasadan/POS'tan ÇIKAN tutar negatif) VE tutarı (komisyon net'ten
+> düşülmez, kasadan çıkan toplama EKLENİR - HAVALE_EFT'teki aynı desen) doğru hesaplıyor; ayrıca
+> `#resolveCashDelta` (iptal/ters kayıt) AYNI mantıkla güncellendi (bu ikisi arasındaki tutarsızlık
+> ayrı, canlı testte bulunan bir ek hataydı). `PostingBlueprintRegistry`'ye eksik olan "Komisyonlu
+> POS/Kredi Kartı Ödeme" dalı eklendi. Canlı doğrulandı: 100 TL POS ödemesi kasadan 102,40 TL
+> (brüt+komisyon+KDV) doğru yönde düştü, dengeli yevmiye fişi (320.01/770.01/191.01/108.01)
+> kesildi, iptal tam round-trip ile bakiyeyi doğru geri getirdi.
 
-**Canlı kanıt:** Tedarikçiye 1.000 TL "Ödeme" (Kredi Kartı yöntemiyle) yapıldı. Tedarikçi borcu doğru şekilde 1.000 TL azaldı — AMA aynı anda kendi POS kartınızın bakiyesi de **0'dan 976 TL'ye arttı** (komisyon/KDV düşülmüş net tutar, azalması ya da değişmemesi gerekirken eklenmiş). Kod, işlem yönünü (Tahsilat/Ödeme) Kredi Kartı/Sanal POS dalında hiç dikkate almıyor — Nakit ve Havale/EFT'de bu doğru yapılıyor.
-
-**Etki:** "Bedava para" yaratan çift-kayıt hatası — standart ekrandan, hiçbir özel adım gerektirmeden tetiklenebiliyor. Ayrıca bu kombinasyon için otomatik yevmiye kuralı da tanımlı değil (muhasebe fişi hiç kesilmiyor).
-
-### FIN-02 [KRİTİK] — Dövizli Çek/Senet kabulünde kur hiç uygulanmıyor
-
-**Canlı kanıt:** 1.000 USD (kur ≈48,77) tutarında bir çek kabul edildi. Beklenen: ~48.770 TL olarak kayda geçmesi. Gerçekte: hem muhasebe fişi hem müşteri bakiyesi **1.000 TL** olarak kaydedildi — gerçek değerin yaklaşık **1/49'u**. Kur Değerleme modülü de "tutar zaten TL'ye çevrilmiş" varsayımıyla çalıştığından bu hatayı dönem sonunda da düzeltmiyor.
-
-**Etki:** Döviz cinsinden çek/senet kullanan (ithalat/ihracat yapan) her firma için alacak/borç hesapları ciddi şekilde yanlış.
+> **FIN-02 (KAPANDI, madde 242 FAZ 3)** — `CheckNoteController`'a sunucu-taraflı kur çözen yeni bir
+> `tlAmount()` yardımcı metodu eklendi (istemcinin gönderdiği `exchangeRate` GÜVENİLMEZ, madde 233
+> ilkesiyle tutarlı); Kabul/Tahsilat/Ters-Kayıt aşamalarının HEPSİ artık TL karşılığını postalıyor.
+> Canlı doğrulandı: 100 USD'lik çek kabulünde 4.869,92 TL (o günkü satış kuruyla) doğru postalandı
+> ve cari bakiyeye yansıdı; ters kayıt (KARSILIKSIZ) bakiyeyi tam olarak geri getirdi.
 
 ### Finans/POS'ta doğru çalıştığı doğrulanan alanlar
 

@@ -126,6 +126,7 @@ class WarehouseLocationBalanceSyncTest {
         product.setProductName("Test Urun LOCSYNC");
         product.setUnit("ADET");
         product.setCurrentStock(BigDecimal.ZERO);
+        product.setPurchasePrice(BigDecimal.TEN);
         return productRepository.save(product);
     }
 

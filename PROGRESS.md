@@ -6858,12 +6858,38 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         kanıtlandı, YENİ hata yok. Canlı doğrulama: irsaliye→fatura dönüştürüldü, PUT ile kaydedildi,
         source alanları DB'de hayatta kaldı, irsaliye INVOICED kaldı, ikinci dönüştürme denemesi
         409 ile reddedildi. `test.md`'den SAT-01/SAT-02/SIS-05 silindi.
-  - [ ] FAZ 2 — Stok Bütünlüğü (STK-01→STK-07) — STK-03 KISMEN KAPANDI: `INV_ALLOW_NEGATIVE_STOCK`
-        katalog varsayılanı zaten WARN_AND_ALLOW idi ama V6/V133 uyuşmazlığı yüzünden mevcut 3
-        şirketin satırı hâlâ ALLOW'du (V209 migration ile düzeltildi) + hareket kaydı olmayan
-        negatif depo-stok satırları (3 adet) sıfırlandı. Hareket kaydı OLAN negatif satırlar
-        (9 adet) STK-01/02 depo-zorunluluğu çalışmasıyla birlikte ele alınacak. STK-01/02/04/05/06/07 açık.
-  - [ ] FAZ 3 — Finans/Kasa (FIN-01, FIN-02)
+  - [ ] FAZ 2 — Stok Bütünlüğü (STK-01→STK-07) — STK-03/04/06/07 KAPANDI, STK-01/02/05 AÇIK.
+        - STK-03 (kısmen): `INV_ALLOW_NEGATIVE_STOCK` katalog varsayılanı zaten WARN_AND_ALLOW idi
+          ama V6/V133 uyuşmazlığı yüzünden mevcut 3 şirketin satırı hâlâ ALLOW'du (V209 migration
+          ile düzeltildi) + hareket kaydı olmayan negatif depo-stok satırları (3 adet) sıfırlandı.
+          Hareket kaydı OLAN negatif satırlar (9 adet) STK-01/02 ile birlikte ele alınacak.
+        - STK-04: `StockVoucherService#approve` artık Açılış/Fire fişlerinde kalem maliyeti 0 ise
+          reddediyor (LOCATION_TRANSFER'in kasıtlı sıfırı etkilenmedi). 8 test dosyasının ürün
+          fikstürlerine gerçek `purchasePrice` eklendi (aksi halde testler kırılıyordu - test
+          altyapı güncellemesi, davranış değişikliği değil).
+        - STK-06: kod değişikliği GEREKMEDİ - `WmsInboundService#complete` (madde 180) zaten
+          kabul>beklenen'i `OVER_RECEIVED` işaretliyor; bahsedilen kayıt madde 180'in fix
+          commit'inden SADECE 47 dakika önce oluşmuş eski bir veri anomalisiydi, düzeltildi.
+        - STK-07: `ProductController`'a ikincil birim seçiliyken çarpan `>0` zorunluluğu eklendi;
+          tek etkilenen `[TEST_AUDIT]` kaydı temizlendi.
+        - Hedefli + tam regresyon test suite'leri yeşil (826 test, sadece önceden var olan 15
+          pre-existing/flaky hata - paylaşılan dev DB kirliliği, bu FAZ'dan bağımsız).
+        - STK-01/02 (depo zorunluluğu + geçmiş veri senkronu) ve STK-05 (konsinye nazım hesap -
+          yeni PostingEventType/bileşen gerektiriyor, henüz tasarlanmadı) AÇIK.
+  - [x] FAZ 3 — Finans/Kasa (FIN-01, FIN-02) — **KAPANDI**. FIN-01: `PaymentController#
+        computeAmounts`'ın KREDI_KARTI/SANAL_POS dalı ÖDEME'de ne yönü (kasadan çıkan tutar
+        negatif olmalı) ne de tutarı (komisyon net'ten düşülmez, kasadan çıkan toplama EKLENİR)
+        doğru hesaplıyordu; `#resolveCashDelta` (iptal) de AYNI hatayı taşıyordu (canlı testte
+        ayrıca bulundu - create/cancel round-trip önce yanlış tutarla "tutarlı" görünüyordu).
+        İkisi de düzeltildi + `PostingBlueprintRegistry`'ye eksik "Komisyonlu POS Ödeme" dalı
+        eklendi. FIN-02: `CheckNoteController`'a sunucu-taraflı kur çözen `tlAmount()` eklendi,
+        Kabul/Tahsilat/Ters-Kayıt'ın tamamı artık TL karşılığı postalıyor (istemci `exchangeRate`
+        alanına güvenilmiyor). Canlı doğrulama: POS ödemesi 102,40 TL doğru yönde+tutarda düştü,
+        dengeli fiş kesildi, iptal round-trip tam eşleşti; 100 USD çek kabulü 4.869,92 TL olarak
+        doğru postalandı, ters kayıt bakiyeyi tam geri getirdi. Hedefli test suite'leri (Dynamic
+        PostingEngineFinancePaymentShadowTest, PaymentFxSupportIntegrationTest, Madde133PosSplitTest,
+        BankFeeVatAccountRoutingIntegrationTest, CheckNoteStateMachineR2Test, Madde134CheckFx
+        RediscountMealTest, WorkflowEngineConsistencyTest) yeşil. `test.md`'den FIN-01/FIN-02 silindi.
   - [ ] FAZ 4 — Satınalma (ALS-01→ALS-06, ALS-03 dahil büyük döviz-cari mimarisi)
   - [ ] FAZ 5 — Muhasebe Motoru İnce Ayarları (SAT-03, MUH-01→MUH-05)
   - [ ] FAZ 6 — İK Bordro/Tazminat Motoru (IK-01→IK-05, sadece ileriye dönük)

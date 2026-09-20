@@ -419,7 +419,17 @@ public class ProductController {
         // bkz. GÖREV bölüm 3.A.Stok - Urun Tipi=Hizmet ise depo zorunlulugu aranmaz.
         product.setDefaultWarehouseId("HIZMET".equals(request.getProductType()) ? null : request.getDefaultWarehouseId());
         product.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
-        product.setSecondaryUnit(request.getSecondaryUnit());
+        // bkz. test.md STK-07 - ikincil birim seçiliyken çarpanın 0/boş kaydedilmesine izin
+        // veriliyordu (doğrulama eksikliği) - ikincil birim bazlı her miktar/maliyet çevrimi
+        // sessizce sıfıra düşerdi. İkincil birim TANIMLIYSA çarpan >0 ZORUNLU.
+        String secondaryUnit = request.getSecondaryUnit() == null || request.getSecondaryUnit().isBlank()
+                ? null : request.getSecondaryUnit().trim();
+        if (secondaryUnit != null
+                && (request.getSecondaryUnitMultiplier() == null || request.getSecondaryUnitMultiplier().signum() <= 0)) {
+            throw new BusinessRuleViolationException(
+                    "İkincil birim ('" + secondaryUnit + "') seçiliyse, İkincil Birim Çarpanı sıfırdan büyük olmalıdır.");
+        }
+        product.setSecondaryUnit(secondaryUnit);
         product.setSecondaryUnitMultiplier(request.getSecondaryUnitMultiplier());
         product.setWithholdingCode(request.getWithholdingCode() == null || request.getWithholdingCode().isBlank() ? null : request.getWithholdingCode().trim());
         product.setGtipCode(request.getGtipCode() == null || request.getGtipCode().isBlank() ? null : request.getGtipCode().trim());
