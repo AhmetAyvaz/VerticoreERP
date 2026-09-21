@@ -7029,3 +7029,17 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       `unit_code`'u saklamaya devam eder, görünen ad/sembol güncel katalogdan gelir (birim yeniden adlandırılırsa eski
       belgelerde de yeni ad görünür). Teklif/Sipariş satırlarındaki serbest metin `unit` kutusu ve stok sayım/WMS/
       fiyat-sözleşme ekranlarındaki ham `unit` gösterimi DEĞİŞTİRİLMEDİ (yeni birimlerde teknik kod "BR-000x" görünebilir).
+
+- [x] **Depo WMS ayarları — "Sipariş Onaylandığında" tetiklemesi kaldırıldı + davranış senaryo testi** — Depo
+      "Operasyon Kuralları"nda Tetikleme Türü olarak seçilebilen `ORDER` (Sipariş Onaylandığında) hiçbir zaman
+      uygulanmıyordu (`WmsAutoDraftListener`/`WmsStagingGateService` yalnızca `INVOICE`'ı işler): ORDER seçilince
+      Mal Kabul/Sevkiyat zemini işaretli olsa bile taslak doğmuyor, irsaliye stoğu HEMEN etkiliyordu. Seçenek
+      formdan kaldırıldı (yerine açıklayıcı not: giriş → Mal Kabul listesi, çıkış → Sevkiyat listesi; "İrsaliye/Fatura
+      kesildiğinde"), `WarehouseService` gelen ORDER'ı INVOICE'a çevirir, V222 mevcut ORDER kayıtlarını INVOICE yapar.
+      Doğrulanan gerçek davranış (`WmsStagingBehaviorScenarioTest`, 8 senaryo): bayrak yok → irsaliye stoğu hemen
+      etkiler; yalnız Sevkiyat Zemini → çıkış irsaliyesi onayı stoğu düşürmez, Sevkiyat listesine PENDING taslak düşer,
+      "sevk et" ile düşer (giriş etkilenmez); yalnız Mal Kabul Zemini → giriş irsaliyesi Mal Kabul listesine düşer,
+      kabul tamamlanınca stok artar (çıkış etkilenmez); ikisi bağımsız; Lokasyon Takibi tek başına akışı değiştirmez,
+      yalnızca lokasyon eklemeyi açar ve stokun bir lokasyonda bulunmasını gerektirir. Taslak irsaliye ONAYINDA değil
+      OLUŞTURULDUĞUNDA (DELIVERY_NOTE_CREATED) listeye düşer. UYARI: canlıda ORDER + zemin işaretli depo varsa V222
+      sonrası zemin gerçekten devreye girer (irsaliye stoğu artık hemen etkilemez, depo onayı bekler).

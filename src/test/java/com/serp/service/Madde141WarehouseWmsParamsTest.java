@@ -62,7 +62,8 @@ class Madde141WarehouseWmsParamsTest {
         assertThat(reloaded.getInboundTriggerType()).isEqualTo(WmsTriggerType.INVOICE);
         assertThat(reloaded.getInboundEntryType()).isEqualTo(WmsEntryType.BARCODE);
         assertThat(reloaded.getHasOutboundStaging()).isTrue();
-        assertThat(reloaded.getOutboundTriggerType()).isEqualTo(WmsTriggerType.ORDER);
+        // ORDER (Sipariş Onaylandığında) hiç uygulanmadığından kaldırıldı: gelen ORDER değeri INVOICE olarak kaydedilir.
+        assertThat(reloaded.getOutboundTriggerType()).isEqualTo(WmsTriggerType.INVOICE);
     }
 
     @Test

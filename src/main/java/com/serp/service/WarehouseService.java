@@ -170,7 +170,7 @@ public class WarehouseService {
             warehouse.setHasInboundStaging(request.getHasInboundStaging());
         }
         if (request.getInboundTriggerType() != null && !request.getInboundTriggerType().isBlank()) {
-            warehouse.setInboundTriggerType(WmsTriggerType.valueOf(request.getInboundTriggerType()));
+            warehouse.setInboundTriggerType(toTrigger(request.getInboundTriggerType()));
         }
         if (request.getInboundEntryType() != null && !request.getInboundEntryType().isBlank()) {
             warehouse.setInboundEntryType(WmsEntryType.valueOf(request.getInboundEntryType()));
@@ -179,7 +179,15 @@ public class WarehouseService {
             warehouse.setHasOutboundStaging(request.getHasOutboundStaging());
         }
         if (request.getOutboundTriggerType() != null && !request.getOutboundTriggerType().isBlank()) {
-            warehouse.setOutboundTriggerType(WmsTriggerType.valueOf(request.getOutboundTriggerType()));
+            warehouse.setOutboundTriggerType(toTrigger(request.getOutboundTriggerType()));
         }
+    }
+
+    /** "Sipariş Onaylandığında" (ORDER) tetiklemesi hiç uygulanmıyordu (seçilince Mal Kabul/Sevkiyat zemini
+     * sessizce devre dışı kalıyordu) - seçenek kaldırıldı. ORDER gönderen eski istemciler INVOICE'a
+     * ("İrsaliye/Fatura kesildiğinde") çevrilir; geçersiz değerler {@code valueOf} hatası vermeye devam eder. */
+    private static WmsTriggerType toTrigger(String value) {
+        WmsTriggerType type = WmsTriggerType.valueOf(value.trim());
+        return type == WmsTriggerType.ORDER ? WmsTriggerType.INVOICE : type;
     }
 }

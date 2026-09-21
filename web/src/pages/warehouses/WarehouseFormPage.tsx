@@ -69,10 +69,8 @@ export function WarehouseFormPage() {
   // varsayılanları depo eskisi gibi WMS'siz davranır).
   const [isLocationRequired, setIsLocationRequired] = useState(false)
   const [hasInboundStaging, setHasInboundStaging] = useState(false)
-  const [inboundTriggerType, setInboundTriggerType] = useState<'ORDER' | 'INVOICE'>('INVOICE')
   const [inboundEntryType, setInboundEntryType] = useState<'MANUAL' | 'BARCODE'>('MANUAL')
   const [hasOutboundStaging, setHasOutboundStaging] = useState(false)
-  const [outboundTriggerType, setOutboundTriggerType] = useState<'ORDER' | 'INVOICE'>('INVOICE')
   const { showNotification } = useNotification()
   const [saving, setSaving] = useState(false)
   const [loaded, setLoaded] = useState(!id)
@@ -110,10 +108,8 @@ export function WarehouseFormPage() {
         setIsActive(w.isActive ?? true)
         setIsLocationRequired(w.isLocationRequired ?? false)
         setHasInboundStaging(w.hasInboundStaging ?? false)
-        setInboundTriggerType(w.inboundTriggerType ?? 'INVOICE')
         setInboundEntryType(w.inboundEntryType ?? 'MANUAL')
         setHasOutboundStaging(w.hasOutboundStaging ?? false)
-        setOutboundTriggerType(w.outboundTriggerType ?? 'INVOICE')
         setLoaded(true)
       })
       apiClient
@@ -166,10 +162,11 @@ export function WarehouseFormPage() {
       isActive,
       isLocationRequired,
       hasInboundStaging,
-      inboundTriggerType,
+      // Tetikleme yalnızca "İrsaliye/Fatura kesildiğinde" çalışır (Sipariş tetiklemesi kaldırıldı).
+      inboundTriggerType: 'INVOICE',
       inboundEntryType,
       hasOutboundStaging,
-      outboundTriggerType,
+      outboundTriggerType: 'INVOICE',
     }
     setSaving(true)
     try {
@@ -361,13 +358,10 @@ export function WarehouseFormPage() {
               </label>
               {hasInboundStaging && (
                 <>
-                  <label>
-                    Tetikleme Türü (Giriş)
-                    <select value={inboundTriggerType} onChange={(e) => setInboundTriggerType(e.target.value as 'ORDER' | 'INVOICE')}>
-                      <option value="INVOICE">İrsaliye Kesildiğinde</option>
-                      <option value="ORDER">Sipariş Onaylandığında</option>
-                    </select>
-                  </label>
+                  <p className="form-hint form-col-span-2">
+                    Giriş irsaliyesi veya alış faturası kesildiğinde Mal Kabul listesine taslak düşer; stok, depo
+                    görevlisi kabulü tamamlayınca artar.
+                  </p>
                   <label>
                     Giriş Kayıt Türü
                     <select value={inboundEntryType} onChange={(e) => setInboundEntryType(e.target.value as 'MANUAL' | 'BARCODE')}>
@@ -382,13 +376,10 @@ export function WarehouseFormPage() {
                 Çıkışta Sevkiyat Zemini Var mı?
               </label>
               {hasOutboundStaging && (
-                <label>
-                  Tetikleme Türü (Çıkış)
-                  <select value={outboundTriggerType} onChange={(e) => setOutboundTriggerType(e.target.value as 'ORDER' | 'INVOICE')}>
-                    <option value="INVOICE">İrsaliye Kesildiğinde</option>
-                    <option value="ORDER">Sipariş Onaylandığında</option>
-                  </select>
-                </label>
+                <p className="form-hint form-col-span-2">
+                  Çıkış irsaliyesi veya satış faturası kesildiğinde Sevkiyat listesine taslak düşer; stok, depo
+                  görevlisi sevkiyatı onaylayınca düşer.
+                </p>
               )}
             </div>
           </FormSectionCard>
