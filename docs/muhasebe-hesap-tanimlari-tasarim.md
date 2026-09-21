@@ -87,8 +87,8 @@ seed) veya servis içinde sabit taşır. Bu grubun **tam listesi Aşama 3'te ola
 - **Mevcut şirketler (canlı dahil):** migration bugünkü etkin hesapları **açık kayıt olarak** yazar (rol tablosu
   bugünkü sabit değerlerle dolar; mevcut ürünlere varsayılan bağlantı satırı yazılır). Hiçbir işlem durmaz; fark,
   artık her şeyin ekranda görünür ve değiştirilebilir olmasıdır.
-- **Yeni şirket:** roller **boş** başlar; kurulum bu ekrandan yapılır ("Tek Düzen ile doldur" düğmesi YOK - bkz. §6). ~~düğmesi~~ (kullanıcı eylemi,
-  sessiz varsayılan değil) bulunur. Tanımlanmadan ilgili belge onaylanamaz.
+- **Yeni şirket:** roller **boş** başlar; kurulum bu ekrandan yapılır ("Tek Düzen ile doldur" düğmesi YOK - bkz. §6).
+  Tanımlanmadan ilgili belge onaylanamaz.
 
 ## 4. Doğrulanması gereken bulgu
 `posting_rules` (Yevmiye Otomasyonu) tablosundaki bazı satırlar (`V125` stok fişi kuralları gibi) kodda karşılığı
