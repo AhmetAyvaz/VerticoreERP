@@ -638,7 +638,7 @@ export function PurchaseInvoiceFormPage() {
                         <select value={item.unitCode ?? product.unit ?? ''} onChange={(e) => onUnitCodeChange(index, product, e.target.value)} disabled={locked}>
                           {product.units.map((u) => (
                             <option key={u.unitCode} value={u.unitCode}>
-                              {u.unitCode}
+                              {u.unitSymbol || u.unitName || u.unitCode}
                               {u.unitCode.toUpperCase() !== (product.unit ?? '').toUpperCase() ? ` (×${u.baseMultiplier})` : ''}
                             </option>
                           ))}
@@ -649,13 +649,13 @@ export function PurchaseInvoiceFormPage() {
                           onChange={(e) => onUnitModeChange(index, product, e.target.value === 'secondary')}
                           disabled={locked}
                         >
-                          <option value="primary">{product.unit}</option>
+                          <option value="primary">{product.unitSymbol || product.unit}</option>
                           <option value="secondary">
                             {product.secondaryUnit} (×{product.secondaryUnitMultiplier})
                           </option>
                         </select>
                       ) : (
-                        product?.unit ?? '-'
+                        product?.unitSymbol ?? product?.unit ?? "-"
                       )}
                     </td>
                     {quantityActive && (
@@ -755,7 +755,7 @@ export function PurchaseInvoiceFormPage() {
                         <input
                           type="number"
                           step="0.001"
-                          placeholder={`Fiili ağırlık (${product.unit})`}
+                          placeholder={`Fiili ağırlık (${product.unitSymbol ?? product.unit})`}
                           value={item.catchWeight ?? ''}
                           onChange={(e) => updateItem(index, { catchWeight: e.target.value ? Number(e.target.value) : undefined })}
                           title="Değişken tartılı ürün: satır tutarı ve stok girişi bu fiili ağırlıktan hesaplanır"

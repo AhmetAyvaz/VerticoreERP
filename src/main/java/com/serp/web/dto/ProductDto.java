@@ -16,6 +16,11 @@ public class ProductDto {
     private String productName;
     private String productType;
     private String unit;
+    /** Ana birim (units.id). İstekte gönderilirse `unit` bundan türetilir. */
+    private Long unitId;
+    /** Salt-okunur: ana birimin adı/sembolü. */
+    private String unitName;
+    private String unitSymbol;
     private BigDecimal purchasePrice;
     private BigDecimal salesPrice;
     private BigDecimal purchaseVatRate;
@@ -50,6 +55,9 @@ public class ProductDto {
     private Long defaultWarehouseId;
     private String currency;
     private String secondaryUnit;
+    private Long secondaryUnitId;
+    private String secondaryUnitName;
+    private String secondaryUnitSymbol;
     private BigDecimal secondaryUnitMultiplier;
     /** bkz. PROGRESS madde 131 (test.md GAP-01 / LOGIC-02) - Fiyat Validasyon Motoru (spek §6)
      * girdileri: bu 3 alan DB/entity'de vardı ama DTO+form'da yoktu → hiçbir yerden girilemiyordu. */

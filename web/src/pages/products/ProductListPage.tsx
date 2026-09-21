@@ -130,7 +130,7 @@ export function ProductListPage() {
     },
     { key: 'barcode', header: 'Barkod', accessor: (p) => p.primaryBarcode ?? '-', filterType: 'text' },
     { key: 'categoryPathLabel', header: 'Kategori', accessor: (p) => p.categoryPathLabel ?? '-', filterType: 'text' },
-    { key: 'unit', header: 'Birim', accessor: (p) => p.unit, filterType: 'text' },
+    { key: 'unit', header: 'Birim', accessor: (p) => p.unitSymbol ?? p.unit ?? '', filterType: 'text' },
     { key: 'salesPrice', header: 'Satis Fiyati', accessor: (p) => p.salesPrice ?? 0, filterType: 'numberRange' },
     // bkz. PROGRESS madde 116 bölüm 33 - "Mevcut Stok" dört göstergeye ayrıştırıldı.
     // bkz. PROGRESS madde 125 bölüm 1 - Hizmet ürünlerde sayı yerine "Hizmet (Stoksuz)" badge.

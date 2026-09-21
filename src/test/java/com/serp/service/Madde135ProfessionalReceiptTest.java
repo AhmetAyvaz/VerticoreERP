@@ -31,9 +31,15 @@ class Madde135ProfessionalReceiptTest {
     @Autowired JournalEntryRepository journalEntryRepository;
     @Autowired CashBankAccountRepository cashBankAccountRepository;
 
+    /** Test kendi banka hesabını oluşturur (seed kasa/banka kayıtları V219 ile temizlendi; @Transactional → geri alınır). */
     private Long bankId() {
-        return cashBankAccountRepository.findByCompanyIdAndIsDeletedFalseOrderByIdAsc(COMPANY).stream()
-                .filter(a -> a.getAccountCode() != null).findFirst().orElseThrow().getId();
+        com.serp.domain.finance.CashBankAccount a = new com.serp.domain.finance.CashBankAccount();
+        a.setCompanyId(COMPANY);
+        a.setAccountName("Makbuz Test Banka " + System.nanoTime());
+        a.setAccountType(com.serp.domain.finance.AccountType.BANKA);
+        a.setCurrency("TRY");
+        a.setAccountCode("102.01");
+        return cashBankAccountRepository.save(a).getId();
     }
 
     @Test

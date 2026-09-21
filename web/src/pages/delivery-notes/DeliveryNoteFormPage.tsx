@@ -947,7 +947,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                       >
                         {lineProduct.units.map((u) => (
                           <option key={u.unitCode} value={u.unitCode}>
-                            {u.unitCode}
+                            {u.unitSymbol || u.unitName || u.unitCode}
                             {u.unitCode.toUpperCase() !== (lineProduct.unit ?? '').toUpperCase() ? ` (×${u.baseMultiplier})` : ''}
                           </option>
                         ))}
@@ -958,13 +958,13 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                         onChange={(e) => onLineUnitModeChange(index, lineProduct, e.target.value === 'secondary')}
                         disabled={isReadOnly || locked}
                       >
-                        <option value="primary">{lineProduct.unit}</option>
+                        <option value="primary">{lineProduct.unitSymbol || lineProduct.unit}</option>
                         <option value="secondary">
                           {lineProduct.secondaryUnit} (×{lineProduct.secondaryUnitMultiplier})
                         </option>
                       </select>
                     ) : (
-                      lineProduct?.unit ?? '-'
+                      lineProduct?.unitSymbol ?? lineProduct?.unit ?? "-"
                     )}
                   </td>
                   {quantityActive && (
@@ -1041,7 +1041,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
                       <input
                         type="number"
                         step="0.001"
-                        placeholder={`Fiili ağırlık (${lineProduct.unit})`}
+                        placeholder={`Fiili ağırlık (${lineProduct.unitSymbol ?? lineProduct.unit})`}
                         value={line.catchWeight ?? ''}
                         onChange={(e) => updateLine(index, { catchWeight: e.target.value || undefined })}
                         title="Değişken tartılı ürün: stok hareketi bu fiili ağırlıktan hesaplanır"

@@ -28,6 +28,10 @@ public class ProductUnit {
     @Column(name = "product_id", nullable = false)
     private Long productId;
 
+    /** Birim bağlantısı (units.id); `unitCode` bu birimin teknik anahtarıyla eşlenik tutulur. */
+    @Column(name = "unit_id")
+    private Long unitId;
+
     @Column(name = "unit_code", nullable = false, length = 20)
     private String unitCode;
 

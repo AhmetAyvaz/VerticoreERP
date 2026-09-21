@@ -329,5 +329,9 @@ class UblXmlBuilderTest {
         assertThat(UblXmlBuilder.unitCode("m2")).isEqualTo("MTK");
         assertThat(UblXmlBuilder.unitCode(null)).isEqualTo("C62");
         assertThat(UblXmlBuilder.unitCode("bilinmeyen-birim")).isEqualTo("C62");
+        // Birim Tanımlama: GİB Birim Kodu doğrudan geçerlidir (büyük/küçük harf fark etmez), listede olmayan C62.
+        assertThat(UblXmlBuilder.unitCode("KWH")).isEqualTo("KWH");
+        assertThat(UblXmlBuilder.unitCode("dmt")).isEqualTo("DMT");
+        assertThat(UblXmlBuilder.unitCode("ZZZ")).isEqualTo("C62");
     }
 }

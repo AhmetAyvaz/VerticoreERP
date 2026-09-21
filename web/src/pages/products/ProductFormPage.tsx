@@ -93,6 +93,12 @@ export function ProductFormPage() {
   const [isKit, setIsKit] = useState(false)
   type AltUnit = { unitCode: string; baseMultiplier: string; isStockUnit: boolean; isDefaultSalesUnit: boolean; isPurchaseUnit: boolean; barcode: string }
   const [altUnits, setAltUnits] = useState<AltUnit[]>([])
+  // Teknik anahtar (code) yerine kullanıcıya birim sembolü/adı gösterilir (Birim Tanımlama Aşama 2).
+  const unitLabel = (code: string) => {
+    const u = units.find((x) => x.code === code)
+    return u ? u.symbol || u.name : code
+  }
+  const unitIdOf = (code: string) => units.find((x) => x.code === code)?.id
   const [isActive, setIsActive] = useState(true)
   const { showNotification } = useNotification()
   const [saving, setSaving] = useState(false)
@@ -294,6 +300,7 @@ export function ProductFormPage() {
       barcodes,
       categoryId: categoryId || undefined,
       unit: unitActive ? unit : undefined,
+      unitId: unitActive ? unitIdOf(unit) : undefined,
       purchasePrice: purchasePriceActive ? toExclusive(purchasePrice, purchaseVatRate) : undefined,
       salesPrice: salesPriceActive ? toExclusive(salesPrice, salesVatRate) : undefined,
       purchaseVatRate: purchaseVatRateActive ? Number(purchaseVatRate) : undefined,
@@ -307,6 +314,7 @@ export function ProductFormPage() {
       maxStockLevel: !isService && maxStockLevel.trim() ? Number(maxStockLevel) : undefined,
       defaultWarehouseId: !isService && defaultWarehouseId ? Number(defaultWarehouseId) : undefined,
       secondaryUnit: secondaryUnit.trim() || undefined,
+      secondaryUnitId: secondaryUnit.trim() ? unitIdOf(secondaryUnit.trim()) : undefined,
       secondaryUnitMultiplier: secondaryUnitMultiplier.trim() ? Number(secondaryUnitMultiplier) : undefined,
       shelfLocationCode: !isService && shelfActive ? shelfLocationCode || undefined : undefined,
       trackingType: !isService ? trackingType : undefined,
@@ -329,11 +337,12 @@ export function ProductFormPage() {
       minOrderQty: logi.minOrderQty.trim() ? Number(logi.minOrderQty) : undefined,
       units: !isService
         ? [
-            { unitCode: unit, baseMultiplier: 1, isStockUnit: true, isDefaultSalesUnit: true, isPurchaseUnit: true, sortOrder: 0 },
+            { unitCode: unit, unitId: unitIdOf(unit), baseMultiplier: 1, isStockUnit: true, isDefaultSalesUnit: true, isPurchaseUnit: true, sortOrder: 0 },
             ...altUnits
               .filter((u) => u.unitCode.trim())
               .map((u, i) => ({
                 unitCode: u.unitCode.trim(),
+                unitId: unitIdOf(u.unitCode.trim()),
                 baseMultiplier: Number(u.baseMultiplier) || 1,
                 isStockUnit: u.isStockUnit,
                 isDefaultSalesUnit: u.isDefaultSalesUnit,
@@ -539,7 +548,7 @@ export function ProductFormPage() {
                 {isCatchWeight && (
                   <>
                     <label>
-                      Nominal Ağırlık ({unit})
+                      Nominal Ağırlık ({unitLabel(unit)})
                       <input
                         type="number"
                         step="0.001"
@@ -761,23 +770,23 @@ export function ProductFormPage() {
                   onChange={(e) => setSecondaryUnitMultiplier(e.target.value)}
                   required={!!secondaryUnit}
                   placeholder="orn. 1 KOLI = 12 ADET icin 12"
-                  title={`1 ${secondaryUnit || 'Ikincil Birim'} = kac Ana Birim (${unit})?`}
+                  title={`1 ${secondaryUnit ? unitLabel(secondaryUnit) : 'Ikincil Birim'} = kac Ana Birim (${unitLabel(unit)})?`}
                 />
               </label>
             </div>
 
             {/* bkz. PROGRESS madde 133 FAZ B ([TC-BIRIM-001/036]) - cok seviyeli birim tablosu.
-                Ana birim ({unit}) otomatik eklenir; alt birimler ana birim cinsinden katsayiyla girilir
+                Ana birim ({unitLabel(unit)}) otomatik eklenir; alt birimler ana birim cinsinden katsayiyla girilir
                 (orn. KOLI = 12, PALET = 480). */}
             <h4 style={{ marginTop: 'var(--space-4)', marginBottom: 'var(--space-2)' }}>
-              Alternatif Birimler (Ana Birim: {unit || '-'})
+              Alternatif Birimler (Ana Birim: {unit ? unitLabel(unit) : "-"})
             </h4>
             <div className="report-table-scroll">
               <table className="items-table">
                 <thead>
                   <tr>
                     <th>Birim Kodu</th>
-                    <th style={{ textAlign: 'right' }}>1 birim = kac {unit || 'ana'}</th>
+                    <th style={{ textAlign: 'right' }}>1 birim = kac {unit ? unitLabel(unit) : "ana"}</th>
                     <th style={{ textAlign: 'center' }}>Stok Birimi</th>
                     <th style={{ textAlign: 'center' }}>Varsayilan Satis</th>
                     <th style={{ textAlign: 'center' }}>Alis Birimi</th>

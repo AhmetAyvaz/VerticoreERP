@@ -7015,3 +7015,17 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       e-Fatura'nın eski eşlemesine göre GİB kodu/sembol aldı (tekrar eden GİB kodunda ilki kalır, diğeri boş →
       düzenlerken seçilir).
       NOT: Aşama 2 (unit_id + belge satırı birim snapshot'ı) ve ürün formundaki ikincil/alternatif birim kararı bekliyor.
+
+- [x] **Birim Tanımlama — Aşama 2: `unit_id` bağlantısı** — V221: `products.unit_id`, `products.secondary_unit_id`,
+      `product_units.unit_id` (FK → units.id; mevcut kayıtlar koda göre dolduruldu, katalogda karşılığı olmayan eski
+      yazımlarda NULL kalır). Metin kolonları (`unit`, `secondary_unit`, `unit_code`) KALDI: artık değişmeyen/gizli
+      teknik anahtar (`units.code`); backend her yazımda `unit_id` ile birlikte eşler (`ProductController.normalizeUnits`:
+      istekte `unitId` varsa kod ondan türetilir; yalnızca kod gönderen istemciler — Excel, mobil, testler — aynen çalışır).
+      Ürün DTO'ları `unitId/unitName/unitSymbol` (+ ikincil ve alternatif birim satırları) taşır; ürün formu `unitId`
+      gönderir, ürün formu/ürün listesi/lookup ve satış-alış faturası/irsaliye birim seçenekleri kod yerine sembol/ad
+      gösterir. Birim silme guard'ı `UnitRepository.isReferenced` ile genişledi (ürün — silinmişler dahil —, alternatif
+      birim, fatura/alış faturası/irsaliye kalemleri). Testler: `UnitCatalogIntegrationTest` (12) + `UblXmlBuilderTest`.
+      KAPSAM NOTU (Aşama 1 önerisinden sapma): belge satırları ad/sembol SNAPSHOT'ı TUTMUYOR — satırlar değişmeyen
+      `unit_code`'u saklamaya devam eder, görünen ad/sembol güncel katalogdan gelir (birim yeniden adlandırılırsa eski
+      belgelerde de yeni ad görünür). Teklif/Sipariş satırlarındaki serbest metin `unit` kutusu ve stok sayım/WMS/
+      fiyat-sözleşme ekranlarındaki ham `unit` gösterimi DEĞİŞTİRİLMEDİ (yeni birimlerde teknik kod "BR-000x" görünebilir).

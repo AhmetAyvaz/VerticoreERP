@@ -12,6 +12,11 @@ import lombok.Setter;
 public class ProductUnitDto {
     private Long id;
     private String unitCode;
+    /** Birim (units.id); gönderilirse `unitCode` bundan türetilir. */
+    private Long unitId;
+    /** Salt-okunur: birimin adı/sembolü. */
+    private String unitName;
+    private String unitSymbol;
     /** 1 unitCode = baseMultiplier × ana birim. */
     private BigDecimal baseMultiplier;
     private Boolean isStockUnit;

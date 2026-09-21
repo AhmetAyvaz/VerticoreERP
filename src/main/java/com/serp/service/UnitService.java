@@ -108,17 +108,18 @@ public class UnitService {
             throw new DeleteBlockedException(
                     "Çekirdek birim silinemez (" + u.getName() + ") - bunun yerine Pasife Al kullanabilirsiniz.");
         }
-        if (isInUse(companyId, u.getCode())) {
+        if (isInUse(companyId, u)) {
             throw new DeleteBlockedException(
-                    "Bu birime bağlı ürünler bulunmaktadır. Silinemez - bunun yerine Pasife Al kullanabilirsiniz.");
+                    "Bu birime bağlı ürün veya belge kalemleri bulunmaktadır. Silinemez - bunun yerine Pasife Al kullanabilirsiniz.");
         }
         repository.delete(u);
     }
 
-    private boolean isInUse(Long companyId, String code) {
-        return productRepository.existsByCompanyIdAndUnitIgnoreCaseAndIsDeletedFalse(companyId, code)
-                || productRepository.existsByCompanyIdAndSecondaryUnitIgnoreCaseAndIsDeletedFalse(companyId, code)
-                || productUnitRepository.existsByCompanyIdAndUnitCodeIgnoreCase(companyId, code);
+    private boolean isInUse(Long companyId, Unit u) {
+        return repository.isReferenced(u.getId(), companyId, u.getCode())
+                || productRepository.existsByCompanyIdAndUnitIgnoreCaseAndIsDeletedFalse(companyId, u.getCode())
+                || productRepository.existsByCompanyIdAndSecondaryUnitIgnoreCaseAndIsDeletedFalse(companyId, u.getCode())
+                || productUnitRepository.existsByCompanyIdAndUnitCodeIgnoreCase(companyId, u.getCode());
     }
 
     private UnitDto toDto(Long companyId, Unit u) {
@@ -132,7 +133,7 @@ public class UnitService {
         dto.setSortOrder(u.getSortOrder());
         dto.setIsActive(u.getIsActive());
         dto.setIsSystem(u.getIsSystem());
-        dto.setInUse(isInUse(companyId, u.getCode()));
+        dto.setInUse(isInUse(companyId, u));
         return dto;
     }
 

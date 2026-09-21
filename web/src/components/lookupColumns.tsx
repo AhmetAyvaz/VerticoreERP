@@ -52,7 +52,7 @@ export const supplierLookupColumns: LookupColumn<Supplier>[] = partyLookupColumn
 export const productLookupColumns: LookupColumn<Product>[] = [
   { header: 'Stok Kodu', render: (p) => p.stockCode ?? '-', width: '110px' },
   { header: 'Ürün Adı', render: (p) => p.productName, width: '1fr' },
-  { header: 'Birim', render: (p) => p.unit ?? '-', width: '70px' },
+  { header: 'Birim', render: (p) => p.unitSymbol ?? p.unit ?? '-', width: '70px' },
 ]
 
 export function productDisplayLabel(p: Product): string {

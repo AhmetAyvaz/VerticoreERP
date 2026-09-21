@@ -33,6 +33,9 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/inventory/products")
 public class ProductController {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.repository.UnitRepository unitRepository;
+
     private static final String SCREEN_KEY = "inventory.products.form";
 
     private final ProductRepository productRepository;
@@ -144,7 +147,78 @@ public class ProductController {
                     d.setUnits(unitsByProduct.getOrDefault(p.getId(), List.of()));
                     dtos.add(d);
                 });
+        enrichUnits(companyId, dtos);
         return dtos;
+    }
+
+    /** Birim Tanımlama Aşama 2 - istekte `unitId` gönderilmişse teknik anahtar (`unit`/`secondaryUnit`/
+     * `units[].unitCode`) bundan türetilir; böylece doğrulama ve alt akış eskisi gibi kod üzerinden çalışır.
+     * Yalnızca kod gönderen istemciler (Excel aktarımı, mobil, testler) de aynen desteklenir. */
+    private void normalizeUnits(Long companyId, ProductDto request) {
+        if (request.getUnitId() != null) {
+            request.setUnit(requireUnit(companyId, request.getUnitId()).getCode());
+        }
+        if (request.getSecondaryUnitId() != null) {
+            request.setSecondaryUnit(requireUnit(companyId, request.getSecondaryUnitId()).getCode());
+        }
+        if (request.getUnits() != null) {
+            for (com.serp.web.dto.ProductUnitDto d : request.getUnits()) {
+                if (d.getUnitId() != null) {
+                    d.setUnitCode(requireUnit(companyId, d.getUnitId()).getCode());
+                }
+            }
+        }
+    }
+
+    private com.serp.domain.inventory.Unit requireUnit(Long companyId, Long unitId) {
+        return unitRepository.findByIdAndCompanyId(unitId, companyId)
+                .orElseThrow(() -> new IllegalArgumentException("Birim bulunamadı: id=" + unitId));
+    }
+
+    /** Teknik anahtardan (units.code) birim id'si; katalogda yoksa null (eski/serbest yazım bozulmaz). */
+    private Long unitIdOf(Long companyId, String code) {
+        if (code == null || code.isBlank()) {
+            return null;
+        }
+        return unitRepository.findByCompanyIdAndCodeIgnoreCase(companyId, code.trim())
+                .map(com.serp.domain.inventory.Unit::getId).orElse(null);
+    }
+
+    private ProductDto enrichUnits(Long companyId, ProductDto dto) {
+        enrichUnits(companyId, List.of(dto));
+        return dto;
+    }
+
+    /** Ürün DTO'larına birim id/ad/sembol ekler (şirketin birimleri TEK sorguyla çekilir - N+1 yok). */
+    private void enrichUnits(Long companyId, java.util.Collection<ProductDto> dtos) {
+        Map<String, com.serp.domain.inventory.Unit> byCode = new HashMap<>();
+        for (com.serp.domain.inventory.Unit u : unitRepository.findByCompanyIdOrderBySortOrderAscNameAsc(companyId)) {
+            byCode.put(u.getCode().toUpperCase(), u);
+        }
+        for (ProductDto d : dtos) {
+            com.serp.domain.inventory.Unit base = d.getUnit() == null ? null : byCode.get(d.getUnit().trim().toUpperCase());
+            if (base != null) {
+                d.setUnitId(base.getId());
+                d.setUnitName(base.getName());
+                d.setUnitSymbol(base.getSymbol());
+            }
+            com.serp.domain.inventory.Unit sec = d.getSecondaryUnit() == null ? null : byCode.get(d.getSecondaryUnit().trim().toUpperCase());
+            if (sec != null) {
+                d.setSecondaryUnitId(sec.getId());
+                d.setSecondaryUnitName(sec.getName());
+                d.setSecondaryUnitSymbol(sec.getSymbol());
+            }
+            if (d.getUnits() != null) {
+                for (com.serp.web.dto.ProductUnitDto pu : d.getUnits()) {
+                    com.serp.domain.inventory.Unit u = pu.getUnitCode() == null ? null : byCode.get(pu.getUnitCode().trim().toUpperCase());
+                    if (u != null) {
+                        pu.setUnitId(u.getId());
+                        pu.setUnitName(u.getName());
+                        pu.setUnitSymbol(u.getSymbol());
+                    }
+                }
+            }
+        }
     }
 
     private com.serp.web.dto.ProductUnitDto toUnitDto(com.serp.domain.inventory.ProductUnit u) {
@@ -176,6 +250,7 @@ public class ProductController {
         List<ProductDto> content = pageResult.getContent().stream()
                 .map(p -> toDto(p, categoryPathLabelById, null, null))
                 .toList();
+        enrichUnits(companyId, content);
         return com.serp.web.dto.PagedResponse.of(pageResult, content);
     }
 
@@ -190,7 +265,7 @@ public class ProductController {
                     ProductDto d = toDto(p, categoryPathLabelById, barcodesOf(companyId, id), null);
                     productImageRepository.findFirstByCompanyIdAndProductIdAndIsPrimaryTrue(companyId, id)
                             .ifPresent(img -> d.setPrimaryImageDataUri(img.getImageDataUri()));
-                    return ResponseEntity.ok(d);
+                    return ResponseEntity.ok(enrichUnits(companyId, d));
                 })
                 .orElse(ResponseEntity.notFound().build());
     }
@@ -208,7 +283,7 @@ public class ProductController {
                 .findFirstByCompanyIdAndBarcodeAndIsDeletedFalse(companyId, barcode)
                 .flatMap(pb -> productRepository.findById(pb.getProductId()))
                 .filter(p -> companyId.equals(p.getCompanyId()) && !Boolean.TRUE.equals(p.getIsDeleted()))
-                .map(p -> ResponseEntity.ok(toDto(p, categoryPathLabelById, barcodesOf(companyId, p.getId()), null)))
+                .map(p -> ResponseEntity.ok(enrichUnits(companyId, toDto(p, categoryPathLabelById, barcodesOf(companyId, p.getId()), null))))
                 .orElse(ResponseEntity.notFound().build());
     }
 
@@ -216,6 +291,7 @@ public class ProductController {
     @Transactional
     public ProductDto create(@RequestBody ProductDto request) {
         Long companyId = CurrentUser.get().companyId();
+        normalizeUnits(companyId, request);
         fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, toFieldValues(request));
 
         String stockCode = request.getStockCode() != null
@@ -244,13 +320,14 @@ public class ProductController {
         productBarcodeUpsertService.upsert(companyId, saved.getId(), request.getBarcodes());
         upsertUnits(companyId, saved, request.getUnits());
 
-        return toDto(saved, categoryPathLabelMap(companyId), barcodesOf(companyId, saved.getId()), null);
+        return enrichUnits(companyId, toDto(saved, categoryPathLabelMap(companyId), barcodesOf(companyId, saved.getId()), null));
     }
 
     @PutMapping("/{id}")
     @Transactional
     public ResponseEntity<ProductDto> update(@PathVariable Long id, @RequestBody ProductDto request) {
         Long companyId = CurrentUser.get().companyId();
+        normalizeUnits(companyId, request);
         fieldDefinitionValidationService.validateUpdate(companyId, SCREEN_KEY, toFieldValues(request));
 
         return productRepository
@@ -267,7 +344,7 @@ public class ProductController {
                     Product saved = productRepository.save(product);
                     productBarcodeUpsertService.upsert(companyId, saved.getId(), request.getBarcodes());
                     upsertUnits(companyId, saved, request.getUnits());
-                    return ResponseEntity.ok(toDto(saved, categoryPathLabelMap(companyId), barcodesOf(companyId, saved.getId()), null));
+                    return ResponseEntity.ok(enrichUnits(companyId, toDto(saved, categoryPathLabelMap(companyId), barcodesOf(companyId, saved.getId()), null)));
                 })
                 .orElse(ResponseEntity.notFound().build());
     }
@@ -332,6 +409,7 @@ public class ProductController {
             u.setCompanyId(companyId);
             u.setProductId(product.getId());
             u.setUnitCode(code);
+            u.setUnitId(unitIdOf(companyId, code));
             u.setBaseMultiplier(code.equals(base) ? BigDecimal.ONE
                     : (d.getBaseMultiplier() == null || d.getBaseMultiplier().signum() <= 0 ? BigDecimal.ONE : d.getBaseMultiplier()));
             u.setIsStockUnit(Boolean.TRUE.equals(d.getIsStockUnit()) || code.equals(base));
@@ -349,6 +427,7 @@ public class ProductController {
             u.setCompanyId(companyId);
             u.setProductId(product.getId());
             u.setUnitCode(base);
+            u.setUnitId(unitIdOf(companyId, base));
             u.setBaseMultiplier(BigDecimal.ONE);
             u.setIsStockUnit(true);
             u.setIsDefaultSalesUnit(true);
@@ -387,6 +466,7 @@ public class ProductController {
         product.setProductName(request.getProductName());
         product.setProductType(request.getProductType());
         product.setUnit(request.getUnit());
+        product.setUnitId(unitIdOf(companyId, request.getUnit()));
         // bkz. GÖREV bölüm 3 - eski serbest-metin category_code yerine gercek Category FK'i;
         // var olan (ve ayni sirkete ait) bir kategori olup olmadigi dogrulanir (CATEGORY:PRODUCT
         // dropdown sentinel'i ile FieldDefinitionValidationService'te de AYRICA dogrulanir -
@@ -436,6 +516,7 @@ public class ProductController {
                     "İkincil birim ('" + secondaryUnit + "') seçiliyse, İkincil Birim Çarpanı sıfırdan büyük olmalıdır.");
         }
         product.setSecondaryUnit(secondaryUnit);
+        product.setSecondaryUnitId(unitIdOf(companyId, secondaryUnit));
         product.setSecondaryUnitMultiplier(request.getSecondaryUnitMultiplier());
         product.setWithholdingCode(request.getWithholdingCode() == null || request.getWithholdingCode().isBlank() ? null : request.getWithholdingCode().trim());
         product.setGtipCode(request.getGtipCode() == null || request.getGtipCode().isBlank() ? null : request.getGtipCode().trim());

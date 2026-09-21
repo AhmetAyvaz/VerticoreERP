@@ -46,6 +46,13 @@ public class Product {
     @Column(name = "currency", length = 10)
     private String currency = "TRY";
 
+    /** Ana birim bağlantısı (units.id); `unit` metin kolonu bu birimin teknik anahtarıyla (units.code) eşlenik tutulur. */
+    @Column(name = "unit_id")
+    private Long unitId;
+
+    @Column(name = "secondary_unit_id")
+    private Long secondaryUnitId;
+
     @Column(name = "secondary_unit", length = 20)
     private String secondaryUnit;
 

@@ -124,8 +124,14 @@ class Madde134CheckFxRediscountMealTest {
         p.setCommissionVatRate(new BigDecimal("20"));
         p = mealTicketService.saveProvider(COMPANY, p);
 
-        var bank = cashBankAccountRepository.findByCompanyIdAndIsDeletedFalseOrderByIdAsc(COMPANY).stream()
-                .filter(a -> a.getAccountCode() != null).findFirst().orElseThrow();
+        // Test kendi banka hesabını oluşturur (seed kasa/banka kayıtları V219 ile temizlendi; @Transactional → geri alınır).
+        var bank = new com.serp.domain.finance.CashBankAccount();
+        bank.setCompanyId(COMPANY);
+        bank.setAccountName("Yemek Ceki Test Banka " + (seq++));
+        bank.setAccountType(com.serp.domain.finance.AccountType.BANKA);
+        bank.setCurrency("TRY");
+        bank.setAccountCode("102.01");
+        bank = cashBankAccountRepository.save(bank);
 
         // 2 adet yemek çeki tahsilatı: toplam 1000
         PosReceipt r = new PosReceipt();

@@ -271,6 +271,13 @@ export interface Product {
   defaultWarehouseId?: number
   currency?: string
   secondaryUnit?: string
+  secondaryUnitId?: number
+  secondaryUnitName?: string
+  secondaryUnitSymbol?: string
+  /** Ana birim (units.id) + salt-okunur ad/sembol. */
+  unitId?: number
+  unitName?: string
+  unitSymbol?: string
   secondaryUnitMultiplier?: number
   withholdingCode?: string
   gtipCode?: string
@@ -306,6 +313,9 @@ export interface Product {
 export interface ProductUnit {
   id?: number
   unitCode: string
+  unitId?: number
+  unitName?: string
+  unitSymbol?: string
   /** 1 unitCode = baseMultiplier × ana birim. */
   baseMultiplier: number
   isStockUnit?: boolean
