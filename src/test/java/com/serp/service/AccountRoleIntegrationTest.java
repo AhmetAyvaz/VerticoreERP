@@ -87,6 +87,27 @@ class AccountRoleIntegrationTest {
                 .isInstanceOf(BusinessRuleViolationException.class);
     }
 
+    @Test
+    void cancellation_mirrorsTheOriginalEntry_evenIfTheRoleChangedInBetween() {
+        StockVoucher approved = approveOpening();
+        JournalEntry original = journalEntryRepository.findById(approved.getJournalEntryId()).orElseThrow();
+        assertThat(original.getLines()).anyMatch(l -> "500.01".equals(l.getAccountCode()));
+
+        // Arada rol değişir: yeni fişler 500'e gider ama iptal orijinal fişin hesaplarını (500.01) ters çevirmelidir.
+        roleService.assign(COMPANY, "STOCK_OPENING_COUNTERPART", "500", USER);
+        StockVoucher cancelled = voucherService.cancel(COMPANY, approved.getId(), USER);
+
+        JournalEntry reversal = journalEntryRepository.findById(cancelled.getReversalJournalEntryId()).orElseThrow();
+        assertThat(reversal.getReversalOfEntryId()).isEqualTo(original.getId());
+        assertThat(reversal.getLines()).anyMatch(l -> "500.01".equals(l.getAccountCode()) && l.getDebit().compareTo(new BigDecimal("50")) == 0);
+        assertThat(reversal.getLines()).noneMatch(l -> "500".equals(l.getAccountCode()));
+        // Borç/alacak toplamı orijinalle tam karşıt: hesap bazında net sıfır.
+        BigDecimal netOn50001 = java.util.stream.Stream.of(original, reversal).flatMap(e -> e.getLines().stream())
+                .filter(l -> "500.01".equals(l.getAccountCode()))
+                .map(l -> l.getDebit().subtract(l.getCredit())).reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertThat(netOn50001).isEqualByComparingTo("0");
+    }
+
     private StockVoucher approveOpening() {
         Product p = new Product();
         p.setCompanyId(COMPANY);

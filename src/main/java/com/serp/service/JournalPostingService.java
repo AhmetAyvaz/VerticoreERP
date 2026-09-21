@@ -74,6 +74,12 @@ public class JournalPostingService {
     /** bkz. sınıf yorumu - eşleşen aktif kural yoksa boş {@link Optional} (istisna FIRLATILMAZ). */
     @Transactional
     public Optional<JournalEntry> postOrWarn(PostingContext context) {
+        // İptal (ters kayıt) olayı: orijinal fişin hesaplarını BİREBİR ters çevirir (bir hesap tanımı arada
+        // değişse bile orijinal ve ters kayıt aynı hesaplara düşer - e-Defter/mizan tutarlılığı).
+        Optional<JournalEntry> mirrored = tryMirrorReversal(context);
+        if (mirrored.isPresent()) {
+            return mirrored;
+        }
         // bkz. ERP Sistem Bütünlüğü Denetimi bulgusu 1.2 - kapanmış döneme otomatik fiş postalanamaz.
         accountingPeriodLockService.assertNotLocked(context.getCompanyId(), context.getEntryDate());
 
@@ -169,6 +175,83 @@ public class JournalPostingService {
         journalEntry.setVoucherType(journalVoucherTypeResolver.resolve(journalEntry.getLines()));
 
         return Optional.of(journalEntryRepository.save(journalEntry));
+    }
+
+    /** İptal olayı → orijinal (onay/tahakkuk) olaylar. Yalnızca bu çiftler aynalanır. */
+    private static final java.util.Map<com.serp.domain.accounting.PostingEventType, List<com.serp.domain.accounting.PostingEventType>>
+            REVERSAL_ORIGINALS = java.util.Map.ofEntries(
+                    java.util.Map.entry(com.serp.domain.accounting.PostingEventType.STOCK_VOUCHER_SCRAP_CANCELLED,
+                            List.of(com.serp.domain.accounting.PostingEventType.STOCK_VOUCHER_SCRAP_APPROVED)),
+                    java.util.Map.entry(com.serp.domain.accounting.PostingEventType.STOCK_VOUCHER_SURPLUS_CANCELLED,
+                            List.of(com.serp.domain.accounting.PostingEventType.STOCK_VOUCHER_SURPLUS_APPROVED)),
+                    java.util.Map.entry(com.serp.domain.accounting.PostingEventType.STOCK_VOUCHER_OPENING_CANCELLED,
+                            List.of(com.serp.domain.accounting.PostingEventType.STOCK_VOUCHER_OPENING_APPROVED)),
+                    java.util.Map.entry(com.serp.domain.accounting.PostingEventType.SALES_INVOICE_CANCELLED,
+                            List.of(com.serp.domain.accounting.PostingEventType.SALES_INVOICE_APPROVED)),
+                    java.util.Map.entry(com.serp.domain.accounting.PostingEventType.PURCHASE_INVOICE_CANCELLED,
+                            List.of(com.serp.domain.accounting.PostingEventType.PURCHASE_INVOICE_APPROVED)),
+                    java.util.Map.entry(com.serp.domain.accounting.PostingEventType.COGS_CANCELLED,
+                            List.of(com.serp.domain.accounting.PostingEventType.COGS_POSTED)),
+                    java.util.Map.entry(com.serp.domain.accounting.PostingEventType.PROMO_GIFT_COGS_CANCELLED,
+                            List.of(com.serp.domain.accounting.PostingEventType.PROMO_GIFT_COGS_POSTED)),
+                    java.util.Map.entry(com.serp.domain.accounting.PostingEventType.SPECIAL_TAX_CANCELLED,
+                            List.of(com.serp.domain.accounting.PostingEventType.SPECIAL_TAX_POSTED)),
+                    java.util.Map.entry(com.serp.domain.accounting.PostingEventType.PROFESSIONAL_RECEIPT_MUSTAHSIL_CANCELLED,
+                            List.of(com.serp.domain.accounting.PostingEventType.PROFESSIONAL_RECEIPT_MUSTAHSIL_POSTED)),
+                    java.util.Map.entry(com.serp.domain.accounting.PostingEventType.PROFESSIONAL_RECEIPT_SMM_CANCELLED,
+                            List.of(com.serp.domain.accounting.PostingEventType.PROFESSIONAL_RECEIPT_SMM_POSTED)));
+
+    /**
+     * Muhasebe Hesap Tanımları / e-Defter uyumu: bir iptal olayı, o belgenin henüz ters çevrilmemiş orijinal
+     * yevmiye fişini bulup BİREBİR ters çevirir (borç ↔ alacak, aynı hesaplar/tutarlar/cari/döviz damgası). Böylece
+     * arada bir rol/bağlantı değişse de orijinal ve ters kayıt aynı hesaplara düşer ve bakiye kapanır. Orijinal
+     * bulunamazsa (ör. belge yevmiye üretmeden onaylanmış) boş döner ve normal motor akışı sürer.
+     * "Henüz ters çevrilmemiş" = (belgenin orijinal fiş sayısı) &gt; (aynı iptal olayındaki fiş sayısı); onay-iptal-onay-iptal
+     * döngülerinde n. iptal n. orijinali ters çevirir (eski, izlenmeyen iptal kayıtlarıyla da uyumlu).
+     */
+    private Optional<JournalEntry> tryMirrorReversal(PostingContext context) {
+        List<com.serp.domain.accounting.PostingEventType> originalEvents = REVERSAL_ORIGINALS.get(context.getEventType());
+        if (originalEvents == null || context.getSourceDocumentId() == null) {
+            return Optional.empty();
+        }
+        List<JournalEntry> originals = journalEntryRepository
+                .findByCompanyIdAndSourceDocumentIdAndSourceEventInOrderByIdAsc(
+                        context.getCompanyId(), context.getSourceDocumentId(), originalEvents)
+                .stream().filter(e -> !Boolean.TRUE.equals(e.getIsDeleted())).toList();
+        long alreadyReversed = journalEntryRepository.countByCompanyIdAndSourceDocumentIdAndSourceEvent(
+                context.getCompanyId(), context.getSourceDocumentId(), context.getEventType());
+        if (originals.size() <= alreadyReversed) {
+            return Optional.empty();
+        }
+        JournalEntry original = originals.get((int) alreadyReversed);
+        accountingPeriodLockService.assertNotLocked(context.getCompanyId(), context.getEntryDate());
+
+        JournalEntry reversal = new JournalEntry();
+        reversal.setCompanyId(context.getCompanyId());
+        reversal.setEntryNumber(nextEntryNumber(context));
+        reversal.setEntryDate(context.getEntryDate());
+        reversal.setEntryType(JournalEntryType.OTOMATIK);
+        reversal.setSourceEvent(context.getEventType());
+        reversal.setSourceDocumentId(context.getSourceDocumentId());
+        reversal.setDescription(context.getDescription());
+        reversal.setCreatedBy(context.getCreatedBy());
+        reversal.setCreatedAt(java.time.LocalDateTime.now());
+        reversal.setStatus(JournalStatus.POSTED);
+        reversal.setReversalOfEntryId(original.getId());
+        for (JournalEntryLine src : original.getLines()) {
+            JournalEntryLine line = new JournalEntryLine();
+            line.setAccountCode(src.getAccountCode());
+            line.setDebit(src.getCredit() == null ? BigDecimal.ZERO : src.getCredit());
+            line.setCredit(src.getDebit() == null ? BigDecimal.ZERO : src.getDebit());
+            line.setPartyType(src.getPartyType());
+            line.setPartyId(src.getPartyId());
+            line.setOriginalCurrency(src.getOriginalCurrency());
+            line.setOriginalAmount(src.getOriginalAmount());
+            line.setExchangeRate(src.getExchangeRate());
+            reversal.addLine(line);
+        }
+        reversal.setVoucherType(journalVoucherTypeResolver.resolve(reversal.getLines()));
+        return Optional.of(journalEntryRepository.save(reversal));
     }
 
     /** bkz. {@link PostingWarningCollector} sınıf yorumu - toplanan uyarılar (varsa) fişin

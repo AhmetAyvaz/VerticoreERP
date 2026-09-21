@@ -54,12 +54,15 @@ public class VatRateAccountRouter {
     private final AccountCodeResolver accountCodeResolver;
     private final AmountBasisResolver amountBasisResolver;
     private final VatRateAccountMappingRepository vatRateAccountMappingRepository;
+    private final AccountingStrictnessPolicy strictnessPolicy;
 
     public VatRateAccountRouter(
             ChartOfAccountRepository chartOfAccountRepository,
             AccountCodeResolver accountCodeResolver,
             AmountBasisResolver amountBasisResolver,
-            VatRateAccountMappingRepository vatRateAccountMappingRepository) {
+            VatRateAccountMappingRepository vatRateAccountMappingRepository,
+            AccountingStrictnessPolicy strictnessPolicy) {
+        this.strictnessPolicy = strictnessPolicy;
         this.chartOfAccountRepository = chartOfAccountRepository;
         this.accountCodeResolver = accountCodeResolver;
         this.amountBasisResolver = amountBasisResolver;
@@ -154,6 +157,22 @@ public class VatRateAccountRouter {
         int rate = normalizeRate(ratePercent);
         var override = vatRateAccountMappingRepository
                 .findByCompanyIdAndBaseCodeAndRatePercentAndIsActiveTrue(companyId, baseCode, rate);
+        if (override.isPresent() && !strictnessPolicy.allowVatAccountFormulaFallback()) {
+            // Muhasebe Hesap Tanımları: KDV hesap bağlantısı VAR ama hesap planında yoksa da sessizce düşülmez.
+            String code = override.get().getTargetAccountCode();
+            if (!accountCodes.contains(code)) {
+                throw new com.serp.service.BusinessRuleViolationException("Vergi Hesap Bağlantısı'nda '" + baseCode + "' tabanı / %" + rate
+                        + " oranı için tanımlı '" + code + "' hesabı hesap planında bulunamadı - yevmiye kaydı oluşturulamadı. "
+                        + "Muhasebe > Kurulum > Vergi Hesap Bağlantısı ekranından düzeltin.");
+            }
+            return code;
+        }
+        if (!override.isPresent() && !strictnessPolicy.allowVatAccountFormulaFallback()) {
+            // Muhasebe Hesap Tanımları: KDV oranı için hesap bağlantısı tanımlı değilse kod içi formüle DÜŞÜLMEZ.
+            throw new com.serp.service.BusinessRuleViolationException("Vergi Hesap Bağlantısı'nda '" + baseCode + "' tabanı / %" + rate
+                    + " oranı için hesap tanımlı değil - yevmiye kaydı oluşturulamadı. Muhasebe > Kurulum > "
+                    + "Vergi Hesap Bağlantısı ekranından tanımlayın.");
+        }
         if (override.isPresent()) {
             String overrideCode = override.get().getTargetAccountCode();
             if (accountCodes.contains(overrideCode)) {

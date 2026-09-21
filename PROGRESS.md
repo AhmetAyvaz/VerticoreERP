@@ -7074,3 +7074,15 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       mevcut şirketlerde V224 bugünkü hesabı açık kayıt olarak yazar. Ekran: Muhasebe > Kurulum > Muhasebe Hesap
       Tanımları (ilerleme rozeti, Tümü/Tanımsız/Tanımlı filtresi, gruplu kartlar, aranabilir hesap seçici, "yalnızca
       sonraki fişleri etkiler" uyarısı). API: `/api/accounting/account-roles`. Test: `AccountRoleIntegrationTest`.
+
+- [x] **Muhasebe Hesap Tanımları — Aşama 2b/2c/2d (cari, KDV, iptal aynası)** — (2b) Cari hesap bağlantısı olmayan
+      müşteri/tedarikçiyle belge onayı ENGELLENİR (`AccountMappingResolverService`; 120.01/320.01 sessiz varsayılanı
+      kalktı; cari-özel > cari grubu geçerli); V225 mevcut cari'lere bugünkü hesabı açık kayıt olarak yazar. (2c) KDV
+      oranı için Vergi Hesap Bağlantısı tanımlı değilse (ya da hedef hesap planında yoksa) onay ENGELLENİR
+      (`VatRateAccountRouter`; 391.20/600.18 formülü kalktı); V226 mevcut şirketlerde (391/191/610/600/621/153 ×
+      kullanılan oranlar + 0/1/8/10/18/20) bugünkü fiili hesabı açık kayıt olarak yazar. (2d) İptal (ters kayıt)
+      olayları orijinal fişin hesaplarını BİREBİR ters çevirir (`JournalPostingService#tryMirrorReversal`: satış/alış
+      faturası, COGS, hediye maliyeti, ÖTV, stok fişleri, SMM/müstahsil; `reversalOfEntryId` bağlanır) - arada bir
+      rol/bağlantı değişse de orijinal ve ters kayıt aynı hesaplara düşer (e-Defter/mizan tutarlılığı); satış faturası
+      iptalinde aynalanan ters kayda iskonto reklasifikasyonu ikinci kez uygulanmaz. Testler:
+      `PartyAndVatAccountStrictnessIntegrationTest` (4, gerçek politika), `AccountRoleIntegrationTest` (5, iptal aynası dahil).

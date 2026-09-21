@@ -83,7 +83,10 @@ class BankFeeVatAccountRoutingIntegrationTest {
     // ---------------------------------------------------------------------------------------
 
     private void persistMapping(int rate, String targetAccountCode) {
-        VatRateAccountMapping m = new VatRateAccountMapping();
+        // V226 mevcut şirkete standart oranlar için açık kayıt yazdığından: varsa güncelle, yoksa oluştur.
+        VatRateAccountMapping m = vatRateAccountMappingRepository
+                .findByCompanyIdAndBaseCodeAndRatePercentAndIsActiveTrue(COMPANY_ID, "191", rate)
+                .orElseGet(VatRateAccountMapping::new);
         m.setCompanyId(COMPANY_ID);
         m.setBaseCode("191");
         m.setRatePercent(rate);

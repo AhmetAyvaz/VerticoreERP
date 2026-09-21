@@ -21,6 +21,16 @@ public class LenientAccountingStrictnessTestConfig {
     public AccountingStrictnessPolicy lenientAccountingStrictnessPolicy() {
         return new AccountingStrictnessPolicy() {
             @Override
+            public boolean allowPartyAccountFallback() {
+                return true;
+            }
+
+            @Override
+            public boolean allowVatAccountFormulaFallback() {
+                return true;
+            }
+
+            @Override
             public boolean allowProductAccountFormulaFallback() {
                 return true;
             }

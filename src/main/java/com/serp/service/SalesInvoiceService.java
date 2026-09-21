@@ -1094,7 +1094,9 @@ public class SalesInvoiceService {
                 journalPostingService.postOrWarn(context).orElse(null);
         // bkz. PROGRESS madde 126 FAZ 7 (spec §8.1) - storno fişinde de iskonto reklasifikasyonu
         // (taraflar ters) uygulanır ki onay fişini tam olarak karşılasın.
-        if (reversalEntry != null) {
+        // Ters kayıt orijinal fişin BİREBİR aynası ise (reversalOfEntryId dolu - bkz. JournalPostingService#tryMirrorReversal)
+        // orijinal fiş onayda zaten reklasifiye edilmiştir; ikinci kez reklasifiye edilmez (çift sayım olurdu).
+        if (reversalEntry != null && reversalEntry.getReversalOfEntryId() == null) {
             pricingAccountingBridge.reclassifySalesDiscountsOnCancellation(reversalEntry, invoice);
         }
 

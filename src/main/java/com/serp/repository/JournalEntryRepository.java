@@ -17,6 +17,12 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long
 
     long countByCompanyId(Long companyId);
 
+    /** İptal (ters kayıt) aynalama: bir belgenin verilen olaylardaki yevmiye fişleri, eskiden yeniye. */
+    List<JournalEntry> findByCompanyIdAndSourceDocumentIdAndSourceEventInOrderByIdAsc(
+            Long companyId, Long sourceDocumentId, java.util.Collection<PostingEventType> sourceEvents);
+
+    long countByCompanyIdAndSourceDocumentIdAndSourceEvent(Long companyId, Long sourceDocumentId, PostingEventType sourceEvent);
+
     boolean existsByCompanyIdAndEntryNumber(Long companyId, String entryNumber);
 
     /** bkz. test.md 2. tur PERF-R2-001 - Bilanço / Muavin Defter / mutabakat raporları eskiden
