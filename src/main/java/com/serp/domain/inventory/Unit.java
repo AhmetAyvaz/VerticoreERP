@@ -29,12 +29,21 @@ public class Unit {
     @Column(name = "unit_no", nullable = false, length = 50, updatable = false)
     private String unitNo;
 
-    /** Birim Kısaltması (ADET, KG...) - ürün kartlarının bağlantı anahtarı. */
+    /** Teknik bağlantı anahtarı: ürün/fatura/irsaliye kayıtları bunu saklar (Aşama 2'de unit_id'ye geçilecek).
+     * Eski birimlerde ADET/KG..., yeni birimlerde Birim Kodu (BR-0001). Ekranda GÖSTERİLMEZ. */
     @Column(nullable = false, length = 20)
     private String code;
 
     @Column(nullable = false, length = 100)
     private String name;
+
+    /** GİB Birim Kodu (UN/ECE Rec 20: C62, KGM...) - e-Fatura XML'ine doğrudan yazılır; şirkette benzersiz. */
+    @Column(name = "gib_code", length = 10)
+    private String gibCode;
+
+    /** Görünüm sembolü (ad., kg, m²...). */
+    @Column(length = 20)
+    private String symbol;
 
     /** Seed edilen baseline birimler (ADET/KG/KOLI vb.) silinemez, yalnızca pasife alınabilir. */
     @Column(name = "is_system", nullable = false)

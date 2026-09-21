@@ -57,6 +57,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PurchaseInvoiceService {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private UnitService unitService;
+
     private final PurchaseInvoiceRepository purchaseInvoiceRepository;
     private final PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository;
     private final StockMovementService stockMovementService;
@@ -343,7 +346,7 @@ public class PurchaseInvoiceService {
             lines.add(new UblXmlBuilder.Line(
                     product == null ? null : product.getStockCode(),
                     product == null ? null : product.getProductName(),
-                    product == null ? null : product.getUnit(),
+                    product == null ? null : unitService.eInvoiceUnit(invoice.getCompanyId(), product.getUnit()),
                     item.getQuantity(), item.getUnitPrice(), totals.net(), item.getVatRate(), totals.vat(),
                     null,
                     item.getWithholdingCode(), item.getWithholdingNumerator(), item.getWithholdingDenominator(),

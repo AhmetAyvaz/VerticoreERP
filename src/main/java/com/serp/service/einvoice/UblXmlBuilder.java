@@ -457,7 +457,8 @@ public class UblXmlBuilder {
             case "yıl", "yil", "ann" -> "ANN";
             case "rulo", "ro" -> "RO";
             case "top", "aa" -> "AA";
-            default -> "C62";
+            // Birim Tanımlama'dan gelen GİB Birim Kodu (C62/KGM/...) doğrudan geçerlidir.
+            default -> com.serp.domain.inventory.GibUnitCodes.contains(unit) ? unit.trim().toUpperCase() : "C62";
         };
     }
 
@@ -523,7 +524,7 @@ public class UblXmlBuilder {
             Line l = lines.get(i);
             xml.append("  <cac:DespatchLine>\n");
             xml.append("    <cbc:ID>").append(i + 1).append("</cbc:ID>\n");
-            xml.append("    <cbc:DeliveredQuantity unitCode=\"C62\">").append(qty(l.quantity())).append("</cbc:DeliveredQuantity>\n");
+            xml.append("    <cbc:DeliveredQuantity unitCode=\"").append(unitCode(l.unit())).append("\">").append(qty(l.quantity())).append("</cbc:DeliveredQuantity>\n");
             xml.append("    <cac:Item>\n");
             xml.append("      <cbc:Name>").append(esc(l.productName())).append("</cbc:Name>\n");
             xml.append("      <cac:SellersItemIdentification><cbc:ID>").append(esc(l.stockCode())).append("</cbc:ID></cac:SellersItemIdentification>\n");

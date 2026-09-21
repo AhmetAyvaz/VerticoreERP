@@ -14,6 +14,12 @@ public interface UnitRepository extends JpaRepository<Unit, Long> {
 
     Optional<Unit> findByIdAndCompanyId(Long id, Long companyId);
 
+    Optional<Unit> findByCompanyIdAndCodeIgnoreCase(Long companyId, String code);
+
+    boolean existsByCompanyIdAndGibCode(Long companyId, String gibCode);
+
+    boolean existsByCompanyIdAndGibCodeAndIdNot(Long companyId, String gibCode, Long id);
+
     boolean existsByCompanyIdAndCodeIgnoreCase(Long companyId, String code);
 
     boolean existsByCompanyIdAndCodeIgnoreCaseAndIdNot(Long companyId, String code, Long id);

@@ -1,5 +1,6 @@
 package com.serp.web;
 
+import com.serp.domain.inventory.GibUnitCodes;
 import com.serp.security.CurrentUser;
 import com.serp.service.UnitService;
 import com.serp.web.dto.UnitDto;
@@ -27,6 +28,12 @@ public class UnitController {
     public List<UnitDto> list(@RequestParam(value = "activeOnly", defaultValue = "false") boolean activeOnly) {
         Long companyId = CurrentUser.get().companyId();
         return activeOnly ? service.listActive(companyId) : service.list(companyId);
+    }
+
+    /** GİB Birim Kodu seçim listesi (standart referans; kodun Türkçe adı ve önerilen sembol). */
+    @GetMapping("/gib-codes")
+    public List<GibUnitCodes.Entry> gibCodes() {
+        return GibUnitCodes.ALL;
     }
 
     @PostMapping

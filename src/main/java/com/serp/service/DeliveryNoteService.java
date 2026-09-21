@@ -48,6 +48,9 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class DeliveryNoteService {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private UnitService unitService;
+
     private final DeliveryNoteRepository deliveryNoteRepository;
     private final StockMovementService stockMovementService;
     private final SalesRuleValidationService salesRuleValidationService;
@@ -533,7 +536,7 @@ public class DeliveryNoteService {
             lines.add(new UblXmlBuilder.Line(
                     product == null ? null : product.getStockCode(),
                     product == null ? null : product.getProductName(),
-                    product == null ? null : product.getUnit(),
+                    product == null ? null : unitService.eInvoiceUnit(dn.getCompanyId(), product.getUnit()),
                     item.getQuantity(), item.getUnitPrice(), null, null, null));
         }
 

@@ -51,13 +51,16 @@ public class FieldDefinitionValidationService {
     private final PartyGroupRepository partyGroupRepository;
     private final CategoryRepository categoryRepository;
     private final com.serp.repository.ProductTypeRepository productTypeRepository;
+    private final com.serp.repository.UnitRepository unitRepository;
 
     public FieldDefinitionValidationService(
             FieldDefinitionRepository fieldDefinitionRepository,
             MasterDataItemRepository masterDataItemRepository,
             PartyGroupRepository partyGroupRepository,
             CategoryRepository categoryRepository,
-            com.serp.repository.ProductTypeRepository productTypeRepository) {
+            com.serp.repository.ProductTypeRepository productTypeRepository,
+            com.serp.repository.UnitRepository unitRepository) {
+        this.unitRepository = unitRepository;
         this.productTypeRepository = productTypeRepository;
         this.fieldDefinitionRepository = fieldDefinitionRepository;
         this.masterDataItemRepository = masterDataItemRepository;
@@ -193,6 +196,7 @@ public class FieldDefinitionValidationService {
     private static final String CATEGORY_PREFIX = "CATEGORY:";
     /** Ürün Tip Listesi (product_types.code) - kullanıcı tanımlı tipler sabit listeyle reddedilmesin. */
     private static final String PRODUCT_TYPE_PREFIX = "PRODUCT_TYPE:";
+    private static final String UNIT_PREFIX = "UNIT:";
 
     /**
      * bkz. PROGRESS.md madde 34 - KDV orani/Birim gibi sayisal alanlar da artik
@@ -227,6 +231,14 @@ public class FieldDefinitionValidationService {
                     .findByIdAndCompanyIdAndPartyTypeAndIsDeletedFalse(id, companyId, PartyType.valueOf(partyType))
                     .isPresent();
             if (!exists) {
+                throw new IllegalArgumentException(f.getFieldLabel() + " gecerli bir secenek olmalidir");
+            }
+            return;
+        }
+
+        if (f.getDropdownOptions().startsWith(UNIT_PREFIX)) {
+            // Birim Tanımlama kataloğu (pasif birim de geçerli - mevcut ürünün birimi sonradan pasife alınabilir).
+            if (!unitRepository.existsByCompanyIdAndCodeIgnoreCase(companyId, value)) {
                 throw new IllegalArgumentException(f.getFieldLabel() + " gecerli bir secenek olmalidir");
             }
             return;

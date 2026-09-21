@@ -192,8 +192,12 @@ export interface Unit {
   id?: number
   /** Salt-okunur, otomatik uretilen Birim Kodu (BR-0001). */
   unitNo?: string
-  /** Birim Kisaltmasi (ADET, KG...). */
+  /** Salt-okunur teknik anahtar (urun kartlarinin sakladigi deger). */
   code: string
+  /** GIB Birim Kodu (C62, KGM...) - zorunlu, sirkette benzersiz. */
+  gibCode?: string
+  /** Gorunum sembolu (ad., kg...). */
+  symbol?: string
   name: string
   sortOrder?: number
   isActive?: boolean

@@ -1,5 +1,6 @@
 package com.serp.service;
 
+import com.serp.domain.inventory.GibUnitCodes;
 import com.serp.domain.inventory.Unit;
 import com.serp.domain.parameter.NumeratorObjectType;
 import com.serp.repository.ProductRepository;
@@ -46,17 +47,22 @@ public class UnitService {
 
     @Transactional
     public UnitDto create(Long companyId, UnitDto request) {
-        String name = requireName(request);
-        String code = requireCode(request);
-        if (repository.existsByCompanyIdAndCodeIgnoreCase(companyId, code)) {
-            throw new BusinessRuleViolationException("Bu kod ile bir birim zaten mevcut: " + code);
-        }
+        GibUnitCodes.Entry gib = requireGibCode(request);
+        assertGibCodeFree(companyId, gib.code(), null);
+        String name = resolveName(request, gib);
         Unit u = new Unit();
         u.setCompanyId(companyId);
         u.setUnitNo(documentNumberGenerator.generate(
                 companyId, NumeratorObjectType.UNIT_CODE, null, "BR", "UNIT_CODE"));
-        u.setCode(code);
+        // Teknik anahtar (units.code VARCHAR(20)): yeni birimlerde Birim Kodu; ekranda gösterilmez.
+        if (u.getUnitNo().length() > 20) {
+            throw new BusinessRuleViolationException(
+                    "Birim Kodu 20 karakteri aşıyor (" + u.getUnitNo() + ") - Numaratör Yönetimi'nden 'Birim Kodu' önekini/hane sayısını kısaltın.");
+        }
+        u.setCode(u.getUnitNo());
         u.setName(name);
+        u.setGibCode(gib.code());
+        u.setSymbol(resolveSymbol(request, gib));
         u.setSortOrder(request.getSortOrder() == null ? 0 : request.getSortOrder());
         u.setIsActive(request.getIsActive() == null || request.getIsActive());
         u.setIsSystem(false);
@@ -69,27 +75,12 @@ public class UnitService {
     public UnitDto update(Long companyId, Long id, UnitDto request) {
         Unit u = repository.findByIdAndCompanyId(id, companyId)
                 .orElseThrow(() -> new IllegalArgumentException("Birim bulunamadı: id=" + id));
-        String name = requireName(request);
-        // bkz. sınıf yorumu - çekirdek (is_system) birimlerin kodu, ürün kartlarındaki serbest-
-        // metin alanlarla (products.unit/secondary_unit, product_units.unit_code) eşleştiğinden
-        // ASLA değiştirilemez (ProductTypeService.update ile AYNI ilke).
-        if (request.getCode() != null && !request.getCode().isBlank()) {
-            String newCode = request.getCode().trim().toUpperCase();
-            if (!newCode.equalsIgnoreCase(u.getCode())) {
-                if (Boolean.TRUE.equals(u.getIsSystem())) {
-                    throw new BusinessRuleViolationException("Çekirdek birimin kodu değiştirilemez: " + u.getCode());
-                }
-                if (isInUse(companyId, u.getCode())) {
-                    throw new BusinessRuleViolationException(
-                            "Bu birime bağlı ürünler olduğundan kod değiştirilemez (önce ürünlerin birimini değiştirin).");
-                }
-                if (repository.existsByCompanyIdAndCodeIgnoreCaseAndIdNot(companyId, newCode, id)) {
-                    throw new BusinessRuleViolationException("Bu kod ile bir birim zaten mevcut: " + newCode);
-                }
-                u.setCode(newCode);
-            }
-        }
-        u.setName(name);
+        // Teknik anahtar (code) ASLA değişmez; GİB kodu/ad/sembol düzenlenebilir.
+        GibUnitCodes.Entry gib = requireGibCode(request);
+        assertGibCodeFree(companyId, gib.code(), id);
+        u.setName(resolveName(request, gib));
+        u.setGibCode(gib.code());
+        u.setSymbol(resolveSymbol(request, gib));
         if (request.getSortOrder() != null) {
             u.setSortOrder(request.getSortOrder());
         }
@@ -136,6 +127,8 @@ public class UnitService {
         dto.setUnitNo(u.getUnitNo());
         dto.setCode(u.getCode());
         dto.setName(u.getName());
+        dto.setGibCode(u.getGibCode());
+        dto.setSymbol(u.getSymbol());
         dto.setSortOrder(u.getSortOrder());
         dto.setIsActive(u.getIsActive());
         dto.setIsSystem(u.getIsSystem());
@@ -143,17 +136,46 @@ public class UnitService {
         return dto;
     }
 
-    private String requireName(UnitDto request) {
-        if (request.getName() == null || request.getName().isBlank()) {
-            throw new IllegalArgumentException("Birim Adı zorunludur");
+    /** e-Fatura/e-İrsaliye XML'i için: ürün biriminin ({@code products.unit} = teknik anahtar) GİB Birim
+     * Kodu. Katalogda bulunamazsa/GİB kodu boşsa {@code null} (çağıran eski yazı eşlemesine düşer). */
+    public String resolveGibCode(Long companyId, String unitCode) {
+        if (unitCode == null || unitCode.isBlank()) {
+            return null;
         }
-        return request.getName().trim();
+        return repository.findByCompanyIdAndCodeIgnoreCase(companyId, unitCode.trim())
+                .map(Unit::getGibCode).orElse(null);
     }
 
-    private String requireCode(UnitDto request) {
-        if (request.getCode() == null || request.getCode().isBlank()) {
-            throw new IllegalArgumentException("Kod zorunludur");
+    /** UBL satırındaki birim değeri: birimin GİB kodu; GİB kodu yoksa (eski/atanmamış birim) ürün
+     * birim yazısı olduğu gibi döner ve {@code UblXmlBuilder.unitCode} eski yazı eşlemesine düşer. */
+    public String eInvoiceUnit(Long companyId, String productUnit) {
+        String gib = resolveGibCode(companyId, productUnit);
+        return gib != null ? gib : productUnit;
+    }
+
+    private GibUnitCodes.Entry requireGibCode(UnitDto request) {
+        GibUnitCodes.Entry gib = GibUnitCodes.get(request.getGibCode());
+        if (gib == null) {
+            throw new IllegalArgumentException("GİB Birim Kodu zorunludur ve listeden seçilmelidir");
         }
-        return request.getCode().trim().toUpperCase();
+        return gib;
+    }
+
+    private void assertGibCodeFree(Long companyId, String gibCode, Long selfId) {
+        boolean taken = selfId == null
+                ? repository.existsByCompanyIdAndGibCode(companyId, gibCode)
+                : repository.existsByCompanyIdAndGibCodeAndIdNot(companyId, gibCode, selfId);
+        if (taken) {
+            throw new BusinessRuleViolationException("Bu GİB Birim Kodu (" + gibCode + ") ile bir birim zaten tanımlı");
+        }
+    }
+
+    /** Ad boşsa GİB kodunun Türkçe karşılığı; kullanıcı serbestçe yazdıysa o korunur. */
+    private String resolveName(UnitDto request, GibUnitCodes.Entry gib) {
+        return request.getName() == null || request.getName().isBlank() ? gib.name() : request.getName().trim();
+    }
+
+    private String resolveSymbol(UnitDto request, GibUnitCodes.Entry gib) {
+        return request.getSymbol() == null || request.getSymbol().isBlank() ? gib.symbol() : request.getSymbol().trim();
     }
 }

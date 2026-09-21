@@ -12,9 +12,13 @@ public class UnitDto {
     private Long id;
     /** Salt-okunur: otomatik üretilen Birim Kodu (istekte gönderilse bile yok sayılır). */
     private String unitNo;
-    /** Birim Kısaltması (ADET, KG...). */
+    /** Salt-okunur teknik anahtar (ürün kartlarının sakladığı değer); istekte gönderilse bile yok sayılır. */
     private String code;
     private String name;
+    /** GİB Birim Kodu (C62, KGM...) - zorunlu, şirkette benzersiz. */
+    private String gibCode;
+    /** Görünüm sembolü (ad., kg...); boşsa GİB koduna göre önerilen atanır. */
+    private String symbol;
     private Integer sortOrder;
     private Boolean isActive;
     /** Salt-okunur: baseline (seed) birimler (silinemez, yalnızca pasife alınır). */

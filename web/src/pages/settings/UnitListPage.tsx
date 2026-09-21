@@ -5,6 +5,7 @@ import type { Unit } from '../../api/types'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
 
 /**
@@ -54,7 +55,7 @@ export function UnitListPage() {
 
   const columns: ColumnDef<Unit>[] = [
     { key: 'unitNo', header: 'Birim Kodu', accessor: (u) => u.unitNo ?? '', filterType: 'text', width: '130px' },
-    { key: 'code', header: 'Birim Kısaltması', accessor: (u) => u.code, filterType: 'text', width: '170px' },
+    { key: 'gibCode', header: 'GİB Birim Kodu', accessor: (u) => u.gibCode ?? '', filterType: 'text', width: '150px' },
     {
       key: 'name',
       header: 'Birim Adı',
@@ -71,6 +72,7 @@ export function UnitListPage() {
         </span>
       ),
     },
+    { key: 'symbol', header: 'Birim Sembolü', accessor: (u) => u.symbol ?? '', filterType: 'text', width: '140px' },
     {
       key: 'isActive',
       header: 'Durum',
@@ -110,7 +112,7 @@ export function UnitListPage() {
         onEdit={openEdit}
         onDelete={onDelete}
         searchPlaceholder="Birim ara..."
-        storageKey="table_units_v1"
+        storageKey="table_units_v2"
       />
       {modalOpen && (
         <Modal title={editing ? 'Birim Düzenle' : 'Yeni Birim'} onClose={() => setModalOpen(false)}>
@@ -121,26 +123,53 @@ export function UnitListPage() {
   )
 }
 
+interface GibUnitCode {
+  code: string
+  name: string
+  symbol: string
+}
+
+const CUSTOM_SYMBOL = '__custom__'
+
 function UnitForm({ unit, onSaved }: { unit?: Unit; onSaved: () => void }) {
   const { showNotification } = useNotification()
-  const [code, setCode] = useState(unit?.code ?? '')
+  const [gibCodes, setGibCodes] = useState<GibUnitCode[]>([])
+  const [gibCode, setGibCode] = useState(unit?.gibCode ?? '')
   const [name, setName] = useState(unit?.name ?? '')
+  // Ad, kullanıcı elle yazdıysa (ya da kayıtlı birim düzenleniyorsa) GİB seçimiyle EZİLMEZ.
+  const [nameTouched, setNameTouched] = useState(!!unit)
+  const [symbol, setSymbol] = useState(unit?.symbol ?? '')
+  const [customSymbol, setCustomSymbol] = useState(false)
   const [isActive, setIsActive] = useState(unit?.isActive ?? true)
   const [saving, setSaving] = useState(false)
 
+  useEffect(() => {
+    apiClient.get<GibUnitCode[]>('/api/inventory/units/gib-codes').then((res) => setGibCodes(res.data))
+  }, [])
+
+  // Sembol listesi: GİB listesindeki benzersiz semboller (+ kayıtlı birimin mevcut sembolü).
+  const symbolOptions = Array.from(new Set([...gibCodes.map((g) => g.symbol), ...(symbol ? [symbol] : [])]))
+  const symbolIsKnown = symbolOptions.includes(symbol)
+
+  const onGibChange = (idx: number) => {
+    const g = gibCodes[idx - 1]
+    if (!g) return
+    setGibCode(g.code)
+    if (!nameTouched) setName(g.name)
+    // Sembol GİB koduna göre önerilir (kullanıcı listeden değiştirebilir).
+    setSymbol(g.symbol)
+    setCustomSymbol(false)
+  }
+
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!code.trim() || !name.trim()) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Birim Kısaltması ve Birim Adı zorunludur' })
+    if (!gibCode || !name.trim()) {
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'GİB Birim Kodu ve Birim Adı zorunludur' })
       return
     }
     setSaving(true)
     try {
-      const payload = {
-        code: code.trim().toUpperCase(),
-        name: name.trim(),
-        isActive,
-      }
+      const payload = { gibCode, name: name.trim(), symbol: symbol.trim() || undefined, isActive }
       if (unit?.id) {
         await apiClient.put(`/api/inventory/units/${unit.id}`, payload)
       } else {
@@ -159,6 +188,8 @@ function UnitForm({ unit, onSaved }: { unit?: Unit; onSaved: () => void }) {
     }
   }
 
+  const gibIndex = gibCodes.findIndex((g) => g.code === gibCode) + 1
+
   return (
     <form onSubmit={onSubmit}>
       <div className="form-grid-2">
@@ -166,19 +197,55 @@ function UnitForm({ unit, onSaved }: { unit?: Unit; onSaved: () => void }) {
           Birim Kodu
           <input value={unit?.unitNo ?? 'Kaydedilince otomatik verilir'} disabled readOnly />
         </label>
-        <label>
-          Birim Kısaltması <span style={{ color: 'var(--color-danger)' }}>*</span>
-          <input
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
+        <label className="form-col-span-2">
+          GİB Birim Kodu <span style={{ color: 'var(--color-danger)' }}>*</span>
+          <SearchableSelect
+            options={gibCodes}
+            getId={(g) => gibCodes.indexOf(g) + 1}
+            getLabel={(g) => `${g.code} — ${g.name}`}
+            value={gibIndex || ''}
+            onChange={onGibChange}
+            placeholder="GİB birim kodu seçin..."
             required
-            disabled={unit?.isSystem}
-            placeholder="Örn. KOLI"
           />
         </label>
         <label>
           Birim Adı <span style={{ color: 'var(--color-danger)' }}>*</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} required />
+          <input
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value)
+              setNameTouched(true)
+            }}
+            required
+            placeholder="GİB kodu seçilince otomatik dolar"
+          />
+        </label>
+        <label>
+          Birim Sembolü
+          {customSymbol || (symbol && !symbolIsKnown) ? (
+            <input value={symbol} onChange={(e) => setSymbol(e.target.value)} maxLength={20} placeholder="Sembol yazın" />
+          ) : (
+            <select
+              value={symbol}
+              onChange={(e) => {
+                if (e.target.value === CUSTOM_SYMBOL) {
+                  setCustomSymbol(true)
+                  setSymbol('')
+                } else {
+                  setSymbol(e.target.value)
+                }
+              }}
+            >
+              <option value="">Seçiniz...</option>
+              {symbolOptions.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+              <option value={CUSTOM_SYMBOL}>Diğer (kendim yazacağım)</option>
+            </select>
+          )}
         </label>
         <label className="field-checkbox form-col-span-2">
           <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />

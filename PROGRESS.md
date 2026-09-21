@@ -7001,3 +7001,17 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       NOT: ürün formundaki ikincil/alternatif birim kaldırma kullanıcı kararıyla ATLANDI (UnitConversionService bağımlı).
       Ürün formu Ana Birim: zaten Birim Tanımlama kataloğundan seçiliyordu; sabit `'ADET'` varsayılanı kaldırıldı
       (katalog boşken "ADET (kataloğda yok)" görünüyordu), alan zorunlu (`required`) yapıldı.
+
+- [x] **Birim Tanımlama — Aşama 1: GİB Birim Kodu + Birim Sembolü** — `units.gib_code` (UN/ECE Rec 20, şirkette
+      benzersiz, zorunlu) ve `units.symbol` eklendi (V220). GİB kodu `GibUnitCodes` standart referans listesinden
+      (≈47 kod) seçilir (`GET /api/inventory/units/gib-codes`); seçilince Birim Adı otomatik dolar (elle yazılmışsa
+      ezilmez), sembol önerilir (listeden seç / "Diğer" ile serbest). "Birim Kısaltması" ekrandan kalktı: `units.code`
+      teknik bağlantı anahtarı olarak KALIR (eski birimlerde ADET/KG, yeni birimlerde = Birim Kodu BR-000x) —
+      ürün/fatura/irsaliye kayıtları aynen çalışır; `unit_id`'ye geçiş Aşama 2. Ürün formu birim seçenekleri
+      "Ad (sembol)" gösterir. e-Fatura/e-İrsaliye XML'i artık birimin GİB kodunu doğrudan yazar
+      (`UnitService.eInvoiceUnit`; GİB kodu yoksa eski yazı eşlemesi); e-İrsaliye satırındaki sabit `C62` de birime bağlandı.
+      Ürün kartı `unit` alanı doğrulaması sabit listeden ('ADET,KG,METRE,KOLI,LITRE') Birim Tanımlama kataloğuna
+      (`UNIT:` sentinel'i) taşındı — kullanıcının tanımladığı birimler artık reddedilmiyor. Eski birimler V220 ile
+      e-Fatura'nın eski eşlemesine göre GİB kodu/sembol aldı (tekrar eden GİB kodunda ilki kalır, diğeri boş →
+      düzenlerken seçilir).
+      NOT: Aşama 2 (unit_id + belge satırı birim snapshot'ı) ve ürün formundaki ikincil/alternatif birim kararı bekliyor.

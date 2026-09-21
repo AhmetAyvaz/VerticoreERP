@@ -731,7 +731,7 @@ export function ProductFormPage() {
                     <option value="">Seçiniz...</option>
                     {units.map((u) => (
                       <option key={u.id} value={u.code}>
-                        {u.code} — {u.name}
+                        {u.name}{u.symbol ? ` (${u.symbol})` : ''}
                       </option>
                     ))}
                     {unit && !units.some((u) => u.code === unit) && <option value={unit}>{unit} (kataloğda yok)</option>}
@@ -746,7 +746,7 @@ export function ProductFormPage() {
                   <option value="">(secilmedi)</option>
                   {units.map((u) => (
                     <option key={u.id} value={u.code}>
-                      {u.code} — {u.name}
+                      {u.name}{u.symbol ? ` (${u.symbol})` : ''}
                     </option>
                   ))}
                 </select>
@@ -809,7 +809,7 @@ export function ProductFormPage() {
                             <option value="">Seçiniz...</option>
                             {units.map((opt) => (
                               <option key={opt.id} value={opt.code}>
-                                {opt.code}
+                                {opt.name}{opt.symbol ? ` (${opt.symbol})` : ''}
                               </option>
                             ))}
                             {u.unitCode && !units.some((opt) => opt.code === u.unitCode) && (
