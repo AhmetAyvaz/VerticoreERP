@@ -86,6 +86,58 @@ public class ProductAccountMappingService {
         return toDto(companyId, repository.save(r));
     }
 
+    // ─────────────── Ürün kartı "Muhasebe Hesap Bağlantısı" (ürün formu vitrini) ───────────────
+
+    /** Ürün formundaki 3 alanı (Stok 153 / Satış Geliri 600 / STMM 621) URUN boyutundaki bağlantı
+     * satırlarına yazar - Cari formundaki "vitrin" deseniyle AYNI: form kaydedilince Stok Hesap Bağlantısı
+     * listesinde satır kendiliğinden oluşur/güncellenir. {@code null} = alan gönderilmedi (mevcut korunur),
+     * boş metin = bağlantı kaldırılır, dolu = hesap planında doğrulanıp yazılır. */
+    @Transactional
+    public void syncProductAccounts(Long companyId, Long productId, String stockAccount, String salesAccount, String cogsAccount) {
+        upsertOrRemove(companyId, productId, "153", stockAccount);
+        upsertOrRemove(companyId, productId, "600", salesAccount);
+        upsertOrRemove(companyId, productId, "621", cogsAccount);
+    }
+
+    private void upsertOrRemove(Long companyId, Long productId, String baseCode, String accountCode) {
+        if (accountCode == null) {
+            return;
+        }
+        var existing = repository.findByCompanyIdAndDimensionTypeAndDimensionValueIdAndBaseCode(
+                companyId, ProductAccountMappingDimensionType.URUN, productId, baseCode);
+        if (accountCode.isBlank()) {
+            existing.ifPresent(repository::delete);
+            return;
+        }
+        ProductAccountMappingDto request = new ProductAccountMappingDto();
+        request.setTargetAccountCode(accountCode);
+        String code = requireTargetAccountCode(companyId, request);
+        ProductAccountMapping r = existing.orElseGet(ProductAccountMapping::new);
+        LocalDateTime now = LocalDateTime.now();
+        if (r.getId() == null) {
+            r.setCompanyId(companyId);
+            r.setDimensionType(ProductAccountMappingDimensionType.URUN);
+            r.setDimensionValueId(productId);
+            r.setBaseCode(baseCode);
+            r.setCreatedAt(now);
+        }
+        r.setTargetAccountCode(code);
+        r.setIsActive(true);
+        r.setUpdatedAt(now);
+        repository.save(r);
+    }
+
+    /** Ürün kartına gösterilecek mevcut ürüne-özel (URUN boyutu, aktif) bağlantılar: baseCode → hesap kodu. */
+    public java.util.Map<String, String> accountCodesForProduct(Long companyId, Long productId) {
+        java.util.Map<String, String> out = new java.util.HashMap<>();
+        for (String base : VALID_BASE_CODES) {
+            repository.findByCompanyIdAndDimensionTypeAndDimensionValueIdAndBaseCodeAndIsActiveTrue(
+                    companyId, ProductAccountMappingDimensionType.URUN, productId, base)
+                    .ifPresent(m -> out.put(base, m.getTargetAccountCode()));
+        }
+        return out;
+    }
+
     @Transactional
     public ProductAccountMappingDto setStatus(Long companyId, Long id, boolean active) {
         ProductAccountMapping r = repository.findByIdAndCompanyId(id, companyId)

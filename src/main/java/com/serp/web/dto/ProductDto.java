@@ -55,6 +55,11 @@ public class ProductDto {
     private Long defaultWarehouseId;
     private String currency;
     private String secondaryUnit;
+    /** Ürün kartı "Muhasebe Hesap Bağlantısı" (Stok Hesap Bağlantısı vitrini): 153 / 600 / 621 hesap kodları.
+     * İstekte null = değiştirme, boş = bağlantıyı kaldır; yanıtta mevcut ürüne-özel bağlantılar döner. */
+    private String stockAccountCode;
+    private String salesAccountCode;
+    private String cogsAccountCode;
     private Long secondaryUnitId;
     private String secondaryUnitName;
     private String secondaryUnitSymbol;

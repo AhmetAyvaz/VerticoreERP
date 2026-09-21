@@ -17,6 +17,9 @@ public interface ProductAccountMappingRepository extends JpaRepository<ProductAc
     Optional<ProductAccountMapping> findByCompanyIdAndDimensionTypeAndDimensionValueIdAndBaseCodeAndIsActiveTrue(
             Long companyId, ProductAccountMappingDimensionType dimensionType, Long dimensionValueId, String baseCode);
 
+    Optional<ProductAccountMapping> findByCompanyIdAndDimensionTypeAndDimensionValueIdAndBaseCode(
+            Long companyId, ProductAccountMappingDimensionType dimensionType, Long dimensionValueId, String baseCode);
+
     boolean existsByCompanyIdAndDimensionTypeAndDimensionValueIdAndBaseCode(
             Long companyId, ProductAccountMappingDimensionType dimensionType, Long dimensionValueId, String baseCode);
 

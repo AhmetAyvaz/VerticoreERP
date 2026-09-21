@@ -36,6 +36,9 @@ public class ProductController {
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.repository.UnitRepository unitRepository;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.ProductAccountMappingService productAccountMappingService;
+
     private static final String SCREEN_KEY = "inventory.products.form";
 
     private final ProductRepository productRepository;
@@ -186,6 +189,13 @@ public class ProductController {
 
     private ProductDto enrichUnits(Long companyId, ProductDto dto) {
         enrichUnits(companyId, List.of(dto));
+        // Tek ürün yanıtlarında (kart/oluştur/güncelle) ürüne-özel muhasebe hesap bağlantıları da eklenir.
+        if (dto.getId() != null) {
+            Map<String, String> accounts = productAccountMappingService.accountCodesForProduct(companyId, dto.getId());
+            dto.setStockAccountCode(accounts.get("153"));
+            dto.setSalesAccountCode(accounts.get("600"));
+            dto.setCogsAccountCode(accounts.get("621"));
+        }
         return dto;
     }
 
@@ -319,6 +329,8 @@ public class ProductController {
         // transaction'da yazilir (PartyAddress/PartyContact upsert ile ayni desen).
         productBarcodeUpsertService.upsert(companyId, saved.getId(), request.getBarcodes());
         upsertUnits(companyId, saved, request.getUnits());
+        productAccountMappingService.syncProductAccounts(
+                companyId, saved.getId(), request.getStockAccountCode(), request.getSalesAccountCode(), request.getCogsAccountCode());
 
         return enrichUnits(companyId, toDto(saved, categoryPathLabelMap(companyId), barcodesOf(companyId, saved.getId()), null));
     }
@@ -344,6 +356,8 @@ public class ProductController {
                     Product saved = productRepository.save(product);
                     productBarcodeUpsertService.upsert(companyId, saved.getId(), request.getBarcodes());
                     upsertUnits(companyId, saved, request.getUnits());
+                    productAccountMappingService.syncProductAccounts(
+                            companyId, saved.getId(), request.getStockAccountCode(), request.getSalesAccountCode(), request.getCogsAccountCode());
                     return ResponseEntity.ok(enrichUnits(companyId, toDto(saved, categoryPathLabelMap(companyId), barcodesOf(companyId, saved.getId()), null)));
                 })
                 .orElse(ResponseEntity.notFound().build());

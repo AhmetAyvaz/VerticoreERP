@@ -271,6 +271,10 @@ export interface Product {
   defaultWarehouseId?: number
   currency?: string
   secondaryUnit?: string
+  /** Ürün kartı Muhasebe Hesap Bağlantısı (Stok Hesap Bağlantısı vitrini): 153 / 600 / 621. */
+  stockAccountCode?: string
+  salesAccountCode?: string
+  cogsAccountCode?: string
   secondaryUnitId?: number
   secondaryUnitName?: string
   secondaryUnitSymbol?: string

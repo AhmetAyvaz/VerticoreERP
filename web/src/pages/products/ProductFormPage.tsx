@@ -1,4 +1,4 @@
-import { Barcode, Boxes, DollarSign, Image as ImageIcon, Package, Ruler } from 'lucide-react'
+import { Barcode, Boxes, DollarSign, Image as ImageIcon, Link2, Package, Ruler } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -10,7 +10,8 @@ import { LookupField } from '../../components/LookupField'
 import { warehouseLookupColumns, warehouseDisplayLabel, warehouseSearchText } from '../../components/lookupColumns'
 import { ProductBarcodeManager, type GenerationStatus } from '../../components/ProductBarcodeManager'
 import { ProductImageGallery, type PendingProductImage } from '../../components/ProductImageGallery'
-import type { Product, ProductBarcode, ProductType, SpecialTaxDefinition, Unit, Warehouse } from '../../api/types'
+import type { ChartOfAccount, Product, ProductBarcode, ProductType, SpecialTaxDefinition, Unit, Warehouse } from '../../api/types'
+import { AccountOrTokenPicker } from '../../components/AccountOrTokenPicker'
 import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { useCategories } from '../../hooks/useCategories'
@@ -45,6 +46,12 @@ export function ProductFormPage() {
   // bkz. UI/UX Yeniden Tasarım Paketi madde 2 - "Birim Tanımlama" (Stok > Tanımlamalar); İkincil
   // Birim ve Alternatif Birimler tablosundaki "Birim Kodu" artık bu merkezi katalogdan seçilir.
   const [units, setUnits] = useState<Unit[]>([])
+  // Muhasebe Hesap Bağlantısı (Stok Hesap Bağlantısı vitrini) - hepsi isteğe bağlı; boş bırakılırsa ürün yine
+  // kaydedilir ama bu hesabı gerektiren belge onaylanırken engellenir (bağlantı sonradan eklenebilir).
+  const [chartOfAccounts, setChartOfAccounts] = useState<ChartOfAccount[]>([])
+  const [stockAccountCode, setStockAccountCode] = useState('')
+  const [salesAccountCode, setSalesAccountCode] = useState('')
+  const [cogsAccountCode, setCogsAccountCode] = useState('')
   const [barcodes, setBarcodes] = useState<ProductBarcode[]>([])
   const [barcodeGenerationStatus, setBarcodeGenerationStatus] = useState<GenerationStatus>('idle')
   const [barcodeGenerationMessage, setBarcodeGenerationMessage] = useState<string | undefined>(undefined)
@@ -135,6 +142,7 @@ export function ProductFormPage() {
 
   useEffect(() => {
     apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => setWarehouses(res.data))
+    apiClient.get<ChartOfAccount[]>('/api/accounting/chart-of-accounts').then((res) => setChartOfAccounts(res.data)).catch(() => {})
     apiClient
       .get<ProductType[]>('/api/inventory/product-types', { params: { activeOnly: true } })
       .then((res) => setProductTypes(res.data))
@@ -174,6 +182,9 @@ export function ProductFormPage() {
         setQtyReserved(p.qtyReserved ?? 0)
         setQtyOnWay(p.qtyOnWay ?? 0)
         setDefaultWarehouseId(p.defaultWarehouseId != null ? String(p.defaultWarehouseId) : '')
+        setStockAccountCode(p.stockAccountCode ?? '')
+        setSalesAccountCode(p.salesAccountCode ?? '')
+        setCogsAccountCode(p.cogsAccountCode ?? '')
         setSecondaryUnit(p.secondaryUnit ?? '')
         setSecondaryUnitMultiplier(p.secondaryUnitMultiplier != null ? String(p.secondaryUnitMultiplier) : '')
         setShelfLocationCode(p.shelfLocationCode ?? '')
@@ -301,6 +312,10 @@ export function ProductFormPage() {
       categoryId: categoryId || undefined,
       unit: unitActive ? unit : undefined,
       unitId: unitActive ? unitIdOf(unit) : undefined,
+      // Boş metin = bağlantıyı kaldır (sunucu tarafı); alanlar her kayıtta gönderilir.
+      stockAccountCode: stockAccountCode.trim(),
+      salesAccountCode: salesAccountCode.trim(),
+      cogsAccountCode: cogsAccountCode.trim(),
       purchasePrice: purchasePriceActive ? toExclusive(purchasePrice, purchaseVatRate) : undefined,
       salesPrice: salesPriceActive ? toExclusive(salesPrice, salesVatRate) : undefined,
       purchaseVatRate: purchaseVatRateActive ? Number(purchaseVatRate) : undefined,
@@ -866,6 +881,46 @@ export function ProductFormPage() {
             >
               + Birim Ekle
             </button>
+          </FormSectionCard>
+
+          <FormSectionCard
+            flat
+            icon={Link2}
+            title="Muhasebe Hesap Bağlantısı"
+            description="Bu ürünün yevmiye kayıtlarında hangi hesaplardan hareket edeceği (bkz. Muhasebe > Kurulum > Stok Hesap Bağlantısı). Kaydedince Stok Hesap Bağlantısı listesine otomatik yazılır. Boş bırakabilirsiniz; ancak bağlantısı (ürün ya da kategori) olmayan bir ürünle hesap gerektiren belge onaylanamaz - bağlantıyı sonradan buradan ya da Stok Hesap Bağlantısı ekranından ekleyebilirsiniz."
+          >
+            <div className="form-grid-flow">
+              <label className="form-col-span-2">
+                Stok Hesabı (153 Ticari Mallar)
+                <AccountOrTokenPicker
+                  accounts={chartOfAccounts}
+                  tokens={[]}
+                  value={stockAccountCode}
+                  onChange={setStockAccountCode}
+                  placeholder="Hesap planından bir hesap seçin..."
+                />
+              </label>
+              <label className="form-col-span-2">
+                Satış Geliri Hesabı (600)
+                <AccountOrTokenPicker
+                  accounts={chartOfAccounts}
+                  tokens={[]}
+                  value={salesAccountCode}
+                  onChange={setSalesAccountCode}
+                  placeholder="Hesap planından bir hesap seçin..."
+                />
+              </label>
+              <label className="form-col-span-2">
+                Satılan Malın Maliyeti Hesabı (621 STMM)
+                <AccountOrTokenPicker
+                  accounts={chartOfAccounts}
+                  tokens={[]}
+                  value={cogsAccountCode}
+                  onChange={setCogsAccountCode}
+                  placeholder="Hesap planından bir hesap seçin..."
+                />
+              </label>
+            </div>
           </FormSectionCard>
         </div>
       </form>

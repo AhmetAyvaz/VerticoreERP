@@ -7052,3 +7052,15 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       İade formu, Yevmiye izlenebilirlik, İlişkili Belgeler çekmecesi, Belge Çağır, Satınalma Talebi çağırma.
       DEĞİŞTİRİLMEDİ (değer hem gösterilip hem geri gönderildiği için): Teklif/Sipariş/Satınalma Talebi satırlarındaki
       birim kutuları, fiyat listesi, POS, gelen e-Belge (GİB kodu).
+
+- [x] **Muhasebe Hesap Tanımları — Aşama 1 (ürün)** (bkz. `docs/muhasebe-hesap-tanimlari-tasarim.md`) — Ürün formuna
+      "Muhasebe Hesap Bağlantısı" bölümü (Stok 153 / Satış Geliri 600 / STMM 621; hepsi isteğe bağlı) eklendi: kaydedince
+      Stok Hesap Bağlantısı listesine `URUN` satırı otomatik yazılır/güncellenir/(boş bırakılırsa) kaldırılır
+      (`ProductAccountMappingService.syncProductAccounts`; istekte alan yoksa mevcut korunur). Ürün (ya da kategori)
+      hesap bağlantısı olmayan ürünle yevmiye üreten belge onayı (stok fişi, satış/alış faturası, COGS) artık ENGELLENİR
+      ("'X' ürününün ... hesap bağlantısı tanımlı değil") - `ProductAccountRouter` kod içi KDV-oranı formülüne sessiz
+      düşmez (`AccountingStrictnessPolicy`, üretimde daima sıkı). Canlıda işlem durmasın diye V223 mevcut ürünlere
+      bugünkü fiili hesabı açık bağlantı satırı olarak yazar (kategori bağlantısı olan baz kodlar hariç). Testlerde eski
+      fixture'lar için `LenientAccountingStrictnessTestConfig` formül-fallback'i açar; engelleme
+      `ProductAccountStrictnessIntegrationTest` (7) ile GERÇEK politikayla doğrulanır. Excel aktarımı/diğer yollarla
+      açılan ürünler bağlantı tanımlanana kadar hesap gerektiren belgede engellenir.

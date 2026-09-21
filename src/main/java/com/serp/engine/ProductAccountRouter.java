@@ -46,13 +46,19 @@ public class ProductAccountRouter {
     private final AmountBasisResolver amountBasisResolver;
     private final ProductAccountMappingResolverService productAccountMappingResolverService;
     private final VatRateAccountRouter vatRateAccountRouter;
+    private final AccountingStrictnessPolicy strictnessPolicy;
+    private final com.serp.repository.ProductRepository productRepository;
 
     public ProductAccountRouter(
             ChartOfAccountRepository chartOfAccountRepository,
             AccountCodeResolver accountCodeResolver,
             AmountBasisResolver amountBasisResolver,
             ProductAccountMappingResolverService productAccountMappingResolverService,
-            VatRateAccountRouter vatRateAccountRouter) {
+            VatRateAccountRouter vatRateAccountRouter,
+            AccountingStrictnessPolicy strictnessPolicy,
+            com.serp.repository.ProductRepository productRepository) {
+        this.strictnessPolicy = strictnessPolicy;
+        this.productRepository = productRepository;
         this.chartOfAccountRepository = chartOfAccountRepository;
         this.accountCodeResolver = accountCodeResolver;
         this.amountBasisResolver = amountBasisResolver;
@@ -135,7 +141,28 @@ public class ProductAccountRouter {
         if (override != null && accountCodes.contains(override)) {
             return override;
         }
+        // Muhasebe Hesap Tanımları: ürün (ya da kategori) bağlantısı yoksa kod içi KDV-oranı formülüne
+        // SESSİZCE düşülmez - belge onayı engellenir. (Ürünsüz/serbest metin kalemin bağlanacağı bir ürün
+        // yoktur; o kalem KDV hesap bağlantısına devam eder.)
+        if (entry.productId() != null && !strictnessPolicy.allowProductAccountFormulaFallback()) {
+            String name = productRepository.findById(entry.productId())
+                    .map(p -> p.getProductName() + " (" + p.getStockCode() + ")")
+                    .orElse("#" + entry.productId());
+            throw new com.serp.service.BusinessRuleViolationException(
+                    "'" + name + "' ürününün " + roleTitle(baseCode) + " hesap bağlantısı tanımlı değil - yevmiye "
+                            + "kaydı oluşturulamadı. Ürün kartındaki Muhasebe Hesap Bağlantısı bölümünden ya da "
+                            + "Muhasebe > Kurulum > Stok Hesap Bağlantısı ekranından tanımlayın.");
+        }
         return vatRateAccountRouter.resolveAccountForBaseAndRate(companyId, baseCode, entry.vatRatePercent());
+    }
+
+    private static String roleTitle(String baseCode) {
+        return switch (baseCode) {
+            case "153" -> "Stok (153 Ticari Mallar)";
+            case "600" -> "Satış Geliri (600)";
+            case "621" -> "Satılan Malın Maliyeti (621)";
+            default -> baseCode;
+        };
     }
 
     private Set<String> accountCodesOf(Long companyId) {
