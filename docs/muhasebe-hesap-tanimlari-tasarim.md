@@ -87,7 +87,7 @@ seed) veya servis içinde sabit taşır. Bu grubun **tam listesi Aşama 3'te ola
 - **Mevcut şirketler (canlı dahil):** migration bugünkü etkin hesapları **açık kayıt olarak** yazar (rol tablosu
   bugünkü sabit değerlerle dolar; mevcut ürünlere varsayılan bağlantı satırı yazılır). Hiçbir işlem durmaz; fark,
   artık her şeyin ekranda görünür ve değiştirilebilir olmasıdır.
-- **Yeni şirket:** roller **boş** başlar. Ekranda "Tek Düzen önerilen değerlerle doldur" düğmesi (kullanıcı eylemi,
+- **Yeni şirket:** roller **boş** başlar; kurulum bu ekrandan yapılır ("Tek Düzen ile doldur" düğmesi YOK - bkz. §6). ~~düğmesi~~ (kullanıcı eylemi,
   sessiz varsayılan değil) bulunur. Tanımlanmadan ilgili belge onaylanamaz.
 
 ## 4. Doğrulanması gereken bulgu
@@ -106,9 +106,22 @@ kendiliğinden ortadan kalkar (tek doğruluk kaynağı).
 Her aşamada: migration (mevcut şirket = bugünkü değerler), engelleme testleri, mevcut test paketinin baseline'a
 göre yeni hata üretmediğinin karşılaştırmalı doğrulaması.
 
-## 6. Karar bekleyen noktalar
-1. Yeni şirkette roller boş mu başlasın, yoksa "Tek Düzen ile doldur" düğmesi yeterli mi? (öneri: boş + düğme)
-2. Aşama 2'de rol kataloğunun kapsamı: yalnızca envanterdeki sabit hesaplar mı, yoksa bunlara ek "yuvarlama/kur
-   farkı" gibi parametre-varsayılanlar (§1 D türü) da rol ekranına taşınsın mı? (öneri: taşınsın, tek yer)
-3. Engelleme yerine bazı olaylarda (ör. iptal/ters kayıt) esneklik gerekir mi? (öneri: iptalde de aynı rol;
-   asıl fiş üretilmişken iptalin engellenmemesi için, rol sonradan silinse bile o fişin kullandığı hesap saklanır)
+## 6. Kararlar (kullanıcı onayı)
+1. **Yevmiye Otomasyonu geri gelmiyor.** Önceki kaldırma kararı geçerli. "Muhasebe Hesap Tanımları" bir kural
+   editörü DEĞİL: borç/alacak yönü, tutar tabanı ve satır yapısı kodda sabit kalır (e-Defter doğruluğu için);
+   kullanıcı yalnızca "hangi rol hangi hesap" bilgisini seçer.
+2. **Yeni şirkette roller BOŞ başlar**; kurulum buradan yapılır.
+3. **"Tek Düzen ile doldur" düğmesi YOK.** Kullanıcı ihtiyacına göre kendisi tanımlar. (Sadece mevcut şirketlerde
+   bugünkü değerler migration ile açık kayıt olarak yazılır - işlem durmasın diye, tek seferlik.)
+4. **İptal/ters kayıt e-Defter uyumu:** iptal fişi, orijinal fişin hesaplarını AYNEN ters çevirir (orijinal yevmiye
+   satırlarından). Bugün iptal olayları hesabı yeniden çözüyor; arada bir rol değişirse orijinal ile ters kayıt
+   farklı hesaplara düşüp defterde tutarsızlık doğurabilir - Aşama 2'de bu kapatılır. Rol değişikliği yalnızca
+   sonraki fişleri etkiler, geçmiş yevmiyeler değişmez; kilitli/beratlı dönemde değişiklik geçmişi etkilemez.
+
+## 7. Muhasebe Hesap Tanımları ekranı (kullanıcı deneyimi)
+Muhasebe > Kurulum > Muhasebe Hesap Tanımları. Üstte ilerleme ("38 rolün 12'si tanımlı") ve filtre
+(Tümü / Tanımsız / Tanımlı); modüle göre gruplu kartlar (Stok, Satış, Alış, Finans, Vergi, İK...); her satırda rol adı +
+tek cümle açıklama, kullanıldığı belgeler, hesap planından aranabilir hesap seçici (cari formundaki gibi), durum rozeti.
+Değişiklikte "yalnızca bundan sonraki fişleri etkiler" uyarısı ve değiştiren/tarih kaydı. Belge onayı tanımsız role
+takılırsa hata mesajı doğrudan ilgili satıra bağlantı verir. Ürün/Cari/Kasa-Banka bağlantıları kendi sayfalarında kalır;
+bu ekranın üstünde "bağlantısı olmayan ürün: N" gibi kısayol kartları gösterilir.
