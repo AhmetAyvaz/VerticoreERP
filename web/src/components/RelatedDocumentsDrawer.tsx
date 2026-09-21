@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { apiClient } from '../api/client'
 import type { AuditLogEntry, DocumentChain, DocumentChainNode } from '../api/types'
 import { Drawer } from './Drawer'
+import { UnitText } from '../hooks/useUnitLabel'
 
 const dateTime = (s?: string) => (s ? new Date(s).toLocaleString('tr-TR') : '-')
 
@@ -343,7 +344,7 @@ export function RelatedDocumentsDrawer({
                                 <td>{it.productName ?? '-'}</td>
                                 {n.stage !== 4 && (
                                   <td style={{ textAlign: 'right' }}>
-                                    {qty(it.quantity)} {it.unit ?? ''}
+                                    {qty(it.quantity)} <UnitText code={it.unit} />
                                   </td>
                                 )}
                                 {n.stage !== 4 && <td style={{ textAlign: 'right' }}>{money(it.unitPrice)}</td>}

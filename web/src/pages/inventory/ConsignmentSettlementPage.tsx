@@ -7,6 +7,7 @@ import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
 import { formatMoney } from '../../utils/reportExport'
+import { UnitText } from '../../hooks/useUnitLabel'
 
 /**
  * bkz. PROGRESS madde 173 - canlı bulgu (bug-hunting fork'u): konsinye ile müşteriye sevk edilen
@@ -206,7 +207,7 @@ export function ConsignmentSettlementPage({ direction }: { direction: 'OUT' | 'I
                       {l.productName ?? `#${l.productId}`}
                     </td>
                     <td style={{ textAlign: 'right' }}>
-                      {l.qtyOnHand} {l.unit ?? ''}
+                      {l.qtyOnHand} <UnitText code={l.unit} />
                     </td>
                     <td style={{ textAlign: 'right' }}>
                       <input

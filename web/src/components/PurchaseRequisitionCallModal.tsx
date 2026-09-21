@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { apiClient } from '../api/client'
 import type { PurchaseRequisition } from '../api/types'
 import { Modal } from './Modal'
+import { UnitText } from '../hooks/useUnitLabel'
 
 /**
  * bkz. PROGRESS madde 157 - Satın Alma Siparişi "Belge Çağır (Onaylı Talepler)". Onaylı İç
@@ -130,7 +131,7 @@ export function PurchaseRequisitionCallModal({
                           )}
                           {done && <span className="status-badge status-badge-green" style={{ marginLeft: 6 }}>EKLENDİ</span>}
                         </td>
-                        <td style={{ textAlign: 'right' }}>{nf.format(Number(it.quantity ?? 0))} {it.unit ?? ''}</td>
+                        <td style={{ textAlign: 'right' }}>{nf.format(Number(it.quantity ?? 0))} <UnitText code={it.unit} /></td>
                         <td style={{ textAlign: 'right' }}>{nf.format(Number(it.orderedQuantity ?? 0))}</td>
                         <td style={{ textAlign: 'right', fontWeight: 700 }}>{nf.format(netRem)}</td>
                         <td style={{ textAlign: 'right' }}>

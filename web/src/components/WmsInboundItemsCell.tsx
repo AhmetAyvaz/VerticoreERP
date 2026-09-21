@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { WmsInboundItem } from '../api/types'
 import { Modal } from './Modal'
+import { UnitText } from '../hooks/useUnitLabel'
 
 /**
  * bkz. kullanıcı talebi - Mal Kabul Listesi "Kalemler" hücresi, Yevmiye Fiş Listesi'nin
@@ -63,7 +64,7 @@ export function WmsInboundItemsCell({ items, title }: { items: WmsInboundItem[];
               <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', padding: '0.12rem 0' }}>
                 <span>{it.productName ?? `#${it.productId}`}</span>
                 <span style={{ whiteSpace: 'nowrap', color: 'var(--color-text-muted)' }}>
-                  {it.acceptedQty ?? 0}/{it.expectedQty} {it.unit ?? ''}
+                  {it.acceptedQty ?? 0}/{it.expectedQty} <UnitText code={it.unit} />
                 </span>
               </div>
             ))}
@@ -89,7 +90,7 @@ export function WmsInboundItemsCell({ items, title }: { items: WmsInboundItem[];
                 {items.map((it, idx) => (
                   <tr key={idx}>
                     <td>{it.productName ?? `#${it.productId}`}</td>
-                    <td>{it.unit ?? '-'}</td>
+                    <td><UnitText code={it.unit} fallback="-" /></td>
                     <td style={{ textAlign: 'right' }}>{it.expectedQty}</td>
                     <td style={{ textAlign: 'right' }}>{it.acceptedQty ?? 0}</td>
                     <td>{it.lotNo ?? it.serialNo ?? '-'}</td>

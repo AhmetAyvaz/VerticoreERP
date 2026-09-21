@@ -6,6 +6,7 @@ import type { StockCounting, StockCountingLine } from '../../api/types'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
+import { UnitText } from '../../hooks/useUnitLabel'
 
 const MULTIPLIER_PATTERN = /^(\d+)[xX*](.+)$/
 
@@ -232,7 +233,7 @@ export function StockCountingScannerPage() {
           <h4 style={{ margin: 0, color: '#059669' }}>🟢 Son Okutulan Urun</h4>
           <p style={{ margin: '0.4rem 0 0' }}>
             [{lastScanned.line.barcode}] - {lastScanned.line.productName ?? lastScanned.line.stockCode} (Eklenen: +{lastScanned.addedQty}{' '}
-            {lastScanned.line.unit ?? 'ADET'} | Toplam: {lastScanned.line.countedQuantity} {lastScanned.line.unit ?? 'ADET'})
+            <UnitText code={lastScanned.line.unit} fallback="ADET" /> | Toplam: {lastScanned.line.countedQuantity} <UnitText code={lastScanned.line.unit} fallback="ADET" />)
           </p>
         </div>
       )}
@@ -264,7 +265,7 @@ export function StockCountingScannerPage() {
               <tr key={line.productId} className={flashProductId === line.productId ? 'stock-counting-row-flash' : undefined}>
                 <td>{line.stockCode}</td>
                 <td>{line.productName}</td>
-                <td style={{ textAlign: 'center' }}>{line.unit ?? 'ADET'}</td>
+                <td style={{ textAlign: 'center' }}><UnitText code={line.unit} fallback="ADET" /></td>
                 <td style={{ textAlign: 'center' }}>
                   <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
                     <button type="button" data-qty-control className="btn btn-secondary btn-sm" onClick={() => adjustQuantity(line, -1)} title="-1">
@@ -277,7 +278,7 @@ export function StockCountingScannerPage() {
                   </div>
                 </td>
                 {!counting.isBlindCounting && (
-                  <td style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>{line.systemQuantity ?? 0} {line.unit ?? 'ADET'}</td>
+                  <td style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>{line.systemQuantity ?? 0} <UnitText code={line.unit} fallback="ADET" /></td>
                 )}
                 <td style={{ textAlign: 'center' }}>
                   <button type="button" data-qty-control className="btn btn-danger btn-sm" onClick={() => removeProduct(line)} title="Sil">

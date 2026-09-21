@@ -6,6 +6,7 @@ import type { WmsInboundItem } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { PageHeader } from '../../components/PageHeader'
 import { WmsPutawayScanModal } from '../../components/WmsPutawayScanModal'
+import { useUnitLabel } from '../../hooks/useUnitLabel'
 
 /**
  * bkz. UI/UX Yeniden Tasarım Paketi madde 10 - Lokasyon Yerleştirme'nin İKİ SEVİYELİ akışının ALT
@@ -15,6 +16,7 @@ import { WmsPutawayScanModal } from '../../components/WmsPutawayScanModal'
  * dropdown-seçimli akış TAMAMEN kaldırıldı - artık yalnızca barkod okutmalı atama var.
  */
 export function WmsPutawayPage() {
+  const unitLabel = useUnitLabel()
   const { headerId: headerIdParam } = useParams()
   const headerId = Number(headerIdParam)
   const navigate = useNavigate()
@@ -41,7 +43,7 @@ export function WmsPutawayPage() {
   const columns: ColumnDef<WmsInboundItem>[] = [
     { key: 'productName', header: 'Ürün', accessor: (it) => it.productName ?? `#${it.productId}`, filterType: 'text' },
     { key: 'acceptedQty', header: 'Bekleyen Miktar', accessor: (it) => it.acceptedQty ?? 0, width: '150px' },
-    { key: 'unit', header: 'Birim', accessor: (it) => it.unit ?? 'ADET', width: '100px' },
+    { key: 'unit', header: 'Birim', accessor: (it) => unitLabel(it.unit, 'ADET'), width: '100px' },
   ]
 
   const inboundNo = items[0]?.inboundNo ?? `#${headerId}`

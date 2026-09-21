@@ -6,6 +6,7 @@ import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/D
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { SearchableSelect } from '../../components/SearchableSelect'
+import { invalidateUnitCache } from '../../hooks/useUnitLabel'
 import { useNotification } from '../../layout/NotificationContext'
 
 /**
@@ -21,6 +22,7 @@ export function UnitListPage() {
   const [modalOpen, setModalOpen] = useState(false)
 
   const load = () => {
+    invalidateUnitCache()
     apiClient.get<Unit[]>('/api/inventory/units').then((res) => setRows(res.data))
   }
 

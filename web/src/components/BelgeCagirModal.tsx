@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { apiClient } from '../api/client'
 import { Modal } from './Modal'
+import { UnitText } from '../hooks/useUnitLabel'
 
 /**
  * bkz. PROGRESS madde 155 FAZ 9 — "Belge Çağır" (Source Reference Tracking), İSTEMCİ-TARAFLI.
@@ -317,7 +318,7 @@ export function BelgeCagirModal({
                                   )}
                                 </td>
                                 <td style={{ textAlign: 'right' }}>
-                                  {nf(l.documentQuantity)} {l.unit ?? ''}
+                                  {nf(l.documentQuantity)} <UnitText code={l.unit} />
                                 </td>
                                 <td style={{ textAlign: 'right' }}>{nf(l.consumedQuantity + inForm)}</td>
                                 <td style={{ textAlign: 'right', fontWeight: 600 }}>{nf(rem)}</td>

@@ -19,6 +19,7 @@ import { useNotification } from '../../layout/NotificationContext'
 import { formatMoney } from '../../utils/reportExport'
 import { todayLocalDate } from '../../utils/date'
 import { DateField } from '../../components/DateField'
+import { UnitText } from '../../hooks/useUnitLabel'
 
 /**
  * bkz. PROGRESS madde 138/139 - Merkezi Stok Fişi girişi MODAL DEĞİL, Yevmiye Fişi ekranıyla
@@ -640,7 +641,7 @@ export function StockVoucherFormPage() {
                           onChange={(e) => updateRow(i, { quantity: e.target.value })}
                         />
                       </td>
-                      <td>{product?.unit ?? '-'}</td>
+                      <td><UnitText code={product?.unit} fallback="-" /></td>
                       {costRelevant && (
                         <td>
                           <input

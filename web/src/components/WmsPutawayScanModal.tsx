@@ -3,6 +3,7 @@ import { apiClient } from '../api/client'
 import type { WmsInboundItem } from '../api/types'
 import { Modal } from './Modal'
 import { useNotification } from '../layout/NotificationContext'
+import { UnitText } from '../hooks/useUnitLabel'
 
 /** bkz. StockCountingScannerPage.tsx / WmsInboundProcessPage.tsx - AYNI Web Audio API bip senteziyle. */
 function playTone(frequency: number, durationSeconds: number) {
@@ -103,7 +104,7 @@ export function WmsPutawayScanModal({ item, onClose, onDone }: { item: WmsInboun
   return (
     <Modal title={`Yerleştir: ${item.productName ?? `#${item.productId}`}`} onClose={onClose}>
       <p className="form-hint" style={{ marginTop: 0 }}>
-        Beklenen ürün: <strong>{item.productName}</strong> ({item.unit ?? 'ADET'}) — kalan miktar: <strong>{item.acceptedQty}</strong>
+        Beklenen ürün: <strong>{item.productName}</strong> (<UnitText code={item.unit} fallback="ADET" />) — kalan miktar: <strong>{item.acceptedQty}</strong>
       </p>
 
       {!productConfirmed ? (

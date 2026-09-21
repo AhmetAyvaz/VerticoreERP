@@ -6,6 +6,7 @@ import type { WmsInboundHeader } from '../../api/types'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
+import { UnitText } from '../../hooks/useUnitLabel'
 
 /** bkz. PROGRESS madde 168 - lot/parti/seri/SKT takipli üründe bu bilgi kaynak belgede zaten
  * yoksa depo görevlisi burada, kabul miktarıyla birlikte girer (aksi halde `complete()`
@@ -228,7 +229,7 @@ export function WmsInboundProcessPage() {
               return (
                 <tr key={it.id}>
                   <td>{it.productName ?? `#${it.productId}`}</td>
-                  <td style={{ textAlign: 'center' }}>{it.unit ?? 'ADET'}</td>
+                  <td style={{ textAlign: 'center' }}><UnitText code={it.unit} fallback="ADET" /></td>
                   <td style={{ textAlign: 'center' }}>{it.expectedQty}</td>
                   <td style={{ textAlign: 'center' }}>
                     <input

@@ -8,6 +8,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { ReportActionsMenu } from '../../components/ReportActionsMenu'
 import { SummaryToggleButton } from '../../components/SummaryToggleButton'
 import { exportRowsAsCsv, formatMoney } from '../../utils/reportExport'
+import { useUnitLabel } from '../../hooks/useUnitLabel'
 
 /**
  * bkz. "STOK RAPORLARI UI/UX VE REFACTORING" + "UI/UX Standardizasyonu" madde D2 - Global UI
@@ -15,6 +16,7 @@ import { exportRowsAsCsv, formatMoney } from '../../utils/reportExport'
  * yok) + ortak `DataTable` (sütun-başlığı popover filtreleme).
  */
 export function CurrentStockStatusPage() {
+  const unitLabel = useUnitLabel()
   const [rows, setRows] = useState<CurrentStockStatusRow[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [categories, setCategories] = useState<Category[]>([])
@@ -68,7 +70,7 @@ export function CurrentStockStatusPage() {
       `anlik_stok_durumu_${new Date().toISOString().slice(0, 10)}.csv`,
       ['Stok Kodu', 'Ürün Adı', 'Birim', 'Depo', 'Fiziki Miktar', 'Rezerve', 'Kullanılabilir', 'Ort. Maliyet', 'Toplam Değer'],
       filteredRows.map((r) => [
-        r.stockCode ?? '', r.productName, r.unit ?? '', r.warehouseName ?? '',
+        r.stockCode ?? '', r.productName, unitLabel(r.unit), r.warehouseName ?? '',
         r.qtyPhysical, r.qtyReserved, r.qtyAvailable, r.costAvg, r.totalValue,
       ]),
     )

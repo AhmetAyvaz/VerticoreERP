@@ -7,6 +7,7 @@ import type { StockCounting, StockCountingLine, StockCountingParticipantItem } f
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { formatMoney } from '../../utils/reportExport'
+import { UnitText } from '../../hooks/useUnitLabel'
 
 type LineStatus = 'EKSIK' | 'FAZLA' | 'ESIT'
 
@@ -247,7 +248,7 @@ export function StockCountingDiffAnalysisPage() {
                       <tr key={it.productId}>
                         <td>{it.stockCode}</td>
                         <td>{it.productName}</td>
-                        <td style={{ textAlign: 'center' }}>{it.unit ?? 'ADET'}</td>
+                        <td style={{ textAlign: 'center' }}><UnitText code={it.unit} fallback="ADET" /></td>
                         <td style={{ textAlign: 'right' }}>{it.quantity}</td>
                       </tr>
                     ))}

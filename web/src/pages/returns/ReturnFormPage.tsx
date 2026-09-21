@@ -7,6 +7,7 @@ import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
 import { DateField } from '../../components/DateField'
 import { SerialSelectionModal, type SerialSlot, type SerialSelectionResult } from '../../components/SerialSelectionModal'
+import { UnitText } from '../../hooks/useUnitLabel'
 
 interface Line {
   productId: number
@@ -359,7 +360,7 @@ export function ReturnFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' 
                 return (
                   <tr key={line.productId}>
                     <td>
-                      {line.productName} <span className="form-hint">({line.unit})</span>
+                      {line.productName} <span className="form-hint">(<UnitText code={line.unit} />)</span>
                     </td>
                     <td>{line.soldQuantity}</td>
                     <td>{line.previouslyReturnedQuantity}</td>

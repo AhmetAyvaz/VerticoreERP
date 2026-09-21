@@ -6,6 +6,7 @@ import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { PageHeader } from '../../components/PageHeader'
 import { ReportActionsMenu } from '../../components/ReportActionsMenu'
 import { exportRowsAsCsv } from '../../utils/reportExport'
+import { UnitText } from '../../hooks/useUnitLabel'
 
 interface ConsignmentStockRow {
   productId: number
@@ -69,7 +70,7 @@ export function ConsignmentStockReportPage() {
       width: '150px',
       render: (r) => (
         <strong>
-          {r.qtyOnHand.toLocaleString('tr-TR', { maximumFractionDigits: 3 })} {r.unit ?? ''}
+          {r.qtyOnHand.toLocaleString('tr-TR', { maximumFractionDigits: 3 })} <UnitText code={r.unit} />
         </strong>
       ),
     },

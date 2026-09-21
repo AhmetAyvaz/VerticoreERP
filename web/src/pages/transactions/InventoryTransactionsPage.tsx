@@ -24,6 +24,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { ReportActionsMenu } from '../../components/ReportActionsMenu'
 import { SummaryToggleButton } from '../../components/SummaryToggleButton'
 import { exportRowsAsCsv, formatDateTR, formatMoney } from '../../utils/reportExport'
+import { UnitText } from '../../hooks/useUnitLabel'
 
 type Bucket = 'Giris' | 'Cikis' | 'Transfer' | 'SayimEksigi' | 'SayimFazlasi'
 
@@ -208,7 +209,7 @@ export function InventoryTransactionsPage() {
         const qty = signedQuantity(m, bucketOf(m))
         return (
           <span className={qty < 0 ? 'cell-danger' : undefined}>
-            {qty > 0 ? `+${qty}` : qty} {m.unit ?? ''}
+            {qty > 0 ? `+${qty}` : qty} <UnitText code={m.unit} />
           </span>
         )
       },

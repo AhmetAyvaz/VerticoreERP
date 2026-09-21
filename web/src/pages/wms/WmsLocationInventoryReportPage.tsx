@@ -4,6 +4,7 @@ import type { Warehouse } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { PageHeader } from '../../components/PageHeader'
 import { SearchableSelect } from '../../components/SearchableSelect'
+import { UnitText } from '../../hooks/useUnitLabel'
 
 interface LocationInventoryRow {
   warehouseId: number
@@ -46,7 +47,7 @@ export function WmsLocationInventoryReportPage() {
       width: '140px',
       render: (r) => (
         <span style={{ textAlign: 'right', display: 'block' }}>
-          {r.quantity} {r.unit ?? ''}
+          {r.quantity} <UnitText code={r.unit} />
         </span>
       ),
     },

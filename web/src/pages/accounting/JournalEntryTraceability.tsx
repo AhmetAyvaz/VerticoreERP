@@ -2,6 +2,7 @@ import { CornerDownRight, ExternalLink, FileText, NotebookPen, Truck, Undo2 } fr
 import { useEffect, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { CreditNote, DeliveryNote, Invoice, JournalEntry, PurchaseInvoice } from '../../api/types'
+import { UnitText } from '../../hooks/useUnitLabel'
 
 type InvoiceKind = 'SALES' | 'PURCHASE'
 
@@ -289,7 +290,7 @@ export function JournalEntryTraceability({ entry }: { entry: JournalEntry }) {
                       <tr key={i}>
                         <td>{item.productName ?? item.productId}</td>
                         <td>
-                          {item.quantity} {item.unit ?? ''}
+                          {item.quantity} <UnitText code={item.unit} />
                         </td>
                         <td>{money(item.unitPrice)}</td>
                         <td>{item.vatRate}%</td>
@@ -348,7 +349,7 @@ export function JournalEntryTraceability({ entry }: { entry: JournalEntry }) {
                           <tr key={i}>
                             <td>{item.productName ?? item.productId}</td>
                             <td>
-                              {item.quantity} {item.unit ?? ''}
+                              {item.quantity} <UnitText code={item.unit} />
                             </td>
                             <td>{item.notes ?? '-'}</td>
                           </tr>

@@ -7043,3 +7043,12 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       yalnızca lokasyon eklemeyi açar ve stokun bir lokasyonda bulunmasını gerektirir. Taslak irsaliye ONAYINDA değil
       OLUŞTURULDUĞUNDA (DELIVERY_NOTE_CREATED) listeye düşer. UYARI: canlıda ORDER + zemin işaretli depo varsa V222
       sonrası zemin gerçekten devreye girer (irsaliye stoğu artık hemen etkilemez, depo onayı bekler).
+
+- [x] **Birim sembolü gösterimi — salt-okunur ekranlar** — `hooks/useUnitLabel.tsx` (şirketin birimleri tek sefer
+      çekilip önbelleğe alınır; `UnitText` bileşeni + `useUnitLabel()`; Birim Tanımlama'da ekle/düzenle/sil sonrası
+      önbellek yenilenir; katalogda karşılığı olmayan kod aynen görünür). Ham `unit` kodu yerine sembol/ad gösteren
+      ekranlar: Lokasyon Stok Raporu, Mal Kabul işleme + Lokasyon Yerleştirme (liste/tarama), stok sayım (tarayıcı/
+      fark analizi), Konsinye stok raporu + mahsup, Stok Hareketleri, Stok Fişi formu, Anlık Stok Durumu (CSV),
+      İade formu, Yevmiye izlenebilirlik, İlişkili Belgeler çekmecesi, Belge Çağır, Satınalma Talebi çağırma.
+      DEĞİŞTİRİLMEDİ (değer hem gösterilip hem geri gönderildiği için): Teklif/Sipariş/Satınalma Talebi satırlarındaki
+      birim kutuları, fiyat listesi, POS, gelen e-Belge (GİB kodu).
