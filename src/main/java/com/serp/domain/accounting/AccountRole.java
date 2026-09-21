@@ -1,0 +1,106 @@
+package com.serp.domain.accounting;
+
+/**
+ * Muhasebe Hesap Tanımları (bkz. docs/muhasebe-hesap-tanimlari-tasarim.md) - yevmiye motorunda eskiden kodda
+ * SABİT yazılı olan her hesap bir ROL'e dönüştü. Rol kataloğu (ad/açıklama/grup) burada, hesap kodu ise
+ * şirket başına {@code accounting_account_roles} tablosunda tutulur. Rol tanımsızsa ilgili belge onayı
+ * engellenir; kod içi varsayılan YOKTUR. {@link #legacyDefault} yalnızca V224 migration'ının MEVCUT
+ * şirketlerde bugünkü fiili hesabı açık kayıt olarak yazması içindir (yeni şirkette roller boş başlar).
+ */
+public enum AccountRole {
+
+    // ── Stok ──
+    STOCK_OPENING_COUNTERPART("Stok", "Stok Açılış Karşı Hesabı",
+            "Stok Açılış fişinde alacak yazılan hesap (açılış stoğunun karşılığı, örn. sermaye).",
+            "Stok Açılış Fişi", "500.01"),
+    STOCK_SURPLUS_INCOME("Stok", "Sayım Fazlası Geliri",
+            "Sayım farkı (fazla) fişinde alacak yazılan olağandışı gelir hesabı.", "Stok Sayım Fazlası", "679.02"),
+    STOCK_SCRAP_EXPENSE("Stok", "Fire / Zayi Gideri",
+            "Fire, zayi, imha ve sayım eksiği fişlerinde borç yazılan gider hesabı.", "Stok Fire/Zayi Fişi", "689.05"),
+    STOCK_SCRAP_VAT_OFFSET("Stok", "Fire KDV Düzeltme (Hesaplanan KDV)",
+            "Fire/zayi fişinde KDV düzeltmesinin alacak yazıldığı hesaplanan KDV hesabı.", "Stok Fire/Zayi Fişi", "391.20"),
+
+    // ── Satış ──
+    SALES_CASH_ACCOUNT("Satış", "Peşin Satış Kasa Hesabı",
+            "Peşin (vadesiz) satış faturasında tahsilat karşılığı borç yazılan kasa hesabı.", "Satış Faturası", "100.01"),
+    SALES_RETURN_COGS_REVERSAL("Satış", "Satış İadesi - STMM Ters Hesabı",
+            "Satış iadesinde satılan malın maliyetinin geri alındığı (alacak) STMM hesabı.", "Satış İadesi", "621.01"),
+    PROMO_GIFT_COST("Satış", "Promosyon / Hediye Maliyeti",
+            "Kampanya hediye ürün maliyetinin borç yazıldığı hesap.", "Kampanya Hediyesi", "631.01"),
+    SPECIAL_TAX_OFFSET("Satış", "ÖTV Reklasifikasyon Karşı Hesabı",
+            "ÖTV'li satışta matrahtan ÖTV tutarının ayrıştırıldığı (borç) gelir hesabı.", "ÖTV / Konaklama Vergisi", "600.01"),
+    ACCOMMODATION_TAX_PAYABLE("Vergi", "Konaklama Vergisi (Ödenecek)",
+            "Konaklama vergisinin alacak yazıldığı ödenecek vergi hesabı.", "ÖTV / Konaklama Vergisi", "360.06"),
+
+    // ── Alış ──
+    PURCHASE_WITHHOLDING_VAT_PAYABLE("Alış", "Tevkifat KDV (Sorumlu Sıfatıyla Ödenecek)",
+            "Tevkifatlı alış faturasında sorumlu sıfatıyla ödenecek KDV'nin alacak yazıldığı hesap.", "Alış Faturası", "360.03"),
+
+    // ── Finans ──
+    FX_GAIN("Finans", "Kur Farkı Geliri", "Kur değerlemesinde oluşan kur farkı gelir hesabı.", "Kur Değerleme", "646.01"),
+    FX_LOSS("Finans", "Kur Farkı Gideri", "Kur değerlemesinde oluşan kur farkı gider hesabı.", "Kur Değerleme", "656.01"),
+    BANK_FEE_EXPENSE("Finans", "Banka Masrafı Gideri",
+            "Tahsilat/ödeme sırasında kesilen banka masrafının borç yazıldığı gider hesabı.", "Tahsilat / Ödeme", "770.03"),
+
+    // ── POS ──
+    POS_CASH("POS", "POS - Nakit Tahsilat", "POS fişinde nakit ödeme bacağının borç yazıldığı kasa hesabı.", "POS Fişi", "100.01"),
+    POS_CREDIT_CARD("POS", "POS - Kredi Kartı Tahsilat",
+            "POS fişinde kredi kartı bacağının borç yazıldığı hesap (POS alacakları).", "POS Fişi", "108.01"),
+    POS_MEAL_TICKET("POS", "POS - Yemek Çeki Tahsilat", "POS fişinde yemek çeki bacağının borç yazıldığı hesap.", "POS Fişi", "108.02"),
+    POS_GIFT_CARD("POS", "POS - Hediye Çeki Tahsilat", "POS fişinde hediye çeki bacağının borç yazıldığı hesap.", "POS Fişi", "108.03"),
+    POS_TRANSFER("POS", "POS - Havale Tahsilat", "POS fişinde havale bacağının borç yazıldığı banka hesabı.", "POS Fişi", "102.01"),
+
+    // ── İK ──
+    PAYROLL_EXPENSE("İK", "Personel Ücret Gideri", "Bordro tahakkukunda brüt ücretin borç yazıldığı gider hesabı.", "Bordro", "770.01"),
+    PAYROLL_NET_PAYABLE("İK", "Ödenecek Ücretler (Net)",
+            "Bordroda ve kıdem/ihbar tazminatında net ödenecek tutarın alacak yazıldığı hesap.", "Bordro / Tazminat", "335.01"),
+    PAYROLL_SGK_PAYABLE("İK", "Ödenecek SGK Kesintileri", "Bordroda SGK kesintilerinin alacak yazıldığı hesap.", "Bordro", "361.01"),
+    PAYROLL_TAX_PAYABLE("İK", "Ödenecek Vergi ve Fonlar (Bordro)",
+            "Bordroda ve tazminatta gelir/damga vergisi kesintilerinin alacak yazıldığı hesap.", "Bordro / Tazminat", "360.01"),
+    SEVERANCE_EXPENSE("İK", "Kıdem / İhbar Tazminatı Gideri", "Tazminat tahakkukunda borç yazılan gider hesabı.", "Tazminat", "770.10"),
+
+    // ── Serbest Meslek / Müstahsil ──
+    WITHHOLDING_GVK94_PAYABLE("Vergi", "Gelir Vergisi Stopajı (GVK 94)",
+            "Serbest meslek ve müstahsil makbuzunda stopajın alacak yazıldığı hesap.", "Serbest Meslek / Müstahsil Makbuzu", "360.09"),
+    SMM_EXPENSE("Serbest Meslek", "Serbest Meslek Gideri", "Serbest meslek makbuzunda net tutarın borç yazıldığı gider hesabı.",
+            "Serbest Meslek Makbuzu", "770.30"),
+    SMM_INPUT_VAT("Serbest Meslek", "İndirilecek KDV (SMM)", "Serbest meslek makbuzunda KDV'nin borç yazıldığı hesap.",
+            "Serbest Meslek Makbuzu", "191.20"),
+    MUSTAHSIL_STOCK("Serbest Meslek", "Müstahsil Alımı - Stok", "Müstahsil makbuzunda alımın borç yazıldığı stok hesabı.",
+            "Müstahsil Makbuzu", "153.01");
+
+    private final String group;
+    private final String title;
+    private final String description;
+    private final String usedIn;
+    private final String legacyDefault;
+
+    AccountRole(String group, String title, String description, String usedIn, String legacyDefault) {
+        this.group = group;
+        this.title = title;
+        this.description = description;
+        this.usedIn = usedIn;
+        this.legacyDefault = legacyDefault;
+    }
+
+    public String getGroup() {
+        return group;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public String getUsedIn() {
+        return usedIn;
+    }
+
+    /** Yalnızca V224 migration'ında (mevcut şirketler için bugünkü davranışı açık kayda çevirmek) kullanılır. */
+    public String getLegacyDefault() {
+        return legacyDefault;
+    }
+}

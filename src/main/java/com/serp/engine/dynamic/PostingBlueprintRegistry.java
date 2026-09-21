@@ -1,5 +1,6 @@
 package com.serp.engine.dynamic;
 
+import com.serp.domain.accounting.AccountRole;
 import com.serp.domain.accounting.AmountBasis;
 import com.serp.domain.accounting.PostingEventType;
 import com.serp.domain.accounting.PostingSide;
@@ -41,36 +42,36 @@ public class PostingBlueprintRegistry {
         // (VAT_TOTAL) - KDV 30/c düzeltmesi (yalnızca vatAdjustment=true VE vatTotal>0 iken devreye
         // girer, StockVoucherService zaten vatTotal'ı o durumda dolduruyor - bkz. appliesTo).
         blueprints.put(PostingEventType.STOCK_VOUCHER_SCRAP_APPROVED, List.of(
-                f.fixedAccount("689.05", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
+                f.role(AccountRole.STOCK_SCRAP_EXPENSE, PostingSide.DEBIT, AmountBasis.COST_TOTAL),
                 f.productSubAccount("153", PostingSide.CREDIT, AmountBasis.COST_TOTAL),
-                f.fixedAccount("689.05", PostingSide.DEBIT, AmountBasis.VAT_TOTAL),
-                f.fixedAccount("391.20", PostingSide.CREDIT, AmountBasis.VAT_TOTAL)));
+                f.role(AccountRole.STOCK_SCRAP_EXPENSE, PostingSide.DEBIT, AmountBasis.VAT_TOTAL),
+                f.role(AccountRole.STOCK_SCRAP_VAT_OFFSET, PostingSide.CREDIT, AmountBasis.VAT_TOTAL)));
 
         // bkz. V125 satır 91-98 (STOCK_VOUCHER_SCRAP_CANCELLED) - APPROVED'ın BİREBİR tersi.
         blueprints.put(PostingEventType.STOCK_VOUCHER_SCRAP_CANCELLED, List.of(
                 f.productSubAccount("153", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
-                f.fixedAccount("689.05", PostingSide.CREDIT, AmountBasis.COST_TOTAL),
-                f.fixedAccount("391.20", PostingSide.DEBIT, AmountBasis.VAT_TOTAL),
-                f.fixedAccount("689.05", PostingSide.CREDIT, AmountBasis.VAT_TOTAL)));
+                f.role(AccountRole.STOCK_SCRAP_EXPENSE, PostingSide.CREDIT, AmountBasis.COST_TOTAL),
+                f.role(AccountRole.STOCK_SCRAP_VAT_OFFSET, PostingSide.DEBIT, AmountBasis.VAT_TOTAL),
+                f.role(AccountRole.STOCK_SCRAP_EXPENSE, PostingSide.CREDIT, AmountBasis.VAT_TOTAL)));
 
         // bkz. V125 satır 106-111 (STOCK_VOUCHER_SURPLUS_APPROVED).
         blueprints.put(PostingEventType.STOCK_VOUCHER_SURPLUS_APPROVED, List.of(
                 f.productSubAccount("153", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
-                f.fixedAccount("679.02", PostingSide.CREDIT, AmountBasis.COST_TOTAL)));
+                f.role(AccountRole.STOCK_SURPLUS_INCOME, PostingSide.CREDIT, AmountBasis.COST_TOTAL)));
 
         // bkz. V125 satır 118-123 (STOCK_VOUCHER_SURPLUS_CANCELLED).
         blueprints.put(PostingEventType.STOCK_VOUCHER_SURPLUS_CANCELLED, List.of(
-                f.fixedAccount("679.02", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
+                f.role(AccountRole.STOCK_SURPLUS_INCOME, PostingSide.DEBIT, AmountBasis.COST_TOTAL),
                 f.productSubAccount("153", PostingSide.CREDIT, AmountBasis.COST_TOTAL)));
 
         // bkz. V125 satır 131-136 (STOCK_VOUCHER_OPENING_APPROVED).
         blueprints.put(PostingEventType.STOCK_VOUCHER_OPENING_APPROVED, List.of(
                 f.productSubAccount("153", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
-                f.fixedAccount("500.01", PostingSide.CREDIT, AmountBasis.COST_TOTAL)));
+                f.role(AccountRole.STOCK_OPENING_COUNTERPART, PostingSide.CREDIT, AmountBasis.COST_TOTAL)));
 
         // bkz. V125 satır 143-148 (STOCK_VOUCHER_OPENING_CANCELLED).
         blueprints.put(PostingEventType.STOCK_VOUCHER_OPENING_CANCELLED, List.of(
-                f.fixedAccount("500.01", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
+                f.role(AccountRole.STOCK_OPENING_COUNTERPART, PostingSide.DEBIT, AmountBasis.COST_TOTAL),
                 f.productSubAccount("153", PostingSide.CREDIT, AmountBasis.COST_TOTAL)));
 
         // bkz. V105__madde132_kur_farki_degerleme.sql - TEK olay tipi, KOŞULA (fx_result) göre
@@ -79,8 +80,8 @@ public class PostingBlueprintRegistry {
         // anda en fazla biri appliesTo=true döner (GAIN/LOSS birbirini dışlar).
         blueprints.put(PostingEventType.FX_REVALUATION_POSTED, List.of(
                 f.when("fx_result", "GAIN", f.extraFieldAccount("party_account_code", PostingSide.DEBIT, AmountBasis.GRAND_TOTAL)),
-                f.when("fx_result", "GAIN", f.fixedAccount("646.01", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL)),
-                f.when("fx_result", "LOSS", f.fixedAccount("656.01", PostingSide.DEBIT, AmountBasis.GRAND_TOTAL)),
+                f.when("fx_result", "GAIN", f.role(AccountRole.FX_GAIN, PostingSide.CREDIT, AmountBasis.GRAND_TOTAL)),
+                f.when("fx_result", "LOSS", f.role(AccountRole.FX_LOSS, PostingSide.DEBIT, AmountBasis.GRAND_TOTAL)),
                 f.when("fx_result", "LOSS", f.extraFieldAccount("party_account_code", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL))));
 
         // bkz. PROGRESS madde 114 bölüm 3 - Cari Bakiyeden Fatura Kapama: {PARTY_ACCOUNT} HEM
@@ -115,9 +116,9 @@ public class PostingBlueprintRegistry {
                 ctx -> ctx.getPreResolvedLines() == null || ctx.getPreResolvedLines().isEmpty();
         blueprints.put(PostingEventType.SEVERANCE_POSTED, List.of(
                 f.preResolvedLines(),
-                f.guardedBy(noPreResolvedLines, f.fixedAccount("770.10", PostingSide.DEBIT, AmountBasis.NET_TOTAL)),
-                f.guardedBy(noPreResolvedLines, f.fixedAccount("335.01", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL)),
-                f.guardedBy(noPreResolvedLines, f.fixedAccount("360.01", PostingSide.CREDIT, AmountBasis.COST_TOTAL))));
+                f.guardedBy(noPreResolvedLines, f.role(AccountRole.SEVERANCE_EXPENSE, PostingSide.DEBIT, AmountBasis.NET_TOTAL)),
+                f.guardedBy(noPreResolvedLines, f.role(AccountRole.PAYROLL_NET_PAYABLE, PostingSide.CREDIT, AmountBasis.GRAND_TOTAL)),
+                f.guardedBy(noPreResolvedLines, f.role(AccountRole.PAYROLL_TAX_PAYABLE, PostingSide.CREDIT, AmountBasis.COST_TOTAL))));
 
         // bkz. PROGRESS madde 131 (test.md CODE-04) - "Toplu Maaş Tahakkuk Fişi". NOT: bu blueprint
         // BİLİNÇLİ olarak (Faz 0'da eklenen açık isimli extraFields DEĞİL) bugünkü net/vat/grand/
@@ -128,31 +129,31 @@ public class PostingBlueprintRegistry {
         // doğardı, burada YOK); extraFields'e taşıma + eski alanların kaldırılması AYRI, sonraki
         // bir temizlik adımı (cutover sonrası) olarak bırakıldı.
         blueprints.put(PostingEventType.HR_PAYROLL_POSTED, List.of(
-                f.fixedAccount("770.01", PostingSide.DEBIT, AmountBasis.NET_TOTAL),
-                f.fixedAccount("335.01", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL),
-                f.fixedAccount("361.01", PostingSide.CREDIT, AmountBasis.VAT_TOTAL),
-                f.fixedAccount("360.01", PostingSide.CREDIT, AmountBasis.COST_TOTAL)));
+                f.role(AccountRole.PAYROLL_EXPENSE, PostingSide.DEBIT, AmountBasis.NET_TOTAL),
+                f.role(AccountRole.PAYROLL_NET_PAYABLE, PostingSide.CREDIT, AmountBasis.GRAND_TOTAL),
+                f.role(AccountRole.PAYROLL_SGK_PAYABLE, PostingSide.CREDIT, AmountBasis.VAT_TOTAL),
+                f.role(AccountRole.PAYROLL_TAX_PAYABLE, PostingSide.CREDIT, AmountBasis.COST_TOTAL)));
 
         // bkz. PROGRESS madde 140 - e-Müstahsil Makbuzu (GVK 94, KDV'siz).
         blueprints.put(PostingEventType.PROFESSIONAL_RECEIPT_MUSTAHSIL_POSTED, List.of(
-                f.fixedAccount("153.01", PostingSide.DEBIT, AmountBasis.NET_TOTAL),
-                f.fixedAccount("360.09", PostingSide.CREDIT, AmountBasis.COST_TOTAL),
+                f.role(AccountRole.MUSTAHSIL_STOCK, PostingSide.DEBIT, AmountBasis.NET_TOTAL),
+                f.role(AccountRole.WITHHOLDING_GVK94_PAYABLE, PostingSide.CREDIT, AmountBasis.COST_TOTAL),
                 f.extraFieldAccount("selected_account_code", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL)));
         blueprints.put(PostingEventType.PROFESSIONAL_RECEIPT_MUSTAHSIL_CANCELLED, List.of(
-                f.fixedAccount("153.01", PostingSide.CREDIT, AmountBasis.NET_TOTAL),
-                f.fixedAccount("360.09", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
+                f.role(AccountRole.MUSTAHSIL_STOCK, PostingSide.CREDIT, AmountBasis.NET_TOTAL),
+                f.role(AccountRole.WITHHOLDING_GVK94_PAYABLE, PostingSide.DEBIT, AmountBasis.COST_TOTAL),
                 f.extraFieldAccount("selected_account_code", PostingSide.DEBIT, AmountBasis.GRAND_TOTAL)));
 
         // bkz. PROGRESS madde 140 - e-Serbest Meslek Makbuzu (e-SMM).
         blueprints.put(PostingEventType.PROFESSIONAL_RECEIPT_SMM_POSTED, List.of(
-                f.fixedAccount("770.30", PostingSide.DEBIT, AmountBasis.NET_TOTAL),
-                f.fixedAccount("191.20", PostingSide.DEBIT, AmountBasis.VAT_TOTAL),
-                f.fixedAccount("360.09", PostingSide.CREDIT, AmountBasis.COST_TOTAL),
+                f.role(AccountRole.SMM_EXPENSE, PostingSide.DEBIT, AmountBasis.NET_TOTAL),
+                f.role(AccountRole.SMM_INPUT_VAT, PostingSide.DEBIT, AmountBasis.VAT_TOTAL),
+                f.role(AccountRole.WITHHOLDING_GVK94_PAYABLE, PostingSide.CREDIT, AmountBasis.COST_TOTAL),
                 f.extraFieldAccount("selected_account_code", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL)));
         blueprints.put(PostingEventType.PROFESSIONAL_RECEIPT_SMM_CANCELLED, List.of(
-                f.fixedAccount("770.30", PostingSide.CREDIT, AmountBasis.NET_TOTAL),
-                f.fixedAccount("191.20", PostingSide.CREDIT, AmountBasis.VAT_TOTAL),
-                f.fixedAccount("360.09", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
+                f.role(AccountRole.SMM_EXPENSE, PostingSide.CREDIT, AmountBasis.NET_TOTAL),
+                f.role(AccountRole.SMM_INPUT_VAT, PostingSide.CREDIT, AmountBasis.VAT_TOTAL),
+                f.role(AccountRole.WITHHOLDING_GVK94_PAYABLE, PostingSide.DEBIT, AmountBasis.COST_TOTAL),
                 f.extraFieldAccount("selected_account_code", PostingSide.DEBIT, AmountBasis.GRAND_TOTAL)));
 
         registerSalesInvoiceFamily(f);
@@ -253,12 +254,12 @@ public class PostingBlueprintRegistry {
                 f.guardedBy(guardKomisyonluPosOdeme, f.token("{SELECTED_CASH_ACCOUNT}", PostingSide.CREDIT, AmountBasis.NET_CASH_AMOUNT)),
 
                 f.guardedBy(guardMasrafliOdeme, f.token("{PARTY_ACCOUNT}", PostingSide.DEBIT, AmountBasis.GROSS_AMOUNT)),
-                f.guardedBy(guardMasrafliOdeme, f.fixedAccount("770.03", PostingSide.DEBIT, AmountBasis.BANK_FEE_AMOUNT)),
+                f.guardedBy(guardMasrafliOdeme, f.role(AccountRole.BANK_FEE_EXPENSE, PostingSide.DEBIT, AmountBasis.BANK_FEE_AMOUNT)),
                 f.guardedBy(guardMasrafliOdeme, f.token("{BANK_FEE_VAT_ACCOUNT}", PostingSide.DEBIT, AmountBasis.BANK_FEE_VAT_AMOUNT)),
                 f.guardedBy(guardMasrafliOdeme, f.token("{SELECTED_CASH_ACCOUNT}", PostingSide.CREDIT, AmountBasis.NET_CASH_AMOUNT)),
 
                 f.guardedBy(guardMasrafliTahsilat, f.token("{SELECTED_CASH_ACCOUNT}", PostingSide.DEBIT, AmountBasis.NET_CASH_AMOUNT)),
-                f.guardedBy(guardMasrafliTahsilat, f.fixedAccount("770.03", PostingSide.DEBIT, AmountBasis.BANK_FEE_AMOUNT)),
+                f.guardedBy(guardMasrafliTahsilat, f.role(AccountRole.BANK_FEE_EXPENSE, PostingSide.DEBIT, AmountBasis.BANK_FEE_AMOUNT)),
                 f.guardedBy(guardMasrafliTahsilat, f.token("{BANK_FEE_VAT_ACCOUNT}", PostingSide.DEBIT, AmountBasis.BANK_FEE_VAT_AMOUNT)),
                 f.guardedBy(guardMasrafliTahsilat, f.token("{PARTY_ACCOUNT}", PostingSide.CREDIT, AmountBasis.GROSS_AMOUNT)),
 
@@ -302,7 +303,7 @@ public class PostingBlueprintRegistry {
                 f.guardedBy(guardTevkifatliVadeli, f.productSubAccount("600", PostingSide.CREDIT, AmountBasis.NET_TOTAL)),
                 f.guardedBy(guardTevkifatliVadeli, f.vatSubAccount("391", PostingSide.CREDIT, AmountBasis.VAT_MINUS_WITHHOLDING)),
 
-                f.guardedBy(guardTevkifatliPesin, f.token("100.01", PostingSide.DEBIT, AmountBasis.GRAND_MINUS_WITHHOLDING)),
+                f.guardedBy(guardTevkifatliPesin, f.role(AccountRole.SALES_CASH_ACCOUNT, PostingSide.DEBIT, AmountBasis.GRAND_MINUS_WITHHOLDING)),
                 f.guardedBy(guardTevkifatliPesin, f.productSubAccount("600", PostingSide.CREDIT, AmountBasis.NET_TOTAL)),
                 f.guardedBy(guardTevkifatliPesin, f.vatSubAccount("391", PostingSide.CREDIT, AmountBasis.VAT_MINUS_WITHHOLDING)),
 
@@ -313,7 +314,7 @@ public class PostingBlueprintRegistry {
                 f.guardedBy(guardVadeli, f.productSubAccount("600", PostingSide.CREDIT, AmountBasis.NET_TOTAL)),
                 f.guardedBy(guardVadeli, f.vatSubAccount("391", PostingSide.CREDIT, AmountBasis.VAT_TOTAL)),
 
-                f.guardedBy(guardPesin, f.token("100.01", PostingSide.DEBIT, AmountBasis.GRAND_TOTAL)),
+                f.guardedBy(guardPesin, f.role(AccountRole.SALES_CASH_ACCOUNT, PostingSide.DEBIT, AmountBasis.GRAND_TOTAL)),
                 f.guardedBy(guardPesin, f.productSubAccount("600", PostingSide.CREDIT, AmountBasis.NET_TOTAL)),
                 f.guardedBy(guardPesin, f.vatSubAccount("391", PostingSide.CREDIT, AmountBasis.VAT_TOTAL))));
 
@@ -329,7 +330,7 @@ public class PostingBlueprintRegistry {
 
                 f.guardedBy(cancelPesin, f.productSubAccount("600", PostingSide.DEBIT, AmountBasis.NET_TOTAL)),
                 f.guardedBy(cancelPesin, f.vatSubAccount("391", PostingSide.DEBIT, AmountBasis.VAT_TOTAL)),
-                f.guardedBy(cancelPesin, f.token("100.01", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL))));
+                f.guardedBy(cancelPesin, f.role(AccountRole.SALES_CASH_ACCOUNT, PostingSide.CREDIT, AmountBasis.GRAND_TOTAL))));
 
         // bkz. Satış İadesi - koşulsuz, TEK şablon (KDV+STMM ters kaydı birlikte).
         blueprints.put(PostingEventType.SALES_RETURN_APPROVED, List.of(
@@ -337,7 +338,7 @@ public class PostingBlueprintRegistry {
                 f.vatSubAccount("391", PostingSide.DEBIT, AmountBasis.VAT_TOTAL),
                 f.token("{PARTY_OVERRIDE_ACCOUNT_120}", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL),
                 f.vatSubAccount("153", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
-                f.fixedAccount("621.01", PostingSide.CREDIT, AmountBasis.COST_TOTAL)));
+                f.role(AccountRole.SALES_RETURN_COGS_REVERSAL, PostingSide.CREDIT, AmountBasis.COST_TOTAL)));
 
         registerPurchaseInvoiceFamily(f);
     }
@@ -351,7 +352,7 @@ public class PostingBlueprintRegistry {
                 f.guardedBy(withholding, f.productSubAccount("153", PostingSide.DEBIT, AmountBasis.NET_TOTAL)),
                 f.guardedBy(withholding, f.vatSubAccount("191", PostingSide.DEBIT, AmountBasis.VAT_TOTAL)),
                 f.guardedBy(withholding, f.token("{PARTY_OVERRIDE_ACCOUNT_320}", PostingSide.CREDIT, AmountBasis.GRAND_MINUS_WITHHOLDING)),
-                f.guardedBy(withholding, f.fixedAccount("360.03", PostingSide.CREDIT, AmountBasis.WITHHOLDING_VAT_TOTAL)),
+                f.guardedBy(withholding, f.role(AccountRole.PURCHASE_WITHHOLDING_VAT_PAYABLE, PostingSide.CREDIT, AmountBasis.WITHHOLDING_VAT_TOTAL)),
 
                 f.guardedBy(withholding.negate(), f.productSubAccount("153", PostingSide.DEBIT, AmountBasis.NET_TOTAL)),
                 f.guardedBy(withholding.negate(), f.vatSubAccount("191", PostingSide.DEBIT, AmountBasis.VAT_TOTAL)),
@@ -378,16 +379,16 @@ public class PostingBlueprintRegistry {
      * DIŞLAYICI (PosReceiptService HER bileşen için AYRI, tek-bacaklı bir postOrWarn çağrısı
      * yapıyor - bkz. madde 133 FAZ B - tek context'te en fazla BİR yöntem olur). */
     private void registerPosReceiptFamily(PostingComponentFactory f) {
-        Map<String, String> accountByMethod = Map.of(
-                "NAKIT", "100.01",
-                "KREDI_KARTI", "108.01",
-                "YEMEK_CEKI", "108.02",
-                "HEDIYE_CEKI", "108.03",
-                "HAVALE", "102.01");
+        Map<String, AccountRole> accountByMethod = Map.of(
+                "NAKIT", AccountRole.POS_CASH,
+                "KREDI_KARTI", AccountRole.POS_CREDIT_CARD,
+                "YEMEK_CEKI", AccountRole.POS_MEAL_TICKET,
+                "HEDIYE_CEKI", AccountRole.POS_GIFT_CARD,
+                "HAVALE", AccountRole.POS_TRANSFER);
         List<PostingComponent> components = new java.util.ArrayList<>();
-        accountByMethod.forEach((method, account) -> {
+        accountByMethod.forEach((method, role) -> {
             Predicate<PostingContext> guard = ctx -> method.equals(ctx.getField("pos_leg_method"));
-            components.add(f.guardedBy(guard, f.fixedAccount(account, PostingSide.DEBIT, AmountBasis.GRAND_TOTAL)));
+            components.add(f.guardedBy(guard, f.role(role, PostingSide.DEBIT, AmountBasis.GRAND_TOTAL)));
             components.add(f.guardedBy(guard, f.token("{PARTY_OVERRIDE_ACCOUNT_120}", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL)));
         });
         blueprints.put(PostingEventType.POS_RECEIPT_POSTED, List.copyOf(components));
@@ -405,20 +406,20 @@ public class PostingBlueprintRegistry {
         // bkz. madde 143 FAZ 4 - kampanya hediyesi, madde 235'in kapsamı DIŞINDA bırakılmıştı
         // (631/153, ürün-kategori override'ı YOK, hâlâ {VAT_SUBACCOUNT_153} kullanıyor).
         blueprints.put(PostingEventType.PROMO_GIFT_COGS_POSTED, List.of(
-                f.fixedAccount("631.01", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
+                f.role(AccountRole.PROMO_GIFT_COST, PostingSide.DEBIT, AmountBasis.COST_TOTAL),
                 f.vatSubAccount("153", PostingSide.CREDIT, AmountBasis.COST_TOTAL)));
         blueprints.put(PostingEventType.PROMO_GIFT_COGS_CANCELLED, List.of(
                 f.vatSubAccount("153", PostingSide.DEBIT, AmountBasis.COST_TOTAL),
-                f.fixedAccount("631.01", PostingSide.CREDIT, AmountBasis.COST_TOTAL)));
+                f.role(AccountRole.PROMO_GIFT_COST, PostingSide.CREDIT, AmountBasis.COST_TOTAL)));
 
         blueprints.put(PostingEventType.SPECIAL_TAX_POSTED, List.of(
-                f.fixedAccount("600.01", PostingSide.DEBIT, AmountBasis.GRAND_TOTAL),
+                f.role(AccountRole.SPECIAL_TAX_OFFSET, PostingSide.DEBIT, AmountBasis.GRAND_TOTAL),
                 f.specialTaxSubAccount("360", PostingSide.CREDIT, AmountBasis.SPECIAL_TAX_TOTAL),
-                f.fixedAccount("360.06", PostingSide.CREDIT, AmountBasis.ACCOMMODATION_TAX_TOTAL)));
+                f.role(AccountRole.ACCOMMODATION_TAX_PAYABLE, PostingSide.CREDIT, AmountBasis.ACCOMMODATION_TAX_TOTAL)));
         blueprints.put(PostingEventType.SPECIAL_TAX_CANCELLED, List.of(
                 f.specialTaxSubAccount("360", PostingSide.DEBIT, AmountBasis.SPECIAL_TAX_TOTAL),
-                f.fixedAccount("360.06", PostingSide.DEBIT, AmountBasis.ACCOMMODATION_TAX_TOTAL),
-                f.fixedAccount("600.01", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL)));
+                f.role(AccountRole.ACCOMMODATION_TAX_PAYABLE, PostingSide.DEBIT, AmountBasis.ACCOMMODATION_TAX_TOTAL),
+                f.role(AccountRole.SPECIAL_TAX_OFFSET, PostingSide.CREDIT, AmountBasis.GRAND_TOTAL)));
     }
 
     /** {@code null} = bu olay tipi henüz yeni motora taşınmadı, çağıran eski motora düşmeli. */

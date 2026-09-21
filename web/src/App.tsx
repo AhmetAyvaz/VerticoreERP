@@ -128,6 +128,7 @@ import { PaymentTypesPage } from './pages/accounting/setup/PaymentTypesPage'
 import { SpecialTaxDefinitionListPage } from './pages/accounting/SpecialTaxDefinitionListPage'
 import { AccountMappingRuleListPage } from './pages/accounting/AccountMappingRuleListPage'
 import { ProductAccountMappingsPage } from './pages/accounting/ProductAccountMappingsPage'
+import { AccountRolesPage } from './pages/accounting/AccountRolesPage'
 import { TaxAccountMappingsPage } from './pages/accounting/TaxAccountMappingsPage'
 import { CashBankAccountMappingsPage } from './pages/accounting/CashBankAccountMappingsPage'
 import { NumeratorListPage } from './pages/settings/NumeratorListPage'
@@ -523,6 +524,7 @@ function App() {
           <Route path="accounting/setup/cash-bank-account-mappings" element={<CashBankAccountMappingsPage />} />
           {/* bkz. PROGRESS madde 235 - "Stok Hesap Bağlantısı" (Ürün/Ürün Kategorisi × 600/621/153). */}
           <Route path="accounting/setup/product-account-mappings" element={<ProductAccountMappingsPage />} />
+          <Route path="accounting/setup/account-roles" element={<AccountRolesPage />} />
           <Route path="settings/numerators" element={<NumeratorListPage />} />
           <Route path="settings/workflows" element={<WorkflowSettingsPage />} />
           {/* bkz. "POS TERMİNALİ, SICAK SATIŞ FİŞLERİ VE GÜN SONU (Z-RAPORU) MİMARİSİ" master

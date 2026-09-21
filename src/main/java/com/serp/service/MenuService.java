@@ -340,6 +340,7 @@ public class MenuService {
             // düzenler (CashBankAccountController'daki AYNI alan/uç, kartla senkron).
             MenuEntryDefinition.always("/accounting/setup/cash-bank-account-mappings", "Banka/Kasa Hesap Bağlantısı", "ACCOUNTING"),
             // bkz. PROGRESS madde 235 - aynı desen, Ürün/Ürün Kategorisi × 600/621/153.
+            MenuEntryDefinition.always("/accounting/setup/account-roles", "Muhasebe Hesap Tanımları", "ACCOUNTING"),
             MenuEntryDefinition.always("/accounting/setup/product-account-mappings", "Stok Hesap Bağlantısı", "ACCOUNTING"),
             // bkz. PROGRESS madde 238 - aynı desen, Personel/Departman/Şirket Geneli × 15 bordro
             // hesap rolü (kullanıcı 2026-09-18'de İK > Kurulum'dan buraya taşınmasını istedi).

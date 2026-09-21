@@ -1,5 +1,6 @@
 package com.serp.engine.dynamic;
 
+import com.serp.domain.accounting.AccountRole;
 import com.serp.domain.accounting.AmountBasis;
 import com.serp.domain.accounting.PostingSide;
 import com.serp.engine.PostingContext;
@@ -12,6 +13,8 @@ import com.serp.engine.dynamic.component.ExtraFieldAccountComponent;
 import com.serp.engine.dynamic.component.FixedAccountComponent;
 import com.serp.engine.dynamic.component.GuardedComponent;
 import com.serp.engine.dynamic.component.PreResolvedLinesComponent;
+import com.serp.engine.dynamic.component.RoleAccountComponent;
+import com.serp.service.AccountRoleService;
 import com.serp.engine.dynamic.component.ProductSubAccountComponent;
 import com.serp.engine.dynamic.component.RoutedAccountComponent;
 import com.serp.engine.dynamic.component.TokenAccountComponent;
@@ -35,18 +38,26 @@ public class PostingComponentFactory {
     private final VatRateAccountRouter vatRateAccountRouter;
     private final SpecialTaxAccountRouter specialTaxAccountRouter;
     private final AccountCodeResolver accountCodeResolver;
+    private final AccountRoleService accountRoleService;
 
     public PostingComponentFactory(
             AmountBasisResolver amountBasisResolver,
             ProductAccountRouter productAccountRouter,
             VatRateAccountRouter vatRateAccountRouter,
             SpecialTaxAccountRouter specialTaxAccountRouter,
-            AccountCodeResolver accountCodeResolver) {
+            AccountCodeResolver accountCodeResolver,
+            AccountRoleService accountRoleService) {
+        this.accountRoleService = accountRoleService;
         this.amountBasisResolver = amountBasisResolver;
         this.productAccountRouter = productAccountRouter;
         this.vatRateAccountRouter = vatRateAccountRouter;
         this.specialTaxAccountRouter = specialTaxAccountRouter;
         this.accountCodeResolver = accountCodeResolver;
+    }
+
+    /** Muhasebe Hesap Tanımları - hesabı şirketin rol atamasından çözen satır (tanımsızsa belge onayı engellenir). */
+    public PostingComponent role(AccountRole role, PostingSide side, AmountBasis basis) {
+        return new RoleAccountComponent(role, side, basis, amountBasisResolver, accountRoleService);
     }
 
     /** bkz. FixedAccountComponent - literal TDHP kodlu satır (ör. 689.05, 679.02, 500.01). */

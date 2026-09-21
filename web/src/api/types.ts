@@ -3055,3 +3055,16 @@ export interface WmsOutboundHeader {
   relatedDocumentType?: string
   relatedDocumentId?: number
 }
+
+/** Muhasebe Hesap Tanımları: yevmiye motorunun bir "rolü" ve şirketin atadığı hesap (bkz. AccountRolesPage). */
+export interface AccountRole {
+  roleKey: string
+  group: string
+  title: string
+  description: string
+  usedIn: string
+  /** null = TANIMSIZ. */
+  accountCode?: string | null
+  accountName?: string | null
+  accountMissingInChart?: boolean
+}

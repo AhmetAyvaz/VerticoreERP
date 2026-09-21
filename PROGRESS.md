@@ -7064,3 +7064,13 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       fixture'lar için `LenientAccountingStrictnessTestConfig` formül-fallback'i açar; engelleme
       `ProductAccountStrictnessIntegrationTest` (7) ile GERÇEK politikayla doğrulanır. Excel aktarımı/diğer yollarla
       açılan ürünler bağlantı tanımlanana kadar hesap gerektiren belgede engellenir.
+
+- [x] **Muhasebe Hesap Tanımları — Aşama 2a (rol altyapısı + ekran)** — Yevmiye motorunda kodda sabit yazılı 27 hesap
+      (500.01, 679.02, 689.05, 391.20, 621.01, 631.01, 600.01, 360.xx, 646.01/656.01, 770.xx, 335/361.01, 191.20,
+      153.01, POS 100.01/108.xx/102.01, peşin satış 100.01...) `AccountRole` rolüne dönüştü; hesap kodu
+      `accounting_account_roles` (V224) tablosunda şirket başına tutulur, `PostingBlueprintRegistry` artık
+      `f.role(...)` kullanır. Rol tanımsızsa belge onayı "Muhasebe Hesap Tanımları'nda '<rol>' tanımlı değil"
+      hatasıyla ENGELLENİR (kod içi varsayılan yok); YENİ şirkette roller boş başlar (Tek Düzen doldur düğmesi yok),
+      mevcut şirketlerde V224 bugünkü hesabı açık kayıt olarak yazar. Ekran: Muhasebe > Kurulum > Muhasebe Hesap
+      Tanımları (ilerleme rozeti, Tümü/Tanımsız/Tanımlı filtresi, gruplu kartlar, aranabilir hesap seçici, "yalnızca
+      sonraki fişleri etkiler" uyarısı). API: `/api/accounting/account-roles`. Test: `AccountRoleIntegrationTest`.

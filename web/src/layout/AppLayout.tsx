@@ -246,6 +246,7 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/accounting/setup/cash-bank-account-mappings': Landmark,
   // bkz. PROGRESS madde 235 - "Stok Hesap Bağlantısı".
   '/accounting/setup/product-account-mappings': Boxes,
+  '/accounting/setup/account-roles': ListChecks,
   // bkz. PROGRESS madde 238 - "Personel Hesap Bağlantısı" (İK > Kurulum'dan taşındı).
   '/accounting/setup/payroll-account-mappings': Users,
   // bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 1 - eski "Sistem Kurulumu" (ve
@@ -402,6 +403,7 @@ const IMPLEMENTED_ROUTES = new Set([
   '/accounting/setup/tax-account-mappings',
   '/accounting/setup/cash-bank-account-mappings',
   // bkz. PROGRESS madde 235 - "Stok Hesap Bağlantısı" (Ürün/Ürün Kategorisi × 600/621/153).
+  '/accounting/setup/account-roles',
   '/accounting/setup/product-account-mappings',
   // bkz. PROGRESS madde 238 - "Personel Hesap Bağlantısı" (İK > Kurulum'dan taşındı).
   '/accounting/setup/payroll-account-mappings',
