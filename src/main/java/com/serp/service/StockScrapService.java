@@ -29,11 +29,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class StockScrapService {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.AccountRoleService accountRoleService;
+
     // bkz. test.md HC-01 - hesap kodlari V137 ile system_parameters'a tasindi; asagidakiler
     // parametre yoksa kullanilan (onceki davranisla ayni) varsayilanlardir.
-    private static final String DEFAULT_EXPENSE_ACCOUNT = "689.05";
-    private static final String DEFAULT_STOCK_ACCOUNT = "153.01";
-    private static final String DEFAULT_VAT_ACCOUNT = "391.20";
 
     private final StockScrapRepository repository;
     private final StockScrapItemRepository itemRepository;
@@ -114,9 +114,9 @@ public class StockScrapService {
                     companyId, doc.getWarehouseId(), it.getProductId(), it.getQuantity().negate());
         }
 
-        String expenseAccount = systemParameterService.getString(companyId, "INV_SCRAP_EXPENSE_ACCOUNT", DEFAULT_EXPENSE_ACCOUNT);
-        String stockAccount = systemParameterService.getString(companyId, "INV_SCRAP_STOCK_ACCOUNT", DEFAULT_STOCK_ACCOUNT);
-        String vatAccount = systemParameterService.getString(companyId, "INV_SCRAP_VAT_ACCOUNT", DEFAULT_VAT_ACCOUNT);
+        String expenseAccount = accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.STOCK_SCRAP_EXPENSE);
+        String stockAccount = accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.STOCK_SCRAP_STOCK);
+        String vatAccount = accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.STOCK_SCRAP_VAT_OFFSET);
 
         List<Line> lines = new ArrayList<>();
         lines.add(Line.debit(expenseAccount, totalCost));

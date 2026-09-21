@@ -39,6 +39,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PricingAccountingBridge {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.AccountRoleService accountRoleService;
+
     private final JournalEntryRepository journalEntryRepository;
     private final SystemParameterService systemParameterService;
 
@@ -71,8 +74,8 @@ public class PricingAccountingBridge {
             return; // iskontosuz belge - dokunma
         }
 
-        String discountAccount = systemParameterService
-                .getString(invoice.getCompanyId(), "ACCOUNTING_SALES_DISCOUNT_ACCOUNT", "611.01");
+        String discountAccount = accountRoleService.require(
+                invoice.getCompanyId(), com.serp.domain.accounting.AccountRole.SALES_DISCOUNT);
         PostingSide discountSide = salesSide == PostingSide.CREDIT ? PostingSide.DEBIT : PostingSide.CREDIT;
 
         // 600.xx: matrah -> brüt (KDV oranına göre, mevcut satırı büyüterek ya da yeni satır ekleyerek)

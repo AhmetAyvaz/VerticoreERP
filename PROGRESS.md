@@ -7086,3 +7086,13 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       rol/bağlantı değişse de orijinal ve ters kayıt aynı hesaplara düşer (e-Defter/mizan tutarlılığı); satış faturası
       iptalinde aynalanan ters kayda iskonto reklasifikasyonu ikinci kez uygulanmaz. Testler:
       `PartyAndVatAccountStrictnessIntegrationTest` (4, gerçek politika), `AccountRoleIntegrationTest` (5, iptal aynası dahil).
+
+- [x] **Muhasebe Hesap Tanımları — Aşama 3 (servis içi sabitler)** — Blueprint dışında sistem-parametresi veya kod içi sabit
+      varsayılanla çalışan hesaplar da role taşındı (V227; mevcut şirketlerde parametre özelleştirilmişse O değer, değilse
+      eski varsayılan açık kayıt olarak yazılır): Duran Varlık satış/yeniden değerleme (679.03/689.03/522.01/100.01),
+      Çek/Senet portföyü (101.01/121.01/103.01/321.01; cari hesap artık cari bağlantısından), Senet Reeskontu (122.01/657.01/
+      322.01/647.01), Yemek Çeki (653.02/191.20/108.02), eski Fire/Zayi akışı (153.01 + fire gider/KDV rolleri), Kur farkı
+      (ödeme FX_GAIN/FX_LOSS), kuruş yuvarlama (ROUNDING_GAIN/LOSS - yalnızca gereken yön tanımlı olmalı), satış iskontosu
+      (611.01). Toplam 46 rol. KAPSAM DIŞI BIRAKILANLAR (bilinçli, ayrı karar): dönem sonu/yıl sonu kapanış fişleri
+      (632/771/690/590/591 - Tek Düzen yasal kapanış yapısı), KDV/ÖTV beyanname raporlarının hesap tanımları (rapor, yevmiye
+      değil), satış iskontosu reklasifikasyonundaki 600.<oran> formülü, KDV kırılımı hiç yokken `.01` güvenlik yolu.

@@ -31,6 +31,9 @@ import org.springframework.stereotype.Service;
 @Service
 public class DynamicPostingEngine {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.AccountRoleService accountRoleService;
+
     private static final BigDecimal ROUNDING_TOLERANCE = new BigDecimal("1.00");
 
     private final PostingBlueprintRegistry blueprintRegistry;
@@ -65,8 +68,10 @@ public class DynamicPostingEngine {
         if (diff.compareTo(BigDecimal.ZERO) == 0 || diff.abs().compareTo(ROUNDING_TOLERANCE) > 0) {
             return lines;
         }
-        String gainAccount = systemParameterService.getString(context.getCompanyId(), "FIN_ROUNDING_GAIN_ACCOUNT", "679.01");
-        String lossAccount = systemParameterService.getString(context.getCompanyId(), "FIN_ROUNDING_LOSS_ACCOUNT", "689.01");
+        String gainAccount = diff.signum() > 0
+                ? accountRoleService.require(context.getCompanyId(), com.serp.domain.accounting.AccountRole.ROUNDING_GAIN) : null;
+        String lossAccount = diff.signum() < 0
+                ? accountRoleService.require(context.getCompanyId(), com.serp.domain.accounting.AccountRole.ROUNDING_LOSS) : null;
         List<ResolvedPostingLine> withBalance = new ArrayList<>(lines);
         if (diff.compareTo(BigDecimal.ZERO) > 0) {
             // Borç fazla -> ALACAK tarafına "Diğer Olağandışı Gelir" satırı eklenerek dengelenir.

@@ -62,6 +62,12 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/finance/checks")
 public class CheckNoteController {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.AccountRoleService accountRoleService;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.AccountMappingResolverService accountMappingResolverService;
+
     private final CheckNoteRepository checkNoteRepository;
     private final CashBankAccountRepository cashBankAccountRepository;
     private final CustomerRepository customerRepository;
@@ -178,7 +184,9 @@ public class CheckNoteController {
     private void postAcceptance(CheckNote checkNote) {
         Long companyId = checkNote.getCompanyId();
         String instrumentAccount = resolveInstrumentAccountCode(companyId, checkNote.getInstrumentType(), checkNote.getDirection());
-        String partyAccount = partyAccountCode(checkNote.getPartyType());
+        // Cari hesabı: cari-özel > cari grubu bağlantısı (tanımsızsa çözümleyici belge işlemini engeller).
+        String partyAccount = accountMappingResolverService.resolveOverride(
+                companyId, checkNote.getPartyType(), checkNote.getPartyId(), partyAccountCode(checkNote.getPartyType()));
         // bkz. test.md FIN-02 - dövizli çek/senette TL karşılığı (native amount DEĞİL) postalanır.
         BigDecimal tlAmount = tlAmount(checkNote);
         List<Line> lines = checkNote.getDirection() == CheckDirection.ALINAN
@@ -204,15 +212,11 @@ public class CheckNoteController {
      * yönetilebilir (`FIN_*_ACCOUNT` parametreleri), enstrüman tipine (ÇEK/SENET) göre DOĞRU
      * hesap seçilir (eskiden her ikisi de yanlışlıkla "101.01"e - Alınan Çekler - postalanıyordu). */
     private String resolveInstrumentAccountCode(Long companyId, InstrumentType instrumentType, CheckDirection direction) {
-        String paramKey = switch (direction) {
-            case ALINAN -> instrumentType == InstrumentType.SENET ? "FIN_SENET_ALINAN_ACCOUNT" : "FIN_CEK_ALINAN_ACCOUNT";
-            case VERILEN -> instrumentType == InstrumentType.SENET ? "FIN_SENET_VERILEN_ACCOUNT" : "FIN_CEK_VERILEN_ACCOUNT";
-        };
-        String fallback = switch (direction) {
-            case ALINAN -> instrumentType == InstrumentType.SENET ? "121.01" : "101.01";
-            case VERILEN -> instrumentType == InstrumentType.SENET ? "321.01" : "103.01";
-        };
-        return systemParameterService.getString(companyId, paramKey, fallback);
+        boolean senet = instrumentType == InstrumentType.SENET;
+        com.serp.domain.accounting.AccountRole role = direction == CheckDirection.ALINAN
+                ? (senet ? com.serp.domain.accounting.AccountRole.NOTE_RECEIVED_PORTFOLIO : com.serp.domain.accounting.AccountRole.CHECK_RECEIVED_PORTFOLIO)
+                : (senet ? com.serp.domain.accounting.AccountRole.NOTE_ISSUED_PAYABLE : com.serp.domain.accounting.AccountRole.CHECK_ISSUED_PAYABLE);
+        return accountRoleService.require(companyId, role);
     }
 
     private static String partyAccountCode(PartyType partyType) {

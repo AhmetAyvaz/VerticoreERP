@@ -1,6 +1,6 @@
 # Muhasebe Hesap Tanımları — Envanter ve Tasarım Önerisi
 
-> Durum: **TASARIM (kod yazılmadı).** Kullanıcı talebi: "Muhasebeye ilişkin tanımlanması gereken ne varsa,
+> Durum: **UYGULANDI (Aşama 1-3, bkz. PROGRESS.md; kapsam dışı kalanlar PROGRESS notunda).** Kullanıcı talebi: "Muhasebeye ilişkin tanımlanması gereken ne varsa,
 > tanımlanmamışsa engelle; varsayılan veya hardcode bir yapı istemiyorum." Bu belge bugünkü durumu çıkarır,
 > hedef yapıyı ve aşamaları önerir. Onay sonrası aşama aşama uygulanır.
 

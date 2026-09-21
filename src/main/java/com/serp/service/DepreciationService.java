@@ -33,6 +33,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class DepreciationService {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.AccountRoleService accountRoleService;
+
     private final FixedAssetRepository assetRepository;
     private final DepreciationScheduleRepository scheduleRepository;
     private final com.serp.repository.JournalEntryRepository journalEntryRepository;
@@ -44,10 +47,6 @@ public class DepreciationService {
 
     // bkz. test.md HC-04 - hesap kodlari V137 ile system_parameters'a tasindi; asagidakiler
     // parametre yoksa kullanilan (onceki davranisla ayni) varsayilanlardir.
-    private static final String DEFAULT_DISPOSAL_GAIN_ACCOUNT = "679.03";
-    private static final String DEFAULT_DISPOSAL_LOSS_ACCOUNT = "689.03";
-    private static final String DEFAULT_REVALUATION_FUND_ACCOUNT = "522.01";
-    private static final String DEFAULT_DISPOSAL_COLLECTION_ACCOUNT = "100.01";
 
     public DepreciationService(FixedAssetRepository assetRepository, DepreciationScheduleRepository scheduleRepository,
             com.serp.repository.JournalEntryRepository journalEntryRepository,
@@ -277,7 +276,7 @@ public class DepreciationService {
         BigDecimal cash = nz(proceeds).max(BigDecimal.ZERO);
         BigDecimal gainLoss = cash.subtract(netBook); // + kâr, - zarar
         String collAcc = (collectionAccount == null || collectionAccount.isBlank())
-                ? systemParameterService.getString(companyId, "ASSET_DISPOSAL_DEFAULT_COLLECTION_ACCOUNT", DEFAULT_DISPOSAL_COLLECTION_ACCOUNT)
+                ? accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.ASSET_DISPOSAL_COLLECTION)
                 : collectionAccount.trim();
 
         java.util.List<JournalEntryLine> lines = new java.util.ArrayList<>();
@@ -289,10 +288,10 @@ public class DepreciationService {
         }
         lines.add(jline(a.getAssetAccount(), cost, false, "Varlık maliyeti çıkışı"));
         if (gainLoss.signum() > 0) {
-            lines.add(jline(systemParameterService.getString(companyId, "ASSET_DISPOSAL_GAIN_ACCOUNT", DEFAULT_DISPOSAL_GAIN_ACCOUNT),
+            lines.add(jline(accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.ASSET_DISPOSAL_GAIN),
                     gainLoss, false, "Sabit kıymet satış kârı"));
         } else if (gainLoss.signum() < 0) {
-            lines.add(jline(systemParameterService.getString(companyId, "ASSET_DISPOSAL_LOSS_ACCOUNT", DEFAULT_DISPOSAL_LOSS_ACCOUNT),
+            lines.add(jline(accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.ASSET_DISPOSAL_LOSS),
                     gainLoss.negate(), true, "Sabit kıymet satış zararı"));
         }
         JournalEntry entry = buildManualEntry(companyId, d, userId,
@@ -328,7 +327,7 @@ public class DepreciationService {
         if (accumIncrease.signum() > 0) {
             lines.add(jline(a.getAccumDeprAccount(), accumIncrease, false, "Yeniden değerleme - birikmiş amortisman artışı"));
         }
-        lines.add(jline(systemParameterService.getString(companyId, "ASSET_REVALUATION_FUND_ACCOUNT", DEFAULT_REVALUATION_FUND_ACCOUNT),
+        lines.add(jline(accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.ASSET_REVALUATION_FUND),
                 equityIncrease, false, "MDV yeniden değerleme artışı"));
         JournalEntry entry = buildManualEntry(companyId, d, userId,
                 "VUK Mük.298 Yeniden Değerleme - " + a.getAssetCode() + " (%" + ratePercent + ")", lines,

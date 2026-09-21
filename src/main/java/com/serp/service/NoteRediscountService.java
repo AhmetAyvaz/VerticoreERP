@@ -37,10 +37,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class NoteRediscountService {
 
-    private static final String RECEIVABLE_CONTRA = "122.01";
-    private static final String RECEIVABLE_EXPENSE = "657.01";
-    private static final String PAYABLE_CONTRA = "322.01";
-    private static final String PAYABLE_INCOME = "647.01";
+    @org.springframework.beans.factory.annotation.Autowired
+    private AccountRoleService accountRoleService;
+
 
     private final NoteRediscountRunRepository runRepository;
     private final NoteRediscountLineRepository lineRepository;
@@ -172,18 +171,22 @@ public class NoteRediscountService {
         Long firstId = null;
         LocalDate date = reverse ? run.getValuationDate().plusDays(1) : run.getValuationDate();
         PostingEventType event = reverse ? PostingEventType.NOTE_REDISCOUNT_REVERSED : PostingEventType.NOTE_REDISCOUNT_POSTED;
+        String receivableContra = accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.NOTE_RECEIVABLE_REDISCOUNT_CONTRA);
+        String receivableExpense = accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.NOTE_RECEIVABLE_REDISCOUNT_EXPENSE);
+        String payableContra = accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.NOTE_PAYABLE_REDISCOUNT_CONTRA);
+        String payableIncome = accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.NOTE_PAYABLE_REDISCOUNT_INCOME);
         if (receivable.signum() > 0) {
             List<Line> lines = reverse
-                    ? List.of(Line.debit(RECEIVABLE_CONTRA, receivable), Line.credit(RECEIVABLE_EXPENSE, receivable))
-                    : List.of(Line.debit(RECEIVABLE_EXPENSE, receivable), Line.credit(RECEIVABLE_CONTRA, receivable));
+                    ? List.of(Line.debit(receivableContra, receivable), Line.credit(receivableExpense, receivable))
+                    : List.of(Line.debit(receivableExpense, receivable), Line.credit(receivableContra, receivable));
             JournalEntry e = financeJournalPostingService.post(companyId, date, event, run.getId(),
                     (reverse ? "İptal - " : "") + "Alacak Senetleri Reeskontu " + run.getValuationDate(), userId, lines);
             firstId = e.getId();
         }
         if (payable.signum() > 0) {
             List<Line> lines = reverse
-                    ? List.of(Line.debit(PAYABLE_INCOME, payable), Line.credit(PAYABLE_CONTRA, payable))
-                    : List.of(Line.debit(PAYABLE_CONTRA, payable), Line.credit(PAYABLE_INCOME, payable));
+                    ? List.of(Line.debit(payableIncome, payable), Line.credit(payableContra, payable))
+                    : List.of(Line.debit(payableContra, payable), Line.credit(payableIncome, payable));
             JournalEntry e = financeJournalPostingService.post(companyId, date, event, run.getId(),
                     (reverse ? "İptal - " : "") + "Borç Senetleri Reeskontu " + run.getValuationDate(), userId, lines);
             if (firstId == null) {

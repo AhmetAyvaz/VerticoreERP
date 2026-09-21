@@ -33,6 +33,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class MealTicketReconciliationService {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private AccountRoleService accountRoleService;
+
     private final MealTicketProviderRepository providerRepository;
     private final MealTicketSettlementRepository settlementRepository;
     private final PosReceiptPaymentRepository posReceiptPaymentRepository;
@@ -139,8 +142,8 @@ public class MealTicketReconciliationService {
                 .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
         BigDecimal net = gross.subtract(commission).subtract(commissionVat);
 
-        String expenseAcc = systemParameterService.getString(companyId, "MEAL_TICKET_COMMISSION_EXPENSE_ACCOUNT", "653.02");
-        String vatAcc = systemParameterService.getString(companyId, "MEAL_TICKET_COMMISSION_VAT_ACCOUNT", "191.20");
+        String expenseAcc = accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.MEAL_TICKET_COMMISSION_EXPENSE);
+        String vatAcc = accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.MEAL_TICKET_COMMISSION_VAT);
 
         MealTicketSettlement s = new MealTicketSettlement();
         s.setCompanyId(companyId);
@@ -189,8 +192,8 @@ public class MealTicketReconciliationService {
             throw new BusinessRuleViolationException("Yalnızca AKTARILMIŞ bir mutabakat geri alınabilir");
         }
         MealTicketProvider p = loadProvider(companyId, s.getProviderId());
-        String expenseAcc = systemParameterService.getString(companyId, "MEAL_TICKET_COMMISSION_EXPENSE_ACCOUNT", "653.02");
-        String vatAcc = systemParameterService.getString(companyId, "MEAL_TICKET_COMMISSION_VAT_ACCOUNT", "191.20");
+        String expenseAcc = accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.MEAL_TICKET_COMMISSION_EXPENSE);
+        String vatAcc = accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.MEAL_TICKET_COMMISSION_VAT);
 
         java.util.ArrayList<Line> lines = new java.util.ArrayList<>();
         lines.add(Line.debit(p.getReceivableAccount(), s.getGrossAmount()));
@@ -233,7 +236,7 @@ public class MealTicketReconciliationService {
     /** bkz. test.md HC-05 - firma alacak hesabi belirtilmezse kullanilan varsayilan;
      * MEAL_TICKET_RECEIVABLE_ACCOUNT parametresinden (V137), yoksa 108.02. */
     private String defaultReceivableAccount(Long companyId) {
-        return systemParameterService.getString(companyId, "MEAL_TICKET_RECEIVABLE_ACCOUNT", "108.02");
+        return accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.MEAL_TICKET_RECEIVABLE);
     }
 
     public record Preview(Long providerId, String providerName, int paymentCount,

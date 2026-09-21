@@ -67,7 +67,50 @@ public enum AccountRole {
     SMM_INPUT_VAT("Serbest Meslek", "İndirilecek KDV (SMM)", "Serbest meslek makbuzunda KDV'nin borç yazıldığı hesap.",
             "Serbest Meslek Makbuzu", "191.20"),
     MUSTAHSIL_STOCK("Serbest Meslek", "Müstahsil Alımı - Stok", "Müstahsil makbuzunda alımın borç yazıldığı stok hesabı.",
-            "Müstahsil Makbuzu", "153.01");
+            "Müstahsil Makbuzu", "153.01"),
+
+    // ── Duran Varlık ──
+    ASSET_DISPOSAL_COLLECTION("Duran Varlık", "Varlık Satışı - Tahsilat Hesabı",
+            "Duran varlık satışında tahsilatın borç yazıldığı varsayılan kasa/banka hesabı.", "Duran Varlık Satışı", "100.01"),
+    ASSET_DISPOSAL_GAIN("Duran Varlık", "Varlık Satış Karı", "Duran varlık satışında oluşan karın alacak yazıldığı hesap.",
+            "Duran Varlık Satışı", "679.03"),
+    ASSET_DISPOSAL_LOSS("Duran Varlık", "Varlık Satış Zararı", "Duran varlık satışında oluşan zararın borç yazıldığı hesap.",
+            "Duran Varlık Satışı", "689.03"),
+    ASSET_REVALUATION_FUND("Duran Varlık", "Yeniden Değerleme Fonu", "Duran varlık yeniden değerlemesinde artışın yazıldığı fon hesabı.",
+            "Duran Varlık Yeniden Değerleme", "522.01"),
+
+    // ── Çek / Senet ──
+    CHECK_RECEIVED_PORTFOLIO("Çek / Senet", "Alınan Çekler", "Alınan çek portföyünün borç yazıldığı hesap.", "Çek / Senet", "101.01"),
+    NOTE_RECEIVED_PORTFOLIO("Çek / Senet", "Alacak Senetleri", "Alınan senet portföyünün borç yazıldığı hesap.", "Çek / Senet", "121.01"),
+    CHECK_ISSUED_PAYABLE("Çek / Senet", "Verilen Çekler ve Ödeme Emirleri", "Verilen çek borcunun alacak yazıldığı hesap.",
+            "Çek / Senet", "103.01"),
+    NOTE_ISSUED_PAYABLE("Çek / Senet", "Borç Senetleri", "Verilen senet borcunun alacak yazıldığı hesap.", "Çek / Senet", "321.01"),
+    NOTE_RECEIVABLE_REDISCOUNT_CONTRA("Çek / Senet", "Alacak Senetleri Reeskontu (Karşılık)",
+            "Alacak senedi reeskontunda karşılık (−) hesabı.", "Senet Reeskontu", "122.01"),
+    NOTE_RECEIVABLE_REDISCOUNT_EXPENSE("Çek / Senet", "Reeskont Faiz Gideri",
+            "Alacak senedi reeskontunda faiz gideri hesabı.", "Senet Reeskontu", "657.01"),
+    NOTE_PAYABLE_REDISCOUNT_CONTRA("Çek / Senet", "Borç Senetleri Reeskontu (Karşılık)",
+            "Borç senedi reeskontunda karşılık (−) hesabı.", "Senet Reeskontu", "322.01"),
+    NOTE_PAYABLE_REDISCOUNT_INCOME("Çek / Senet", "Reeskont Faiz Geliri",
+            "Borç senedi reeskontunda faiz geliri hesabı.", "Senet Reeskontu", "647.01"),
+
+    // ── Yemek Çeki ──
+    MEAL_TICKET_COMMISSION_EXPENSE("Yemek Çeki", "Yemek Çeki Komisyon Gideri",
+            "Yemek çeki mutabakatında komisyonun borç yazıldığı gider hesabı.", "Yemek Çeki Mutabakatı", "653.02"),
+    MEAL_TICKET_COMMISSION_VAT("Yemek Çeki", "Yemek Çeki Komisyon KDV'si",
+            "Yemek çeki komisyonunun KDV'sinin borç yazıldığı indirilecek KDV hesabı.", "Yemek Çeki Mutabakatı", "191.20"),
+    MEAL_TICKET_RECEIVABLE("Yemek Çeki", "Yemek Çeki Alacakları",
+            "Yemek çeki alacağının izlendiği hesap (mutabakatta alacak yazılır).", "Yemek Çeki Mutabakatı", "108.02"),
+
+    // ── Stok (eski Fire/Zayi akışı) / Yuvarlama / Satış İskontosu ──
+    STOCK_SCRAP_STOCK("Stok", "Fire / Zayi - Stok Çıkış Hesabı",
+            "Eski Fire/Zayi akışında stoğun alacak yazıldığı hesap.", "Fire / Zayi (Stok Hurda)", "153.01"),
+    ROUNDING_GAIN("Finans", "Kuruş Yuvarlama Geliri", "Yevmiyedeki kuruş farkı fazlasının yazıldığı olağandışı gelir hesabı.",
+            "Tüm otomatik fişler", "679.01"),
+    ROUNDING_LOSS("Finans", "Kuruş Yuvarlama Gideri", "Yevmiyedeki kuruş farkı eksiğinin yazıldığı olağandışı gider hesabı.",
+            "Tüm otomatik fişler", "689.01"),
+    SALES_DISCOUNT("Satış", "Satış İskontoları", "Satış faturasındaki iskontonun borç yazıldığı hesap (611).",
+            "Satış Faturası", "611.01");
 
     private final String group;
     private final String title;

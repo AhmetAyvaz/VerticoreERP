@@ -40,6 +40,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class FinanceJournalPostingService {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.AccountRoleService accountRoleService;
+
     /** bkz. sinif yorumu - kurus yuvarlama toleransi; bunun USTUNDEKI bir dengesizlik
      * gercek bir hesaplama hatasidir, sessizce "yuvarlama farki" olarak yutulmaz. */
     private static final BigDecimal ROUNDING_TOLERANCE = new BigDecimal("1.00");
@@ -143,8 +146,10 @@ public class FinanceJournalPostingService {
                     "Fis dengesiz (kurus yuvarlamasinin cok otesinde bir fark): borc=" + debitTotal + " alacak=" + creditTotal);
         }
         // bkz. test.md HC-03 - hesap kodlari V137 ile parametrik (FIN_ROUNDING_GAIN/LOSS_ACCOUNT).
-        String gainAccount = systemParameterService.getString(companyId, "FIN_ROUNDING_GAIN_ACCOUNT", "679.01");
-        String lossAccount = systemParameterService.getString(companyId, "FIN_ROUNDING_LOSS_ACCOUNT", "689.01");
+        String gainAccount = diff.signum() > 0
+                ? accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.ROUNDING_GAIN) : null;
+        String lossAccount = diff.signum() < 0
+                ? accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.ROUNDING_LOSS) : null;
         List<Line> withBalance = new ArrayList<>(lines);
         if (diff.compareTo(BigDecimal.ZERO) > 0) {
             // Borc fazla -> ALACAK tarafina bir "Diger Olagandisi Gelir" satiri eklenerek dengelenir.

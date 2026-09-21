@@ -24,6 +24,7 @@ class Madde133DepreciationTest {
 
     private static final Long COMPANY = 1L;
 
+    @Autowired AccountRoleService accountRoleService;
     @Autowired DepreciationService depreciationService;
     @Autowired com.serp.repository.JournalEntryRepository journalEntryRepository;
     @Autowired com.serp.repository.SystemParameterRepository systemParameterRepository;
@@ -81,8 +82,9 @@ class Madde133DepreciationTest {
     /** bkz. test.md HC-04 - elden çıkarma kâr hesabı artık parametrik (ASSET_DISPOSAL_GAIN_ACCOUNT).
      * Hesap planını özelleştiren müşteri kendi kodunu kullanabilir. */
     @Test
-    void dispose_usesParametricGainAccount_notHardcoded679_03() {
-        setParam("ASSET_DISPOSAL_GAIN_ACCOUNT", "679.99");
+    void dispose_usesRoleGainAccount_notHardcoded679_03() {
+        // Muhasebe Hesap Tanımları: kâr hesabı artık "Varlık Satış Karı" rolünden gelir (679.02 hesap planında var).
+        accountRoleService.assign(COMPANY, "ASSET_DISPOSAL_GAIN", "679.02", 1L);
         FixedAsset a = depreciationService.save(COMPANY, 1L, asset("STRAIGHT_LINE", "10000", 5));
 
         // net defter değeri 10000; 15000'e sat → 5000 kâr.
@@ -93,7 +95,7 @@ class Madde133DepreciationTest {
                 .filter(e -> e.getSourceEvent() == com.serp.domain.accounting.PostingEventType.ASSET_DISPOSAL_POSTED
                         && a.getId().equals(e.getSourceDocumentId()))
                 .findFirst().orElseThrow();
-        assertThat(entry.getLines()).anyMatch(l -> l.getAccountCode().equals("679.99") && l.getCredit().signum() > 0);
+        assertThat(entry.getLines()).anyMatch(l -> l.getAccountCode().equals("679.02") && l.getCredit().signum() > 0);
         assertThat(entry.getLines()).noneMatch(l -> l.getAccountCode().equals("679.03"));
         assertThat(disposed.getStatus()).isEqualTo("DISPOSED");
     }

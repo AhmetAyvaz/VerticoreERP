@@ -32,6 +32,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class FxRevaluationService {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private AccountRoleService accountRoleService;
+
     // bkz. test.md HC-02 - hesap kodlari V137 ile system_parameters'a tasindi; asagidakiler
     // parametre yoksa kullanilan (onceki davranisla ayni) varsayilanlardir.
     private static final String DEFAULT_AR_ACCOUNT = "120.01";
@@ -184,13 +187,10 @@ public class FxRevaluationService {
     private String instrumentAccount(Long companyId, com.serp.domain.finance.InstrumentType type,
             com.serp.domain.finance.CheckDirection direction) {
         boolean senet = type == com.serp.domain.finance.InstrumentType.SENET;
-        String key = direction == com.serp.domain.finance.CheckDirection.ALINAN
-                ? (senet ? "FIN_SENET_ALINAN_ACCOUNT" : "FIN_CEK_ALINAN_ACCOUNT")
-                : (senet ? "FIN_SENET_VERILEN_ACCOUNT" : "FIN_CEK_VERILEN_ACCOUNT");
-        String fallback = direction == com.serp.domain.finance.CheckDirection.ALINAN
-                ? (senet ? "121.01" : "101.01")
-                : (senet ? "321.01" : "103.01");
-        return systemParameterService.getString(companyId, key, fallback);
+        com.serp.domain.accounting.AccountRole role = direction == com.serp.domain.finance.CheckDirection.ALINAN
+                ? (senet ? com.serp.domain.accounting.AccountRole.NOTE_RECEIVED_PORTFOLIO : com.serp.domain.accounting.AccountRole.CHECK_RECEIVED_PORTFOLIO)
+                : (senet ? com.serp.domain.accounting.AccountRole.NOTE_ISSUED_PAYABLE : com.serp.domain.accounting.AccountRole.CHECK_ISSUED_PAYABLE);
+        return accountRoleService.require(companyId, role);
     }
 
     private FxRevaluationLine buildLine(Long companyId, String scope, Long refId, String label, String account,

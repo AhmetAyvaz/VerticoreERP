@@ -59,6 +59,9 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/finance/payments")
 public class PaymentController {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.AccountRoleService accountRoleService;
+
     private static final String SCREEN_KEY = "finance.transactions.form";
 
     private final PaymentRepository paymentRepository;
@@ -637,8 +640,8 @@ public class PaymentController {
         // ekrandan değiştirilemiyordu) - madde 227/231'deki {PARTY_ACCOUNT} düzeltmesiyle AYNI
         // şekle sahip bir gedikti. Artık sistem parametresi (Sistem Kontrol Paneli > Muhasebe).
         fxLine.setAccountCode(gain
-                ? systemParameterService.getString(companyId, "FX_PAYMENT_GAIN_ACCOUNT", "646.01")
-                : systemParameterService.getString(companyId, "FX_PAYMENT_LOSS_ACCOUNT", "656.01"));
+                ? accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.FX_GAIN)
+                : accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.FX_LOSS));
         if (gain) {
             fxLine.setCredit(absDifference);
         } else {
