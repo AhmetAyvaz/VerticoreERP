@@ -435,7 +435,9 @@ public class SalesInvoiceController {
         invoice.setOrderNumber(request.getOrderNumber());
         invoice.setContractNumber(request.getContractNumber());
         invoice.setBillingAddressId(request.getBillingAddressId());
-        invoice.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
+        var currencyItem = masterDataLinkResolver.resolve(companyId, "CURRENCY", request.getCurrencyId(), request.getCurrency());
+        invoice.setCurrency(currencyItem != null ? com.serp.service.MasterDataLinkResolver.textOf(currencyItem) : (request.getCurrency() == null ? "TRY" : request.getCurrency()));
+        invoice.setCurrencyId(currencyItem != null ? currencyItem.getId() : null);
         invoice.setNotes(request.getNotes());
 
         // ── bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-046/096/107], [TC-FIYAT-002]) ──

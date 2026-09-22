@@ -73,6 +73,8 @@ public class InvoiceDto {
     private String contractNumber;
     private Long billingAddressId;
     private String currency;
+    /** Para Birimi id bağlantısı (master_data_items.id). İstekte gönderilirse `currency` bundan türetilir. */
+    private Long currencyId;
     private String notes;
     /** Yalnizca istek (request) alani - kalici degil. bkz. SalesInvoiceController "Nihai Tuketici". */
     private Boolean retailCustomer;

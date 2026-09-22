@@ -42,6 +42,8 @@ public class PurchaseInvoiceDto {
     private String orderNumber;
     private String contractNumber;
     private String currency;
+    /** Para Birimi id bağlantısı (master_data_items.id). İstekte gönderilirse `currency` bundan türetilir. */
+    private Long currencyId;
     /** bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm D - fatura tarihindeki kur
      * snapshot'ı (currency TRY ise null); yalnızca gösterim/raporlar için, salt-okunur. */
     private BigDecimal exchangeRate;

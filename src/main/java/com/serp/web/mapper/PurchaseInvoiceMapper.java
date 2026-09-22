@@ -47,6 +47,7 @@ public class PurchaseInvoiceMapper {
         dto.setOrderNumber(invoice.getOrderNumber());
         dto.setContractNumber(invoice.getContractNumber());
         dto.setCurrency(invoice.getCurrency());
+        dto.setCurrencyId(invoice.getCurrencyId());
         dto.setExchangeRate(invoice.getExchangeRate());
         dto.setNotes(invoice.getNotes());
         dto.setPaymentStatus(invoice.getPaymentStatus());

@@ -174,6 +174,10 @@ public class Invoice {
     @Column(length = 3)
     private String currency = "TRY";
 
+    /** Para Birimi bağlantısı (master_data_items.id, CURRENCY). `currency` teknik anahtarı olarak KALIR. */
+    @Column(name = "currency_id")
+    private Long currencyId;
+
     @Column(columnDefinition = "TEXT")
     private String notes;
 

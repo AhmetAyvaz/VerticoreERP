@@ -81,6 +81,8 @@ export interface Customer {
   isActive?: boolean
   /** bkz. PROGRESS.md madde 36 (V16) - Gelismis DataGrid finansal/operasyonel kolonlari. */
   currency?: string
+  /** bkz. V230 - master_data_items(CURRENCY).id, id KULLANICI UI'INDA GOSTERILMEZ (sadece kod/ad). */
+  currencyId?: number
   paymentTermDays?: number
   /** bkz. GÖREV bölüm 1-2 (V20) - eski serbest-metin `customerGroup` yerine gercek PartyGroup FK'i. */
   customerGroupId?: number
@@ -275,6 +277,8 @@ export interface Product {
   maxStockLevel?: number
   defaultWarehouseId?: number
   currency?: string
+  /** bkz. V230 - master_data_items(CURRENCY).id, id KULLANICI UI'INDA GOSTERILMEZ (sadece kod/ad). */
+  currencyId?: number
   secondaryUnit?: string
   /** Ürün kartı Muhasebe Hesap Bağlantısı (Stok Hesap Bağlantısı vitrini): 153 / 600 / 621. */
   stockAccountCode?: string
@@ -680,6 +684,8 @@ export interface Supplier {
   isActive?: boolean
   /** bkz. PROGRESS.md madde 36 (V16) - Gelismis DataGrid finansal/satin alma kolonlari. */
   currency?: string
+  /** bkz. V230 - master_data_items(CURRENCY).id, id KULLANICI UI'INDA GOSTERILMEZ (sadece kod/ad). */
+  currencyId?: number
   paymentTermDays?: number
   specialCode?: string
   /** bkz. GÖREV bölüm 1-2 (V20) - eski serbest-metin `supplierCategory` yerine gercek PartyGroup FK'i. */
@@ -1110,6 +1116,8 @@ export interface CashBankAccount {
   accountName: string
   accountType?: 'KASA' | 'BANKA' | 'POS'
   currency?: string
+  /** bkz. V230 - master_data_items(CURRENCY).id, id KULLANICI UI'INDA GOSTERILMEZ (sadece kod/ad). */
+  currencyId?: number
   bankName?: string
   branchNo?: string
   accountNo?: string
@@ -1395,6 +1403,8 @@ export interface Invoice {
   billingAddressId?: number
   /** bkz. PROGRESS.md madde 39 - fatura Para Birimi + e-Faturada gorunecek Not/Aciklama. */
   currency?: string
+  /** bkz. V230 - master_data_items(CURRENCY).id, id KULLANICI UI'INDA GOSTERILMEZ (sadece kod/ad). */
+  currencyId?: number
   notes?: string
   /** bkz. GÖREV bölüm 3/4 (madde 48) - "📄 Faturalaştır" akışı; yalnızca istek alanı, kalıcı değil. */
   sourceDeliveryNoteIds?: number[]
@@ -1525,6 +1535,8 @@ export interface PurchaseInvoice {
   orderNumber?: string
   contractNumber?: string
   currency?: string
+  /** bkz. V230 - master_data_items(CURRENCY).id, id KULLANICI UI'INDA GOSTERILMEZ (sadece kod/ad). */
+  currencyId?: number
   notes?: string
   /** bkz. GÖREV bölüm 3/4 (madde 48) - InvoiceDto.sourceDeliveryNoteIds ile AYNI. */
   sourceDeliveryNoteIds?: number[]

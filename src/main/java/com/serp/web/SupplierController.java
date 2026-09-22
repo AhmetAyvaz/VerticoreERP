@@ -159,6 +159,7 @@ public class SupplierController {
                 ? request.getSupplierCode()
                 : documentNumberGenerator.generate(companyId, NumeratorObjectType.SUPPLIER_CODE, "PURCH_SUPP_AUTO_CODE_FORMAT", "TED", "SUPPLIER_CODE");
         resolveTaxOfficeTextFromId(request, companyId);
+        resolveCurrencyTextFromId(request, companyId);
         fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, toFieldValues(request, supplierCode));
         partyTaxNumberUniquenessService.assertSupplierTaxNumberUnique(companyId, request.getTaxNumber(), null);
         requireAccountCode(request);
@@ -175,7 +176,9 @@ public class SupplierController {
         // sunucu tarafinda yeniden hesaplanir (bkz. EfaturaMukellefiyetLookupService, PROGRESS madde 32).
         supplier.setIsEfaturaUser(efaturaMukellefiyetLookupService.isEfaturaMukellefi(request.getTaxNumber()));
         supplier.setIban(request.getIban());
-        supplier.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
+        var currencyItem = masterDataLinkResolver.resolve(companyId, "CURRENCY", request.getCurrencyId(), request.getCurrency());
+        supplier.setCurrency(currencyItem != null ? com.serp.service.MasterDataLinkResolver.textOf(currencyItem) : (request.getCurrency() == null ? "TRY" : request.getCurrency()));
+        supplier.setCurrencyId(currencyItem != null ? currencyItem.getId() : null);
         supplier.setPaymentTermDays(request.getPaymentTermDays());
         supplier.setSpecialCode(request.getSpecialCode());
         supplier.setSupplierGroupId(resolveSupplierGroupId(companyId, request.getSupplierGroupId()));
@@ -224,6 +227,7 @@ public class SupplierController {
                 .findById(id)
                 .map(supplier -> {
                     resolveTaxOfficeTextFromId(request, companyId);
+                    resolveCurrencyTextFromId(request, companyId);
                     fieldDefinitionValidationService.validateUpdate(
                             companyId, SCREEN_KEY, toFieldValues(request, supplier.getSupplierCode()));
                     partyTaxNumberUniquenessService.assertSupplierTaxNumberUnique(companyId, request.getTaxNumber(), id);
@@ -235,7 +239,9 @@ public class SupplierController {
                     supplier.setPhone(request.getPhone());
                     supplier.setIsEfaturaUser(efaturaMukellefiyetLookupService.isEfaturaMukellefi(request.getTaxNumber()));
                     supplier.setIban(request.getIban());
-                    supplier.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
+                    var currencyItem = masterDataLinkResolver.resolve(companyId, "CURRENCY", request.getCurrencyId(), request.getCurrency());
+                    supplier.setCurrency(currencyItem != null ? com.serp.service.MasterDataLinkResolver.textOf(currencyItem) : (request.getCurrency() == null ? "TRY" : request.getCurrency()));
+                    supplier.setCurrencyId(currencyItem != null ? currencyItem.getId() : null);
                     supplier.setPaymentTermDays(request.getPaymentTermDays());
                     supplier.setSpecialCode(request.getSpecialCode());
                     supplier.setSupplierGroupId(resolveSupplierGroupId(companyId, request.getSupplierGroupId()));
@@ -344,6 +350,7 @@ public class SupplierController {
         dto.setIban(supplier.getIban());
         dto.setBalance(supplier.getBalance());
         dto.setCurrency(supplier.getCurrency());
+        dto.setCurrencyId(supplier.getCurrencyId());
         dto.setPaymentTermDays(supplier.getPaymentTermDays());
         dto.setSpecialCode(supplier.getSpecialCode());
         dto.setSupplierGroupId(supplier.getSupplierGroupId());
@@ -395,5 +402,14 @@ public class SupplierController {
         var item = masterDataLinkResolver.resolve(companyId, "TAX_OFFICE", taxOfficeId, taxOffice);
         supplier.setTaxOffice(item != null ? com.serp.service.MasterDataLinkResolver.textOf(item) : taxOffice);
         supplier.setTaxOfficeId(item != null ? item.getId() : null);
+    }
+
+    private void resolveCurrencyTextFromId(SupplierDto request, Long companyId) {
+        if (request.getCurrencyId() != null) {
+            var item = masterDataLinkResolver.resolve(companyId, "CURRENCY", request.getCurrencyId(), null);
+            if (item != null) {
+                request.setCurrency(com.serp.service.MasterDataLinkResolver.textOf(item));
+            }
+        }
     }
 }

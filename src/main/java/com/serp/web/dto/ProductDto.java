@@ -54,6 +54,8 @@ public class ProductDto {
     private BigDecimal maxStockLevel;
     private Long defaultWarehouseId;
     private String currency;
+    /** Para Birimi id bağlantısı (master_data_items.id). İstekte gönderilirse `currency` bundan türetilir. */
+    private Long currencyId;
     private String secondaryUnit;
     /** Ürün kartı "Muhasebe Hesap Bağlantısı" (Stok Hesap Bağlantısı vitrini): 153 / 600 / 621 hesap kodları.
      * İstekte null = değiştirme, boş = bağlantıyı kaldır; yanıtta mevcut ürüne-özel bağlantılar döner. */

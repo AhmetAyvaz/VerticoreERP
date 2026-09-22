@@ -33,6 +33,9 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/finance/accounts")
 public class CashBankAccountController {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.MasterDataLinkResolver masterDataLinkResolver;
+
     private static final String SCREEN_KEY = "finance.accounts.form";
 
     private final CashBankAccountRepository cashBankAccountRepository;
@@ -131,6 +134,7 @@ public class CashBankAccountController {
     /** bkz. sinif yorumu - Hesap Tipi'ne gore dinamik zorunluluk. */
     private AccountType validateAndResolveType(CashBankAccountDto request) {
         Long companyId = CurrentUser.get().companyId();
+        resolveCurrencyTextFromId(request, companyId);
         fieldDefinitionValidationService.validateCreate(
                 companyId,
                 SCREEN_KEY,
@@ -174,7 +178,9 @@ public class CashBankAccountController {
     private void applyRequest(Long companyId, CashBankAccount account, CashBankAccountDto request, AccountType accountType) {
         account.setAccountName(request.getAccountName());
         account.setAccountType(accountType);
-        account.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
+        var currencyItem = masterDataLinkResolver.resolve(companyId, "CURRENCY", request.getCurrencyId(), request.getCurrency());
+        account.setCurrency(currencyItem != null ? com.serp.service.MasterDataLinkResolver.textOf(currencyItem) : (request.getCurrency() == null ? "TRY" : request.getCurrency()));
+        account.setCurrencyId(currencyItem != null ? currencyItem.getId() : null);
         requireValidAccountCodeIfPresent(companyId, request.getAccountCode());
         account.setAccountCode(request.getAccountCode());
 
@@ -245,6 +251,7 @@ public class CashBankAccountController {
         dto.setAccountName(account.getAccountName());
         dto.setAccountType(account.getAccountType() == null ? null : account.getAccountType().name());
         dto.setCurrency(account.getCurrency());
+        dto.setCurrencyId(account.getCurrencyId());
         dto.setBankName(account.getBankName());
         dto.setBranchNo(account.getBranchNo());
         dto.setAccountNo(account.getAccountNo());
@@ -261,5 +268,14 @@ public class CashBankAccountController {
         dto.setCommissionExpenseAccountCode(account.getCommissionExpenseAccountCode());
         dto.setCommissionVatAccountCode(account.getCommissionVatAccountCode());
         return dto;
+    }
+
+    private void resolveCurrencyTextFromId(CashBankAccountDto request, Long companyId) {
+        if (request.getCurrencyId() != null) {
+            var item = masterDataLinkResolver.resolve(companyId, "CURRENCY", request.getCurrencyId(), null);
+            if (item != null) {
+                request.setCurrency(com.serp.service.MasterDataLinkResolver.textOf(item));
+            }
+        }
     }
 }

@@ -131,6 +131,10 @@ public class PurchaseInvoice {
     @Column(length = 3)
     private String currency = "TRY";
 
+    /** Para Birimi bağlantısı (master_data_items.id, CURRENCY). `currency` teknik anahtarı olarak KALIR. */
+    @Column(name = "currency_id")
+    private Long currencyId;
+
     /** bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm D - {@link
      * com.serp.domain.sales.Invoice#exchangeRate} İLE AYNI alan/amaç (satış tarafındaki parite
      * eksikliği) - belge para birimi TL değilse fatura tarihindeki TCMB satış kuru snapshot'ı. */

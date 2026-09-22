@@ -59,6 +59,8 @@ class MasterDataIdLinkIntegrationTest {
     @Autowired SupplierController supplierController;
     @Autowired PaymentController paymentController;
     @Autowired SalesInvoiceController salesInvoiceController;
+    @Autowired com.serp.web.CashBankAccountController cashBankAccountController;
+    @Autowired com.serp.web.ProductController productController;
     @Autowired MasterDataItemRepository masterDataItemRepository;
     @Autowired CustomerRepository customerRepository;
     @Autowired SupplierRepository supplierRepository;
@@ -136,6 +138,83 @@ class MasterDataIdLinkIntegrationTest {
     }
 
     @Autowired com.serp.service.MasterDataLinkResolver masterDataLinkResolver;
+
+    /** bkz. V230 - Para Birimi id-baglantisi (Vergi Dairesi/Odeme Yontemi/Fatura Tipi ile
+     * AYNI ilke). USD, master_data_items'ta company=1 icin varsayilan olarak AKTIF gelen
+     * (seed) bir para birimi (bkz. IsoCurrencyCodes/MASTER:CURRENCY). */
+    @Test
+    void customerCreate_withCurrencyCode_resolvesAndStoresId() {
+        MasterDataItem usd = masterDataItemRepository
+                .findFirstByCompanyIdAndCategoryAndCodeIgnoreCase(COMPANY, "CURRENCY", "USD").orElseThrow();
+        CustomerDto request = new CustomerDto();
+        request.setCompanyName("MDLINK Musteri DVZ " + seq);
+        request.setTaxNumber(validVkn());
+        request.setTaxOffice(activeTaxOffice("MDLINK Vergi Dairesi DVZ " + (seq++)).getName());
+        request.setCurrency("USD");
+        request.setAccountCode("120.01");
+
+        CustomerDto created = customerController.create(request);
+
+        assertThat(created.getCurrencyId()).isEqualTo(usd.getId());
+        assertThat(created.getCurrency()).isEqualTo("USD");
+        Customer saved = customerRepository.findById(created.getId()).orElseThrow();
+        assertThat(saved.getCurrencyId()).isEqualTo(usd.getId());
+    }
+
+    /** bkz. yukaridaki test yorumu - id-only istek de FieldDefinitionValidationService'in
+     * MASTER:CURRENCY dogrulamasindan (validateCreate ONCESI resolveCurrencyTextFromId ile)
+     * gecebilmeli, Vergi Dairesi'nde bulunan ayni yapisal sorunun AYNI cozumu. */
+    @Test
+    void customerCreate_withCurrencyId_derivesCodeAndStoresBoth() {
+        MasterDataItem eur = masterDataItemRepository
+                .findFirstByCompanyIdAndCategoryAndCodeIgnoreCase(COMPANY, "CURRENCY", "EUR").orElseThrow();
+        CustomerDto request = new CustomerDto();
+        request.setCompanyName("MDLINK Musteri DVZ ID " + seq);
+        request.setTaxNumber(validVkn());
+        request.setTaxOffice(activeTaxOffice("MDLINK Vergi Dairesi DVZ ID " + (seq++)).getName());
+        request.setCurrencyId(eur.getId());
+        request.setAccountCode("120.01");
+
+        CustomerDto created = customerController.create(request);
+
+        assertThat(created.getCurrency()).isEqualTo("EUR");
+        assertThat(created.getCurrencyId()).isEqualTo(eur.getId());
+    }
+
+    @Test
+    void cashBankAccountCreate_withCurrencyId_derivesCodeAndStoresBoth() {
+        MasterDataItem usd = masterDataItemRepository
+                .findFirstByCompanyIdAndCategoryAndCodeIgnoreCase(COMPANY, "CURRENCY", "USD").orElseThrow();
+        var request = new com.serp.web.dto.CashBankAccountDto();
+        request.setAccountName("MDLINK Test Kasa DVZ " + (seq++));
+        request.setAccountType("KASA");
+        request.setCurrencyId(usd.getId());
+        request.setAccountCode("100.01");
+
+        var created = cashBankAccountController.create(request);
+
+        assertThat(created.getCurrency()).isEqualTo("USD");
+        assertThat(created.getCurrencyId()).isEqualTo(usd.getId());
+    }
+
+    @Test
+    void productCreate_withCurrencyId_derivesCodeAndStoresBoth() {
+        MasterDataItem usd = masterDataItemRepository
+                .findFirstByCompanyIdAndCategoryAndCodeIgnoreCase(COMPANY, "CURRENCY", "USD").orElseThrow();
+        var request = new com.serp.web.dto.ProductDto();
+        request.setProductName("MDLINK Test Urun DVZ " + (seq++));
+        request.setUnit("BR-0001");
+        request.setSalesPrice(new BigDecimal("100"));
+        request.setPurchasePrice(new BigDecimal("60"));
+        request.setSalesVatRate(new BigDecimal("20"));
+        request.setPurchaseVatRate(new BigDecimal("20"));
+        request.setCurrencyId(usd.getId());
+
+        var created = productController.create(request);
+
+        assertThat(created.getCurrency()).isEqualTo("USD");
+        assertThat(created.getCurrencyId()).isEqualTo(usd.getId());
+    }
 
     @Test
     void supplierCreate_withTaxOfficeName_resolvesAndStoresId() {

@@ -87,6 +87,7 @@ public class InvoiceMapper {
         dto.setContractNumber(invoice.getContractNumber());
         dto.setBillingAddressId(invoice.getBillingAddressId());
         dto.setCurrency(invoice.getCurrency());
+        dto.setCurrencyId(invoice.getCurrencyId());
         dto.setNotes(invoice.getNotes());
         dto.setGibEttn(invoice.getEfaturaUuid());
         dto.setGibInvoiceNumber(invoice.getGibInvoiceNumber());

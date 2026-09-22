@@ -7151,3 +7151,24 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       zaten anlık işlem anının BİREBİR yasal kaydı olarak saklanmalı - bir id'ye "canlı" bağlanırsa katalog
       düzenlemesi geçmiş faturaların tutarını sessizce değiştirebilir; buraya id eklenirse yalnızca "hangi katalog
       satırı seçilmişti" izleme amaçlı olmalı, hesaplamanın kaynağı asla olmamalı).
+
+- [x] **Muhasebe Hesap Tanımları — Aşama 2 devamı (Para Birimi id tabanlı bağlantı)** — Kullanıcı talimatı
+      ("para birimini de aynı şekilde bağla") ile bir önceki maddenin "kapsam dışı" bıraktığı Para Birimi de AYNI
+      ilkeyle bağlandı. Kapsam, `field_definitions`'ta gerçekten kullanıcının seçtiği bir `currency` alanı olan
+      TAM 6 ekran/tabloyla sınırlı tutuldu (Teklif/Sipariş/Fiyat Listesi gibi diğerleri ya carinin/faturanın para
+      birimini kopyalar ya da ayrı bir dropdown satırı yok): `customers`, `suppliers`, `cash_bank_accounts`,
+      `invoices`, `purchase_invoices`, `products` → her birine `currency_id` (V230; şirket-bazlı ISO kod eşleşmesiyle
+      geri dolduruldu). Bonus düzeltme: Ürün Kartı'ndaki "Para Birimi" alanı hâlâ V17-öncesi SABİT listeyi
+      (`dropdown_options='TRY,USD,EUR,GBP'`) kullanıyordu - diğer 5 ekranla AYNI `MASTER:CURRENCY` sentinel'ine
+      geçirildi (artık Kurulum'dan eklenen/pasife alınan bir para birimi Ürün Kartı'nda da otomatik yansır).
+      Vergi Dairesi'nde keşfedilen AYNI yapısal sorun burada da çıktı: `MASTER:CURRENCY` alan doğrulaması
+      (`FieldDefinitionValidationService`) ham metni okur ve `applyRequest`'ten (id→metin çözümlemesinin olduğu yer)
+      ÖNCE çalışıyor - id-only istek (yalnızca `currencyId` gönderilmiş) reddedilirdi. Aynı çözüm tekrarlandı:
+      `resolveCurrencyTextFromId` yardımcı metodu (Customer/Supplier/CashBankAccount/Product'ta) doğrulamadan HEMEN
+      önce çağrılır ve id'den metni önceden doldurur (Satış/Satın Alma Faturası'nda `currency` field_definitions
+      doğrulamasına hiç girmediğinden bu ek adım gerekmedi). `CashBankAccountController`/`ProductController`'a
+      `MasterDataLinkResolver` ilk kez enjekte edildi (önceki aşamada dokunulmamışlardı). Test:
+      `MasterDataIdLinkIntegrationTest`'e 4 yeni test eklendi (Customer kod/id ile, CashBankAccount id ile,
+      Product id ile) - toplam 10. Frontend: `web/src/api/types.ts`'e 6 arayüze `currencyId?: number` eklendi
+      (id UI'da hiç gösterilmiyor, yalnızca gelecekteki olası kullanım için tip desteği). KDV Oranı (bir önceki
+      maddenin diğer kapsam-dışı maddesi) hâlâ ayrı, kullanıcıyla değerlendirilecek bir karar.

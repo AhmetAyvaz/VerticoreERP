@@ -47,6 +47,10 @@ public class CashBankAccount {
     @Column(length = 3)
     private String currency = "TRY";
 
+    /** Para Birimi bağlantısı (master_data_items.id, CURRENCY). `currency` teknik anahtarı olarak KALIR. */
+    @Column(name = "currency_id")
+    private Long currencyId;
+
     @Column(name = "bank_name")
     private String bankName;
 

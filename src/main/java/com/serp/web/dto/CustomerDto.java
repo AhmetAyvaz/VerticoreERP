@@ -29,6 +29,8 @@ public class CustomerDto {
     private Boolean isActive;
     /** bkz. PROGRESS.md madde 36 (V16) - Gelismis DataGrid finansal/operasyonel kolonlari. */
     private String currency;
+    /** Para Birimi id bağlantısı (master_data_items.id). İstekte gönderilirse `currency` bundan türetilir. */
+    private Long currencyId;
     private Integer paymentTermDays;
     /** bkz. GÖREV bölüm 1-2 (V20) - eski serbest-metin `customerGroup` yerine gercek PartyGroup FK'i. */
     private Long customerGroupId;

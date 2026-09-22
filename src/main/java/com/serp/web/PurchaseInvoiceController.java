@@ -297,7 +297,9 @@ public class PurchaseInvoiceController {
         invoice.setWaybillDate(request.getWaybillDate());
         invoice.setOrderNumber(request.getOrderNumber());
         invoice.setContractNumber(request.getContractNumber());
-        invoice.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
+        var currencyItem = masterDataLinkResolver.resolve(companyId, "CURRENCY", request.getCurrencyId(), request.getCurrency());
+        invoice.setCurrency(currencyItem != null ? com.serp.service.MasterDataLinkResolver.textOf(currencyItem) : (request.getCurrency() == null ? "TRY" : request.getCurrency()));
+        invoice.setCurrencyId(currencyItem != null ? currencyItem.getId() : null);
         // bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm D - Satış Faturası'ndaki AYNI
         // desen (SalesInvoiceController.java) - dövizli fatura → fatura tarihindeki TCMB satış
         // kuru snapshot'ı (raporlar/dönem-sonu değerleme için).

@@ -171,6 +171,7 @@ public class CustomerController {
                 ? request.getCustomerCode()
                 : documentNumberGenerator.generate(companyId, NumeratorObjectType.CUSTOMER_CODE, "SALES_CUST_AUTO_CODE_FORMAT", "MUS", "CUSTOMER_CODE");
         resolveTaxOfficeTextFromId(request, companyId);
+        resolveCurrencyTextFromId(request, companyId);
         fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, toFieldValues(request, customerCode));
         partyTaxNumberUniquenessService.assertCustomerTaxNumberUnique(companyId, request.getTaxNumber(), null);
         validateCustomerPayload(request);
@@ -190,7 +191,9 @@ public class CustomerController {
         customer.setIsEfaturaUser(efaturaMukellefiyetLookupService.isEfaturaMukellefi(request.getTaxNumber()));
         customer.setRiskLimit(request.getRiskLimit() == null ? BigDecimal.ZERO : request.getRiskLimit());
         customer.setSalesmanCode(request.getSalesmanCode());
-        customer.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
+        var currencyItem = masterDataLinkResolver.resolve(companyId, "CURRENCY", request.getCurrencyId(), request.getCurrency());
+        customer.setCurrency(currencyItem != null ? com.serp.service.MasterDataLinkResolver.textOf(currencyItem) : (request.getCurrency() == null ? "TRY" : request.getCurrency()));
+        customer.setCurrencyId(currencyItem != null ? currencyItem.getId() : null);
         customer.setPaymentTermDays(request.getPaymentTermDays());
         customer.setCustomerGroupId(resolveCustomerGroupId(companyId, request.getCustomerGroupId()));
         customer.setSpecialCode(request.getSpecialCode());
@@ -256,6 +259,7 @@ public class CustomerController {
                 .findById(id)
                 .map(customer -> {
                     resolveTaxOfficeTextFromId(request, companyId);
+                    resolveCurrencyTextFromId(request, companyId);
                     fieldDefinitionValidationService.validateUpdate(
                             companyId, SCREEN_KEY, toFieldValues(request, customer.getCustomerCode()));
                     partyTaxNumberUniquenessService.assertCustomerTaxNumberUnique(companyId, request.getTaxNumber(), id);
@@ -272,7 +276,9 @@ public class CustomerController {
                         customer.setRiskLimit(request.getRiskLimit());
                     }
                     customer.setSalesmanCode(request.getSalesmanCode());
-                    customer.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
+                    var currencyItem = masterDataLinkResolver.resolve(companyId, "CURRENCY", request.getCurrencyId(), request.getCurrency());
+                    customer.setCurrency(currencyItem != null ? com.serp.service.MasterDataLinkResolver.textOf(currencyItem) : (request.getCurrency() == null ? "TRY" : request.getCurrency()));
+                    customer.setCurrencyId(currencyItem != null ? currencyItem.getId() : null);
                     customer.setPaymentTermDays(request.getPaymentTermDays());
                     customer.setCustomerGroupId(resolveCustomerGroupId(companyId, request.getCustomerGroupId()));
                     customer.setSpecialCode(request.getSpecialCode());
@@ -411,6 +417,7 @@ public class CustomerController {
         dto.setSalesmanCode(customer.getSalesmanCode());
         dto.setBalance(customer.getBalance());
         dto.setCurrency(customer.getCurrency());
+        dto.setCurrencyId(customer.getCurrencyId());
         dto.setPaymentTermDays(customer.getPaymentTermDays());
         dto.setCustomerGroupId(customer.getCustomerGroupId());
         dto.setCustomerGroupName(
@@ -451,5 +458,14 @@ public class CustomerController {
         var item = masterDataLinkResolver.resolve(companyId, "TAX_OFFICE", taxOfficeId, taxOffice);
         customer.setTaxOffice(item != null ? com.serp.service.MasterDataLinkResolver.textOf(item) : taxOffice);
         customer.setTaxOfficeId(item != null ? item.getId() : null);
+    }
+
+    private void resolveCurrencyTextFromId(CustomerDto request, Long companyId) {
+        if (request.getCurrencyId() != null) {
+            var item = masterDataLinkResolver.resolve(companyId, "CURRENCY", request.getCurrencyId(), null);
+            if (item != null) {
+                request.setCurrency(com.serp.service.MasterDataLinkResolver.textOf(item));
+            }
+        }
     }
 }

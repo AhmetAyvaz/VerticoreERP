@@ -14,6 +14,8 @@ public class CashBankAccountDto {
     private String accountName;
     private String accountType;
     private String currency;
+    /** Para Birimi id bağlantısı (master_data_items.id). İstekte gönderilirse `currency` bundan türetilir. */
+    private Long currencyId;
     private String bankName;
     private String branchNo;
     private String accountNo;

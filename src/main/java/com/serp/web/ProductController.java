@@ -39,6 +39,9 @@ public class ProductController {
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.ProductAccountMappingService productAccountMappingService;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.MasterDataLinkResolver masterDataLinkResolver;
+
     private static final String SCREEN_KEY = "inventory.products.form";
 
     private final ProductRepository productRepository;
@@ -178,6 +181,15 @@ public class ProductController {
                 .orElseThrow(() -> new IllegalArgumentException("Birim bulunamadı: id=" + unitId));
     }
 
+    private void resolveCurrencyTextFromId(ProductDto request, Long companyId) {
+        if (request.getCurrencyId() != null) {
+            var item = masterDataLinkResolver.resolve(companyId, "CURRENCY", request.getCurrencyId(), null);
+            if (item != null) {
+                request.setCurrency(com.serp.service.MasterDataLinkResolver.textOf(item));
+            }
+        }
+    }
+
     /** Teknik anahtardan (units.code) birim id'si; katalogda yoksa null (eski/serbest yazım bozulmaz). */
     private Long unitIdOf(Long companyId, String code) {
         if (code == null || code.isBlank()) {
@@ -302,6 +314,7 @@ public class ProductController {
     public ProductDto create(@RequestBody ProductDto request) {
         Long companyId = CurrentUser.get().companyId();
         normalizeUnits(companyId, request);
+        resolveCurrencyTextFromId(request, companyId);
         fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, toFieldValues(request));
 
         String stockCode = request.getStockCode() != null
@@ -340,6 +353,7 @@ public class ProductController {
     public ResponseEntity<ProductDto> update(@PathVariable Long id, @RequestBody ProductDto request) {
         Long companyId = CurrentUser.get().companyId();
         normalizeUnits(companyId, request);
+        resolveCurrencyTextFromId(request, companyId);
         fieldDefinitionValidationService.validateUpdate(companyId, SCREEN_KEY, toFieldValues(request));
 
         return productRepository
@@ -518,7 +532,9 @@ public class ProductController {
                 && productTypeRepository.existsByCompanyIdAndCodeIgnoreCaseAndIsServiceTrueAndIsDeletedFalse(
                         companyId, request.getProductType());
         product.setDefaultWarehouseId(serviceType ? null : request.getDefaultWarehouseId());
-        product.setCurrency(request.getCurrency() == null ? "TRY" : request.getCurrency());
+        var currencyItem = masterDataLinkResolver.resolve(companyId, "CURRENCY", request.getCurrencyId(), request.getCurrency());
+        product.setCurrency(currencyItem != null ? com.serp.service.MasterDataLinkResolver.textOf(currencyItem) : (request.getCurrency() == null ? "TRY" : request.getCurrency()));
+        product.setCurrencyId(currencyItem != null ? currencyItem.getId() : null);
         // bkz. test.md STK-07 - ikincil birim seçiliyken çarpanın 0/boş kaydedilmesine izin
         // veriliyordu (doğrulama eksikliği) - ikincil birim bazlı her miktar/maliyet çevrimi
         // sessizce sıfıra düşerdi. İkincil birim TANIMLIYSA çarpan >0 ZORUNLU.
@@ -663,6 +679,7 @@ public class ProductController {
         dto.setMaxStockLevel(product.getMaxStockLevel());
         dto.setDefaultWarehouseId(product.getDefaultWarehouseId());
         dto.setCurrency(product.getCurrency());
+        dto.setCurrencyId(product.getCurrencyId());
         dto.setSecondaryUnit(product.getSecondaryUnit());
         dto.setSecondaryUnitMultiplier(product.getSecondaryUnitMultiplier());
         if (product.getId() != null && barcodes != null) {
