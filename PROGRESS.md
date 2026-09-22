@@ -7104,3 +7104,8 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       Bağlantısı ya da Stok Hesap Bağlantısı'nda kullanılıyorsa silinemez (KDV Hesap Bağlantısı'ndaki aynı ilke) -
       motor artık bu bağlantılarda tanımsız/bozuk hesaba sessizce düşmediğinden, silme anında engellemek geç bir
       "belge onaylanamadı" hatasından daha kullanıcı dostu. Test: `ChartOfAccountDeleteGuardTest` (4).
+
+- [x] **Muhasebe Hesap Tanımları — menü yeri düzeltmesi** — `/accounting/setup/account-roles` rotası, kardeş
+      Hesap Bağlantısı sayfalarının (`account-mappings`) aksine `categorize()`'daki özel-durum desenine
+      uymadığından "Muhasebe > Tanımlamalar" altına düşüyordu; artık "Muhasebe > Kurulum" altında (diğer
+      Hesap Bağlantısı sayfalarıyla aynı akordiyon).

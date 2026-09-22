@@ -530,7 +530,10 @@ function categorize(route: string, module?: string): SubCategory {
   // DEĞİL, ayrı MUHASEBE -> KURULUM akordiyonuna gider (eski "Yevmiye Otomasyonu"/posting-rules
   // sayfası madde 241 ile SİLİNDİ - dinamik motor artık Hesap Bağlantısı ekranlarının kendisini
   // kullanıyor, ayrı bir kural tanımlama ekranına gerek kalmadı).
-  if (route.includes('account-mappings')) return 'KURULUM'
+  // "Muhasebe Hesap Tanımları" (account-roles) diğer Hesap Bağlantısı sayfalarıyla (account-mappings)
+  // AYNI akordiyona (KURULUM) gider - rota adı "-mappings" değil "-roles" olduğundan yukarıdaki
+  // desene uymuyordu, ayrı bir özel-durum gerekti.
+  if (route.includes('account-mappings') || route.includes('account-roles')) return 'KURULUM'
   // bkz. "MASTER PROMPT: KULLANICI YÖNETİMİ MODÜLÜ VE LOGİN EKRANI YENİLEMESİ" bölüm 1 - Kullanıcı
   // Yönetimi modülünün TANIMLAMALAR/RAPORLAR akordiyonlarına giren 2 sayfasının rotaları genel
   // "/settings"/"/reports" desenine UYMUYOR ("/security-settings", "/audit-logs") - bu yüzden
