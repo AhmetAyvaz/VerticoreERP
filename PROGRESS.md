@@ -7214,3 +7214,26 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       modalı, health-check ve execution log/KPI drawer'ı (iş mantığı) DEĞİŞMEDİ. Headless Chrome ile
       görsel doğrulama yapıldı: tablo görünümü, sağlayıcı seçici, Düzenle formu ve Loglar drawer'ının
       hepsi ekran görüntüsüyle kontrol edildi.
+
+- [x] **"Uyumsoft'a neden bağlı değiliz" araştırması — hayalet GENERIC entegrasyon kaydı temizliği**
+      (V232) — kullanıcı bulgusu: Entegrasyonlar ekranında bir satır görünüyordu ("e-Dönüşüm
+      Entegratörü (Genel)") ve bu Uyumsoft'a bağlıymış izlenimi veriyordu; production loglarına göre
+      3 gün içinde 4 kez "Bağlantıyı Test Et" denenmiş, hepsi bu satıra karşı "Entegratör adresi
+      girilmedi" hatası vermiş. **Kök neden: bu satır hiçbir kullanıcı eylemiyle oluşmamış** - V147
+      (eski `E_INTEGRATION_*` system_parameters → `integration_configs` taşıma migration'ı) HER şirket
+      için bir GENERIC satırı yaratıyordu, değerler tamamen BOŞ olsa bile (`is_active=false` yapıyordu
+      ama satırı yine de ekliyordu). Bu satır normal "Yeni Entegrasyon" akışından ASLA oluşamazdı
+      (zorunlu `baseUrl` alanı boşken `IntegrationForm.submit` kaydetmeyi engeller) - yani gerçek bir
+      yapılandırma değil, migration'ın yan etkisiyle kalan bir "hayalet" kayıt. **Uyumsoft kod
+      tarafında sorun YOK** (handler `wired=true`, sağlık kontrolü çalışıyor, PROGRESS madde ~3049'da
+      10 Eylül'de CANLI doğrulanmış) - sadece hiç kimse gerçek Uyumsoft kullanıcı adı/şifresiyle bir
+      kayıt OLUŞTURMAMIŞ. Düzeltme: (1) V232 - `credentials_json` boş VE `settings_json.baseUrl` boş
+      olan GENERIC satırları siler (yalnızca production'daki tek şirketin tek satırı gibi KESİN
+      hayalet kayıtlar - gerçek `baseUrl` girilmiş hiçbir satıra dokunmaz), execution_logs cascade ile
+      birlikte temizlenir; (2) `IntegrationsSettingsPage`'e savunma amaçlı bir filtre eklendi
+      (`isReallyConfigured` - sağlayıcının zorunlu alanlarının HİÇBİRİ dolu değilse satır listede/
+      sayaçta hiç gösterilmez) - aynı durum ileride hangi sağlayıcı için olursa olsun tekrarlanamaz.
+      `IntegrationControllerTest.eDonusumCategory_hasAtLeastOneConfig` artık hayalet satırın var
+      olduğunu değil, GERÇEK (zorunlu alanı dolu) bir yapılandırma oluşturulunca kategori sorgusunun
+      onu döndürdüğünü doğruluyor. Headless Chrome ile doğrulandı: temizlik sonrası tablo "0
+      yapılandırma" gösteriyor (önceden yanıltıcı şekilde "1 yapılandırma" gösteriyordu).

@@ -58,10 +58,23 @@ class IntegrationControllerTest {
                 .isTrue();
     }
 
+    /** bkz. kullanıcı bulgusu (V232) - V147'nin her şirket için OLUŞTURDUĞU, hiçbir zaman
+     * gerçekten doldurulmamış "hayalet" GENERIC satırı (baseUrl boş) artık V232 ile temizlendi
+     * ve bir daha OLUŞMAZ (bkz. IntegrationsSettingsPage#isReallyConfigured - UI'da da hiç
+     * gösterilmez). Bu test artık "boş satır her zaman vardır"ı DEĞİL, gerçek (zorunlu alanı
+     * dolu) bir yapılandırma oluşturulunca kategori sorgusunun onu döndürdüğünü doğrular. */
     @Test
-    void eDonusumCategory_hasAtLeastOneConfig() {
-        // V147 şirket 1 için bir E_TRANSFORMATION satırı yarattı (kullanıcı GENERIC'i Uyumsoft ile
-        // değiştirmiş olabilir - kategori bazında en az bir yapılandırma yeterli).
+    void eDonusumCategory_hasAtLeastOneConfig_afterRealConfigCreated() {
+        auth();
+        assertThat(repo.findByCompanyIdAndCategory(COMPANY, IntegrationCategory.E_TRANSFORMATION)).isEmpty();
+
+        var req = new com.serp.web.dto.IntegrationConfigDto();
+        req.setProviderCode("GENERIC");
+        req.setName("e-Dönüşüm Entegratörü " + System.nanoTime());
+        req.setActive(true);
+        req.setValues(Map.of("baseUrl", "https://entegrator.ornek.com/api/v1"));
+        controller.create(req);
+
         assertThat(repo.findByCompanyIdAndCategory(COMPANY, IntegrationCategory.E_TRANSFORMATION)).isNotEmpty();
     }
 

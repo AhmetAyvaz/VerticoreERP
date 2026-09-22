@@ -75,6 +75,24 @@ export function IntegrationsSettingsPage() {
     load()
   }, [])
 
+  // bkz. kullanıcı bulgusu - V147 (eski E_INTEGRATION_* migration) hiçbir zaman gerçekten
+  // doldurulmamış GENERIC satırları da oluşturmuştu (bkz. V232 temizlik migration'ı - VAR OLAN
+  // hayalet kayıtlar silindi). Bu filtre, aynı durumun (hangi sağlayıcı/nedenle olursa olsun)
+  // ileride TEKRARLANMASINA karşı savunma: zorunlu alanı boş olan bir yapılandırma UI'dan ASLA
+  // kaydedilemez (bkz. IntegrationForm.submit), yani böyle bir satır varsa gerçek bir kullanıcı
+  // eylemiyle oluşmamış demektir - listede/sayaçta hiç gösterilmez.
+  const isReallyConfigured = (c: IntegrationConfig): boolean => {
+    const provider = providers.find((p) => p.providerCode === c.providerCode)
+    const requiredFields = provider?.fields.filter((f) => f.required) ?? []
+    if (requiredFields.length === 0) return true
+    return requiredFields.some((f) => (c.values?.[f.key] ?? '').trim() !== '')
+  }
+  const realConfigs = useMemo(
+    () => configs.filter(isReallyConfigured),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [configs, providers],
+  )
+
   const providersByCategory = useMemo(() => {
     const map = new Map<string, IntegrationProvider[]>()
     for (const p of providers) {
@@ -173,7 +191,7 @@ export function IntegrationsSettingsPage() {
       <PageHeader
         breadcrumb={['Sistem', 'Entegrasyonlar']}
         title="Entegrasyon Merkezi"
-        badge={{ icon: Link2, text: `${configs.length} yapılandırma` }}
+        badge={{ icon: Link2, text: `${realConfigs.length} yapılandırma` }}
         actions={
           <button type="button" className="btn btn-primary" onClick={() => setPickerOpen(true)} disabled={providers.length === 0}>
             <Plus size={14} /> Yeni Entegrasyon
@@ -188,7 +206,7 @@ export function IntegrationsSettingsPage() {
       </p>
 
       <DataTable
-        rows={configs}
+        rows={realConfigs}
         columns={columns}
         getRowId={(c) => c.id}
         searchPlaceholder="Tanım adı / sağlayıcı ara..."
