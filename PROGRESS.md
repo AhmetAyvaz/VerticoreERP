@@ -7199,3 +7199,18 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       somut bir ihtiyaç değil; ileride somut bir plan (örn. şirket-bazlı ayrı fiziksel DB, offline mobil satış
       uygulaması, geniş 3. parti API entegrasyonu) netleştiğinde YALNIZCA o tabloya ayrı bir `public_uuid` kolonu
       eklenmesi (mevcut BIGINT id/FK'leri DEĞİŞTİRMEDEN) önerildi - şimdilik YAGNI gerekçesiyle ertelendi.
+
+- [x] **Entegrasyonlar sayfası — DataTable formatına geçiş** — `IntegrationsSettingsPage` (Sistem >
+      Entegrasyonlar), uygulamadaki neredeyse tüm liste ekranlarının kullandığı `DataTable` (arama +
+      kolon filtreleri + sıralama + sayfalama + satır aksiyonları) yerine tek başına kart-grid + kategori
+      sekmesi düzeni kullanıyordu - kullanıcı kararıyla diğer liste ekranlarıyla BİREBİR aynı desene
+      taşındı. Eski kategori sekmeleri (e-Dönüşüm/Sanal POS/Banka/POS-ÖKC/Pazaryerleri) kaldırıldı,
+      `Kategori` artık `AccountRolesPage`'deki "Modül" filtresiyle AYNI ilkeyle bir DataTable filtre
+      kolonu (Tanım Adı, Sağlayıcı, Durum, Sağlık ile birlikte 5 kolon). Satır aksiyonları (Bağlantıyı
+      Test Et / Düzenle / Loglar / Sil) metin butonlarından `icon-btn`/`icon-btn-edit`/`icon-btn-danger`
+      ikon butonlarına çevrildi (diğer `renderRowActions` kullanan ekranlarla - Kasa/Banka Kartları,
+      Kampanyalar vb. - AYNI görsel dil). "Yeni Entegrasyon" sağlayıcı seçici modalı artık kategori
+      sekmesine bağlı değil - TÜM sağlayıcıları kategori başlıklarıyla gruplu listeler. Dinamik form
+      modalı, health-check ve execution log/KPI drawer'ı (iş mantığı) DEĞİŞMEDİ. Headless Chrome ile
+      görsel doğrulama yapıldı: tablo görünümü, sağlayıcı seçici, Düzenle formu ve Loglar drawer'ının
+      hepsi ekran görüntüsüyle kontrol edildi.

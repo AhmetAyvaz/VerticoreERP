@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
-import { Activity, Link2, Plus, ScrollText, Trash2 } from 'lucide-react'
+import { Activity, Link2, Pencil, Plus, ScrollText, Trash2 } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import { PageHeader } from '../../components/PageHeader'
 import { Modal } from '../../components/Modal'
 import { Drawer } from '../../components/Drawer'
 import { XmlView } from '../../components/XmlView'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { useNotification } from '../../layout/NotificationContext'
 import type {
   IntegrationConfig,
@@ -13,10 +14,14 @@ import type {
 } from '../../api/types'
 
 /**
- * bkz. "Integration Hub" talimatı - polimorfik entegrasyon yönetimi. Kategori sekmeleri +
- * sağlayıcı kartları + durum rozetleri + dinamik form modalı + bağlantı testi (health-check) +
- * execution log / KPI drawer'ı. e-Dönüşüm gerçek downstream'e bağlıdır; diğer kategoriler
- * yapılandırılabilir ve test edilebilir ancak downstream iş mantığı henüz bağlı değildir.
+ * bkz. "Integration Hub" talimatı - polimorfik entegrasyon yönetimi. Uygulamadaki diğer liste
+ * ekranlarıyla (Muhasebe Hesap Tanımları, Kasa/Banka Kartları...) BİREBİR aynı `DataTable`
+ * deseni: arama + kolon filtreleri (Kategori artık eski sekmeler yerine bir filtre kolonu) +
+ * sıralama + satır aksiyonları (Bağlantıyı Test Et / Düzenle / Loglar / Sil). Dinamik form
+ * modalı + bağlantı testi (health-check) + execution log / KPI drawer'ı KORUNDU. e-Dönüşüm
+ * gerçek downstream'e bağlıdır; diğer kategoriler yapılandırılabilir ve test edilebilir ancak
+ * downstream iş mantığı henüz bağlı değildir (satır bazlı "Downstream bağlı değil" etiketiyle
+ * gösterilir - bkz. `wired` alanı).
  */
 const CATEGORIES: { code: string; label: string }[] = [
   { code: 'E_TRANSFORMATION', label: 'e-Dönüşüm' },
@@ -44,11 +49,14 @@ function healthBadge(status?: string | null): { cls: string; text: string } {
   }
 }
 
+function categoryLabel(code: string): string {
+  return CATEGORIES.find((c) => c.code === code)?.label ?? code
+}
+
 export function IntegrationsSettingsPage() {
   const { showNotification } = useNotification()
   const [providers, setProviders] = useState<IntegrationProvider[]>([])
   const [configs, setConfigs] = useState<IntegrationConfig[]>([])
-  const [activeCat, setActiveCat] = useState('E_TRANSFORMATION')
   const [formState, setFormState] = useState<{ provider: IntegrationProvider; config?: IntegrationConfig } | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [logsFor, setLogsFor] = useState<IntegrationConfig | null>(null)
@@ -67,8 +75,15 @@ export function IntegrationsSettingsPage() {
     load()
   }, [])
 
-  const catConfigs = useMemo(() => configs.filter((c) => c.category === activeCat), [configs, activeCat])
-  const catProviders = useMemo(() => providers.filter((p) => p.category === activeCat), [providers, activeCat])
+  const providersByCategory = useMemo(() => {
+    const map = new Map<string, IntegrationProvider[]>()
+    for (const p of providers) {
+      const list = map.get(p.category) ?? []
+      list.push(p)
+      map.set(p.category, list)
+    }
+    return map
+  }, [providers])
 
   const healthCheck = async (c: IntegrationConfig) => {
     setPinging(c.id)
@@ -102,6 +117,57 @@ export function IntegrationsSettingsPage() {
     }
   }
 
+  const columns: ColumnDef<IntegrationConfig>[] = [
+    {
+      key: 'category',
+      header: 'Kategori',
+      accessor: (c) => categoryLabel(c.category),
+      filterType: 'enum',
+      enumOptions: CATEGORIES.map((cat) => cat.label),
+      width: '150px',
+    },
+    { key: 'name', header: 'Tanım Adı', accessor: (c) => c.name, filterType: 'text' },
+    { key: 'provider', header: 'Sağlayıcı', accessor: (c) => c.providerDisplayName, filterType: 'text' },
+    {
+      key: 'status',
+      header: 'Durum',
+      accessor: (c) => (c.active ? 'Aktif' : 'Pasif'),
+      filterType: 'enum',
+      enumOptions: ['Aktif', 'Pasif'],
+      width: '110px',
+      render: (c) => (
+        <span style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+          <span className={`status-badge ${c.active ? 'status-approved' : 'status-default'}`}>
+            {c.active ? 'Aktif' : 'Pasif'}
+          </span>
+          {c.testMode && <span className="status-badge status-default">TEST</span>}
+        </span>
+      ),
+    },
+    {
+      key: 'health',
+      header: 'Sağlık',
+      accessor: (c) => healthBadge(c.lastHealthStatus).text,
+      filterType: 'enum',
+      enumOptions: ['🟢 Sağlıklı', '⚠️ Kimlik Hatası', '🔴 Erişilemiyor', '⚙️ Yapılandırılmadı', '⚪ Bilinmiyor'],
+      width: '260px',
+      render: (c) => {
+        const badge = healthBadge(c.lastHealthStatus)
+        return (
+          <span style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span className={`status-badge ${badge.cls}`}>{badge.text}</span>
+            {c.lastHealthCheckAt && (
+              <span style={{ fontSize: '.75rem', color: 'var(--color-text-muted)' }}>
+                {new Date(c.lastHealthCheckAt).toLocaleString('tr-TR')}
+              </span>
+            )}
+            {!c.wired && <span className="parameter-card-placeholder-tag">Downstream bağlı değil</span>}
+          </span>
+        )
+      },
+    },
+  ]
+
   return (
     <div>
       <PageHeader
@@ -109,122 +175,93 @@ export function IntegrationsSettingsPage() {
         title="Entegrasyon Merkezi"
         badge={{ icon: Link2, text: `${configs.length} yapılandırma` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => setPickerOpen(true)} disabled={catProviders.length === 0}>
+          <button type="button" className="btn btn-primary" onClick={() => setPickerOpen(true)} disabled={providers.length === 0}>
             <Plus size={14} /> Yeni Entegrasyon
           </button>
         }
       />
 
-      <div className="tab-bar" style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 'var(--space-3)' }}>
-        {CATEGORIES.map((cat) => {
-          const n = configs.filter((c) => c.category === cat.code).length
-          return (
-            <button
-              key={cat.code}
-              type="button"
-              className={`btn btn-sm ${cat.code === activeCat ? 'btn-primary' : 'btn-ghost'}`}
-              onClick={() => setActiveCat(cat.code)}
-            >
-              {cat.label}
-              {n > 0 && <span style={{ marginLeft: 6, opacity: 0.7 }}>({n})</span>}
-            </button>
-          )
-        })}
-      </div>
+      <p className="form-hint" style={{ marginTop: 0, marginBottom: 'var(--space-3)' }}>
+        e-Dönüşüm gerçek downstream'e bağlıdır; diğer kategorilerdeki sağlayıcılar yapılandırılabilir ve
+        bağlantıları test edilebilir, ancak <strong>downstream iş mantığı (ödeme çekme, hesap hareketi senkronu,
+        sipariş aktarımı) henüz bağlı değildir</strong> - bu satırlar "Downstream bağlı değil" etiketiyle işaretlenir.
+      </p>
 
-      {activeCat !== 'E_TRANSFORMATION' && (
-        <p className="form-hint" style={{ marginBottom: 'var(--space-3)' }}>
-          Bu kategorideki sağlayıcılar yapılandırılabilir ve bağlantıları test edilebilir; ancak
-          <strong> downstream iş mantığı (ödeme çekme, hesap hareketi senkronu, sipariş aktarımı) henüz bağlı değildir</strong>.
-          Gerçek adaptörler sonraki fazlarda eklenecektir.
-        </p>
-      )}
-
-      {catConfigs.length === 0 && (
-        <div className="card" style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: 'var(--space-6)' }}>
-          Bu kategoride yapılandırma yok. "Yeni Entegrasyon" ile ekleyin.
-        </div>
-      )}
-
-      <div style={{ display: 'grid', gap: 'var(--space-3)', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))' }}>
-        {catConfigs.map((c) => {
-          const badge = healthBadge(c.lastHealthStatus)
+      <DataTable
+        rows={configs}
+        columns={columns}
+        getRowId={(c) => c.id}
+        searchPlaceholder="Tanım adı / sağlayıcı ara..."
+        storageKey="table_integrations_v1"
+        emptyMessage='Henüz yapılandırılmış entegrasyon yok. "Yeni Entegrasyon" ile ekleyin.'
+        actionsWidth="170px"
+        renderRowActions={(c) => {
           const provider = providers.find((p) => p.providerCode === c.providerCode)
           return (
-            <div key={c.id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                <div>
-                  <div style={{ fontWeight: 600 }}>{c.name}</div>
-                  <div style={{ fontSize: '.8rem', color: 'var(--color-text-muted)' }}>{c.providerDisplayName}</div>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-end' }}>
-                  <span className={`status-badge ${c.active ? 'status-approved' : 'status-default'}`}>
-                    {c.active ? 'Aktif' : 'Pasif'}
-                  </span>
-                  {c.testMode && <span className="status-badge status-default">TEST</span>}
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: '.85rem' }}>
-                <span className={`status-badge ${badge.cls}`}>{badge.text}</span>
-                {c.lastHealthCheckAt && (
-                  <span style={{ color: 'var(--color-text-muted)' }}>
-                    {new Date(c.lastHealthCheckAt).toLocaleString('tr-TR')}
-                  </span>
-                )}
-                {!c.wired && <span className="parameter-card-placeholder-tag">Downstream bağlı değil</span>}
-              </div>
-
-              <div style={{ display: 'flex', gap: 6, marginTop: 'auto', flexWrap: 'wrap' }}>
-                {provider?.supportsHealthCheck && (
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-ghost"
-                    disabled={pinging === c.id}
-                    onClick={() => healthCheck(c)}
-                  >
-                    <Activity size={13} /> {pinging === c.id ? 'Test ediliyor…' : 'Bağlantıyı Test Et'}
-                  </button>
-                )}
+            <>
+              {provider?.supportsHealthCheck && (
                 <button
                   type="button"
-                  className="btn btn-sm btn-ghost"
-                  onClick={() => provider && setFormState({ provider, config: c })}
+                  className="icon-btn"
+                  title={pinging === c.id ? 'Test ediliyor…' : 'Bağlantıyı Test Et'}
+                  disabled={pinging === c.id}
+                  onClick={() => healthCheck(c)}
                 >
-                  Düzenle
+                  <Activity size={15} />
                 </button>
-                <button type="button" className="btn btn-sm btn-ghost" onClick={() => setLogsFor(c)}>
-                  <ScrollText size={13} /> Loglar
-                </button>
-                <button type="button" className="btn btn-sm btn-ghost" onClick={() => remove(c)}>
-                  <Trash2 size={13} />
-                </button>
-              </div>
-            </div>
+              )}
+              <button
+                type="button"
+                className="icon-btn icon-btn-edit"
+                title="Düzenle"
+                onClick={() => provider && setFormState({ provider, config: c })}
+              >
+                <Pencil size={15} />
+              </button>
+              <button type="button" className="icon-btn" title="Loglar" onClick={() => setLogsFor(c)}>
+                <ScrollText size={15} />
+              </button>
+              <button type="button" className="icon-btn icon-btn-danger" title="Sil" onClick={() => remove(c)}>
+                <Trash2 size={15} />
+              </button>
+            </>
           )
-        })}
-      </div>
+        }}
+      />
 
       {pickerOpen && (
         <Modal title="Sağlayıcı Seç" onClose={() => setPickerOpen(false)}>
-          <div style={{ display: 'grid', gap: 8 }}>
-            {catProviders.map((p) => (
-              <button
-                key={p.providerCode}
-                type="button"
-                className="btn btn-ghost"
-                style={{ textAlign: 'left', display: 'block', padding: 'var(--space-2) var(--space-3)' }}
-                onClick={() => {
-                  setFormState({ provider: p })
-                  setPickerOpen(false)
-                }}
-              >
-                <div style={{ fontWeight: 600 }}>
-                  {p.displayName} {!p.wired && <span className="parameter-card-placeholder-tag">yakında</span>}
+          <div style={{ display: 'grid', gap: 'var(--space-4)' }}>
+            {CATEGORIES.map((cat) => {
+              const catProviders = providersByCategory.get(cat.code) ?? []
+              if (catProviders.length === 0) return null
+              return (
+                <div key={cat.code}>
+                  <div style={{ fontSize: '.75rem', fontWeight: 600, color: 'var(--color-text-muted)', marginBottom: 6 }}>
+                    {cat.label.toUpperCase()}
+                  </div>
+                  <div style={{ display: 'grid', gap: 8 }}>
+                    {catProviders.map((p) => (
+                      <button
+                        key={p.providerCode}
+                        type="button"
+                        className="btn btn-ghost"
+                        style={{ textAlign: 'left', display: 'block', padding: 'var(--space-2) var(--space-3)' }}
+                        onClick={() => {
+                          setFormState({ provider: p })
+                          setPickerOpen(false)
+                        }}
+                      >
+                        <div style={{ fontWeight: 600 }}>
+                          {p.displayName} {!p.wired && <span className="parameter-card-placeholder-tag">yakında</span>}
+                        </div>
+                        <div style={{ fontSize: '.8rem', color: 'var(--color-text-muted)' }}>{p.description}</div>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div style={{ fontSize: '.8rem', color: 'var(--color-text-muted)' }}>{p.description}</div>
-              </button>
-            ))}
+              )
+            })}
           </div>
         </Modal>
       )}
