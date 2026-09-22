@@ -1,66 +1,140 @@
 import { ListChecks } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { AccountRole, ChartOfAccount } from '../../api/types'
 import { AccountOrTokenPicker } from '../../components/AccountOrTokenPicker'
-import { FormSectionCard } from '../../components/FormSectionCard'
+import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
+import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 
-type Filter = 'ALL' | 'UNDEFINED' | 'DEFINED'
-
 /**
- * Muhasebe Hesap Tanımları (Muhasebe > Kurulum). Yevmiye motorunda eskiden kodda sabit yazılı olan her hesap bir
- * "rol"dür; kullanıcı her rol için hesap planından hesabı seçer. Bu bir kural editörü DEĞİLDİR (borç/alacak yönü ve
- * satır yapısı kodda sabit kalır) - yalnızca "hangi rol hangi hesap" bilgisi tutulur. Tanımsız rol, ilgili belgenin
- * onayını engeller (varsayılan yoktur). Değişiklik yalnızca sonraki fişleri etkiler.
+ * Muhasebe Hesap Tanımları (Muhasebe > Kurulum). Diğer Hesap Bağlantısı sayfalarıyla (Cari/Vergi/
+ * Banka-Kasa/Stok) BİREBİR aynı DataTable + Modal deseni: yevmiye motorunda eskiden kodda sabit
+ * yazılı olan her hesap bir "rol"dür (satır sayısı SABİT - kullanıcı yeni satır eklemez/silmez,
+ * yalnızca her rolün hesabını atar/kaldırır). Bu bir kural editörü DEĞİLDİR (borç/alacak yönü ve
+ * satır yapısı kodda sabit kalır) - yalnızca "hangi rol hangi hesap" bilgisi tutulur. Tanımsız rol,
+ * ilgili belgenin onayını engeller (varsayılan yoktur). Değişiklik yalnızca sonraki fişleri etkiler.
  */
 export function AccountRolesPage() {
-  const { showNotification } = useNotification()
-  const [roles, setRoles] = useState<AccountRole[]>([])
+  const [rows, setRows] = useState<AccountRole[]>([])
   const [accounts, setAccounts] = useState<ChartOfAccount[]>([])
-  const [filter, setFilter] = useState<Filter>('ALL')
-  const [busyKey, setBusyKey] = useState<string | null>(null)
+  const [editing, setEditing] = useState<AccountRole | undefined>(undefined)
+  const [modalOpen, setModalOpen] = useState(false)
 
   const load = () => {
-    apiClient.get<AccountRole[]>('/api/accounting/account-roles').then((res) => setRoles(res.data))
+    apiClient.get<AccountRole[]>('/api/accounting/account-roles').then((res) => setRows(res.data))
   }
   useEffect(load, [])
   useEffect(() => {
     apiClient.get<ChartOfAccount[]>('/api/accounting/chart-of-accounts').then((res) => setAccounts(res.data)).catch(() => {})
   }, [])
 
-  const defined = roles.filter((r) => r.accountCode).length
-  const undefinedCount = roles.length - defined
+  const undefinedCount = rows.filter((r) => !r.accountCode).length
 
-  const grouped = useMemo(() => {
-    const visible = roles.filter((r) =>
-      filter === 'ALL' ? true : filter === 'UNDEFINED' ? !r.accountCode : !!r.accountCode,
-    )
-    const map = new Map<string, AccountRole[]>()
-    visible.forEach((r) => map.set(r.group, [...(map.get(r.group) ?? []), r]))
-    return Array.from(map.entries())
-  }, [roles, filter])
+  const openEdit = (r: AccountRole) => {
+    setEditing(r)
+    setModalOpen(true)
+  }
+  const onSaved = () => {
+    setModalOpen(false)
+    load()
+  }
+  const clearRole = async (r: AccountRole) => {
+    const ok = await deleteWithConfirm(() => apiClient.delete(`/api/accounting/account-roles/${r.roleKey}`))
+    if (ok) load()
+  }
 
-  const change = async (role: AccountRole, code: string) => {
-    setBusyKey(role.roleKey)
+  const accountLabel = (r: AccountRole) => {
+    if (!r.accountCode) return '-'
+    return `${r.accountCode}${r.accountName ? ' — ' + r.accountName : ''}`
+  }
+
+  const statusOf = (r: AccountRole): 'Tanımlı' | 'Hesap Yok' | 'TANIMSIZ' =>
+    !r.accountCode ? 'TANIMSIZ' : r.accountMissingInChart ? 'Hesap Yok' : 'Tanımlı'
+
+  const columns: ColumnDef<AccountRole>[] = [
+    { key: 'group', header: 'Modül', accessor: (r) => r.group, filterType: 'enum', enumOptions: [...new Set(rows.map((r) => r.group))], width: '130px' },
+    { key: 'title', header: 'Hesap Rolü', accessor: (r) => r.title, filterType: 'text' },
+    { key: 'usedIn', header: 'Kullanıldığı Yer', accessor: (r) => r.usedIn, filterType: 'text', width: '200px' },
+    { key: 'accountCode', header: 'Atanmış Hesap', accessor: accountLabel, filterType: 'text', width: '260px' },
+    {
+      key: 'status',
+      header: 'Durum',
+      accessor: statusOf,
+      filterType: 'enum',
+      enumOptions: ['Tanımlı', 'Hesap Yok', 'TANIMSIZ'],
+      width: '120px',
+      render: (r) => {
+        const s = statusOf(r)
+        return (
+          <span className={`status-badge ${s === 'Tanımlı' ? 'status-approved' : 'status-cancelled'}`} title={r.description}>
+            {s}
+          </span>
+        )
+      },
+    },
+  ]
+
+  return (
+    <div>
+      <PageHeader
+        breadcrumb={['Muhasebe', 'Kurulum', 'Muhasebe Hesap Tanımları']}
+        title="Muhasebe Hesap Tanımları"
+        badge={{ icon: ListChecks, text: `${rows.length - undefinedCount} / ${rows.length} tanımlı` }}
+      />
+      <p className="form-hint" style={{ marginTop: 0 }}>
+        Yevmiye motorunda kullanılan her hesabın rolünü (ör. "Stok Açılış Karşı Hesabı") burada bir hesap planı koduna
+        bağlarsınız - borç/alacak yönü ve fiş yapısı sabittir, yalnızca hesap kodu seçilir. Bir satır düzenlendiğinde
+        değişiklik yalnızca <strong>bundan sonraki</strong> fişleri etkiler, mevcut yevmiye kayıtları değişmez.
+        {undefinedCount > 0 && (
+          <>
+            {' '}
+            <strong style={{ color: 'var(--color-danger)' }}>
+              {undefinedCount} rol tanımsız.
+            </strong>{' '}
+            Tanımsız bir rolü kullanan belge (fiş, fatura vb.) onaylanamaz.
+          </>
+        )}
+      </p>
+      <DataTable
+        rows={rows}
+        columns={columns}
+        getRowId={(r) => r.roleKey}
+        onEdit={openEdit}
+        onDelete={clearRole}
+        searchPlaceholder="Rol / kullanıldığı yer / hesap ara..."
+        storageKey="table_account_roles_v1"
+      />
+      {modalOpen && editing && (
+        <Modal title={`${editing.title} - Hesap Ata`} onClose={() => setModalOpen(false)}>
+          <AccountRoleForm role={editing} accounts={accounts} onSaved={onSaved} />
+        </Modal>
+      )}
+    </div>
+  )
+}
+
+function AccountRoleForm({ role, accounts, onSaved }: { role: AccountRole; accounts: ChartOfAccount[]; onSaved: () => void }) {
+  const { showNotification } = useNotification()
+  const [accountCode, setAccountCode] = useState(role.accountCode ?? '')
+  const [saving, setSaving] = useState(false)
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!accountCode.trim()) {
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Hesap kodu zorunludur' })
+      return
+    }
+    setSaving(true)
     try {
-      if (code) {
-        await apiClient.put(`/api/accounting/account-roles/${role.roleKey}`, { accountCode: code })
-        showNotification({
-          type: 'success',
-          title: 'Kaydedildi',
-          message: `${role.title}: ${code}. Bu değişiklik yalnızca bundan sonraki fişleri etkiler; mevcut yevmiyeler değişmez.`,
-        })
-      } else {
-        await apiClient.delete(`/api/accounting/account-roles/${role.roleKey}`)
-        showNotification({
-          type: 'warning',
-          title: 'Tanım kaldırıldı',
-          message: `${role.title} artık tanımsız - bu hesabı kullanan belgeler onaylanamaz.`,
-        })
-      }
-      load()
+      await apiClient.put(`/api/accounting/account-roles/${role.roleKey}`, { accountCode: accountCode.trim() })
+      showNotification({
+        type: 'success',
+        title: 'Kaydedildi',
+        message: `${role.title}: ${accountCode.trim()}. Bu değişiklik yalnızca bundan sonraki fişleri etkiler.`,
+      })
+      onSaved()
     } catch (err: any) {
       showNotification({
         type: 'error',
@@ -68,83 +142,41 @@ export function AccountRolesPage() {
         message: err.response?.data?.message ?? err.response?.data?.error ?? 'Hesap tanımı kaydedilemedi',
       })
     } finally {
-      setBusyKey(null)
+      setSaving(false)
     }
   }
 
   return (
-    <div>
-      <PageHeader
-        breadcrumb={['Muhasebe', 'Kurulum', 'Muhasebe Hesap Tanımları']}
-        title="Muhasebe Hesap Tanımları"
-        badge={{ icon: ListChecks, text: `${defined} / ${roles.length} tanımlı` }}
-      />
-      {roles.length > 0 && undefinedCount > 0 && (
-        <p className="form-hint" style={{ margin: '0 0 var(--space-3)' }}>
-          <strong>{undefinedCount} hesap rolü tanımsız.</strong> Tanımsız bir rolü kullanan belge (fiş, fatura vb.)
-          onaylanırken yevmiye kaydı oluşturulamaz ve işlem engellenir. Yeni şirkette kurulum bu ekrandan yapılır.
-        </p>
-      )}
-      <div style={{ display: 'flex', gap: 'var(--space-2)', margin: '0 0 var(--space-3)' }}>
-        {(
-          [
-            ['ALL', `Tümü (${roles.length})`],
-            ['UNDEFINED', `Tanımsız (${undefinedCount})`],
-            ['DEFINED', `Tanımlı (${defined})`],
-          ] as [Filter, string][]
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            className={`btn btn-sm ${filter === key ? 'btn-primary' : 'btn-secondary'}`}
-            onClick={() => setFilter(key)}
-          >
-            {label}
-          </button>
-        ))}
+    <form onSubmit={onSubmit}>
+      <div className="form-grid-2">
+        <label className="form-col-span-2">
+          Hesap Rolü
+          <input value={role.title} disabled />
+        </label>
+        <label className="form-col-span-2">
+          Açıklama
+          <input value={role.description} disabled />
+        </label>
+        <label className="form-col-span-2">
+          Kullanıldığı Yer
+          <input value={role.usedIn} disabled />
+        </label>
+        <label className="form-col-span-2">
+          Hesap Kodu <span style={{ color: 'var(--color-danger)' }}>*</span>
+          <AccountOrTokenPicker
+            accounts={accounts}
+            tokens={[]}
+            value={accountCode}
+            onChange={setAccountCode}
+            placeholder="Hesap planından bir hesap seçin..."
+          />
+        </label>
       </div>
-
-      {grouped.map(([group, items]) => (
-        <FormSectionCard key={group} flat icon={ListChecks} title={group}>
-          <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
-            {items.map((role) => (
-              <div
-                key={role.roleKey}
-                style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 1fr) minmax(280px, 1.2fr) auto', gap: 'var(--space-3)', alignItems: 'center' }}
-              >
-                <div>
-                  <div style={{ fontWeight: 600 }}>{role.title}</div>
-                  <div className="form-hint">{role.description}</div>
-                  <div className="form-hint">
-                    <span className="status-badge status-default" style={{ fontSize: '0.7rem' }}>
-                      {role.usedIn}
-                    </span>
-                  </div>
-                </div>
-                <div style={{ opacity: busyKey === role.roleKey ? 0.6 : 1 }}>
-                  <AccountOrTokenPicker
-                    accounts={accounts}
-                    tokens={[]}
-                    value={role.accountCode ?? ''}
-                    onChange={(code) => change(role, code)}
-                    placeholder="Hesap planından bir hesap seçin..."
-                  />
-                  {role.accountName && <div className="form-hint">{role.accountName}</div>}
-                  {role.accountMissingInChart && (
-                    <div className="form-hint" style={{ color: 'var(--color-danger)' }}>
-                      Bu hesap hesap planında bulunamadı - lütfen geçerli bir hesap seçin.
-                    </div>
-                  )}
-                </div>
-                <span className={`status-badge ${role.accountCode && !role.accountMissingInChart ? 'status-approved' : 'status-cancelled'}`}>
-                  {role.accountCode ? (role.accountMissingInChart ? 'Hesap yok' : 'Tanımlı') : 'TANIMSIZ'}
-                </span>
-              </div>
-            ))}
-          </div>
-        </FormSectionCard>
-      ))}
-      {grouped.length === 0 && roles.length > 0 && <p className="form-hint">Bu filtreye uyan rol yok.</p>}
-    </div>
+      <div className="card-actions">
+        <button type="submit" className="btn btn-primary" disabled={saving}>
+          Kaydet
+        </button>
+      </div>
+    </form>
   )
 }

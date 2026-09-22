@@ -219,6 +219,32 @@ public class ChartOfAccountController {
                     "Bu hesap aktif bir Vergi Hesap Bağlantısında (KDV oran eşleştirmesi) kullanıldığı için silinemez: "
                             + account.getAccountCode());
         }
+        // bkz. Muhasebe Hesap Tanımları (docs/muhasebe-hesap-tanimlari-tasarim.md) - bu üç eşleştirme
+        // tablosundaki hedef hesap kodları da (KDV mapping ile AYNI ilke) korunur: motor artık tanımsız/
+        // bozuk bir hesap bağlantısında SESSİZCE varsayılana düşmüyor, belge onayını doğrudan engelliyor -
+        // bu yüzden silme anında engellemek (geç ve şaşırtıcı bir hata yerine) çok daha kullanıcı dostu.
+        Number roleUse = (Number) entityManager.createNativeQuery(
+                        "SELECT COUNT(*) FROM accounting_account_roles WHERE company_id = :cid AND account_code = :acc")
+                .setParameter("cid", companyId).setParameter("acc", account.getAccountCode()).getSingleResult();
+        if (roleUse.longValue() > 0) {
+            throw new BusinessRuleViolationException(
+                    "Bu hesap bir Muhasebe Hesap Tanımı (rolü) için atanmış olduğundan silinemez: " + account.getAccountCode()
+                            + " (önce Muhasebe > Kurulum > Muhasebe Hesap Tanımları ekranından başka bir hesaba taşıyın).");
+        }
+        Number partyMappingUse = (Number) entityManager.createNativeQuery(
+                        "SELECT COUNT(*) FROM account_mapping_rules WHERE company_id = :cid AND is_active = true AND target_account_code = :acc")
+                .setParameter("cid", companyId).setParameter("acc", account.getAccountCode()).getSingleResult();
+        if (partyMappingUse.longValue() > 0) {
+            throw new BusinessRuleViolationException(
+                    "Bu hesap aktif bir Cari Hesap Bağlantısında kullanıldığı için silinemez: " + account.getAccountCode());
+        }
+        Number productMappingUse = (Number) entityManager.createNativeQuery(
+                        "SELECT COUNT(*) FROM product_account_mappings WHERE company_id = :cid AND is_active = true AND target_account_code = :acc")
+                .setParameter("cid", companyId).setParameter("acc", account.getAccountCode()).getSingleResult();
+        if (productMappingUse.longValue() > 0) {
+            throw new BusinessRuleViolationException(
+                    "Bu hesap aktif bir Stok Hesap Bağlantısında kullanıldığı için silinemez: " + account.getAccountCode());
+        }
     }
 
     /** bkz. GÖREV bölüm 1/21 - "Excel Import" butonu (Wizard'ın son adımı). Şablon: A=Hesap

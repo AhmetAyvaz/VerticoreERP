@@ -7096,3 +7096,11 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       (611.01). Toplam 46 rol. KAPSAM DIŞI BIRAKILANLAR (bilinçli, ayrı karar): dönem sonu/yıl sonu kapanış fişleri
       (632/771/690/590/591 - Tek Düzen yasal kapanış yapısı), KDV/ÖTV beyanname raporlarının hesap tanımları (rapor, yevmiye
       değil), satış iskontosu reklasifikasyonundaki 600.<oran> formülü, KDV kırılımı hiç yokken `.01` güvenlik yolu.
+
+- [x] **Muhasebe Hesap Tanımları — UI tutarlılığı + Hesap Planı silme koruması** — `AccountRolesPage` uygulamanın diğer
+      "Hesap Bağlantısı" sayfalarıyla (Cari/Vergi/Banka-Kasa/Stok) BİREBİR aynı desene (`PageHeader` + `DataTable`
+      arama/filtre/sütun genişliği + satır düzenleme `Modal`'ı) taşındı - özel kart düzeni kaldırıldı. Tek Düzen Hesap
+      Planı'nın silme koruması genişletildi: bir hesap artık aktif bir Muhasebe Hesap Tanımı (rol), Cari Hesap
+      Bağlantısı ya da Stok Hesap Bağlantısı'nda kullanılıyorsa silinemez (KDV Hesap Bağlantısı'ndaki aynı ilke) -
+      motor artık bu bağlantılarda tanımsız/bozuk hesaba sessizce düşmediğinden, silme anında engellemek geç bir
+      "belge onaylanamadı" hatasından daha kullanıcı dostu. Test: `ChartOfAccountDeleteGuardTest` (4).
