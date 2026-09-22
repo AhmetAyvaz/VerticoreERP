@@ -80,9 +80,28 @@ class CompanyProvisioningServiceTest {
                 .filter(a -> !Boolean.TRUE.equals(a.getIsDeleted())).count();
         assertThat(chartOfAccountRepository.findByCompanyId(newId)).hasSize((int) templateCoaCount);
 
-        // Master data - tüm kategoriler.
-        assertThat(masterDataItemRepository.findByCompanyId(newId))
-                .hasSameSizeAs(masterDataItemRepository.findByCompanyId(TEMPLATE));
+        // Master data - TAX_OFFICE hariç tüm kategoriler (bkz. V228/docs/muhasebe-hesap-tanimlari-
+        // tasarim.md: Vergi Daireleri uydurma örnek veriydi, yeni şirkete artık KLONLANMAZ).
+        long templateNonTaxOfficeCount = masterDataItemRepository.findByCompanyId(TEMPLATE).stream()
+                .filter(m -> !"TAX_OFFICE".equals(m.getCategory())).count();
+        List<com.serp.domain.parameter.MasterDataItem> newMasterData = masterDataItemRepository.findByCompanyId(newId);
+        assertThat(newMasterData).hasSize((int) templateNonTaxOfficeCount);
+        assertThat(newMasterData).noneMatch(m -> "TAX_OFFICE".equals(m.getCategory()));
+
+        // Fatura/Ödeme Tipi çekirdek satırları (kod tarafından string ile karşılaştırılıyor) klonda
+        // da isSystem=true kalır - yeni şirkette de rename/silme korumalı.
+        assertThat(newMasterData)
+                .filteredOn(m -> "INVOICE_TYPE".equals(m.getCategory())
+                        && Set.of("SATIS", "IADE", "TEVKIFAT", "ISTISNA").contains(m.getCode()))
+                .hasSize(4).allMatch(m -> Boolean.TRUE.equals(m.getIsSystem()));
+        assertThat(newMasterData)
+                .filteredOn(m -> "PAYMENT_TYPE".equals(m.getCategory())
+                        && Set.of("NAKIT", "KREDI_KARTI", "HAVALE_EFT", "CEK_SENET").contains(m.getCode()))
+                .hasSize(4).allMatch(m -> Boolean.TRUE.equals(m.getIsSystem()));
+        // TRY klonda da sistem para birimi kalır.
+        assertThat(newMasterData)
+                .filteredOn(m -> "CURRENCY".equals(m.getCategory()) && "TRY".equals(m.getCode()))
+                .singleElement().satisfies(m -> assertThat(m.getIsSystemCurrency()).isTrue());
 
         // Alan tanımları.
         assertThat(fieldDefinitionRepository.findByCompanyIdAndIsDeletedFalse(newId))

@@ -38,6 +38,7 @@ import com.serp.web.dto.SupplierDto;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -91,6 +92,28 @@ class AccountMappingRuleIntegrationTest {
 
     @Autowired
     private SupplierController supplierController;
+
+    @Autowired
+    private com.serp.repository.MasterDataItemRepository masterDataItemRepository;
+
+    /** bkz. V228 - "Kadikoy Vergi Dairesi" seed satırı kullanımda değilse pasife alınır; bu test
+     * dosyası müşteri/tedarikçi fixture'ında bu ismi sabit kullandığından (MASTER:TAX_OFFICE
+     * doğrulaması yalnızca AKTİF satırları kabul eder) kendi aktif satırını garanti eder - üretimin
+     * gerçek seed'ine bağımlı kalmaz (Madde134/135'teki kasa/banka fixture düzeltmesiyle AYNI ilke). */
+    @BeforeEach
+    void ensureTaxOfficeActive() {
+        var item = masterDataItemRepository
+                .findFirstByCompanyIdAndCategoryAndNameIgnoreCase(COMPANY_ID, "TAX_OFFICE", "Kadikoy Vergi Dairesi")
+                .orElseGet(() -> {
+                    var m = new com.serp.domain.parameter.MasterDataItem();
+                    m.setCompanyId(COMPANY_ID);
+                    m.setCategory("TAX_OFFICE");
+                    m.setName("Kadikoy Vergi Dairesi");
+                    return m;
+                });
+        item.setIsActive(true);
+        masterDataItemRepository.save(item);
+    }
 
     @MockBean
     private EInvoiceIntegratorClient eInvoiceIntegratorClient;

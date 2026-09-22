@@ -196,8 +196,19 @@ public class CompanyProvisioningService {
         }
     }
 
+    /** bkz. V228 / docs/muhasebe-hesap-tanimlari-tasarim.md - TAX_OFFICE (Vergi Daireleri) şablon
+     * şirketin UYDURMA örnek verisidir (Kadıköy/Beşiktaş/... - Birim/Ürün Tipi/Cari Grubu ile AYNI
+     * sorun), yeni şirkete KLONLANMAZ - admin kendi carilerinin gerçek vergi dairesini Kurulum
+     * ekranından ekler. Diğer kategoriler (CURRENCY/VAT_RATE/INVOICE_TYPE/PAYMENT_TYPE) klonlanmaya
+     * devam eder - bunlar örnek veri DEĞİL: TRY + TCMB döviz takip kataloğu, güncel KDV oranları ve
+     * kodu kod tarafından (bkz. is_system) doğrudan tüketilen sistem Fatura/Ödeme Tipleri. */
+    private static final java.util.Set<String> MASTER_DATA_CATEGORIES_NOT_CLONED = java.util.Set.of("TAX_OFFICE");
+
     private void cloneMasterDataItems(Long templateCompanyId, Long newCompanyId) {
         for (MasterDataItem i : masterDataItemRepository.findByCompanyId(templateCompanyId)) {
+            if (MASTER_DATA_CATEGORIES_NOT_CLONED.contains(i.getCategory())) {
+                continue;
+            }
             MasterDataItem copy = new MasterDataItem();
             copy.setCompanyId(newCompanyId);
             copy.setCategory(i.getCategory());
@@ -206,6 +217,7 @@ public class CompanyProvisioningService {
             copy.setExtraText(i.getExtraText());
             copy.setIsActive(i.getIsActive());
             copy.setIsSystemCurrency(i.getIsSystemCurrency());
+            copy.setIsSystem(i.getIsSystem());
             copy.setDisplayOrder(i.getDisplayOrder());
             copy.setCreatedAt(LocalDateTime.now());
             copy.setUpdatedAt(LocalDateTime.now());

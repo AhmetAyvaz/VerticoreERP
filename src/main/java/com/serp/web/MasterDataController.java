@@ -3,6 +3,7 @@ package com.serp.web;
 import com.serp.domain.parameter.MasterDataItem;
 import com.serp.repository.MasterDataItemRepository;
 import com.serp.security.CurrentUser;
+import com.serp.service.BusinessRuleViolationException;
 import com.serp.web.dto.MasterDataItemDto;
 import com.serp.web.dto.MasterDataItemMapper;
 import java.time.LocalDateTime;
@@ -34,6 +35,13 @@ public class MasterDataController {
 
     public MasterDataController(MasterDataItemRepository repository) {
         this.repository = repository;
+    }
+
+    /** Para Birimi Ekle formundaki ISO 4217 seçim listesi (bkz. IsoCurrencyCodes) - kullanıcı
+     * artık ISO kodunu ezbere bilmek zorunda değil, listeden seçer; ad/sembol otomatik dolar. */
+    @GetMapping("/currency-codes")
+    public List<com.serp.domain.parameter.IsoCurrencyCodes.Entry> currencyCodes() {
+        return com.serp.domain.parameter.IsoCurrencyCodes.ALL;
     }
 
     @GetMapping
@@ -126,11 +134,26 @@ public class MasterDataController {
         return repository
                 .findByIdAndCompanyId(id, companyId)
                 .map(item -> {
-                    validateCategoryRules(item.getCategory(), req.getCode());
+                    // bkz. V228 - Fatura Tipi/Ödeme Tipi'nin çekirdek satırları (SATIS/NAKIT vb.) ve
+                    // Para Birimi'nin sistem para birimi (TRY) kodu değiştirilemez/silinemez -
+                    // ~19 dosyada bu TAM kod değeriyle karşılaştırma yapılıyor (bkz. tasarım notu).
+                    boolean isSystemRow = Boolean.TRUE.equals(item.getIsSystem()) || Boolean.TRUE.equals(item.getIsSystemCurrency());
+                    if (isSystemRow) {
+                        if (req.getCode() != null && !req.getCode().trim().equalsIgnoreCase(nullToEmpty(item.getCode()))) {
+                            throw new BusinessRuleViolationException(
+                                    "'" + item.getName() + "' bir çekirdek tanımdır, kodu değiştirilemez - yalnızca adı ve "
+                                            + "aktif/pasif durumu düzenlenebilir.");
+                        }
+                        if (Boolean.TRUE.equals(item.getIsSystemCurrency()) && Boolean.FALSE.equals(req.getIsActive())) {
+                            throw new BusinessRuleViolationException("Sistem para birimi (TRY) pasife alınamaz.");
+                        }
+                    } else {
+                        validateCategoryRules(item.getCategory(), req.getCode());
+                        item.setCode(req.getCode());
+                    }
                     if (req.getName() != null && !req.getName().isBlank()) {
                         item.setName(req.getName().trim());
                     }
-                    item.setCode(req.getCode());
                     item.setExtraText(req.getExtraText());
                     if (req.getIsActive() != null) {
                         item.setIsActive(req.getIsActive());
@@ -142,6 +165,10 @@ public class MasterDataController {
                     return ResponseEntity.ok(MasterDataItemMapper.toDto(repository.save(item)));
                 })
                 .orElse(ResponseEntity.notFound().build());
+    }
+
+    private static String nullToEmpty(String s) {
+        return s == null ? "" : s;
     }
 
     /**

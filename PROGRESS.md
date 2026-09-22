@@ -7109,3 +7109,27 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       Hesap Bağlantısı sayfalarının (`account-mappings`) aksine `categorize()`'daki özel-durum desenine
       uymadığından "Muhasebe > Tanımlamalar" altına düşüyordu; artık "Muhasebe > Kurulum" altında (diğer
       Hesap Bağlantısı sayfalarıyla aynı akordiyon).
+
+- [x] **Muhasebe Hesap Tanımları araştırması — Vergi Dairesi/Para Birimi/Fatura-Ödeme Tipi düzeltmeleri** (bkz.
+      docs/muhasebe-hesap-tanimlari-tasarim.md araştırması) — id vs kod tartışmasının sonucu: veritabanı id'si HER ZAMAN
+      gerçek bağlantı, GİB/ISO/tip kodu yalnızca kullanıcıya gösterilen bir öznitelik (ekranda ham id asla görünmez).
+      Kapsam, araştırma sırasında bulunan kod-bağımlılığına göre daraltıldı (Hesap Planı ve KDV Oranları GERÇEK yasal
+      standartlar - Birim/Ürün Tipi gibi "uydurma örnek veri" değil, boşaltılmadı):
+      **(1) Vergi Daireleri:** V17'nin 8 örnek dairesi (Kadıköy/Beşiktaş/...) gerçekten uydurma örnek veriydi -
+      V228 kullanımda olmayanları pasife alır, yeni şirketlere artık hiç klonlanmaz (`CompanyProvisioningService`).
+      **(2) Para Birimi:** ISO 4217 kodu artık ezbere yazılmıyor - `IsoCurrencyCodes` (49 para birimi, Birim
+      Tanımlama'daki `GibUnitCodes` ile AYNI desen) `GET /api/master-data/currency-codes`'tan aranabilir listeye
+      besleniyor; Para Birimi Ekle'de seçilince ad/sembol otomatik dolar (elle de değiştirilebilir). TRY + TCMB döviz
+      takip kataloğu (CHF/JPY/CAD/...) klonlanmaya devam eder - bunlar örnek veri değil, kur takibi özelliğinin
+      çalışması için gereken teknik katalog.
+      **(3) Fatura Tipi (SATIS/IADE/TEVKIFAT/ISTISNA) / Ödeme Tipi (NAKIT/KREDI_KARTI/HAVALE_EFT/CEK_SENET):**
+      araştırmada bu kodların ~19 dosyada (PaymentController, SalesInvoiceService, PostingBlueprintRegistry...) TAM
+      string değeriyle karşılaştırıldığı doğrulandı - Birim/Ürün Tipi ile AYNI "kod = gizli bağlantı anahtarı" sorunu.
+      `master_data_items.is_system` (V228) bu satırların kodunu/silinmesini kilitler (Birim/Ürün Tipi `is_system`
+      ilkesiyle AYNI) - yalnızca ad ve aktif/pasif düzenlenebilir; ekranda "ÇEKİRDEK" rozeti. Kullanıcı tanımlı ek
+      tip/tür serbestçe eklenebilir (özel posting mantığı tetiklemez). TRY'nin (`isSystemCurrency`) aynı koruması artık
+      jenerik Kurulum ekranında da (önceden yalnızca Döviz Kuru ekranında) uygulanıyor.
+      KAPSAM DIŞI (bilinçli): tüketen tabloların (customers.tax_office, invoices.invoice_type, invoice_items.vat_rate,
+      payments.payment_type, customers/invoices.currency) düz-metin/kod yerine gerçek FK id'sine geçirilmesi - bu,
+      Birim'deki unit_id dönüşümünün ~5 katı genişlikte (satış/alış/finansın çekirdek tablolarının çoğuna dokunur),
+      ayrı bir proje olarak ele alınmalı.

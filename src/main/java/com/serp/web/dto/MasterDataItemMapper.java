@@ -15,6 +15,9 @@ public final class MasterDataItemMapper {
         dto.setExtraText(m.getExtraText());
         dto.setIsActive(m.getIsActive());
         dto.setIsSystemCurrency(m.getIsSystemCurrency());
+        // CURRENCY kategorisinde TRY zaten isSystemCurrency ile korunuyor; jenerik "kod
+        // değiştirilemez/silinemez" göstergesi (bkz. MasterDataController) ikisini birleştirir.
+        dto.setIsSystem(Boolean.TRUE.equals(m.getIsSystem()) || Boolean.TRUE.equals(m.getIsSystemCurrency()));
         dto.setDisplayOrder(m.getDisplayOrder());
         return dto;
     }

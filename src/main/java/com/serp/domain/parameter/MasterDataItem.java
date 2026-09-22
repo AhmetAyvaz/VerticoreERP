@@ -60,6 +60,9 @@ public class MasterDataItem {
 
     /** bkz. PROGRESS madde 144/2 - yalnızca CURRENCY kategorisinde anlamlı: TRY için {@code true},
      * pasife alınamaz / silinemez. Diğer kategorilerde her zaman {@code false}. */
+    @Column(name = "is_system", nullable = false)
+    private Boolean isSystem = false;
+
     @Column(name = "is_system_currency", nullable = false)
     private Boolean isSystemCurrency = false;
 

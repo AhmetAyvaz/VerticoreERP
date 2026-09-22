@@ -3,6 +3,13 @@ import { apiClient } from '../api/client'
 import type { MasterDataItem } from '../api/types'
 import { useNotification } from '../layout/NotificationContext'
 import { Modal } from './Modal'
+import { SearchableSelect } from './SearchableSelect'
+
+interface IsoCurrencyCode {
+  code: string
+  name: string
+  symbol: string
+}
 
 /** bkz. PROGRESS madde 140 - "+ Yeni ... Ekle" tetikleyicisi artık bu bileşenin İÇİNDE bir
  * satır DEĞİL, üst sağ aksiyon alanında (bkz. MasterDataSetupPage.tsx); bu handle üzerinden
@@ -68,9 +75,19 @@ export const MasterDataSection = forwardRef<MasterDataSectionHandle, {
     setModalOpen(true)
   }
 
+  const { showNotification } = useNotification()
+
   const toggleActive = async (item: MasterDataItem) => {
-    await apiClient.put(`/api/master-data/${item.id}`, { ...item, isActive: !item.isActive })
-    load()
+    try {
+      await apiClient.put(`/api/master-data/${item.id}`, { ...item, isActive: !item.isActive })
+      load()
+    } catch (err: any) {
+      showNotification({
+        type: 'error',
+        title: 'Durum Değiştirilemedi',
+        message: err.response?.data?.message ?? err.response?.data?.error ?? 'Durum değiştirilemedi',
+      })
+    }
   }
 
   return (
@@ -93,7 +110,14 @@ export const MasterDataSection = forwardRef<MasterDataSectionHandle, {
             {items.map((item) => (
               <tr key={item.id}>
                 {showCode && <td>{item.code ?? '-'}</td>}
-                <td>{item.name}</td>
+                <td>
+                  {item.name}
+                  {item.isSystem && (
+                    <span className="status-badge status-default" style={{ marginLeft: '0.4rem', fontSize: '0.7rem' }}>
+                      ÇEKİRDEK
+                    </span>
+                  )}
+                </td>
                 {extraLabel && <td>{item.extraText ?? '-'}</td>}
                 <td>
                   <span className={`status-badge ${item.isActive ? 'status-approved' : 'status-default'}`}>
@@ -107,7 +131,14 @@ export const MasterDataSection = forwardRef<MasterDataSectionHandle, {
                   <button
                     type="button"
                     className="grid-action-btn"
-                    title={item.isActive ? 'Pasife Al' : 'Aktife Al'}
+                    title={
+                      item.isSystemCurrency
+                        ? 'Sistem para birimi (TRY) pasife alınamaz'
+                        : item.isActive
+                          ? 'Pasife Al'
+                          : 'Aktife Al'
+                    }
+                    disabled={!!item.isSystemCurrency && !!item.isActive}
                     onClick={() => toggleActive(item)}
                   >
                     {item.isActive ? '⏻' : '✔'}
@@ -162,10 +193,30 @@ function MasterDataItemForm({
 }) {
   const [code, setCode] = useState(item?.code ?? '')
   const [name, setName] = useState(item?.name ?? '')
+  const [nameTouched, setNameTouched] = useState(!!item)
   const [extraText, setExtraText] = useState(item?.extraText ?? extraOptions?.[0] ?? '')
+  const [extraTextTouched, setExtraTextTouched] = useState(!!item)
   const [isActive, setIsActive] = useState(item?.isActive ?? true)
   const [saving, setSaving] = useState(false)
   const { showNotification } = useNotification()
+  const isSystemRow = !!item?.isSystem
+  // bkz. "Muhasebe Hesap Tanımları" araştırması - Para Birimi Ekle'de ISO kodu artık ezbere
+  // yazılmıyor, gerçek ISO 4217 listesinden seçiliyor (Birim Tanımlama'daki GİB kodu seçici ile
+  // AYNI desen); ad/sembol otomatik dolar, kullanıcı isterse yine de elle değiştirebilir.
+  const isCurrency = category === 'CURRENCY'
+  const [isoCodes, setIsoCodes] = useState<IsoCurrencyCode[]>([])
+  useEffect(() => {
+    if (isCurrency) {
+      apiClient.get<IsoCurrencyCode[]>('/api/master-data/currency-codes').then((res) => setIsoCodes(res.data)).catch(() => {})
+    }
+  }, [isCurrency])
+  const onIsoSelect = (idx: number) => {
+    const c = isoCodes[idx - 1]
+    if (!c) return
+    setCode(c.code)
+    if (!nameTouched) setName(c.name)
+    if (!extraTextTouched) setExtraText(c.symbol)
+  }
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -186,17 +237,46 @@ function MasterDataItemForm({
     }
   }
 
+  const codeIndex = isCurrency ? isoCodes.findIndex((c) => c.code === code) + 1 : 0
+
   return (
     <form className="invoice-form-header" onSubmit={onSubmit} style={{ flexDirection: 'column' }}>
       {showCode && (
         <label>
           {codeLabel ?? 'Kod'}
-          <input value={code} onChange={(e) => setCode(e.target.value)} />
+          {isSystemRow ? (
+            <>
+              <input value={code} disabled readOnly />
+              <span className="form-hint">Bu çekirdek bir tanımdır, kodu değiştirilemez.</span>
+            </>
+          ) : isCurrency ? (
+            <>
+              <SearchableSelect
+                options={isoCodes}
+                getId={(c) => isoCodes.indexOf(c) + 1}
+                getLabel={(c) => `${c.code} — ${c.name}`}
+                value={codeIndex || ''}
+                onChange={onIsoSelect}
+                placeholder="ISO 4217 kodunu arayın (ör. USD, EUR)..."
+              />
+              <span className="form-hint">Listede yoksa aşağıdaki kutuya elle yazabilirsiniz.</span>
+              <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Ör. XAF" />
+            </>
+          ) : (
+            <input value={code} onChange={(e) => setCode(e.target.value)} />
+          )}
         </label>
       )}
       <label>
         Ad *
-        <input value={name} onChange={(e) => setName(e.target.value)} required />
+        <input
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value)
+            setNameTouched(true)
+          }}
+          required
+        />
       </label>
       {extraLabel && (
         <label>
@@ -210,7 +290,7 @@ function MasterDataItemForm({
               ))}
             </select>
           ) : (
-            <input value={extraText} onChange={(e) => setExtraText(e.target.value)} />
+            <input value={extraText} onChange={(e) => { setExtraText(e.target.value); setExtraTextTouched(true) }} />
           )}
         </label>
       )}

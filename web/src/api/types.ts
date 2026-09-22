@@ -56,6 +56,10 @@ export interface MasterDataItem {
   name: string
   extraText?: string
   isActive?: boolean
+  /** true ise kod değiştirilemez/silinemez (kod, kod tarafında doğrudan karşılaştırılıyor demektir -
+   * ör. Fatura/Ödeme Tipi, Para Birimi'nde TRY). Yalnızca ad ve aktif/pasif düzenlenebilir. */
+  isSystem?: boolean
+  isSystemCurrency?: boolean
   displayOrder?: number
 }
 

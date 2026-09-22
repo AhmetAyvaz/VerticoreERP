@@ -15,5 +15,8 @@ public class MasterDataItemDto {
     private String extraText;
     private Boolean isActive;
     private Boolean isSystemCurrency;
+    /** true ise kod (ve fiilen kategori) değiştirilemez/silinemez - kod, kod içinde (Fatura/Ödeme
+     * Tipi gibi) doğrudan karşılaştırılıyor demektir. Yalnızca Ad ve Aktif/Pasif düzenlenebilir. */
+    private Boolean isSystem;
     private Integer displayOrder;
 }
