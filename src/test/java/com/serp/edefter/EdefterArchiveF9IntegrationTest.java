@@ -14,7 +14,6 @@ import com.serp.domain.edefter.EdefterEnums.CorrectionStatus;
 import com.serp.domain.edefter.EdefterEnums.CorrectionType;
 import com.serp.domain.edefter.EdefterEnums.EdefterJobOperation;
 import com.serp.domain.edefter.EdefterEnums.EdefterState;
-import com.serp.domain.edefter.EdefterEnums.SignerProviderType;
 import com.serp.domain.edefter.EdefterEnums.UploadPreference;
 import com.serp.domain.edefter.EdefterCorrectionCase;
 import com.serp.domain.edefter.EdefterJob;
@@ -37,8 +36,12 @@ import com.serp.service.edefter.EdefterPeriodService;
 import com.serp.service.edefter.EdefterSigningRunner;
 import com.serp.service.edefter.EdefterStateTransitionService;
 import com.serp.service.edefter.EdefterSubmissionRunner;
-import com.serp.service.edefter.SignerProvider;
+import com.serp.service.integration.IntegrationConfigService;
+import com.serp.web.dto.IntegrationConfigDto;
+import com.sun.net.httpserver.HttpServer;
 import java.math.BigDecimal;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -46,11 +49,10 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -80,8 +82,17 @@ class EdefterArchiveF9IntegrationTest {
     @Autowired FiscalYearRepository fiscalYearRepository;
     @Autowired JournalEntryRepository journalEntryRepository;
     @Autowired SystemParameterRepository systemParameterRepository;
+    @Autowired IntegrationConfigService integrationConfigService;
 
     private long seq = System.nanoTime() % 100000;
+    private HttpServer server;
+
+    @AfterEach
+    void stopServer() {
+        if (server != null) {
+            server.stop(0);
+        }
+    }
 
     private void setParam(String key, String value) {
         SystemParameter sp = systemParameterRepository.findByCompanyIdAndParamKey(COMPANY, key).orElseGet(() -> {
@@ -96,10 +107,43 @@ class EdefterArchiveF9IntegrationTest {
         systemParameterRepository.saveAndFlush(sp);
     }
 
+    /** bkz. kullanıcı talebi ("Entegrasyonlar ekranı") - gerçek imza/gönderim HTTP çağrılarını
+     * yerel bir sahte "entegratör" sunucusuna yönlendirir (F7/F8 ile AYNI desen). */
+    private void activateEdefterIntegration() throws Exception {
+        server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+        server.createContext("/sign", exchange -> respond(exchange, 200,
+                "{\"signatureValue\":\"SIG\",\"signatureFormat\":\"XAdES-BES\",\"algorithm\":\"SHA256withRSA\","
+                        + "\"certificate\":{\"serial\":\"CERT-1\",\"subject\":\"CN=DEMO\",\"validFrom\":\"2025-01-01\",\"validTo\":\"2030-01-01\"}}"));
+        server.createContext("/submit", exchange -> respond(exchange, 200,
+                "{\"accepted\":true,\"gibReference\":\"REF\",\"gibSubmissionId\":\"SUB\",\"message\":\"ok\"}"));
+        server.createContext("/status", exchange -> respond(exchange, 200,
+                "{\"state\":\"APPROVED\",\"gibReference\":\"REF\",\"message\":\"onaylandı\"}"));
+        server.start();
+        String base = "http://localhost:" + server.getAddress().getPort();
+
+        var dto = new IntegrationConfigDto();
+        dto.setProviderCode("EDEFTER_INTEGRATOR");
+        dto.setName("Test e-Defter Entegratörü " + (seq++));
+        dto.setActive(true);
+        dto.setTestMode(true);
+        dto.setValues(Map.of(
+                "signEndpoint", base + "/sign", "signingToken", "test-signing-token",
+                "submitEndpoint", base + "/submit", "submissionToken", "test-submission-token",
+                "statusEndpoint", base + "/status"));
+        integrationConfigService.create(COMPANY, 1L, dto);
+    }
+
+    private void respond(com.sun.net.httpserver.HttpExchange exchange, int status, String body) throws java.io.IOException {
+        byte[] b = body.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().add("Content-Type", "application/json");
+        exchange.sendResponseHeaders(status, b.length);
+        exchange.getResponseBody().write(b);
+        exchange.close();
+    }
+
     /** Tam zincir → GIB_APPROVED dönem. jan (numaralı) + feb (numaralanmamış, düzeltme için). */
-    private EdefterPeriod approvedJanuary(int year) {
-        setParam("EDEFTER_SIGN_PROVIDER", "LOCAL_MALI_MUHUR");
-        setParam("EDEFTER_SUBMIT_PROVIDER", "MOCK");
+    private EdefterPeriod approvedJanuary(int year) throws Exception {
+        activateEdefterIntegration();
         FiscalYear fy = new FiscalYear();
         fy.setCompanyId(COMPANY);
         fy.setStartDate(LocalDate.of(year, 1, 1));
@@ -154,7 +198,7 @@ class EdefterArchiveF9IntegrationTest {
     // ═══════════════════════════════════════════════════════════════════════
 
     @Test
-    void archive_createsPrimaryRecords_withRetention_thenArchived() {
+    void archive_createsPrimaryRecords_withRetention_thenArchived() throws Exception {
         EdefterPeriod p = approvedJanuary(3010);
         assertThat(p.getStatus()).isEqualTo(EdefterState.GIB_APPROVED);
 
@@ -173,7 +217,7 @@ class EdefterArchiveF9IntegrationTest {
     }
 
     @Test
-    void archive_withSecondaryRoot_createsSecondaryCopies() {
+    void archive_withSecondaryRoot_createsSecondaryCopies() throws Exception {
         setParam("EDEFTER_SECONDARY_STORAGE_ROOT", "target/edefter-test-secondary");
         EdefterPeriod p = approvedJanuary(3011);
         var r = archiveService.archive(COMPANY, p.getId(), 1L, "j", "c");
@@ -183,7 +227,7 @@ class EdefterArchiveF9IntegrationTest {
     }
 
     @Test
-    void verifyIntegrity_afterArchive_allOk() {
+    void verifyIntegrity_afterArchive_allOk() throws Exception {
         EdefterPeriod p = approvedJanuary(3012);
         archiveService.archive(COMPANY, p.getId(), 1L, "j", "c");
         var report = archiveService.verifyIntegrity(COMPANY, p.getId());
@@ -219,7 +263,7 @@ class EdefterArchiveF9IntegrationTest {
     }
 
     @Test
-    void archiveRunner_gibApproved_toArchived() {
+    void archiveRunner_gibApproved_toArchived() throws Exception {
         EdefterPeriod p = approvedJanuary(3015);
         String summary = archiveRunner.run(job(p.getId(), EdefterJobOperation.EDEFTER_ARCHIVE), Map.of());
         assertThat(summary).contains("primary=");
@@ -227,7 +271,7 @@ class EdefterArchiveF9IntegrationTest {
     }
 
     @Test
-    void correction_onLockedPeriod_reversal_flow() {
+    void correction_onLockedPeriod_reversal_flow() throws Exception {
         EdefterPeriod jan = approvedJanuary(3016);
         // orijinal fiş (numaralı, kilitli)
         JournalEntry original = journalEntryRepository.findByEdefterPeriodIdOrderByEdefterJournalNumberAsc(jan.getId()).get(0);
@@ -273,25 +317,5 @@ class EdefterArchiveF9IntegrationTest {
                 CorrectionType.ADJUSTMENT, "test"))
                 .isInstanceOf(EdefterException.class)
                 .satisfies(e -> assertThat(((EdefterException) e).getCode()).isEqualTo("CORRECTION_NOT_ALLOWED"));
-    }
-
-    @TestConfiguration
-    static class Cfg {
-        @Bean
-        SignerProvider fakeMaliMuhurSigner() {
-            return new SignerProvider() {
-                @Override public SignerProviderType type() {
-                    return SignerProviderType.LOCAL_MALI_MUHUR;
-                }
-                @Override public boolean isConfigured(Long companyId) {
-                    return true;
-                }
-                @Override public SignResult sign(SignRequest req) {
-                    return new SignResult("SIG", "XAdES-BES", "SHA256withRSA", "CERT-1", "CN=DEMO",
-                            LocalDateTime.now().minusYears(1), LocalDateTime.now().plusYears(1),
-                            LocalDateTime.now(), null, null);
-                }
-            };
-        }
     }
 }

@@ -25,6 +25,10 @@ import type {
  */
 const CATEGORIES: { code: string; label: string }[] = [
   { code: 'E_TRANSFORMATION', label: 'e-Dönüşüm' },
+  // bkz. kullanıcı talebi ("e-imza entegrasyonunu Entegrasyonlar sayfasından yönetelim") -
+  // e-Defter imza/GİB gönderim entegratörü BİLEREK ayrı bir kategori (e-Dönüşüm'e karıştırılmadı
+  // - e-Fatura'nın "aktif tek yapılandırma" varsayımını bozmasın diye, bkz. IntegrationCategory).
+  { code: 'EDEFTER', label: 'e-Defter (İmza + Gönderim)' },
   { code: 'PAYMENT_GATEWAY', label: 'Sanal POS & Ödeme' },
   { code: 'BANK_STATEMENT', label: 'Banka Entegrasyonları' },
   { code: 'POS_DEVICE', label: 'POS / ÖKC' },

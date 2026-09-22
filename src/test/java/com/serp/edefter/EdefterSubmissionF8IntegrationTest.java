@@ -12,17 +12,13 @@ import com.serp.domain.edefter.EdefterEnums.EdefterBeratStatus;
 import com.serp.domain.edefter.EdefterEnums.EdefterJobOperation;
 import com.serp.domain.edefter.EdefterEnums.EdefterState;
 import com.serp.domain.edefter.EdefterEnums.EdefterSubmissionStatus;
-import com.serp.domain.edefter.EdefterEnums.SignerProviderType;
 import com.serp.domain.edefter.EdefterEnums.SubmissionErrorClass;
 import com.serp.domain.edefter.EdefterEnums.SubmissionProviderType;
 import com.serp.domain.edefter.EdefterEnums.UploadPreference;
 import com.serp.domain.edefter.EdefterJob;
 import com.serp.domain.edefter.EdefterPeriod;
-import com.serp.domain.parameter.ParameterDataType;
-import com.serp.domain.parameter.SystemParameter;
 import com.serp.repository.FiscalYearRepository;
 import com.serp.repository.JournalEntryRepository;
-import com.serp.repository.SystemParameterRepository;
 import com.serp.repository.edefter.EdefterBeratRepository;
 import com.serp.repository.edefter.EdefterPeriodRepository;
 import com.serp.repository.edefter.EdefterSubmissionRepository;
@@ -31,35 +27,42 @@ import com.serp.service.edefter.EdefterGenerationService;
 import com.serp.service.edefter.EdefterGibStatusService;
 import com.serp.service.edefter.EdefterNumberingEngine;
 import com.serp.service.edefter.EdefterPeriodService;
-import com.serp.service.edefter.EdefterSubmissionProvider;
+import com.serp.service.edefter.EdefterSigningRunner;
 import com.serp.service.edefter.EdefterSubmissionRunner;
 import com.serp.service.edefter.EdefterSubmissionService;
-import com.serp.service.edefter.EdefterSigningRunner;
 import com.serp.service.edefter.EdefterStateTransitionService;
-import com.serp.service.edefter.SignerProvider;
+import com.serp.service.integration.IntegrationConfigService;
+import com.serp.web.dto.IntegrationConfigDto;
+import com.sun.net.httpserver.HttpServer;
 import java.math.BigDecimal;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.Function;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * bkz. PROGRESS madde 127 FAZ 8 - GİB gönderim motoru (spec §30-35).
  *
- * <p>KAPSAM: NOT_CONFIGURED → geri SIGNED; MOCK → SUBMITTED + submission + berat SUBMITTED;
- * idempotency (aynı berat seti tekrar → ALREADY_SUBMITTED); transient hata → SIGNED + submission
- * FAILED/TRANSIENT + retry sayacı; permanent red → GIB_REJECTED; durum sorgusu MOCK → GIB_APPROVED
- * + berat GIB_APPROVED + hash.
+ * <p>bkz. kullanıcı talebi ("Entegrasyonlar ekranı, veri tekrarı olmasın") - yapılandırma artık
+ * {@code system_parameters} DEĞİL, {@code integration_configs} ({@code IntegrationCategory.
+ * EDEFTER}) üzerinden; bu testler GERÇEK {@code IntegratorSignerProvider}/
+ * {@code IntegratorSubmissionProvider} HTTP çağrılarını yerel bir sahte "entegratör" sunucusuna
+ * ({@link HttpServer}) yönlendirir - davranış (başarı/geçici hata/kalıcı red) sunucunun
+ * {@code submitBehavior} alanıyla kontrol edilir.
+ *
+ * <p>KAPSAM: NOT_CONFIGURED → geri SIGNED; başarılı gönderim → SUBMITTED + submission + berat
+ * SUBMITTED; idempotency (aynı berat seti tekrar → ALREADY_SUBMITTED); transient hata → SIGNED +
+ * submission FAILED/TRANSIENT + retry sayacı; permanent red → GIB_REJECTED; durum sorgusu
+ * onaylı → GIB_APPROVED + berat GIB_APPROVED + hash.
  */
 @SpringBootTest
 @Transactional
@@ -81,31 +84,67 @@ class EdefterSubmissionF8IntegrationTest {
     @Autowired EdefterBeratRepository beratRepository;
     @Autowired FiscalYearRepository fiscalYearRepository;
     @Autowired JournalEntryRepository journalEntryRepository;
-    @Autowired SystemParameterRepository systemParameterRepository;
+    @Autowired IntegrationConfigService integrationConfigService;
 
     private long seq = System.nanoTime() % 100000;
+    private HttpServer server;
+    /** Test başına /submit yanıtını kontrol eder - varsayılan: HTTP 200 kabul. */
+    private volatile Supplier<String[]> submitBehavior = () -> new String[]{"200", "{\"accepted\":true,\"gibReference\":\"REF\",\"gibSubmissionId\":\"SUB\",\"message\":\"ok\"}"};
 
     @AfterEach
-    void reset() {
-        FakeSubmissionProvider.behavior = req -> EdefterSubmissionProvider.SubmitResult.ok("REF", "SUB", "ok");
+    void stopServer() {
+        if (server != null) {
+            server.stop(0);
+        }
+        submitBehavior = () -> new String[]{"200", "{\"accepted\":true,\"gibReference\":\"REF\",\"gibSubmissionId\":\"SUB\",\"message\":\"ok\"}"};
     }
 
-    private void setParam(String key, String value) {
-        SystemParameter sp = systemParameterRepository.findByCompanyIdAndParamKey(COMPANY, key).orElseGet(() -> {
-            SystemParameter n = new SystemParameter();
-            n.setCompanyId(COMPANY);
-            n.setParamKey(key);
-            n.setModule("EDEFTER");
-            n.setDataType(ParameterDataType.STRING);
-            return n;
+    /** bkz. sınıf yorumu - {@code /sign} sabit başarı döner, {@code /submit} davranışı
+     * {@link #submitBehavior}'dan, {@code /status} sabit "onaylandı" döner. */
+    private String activateEdefterIntegration() throws Exception {
+        server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+        server.createContext("/sign", exchange -> {
+            String resp = "{\"signatureValue\":\"SIG\",\"signatureFormat\":\"XAdES-BES\",\"algorithm\":\"SHA256withRSA\","
+                    + "\"certificate\":{\"serial\":\"CERT-1\",\"subject\":\"CN=DEMO\",\"validFrom\":\"2025-01-01\",\"validTo\":\"2030-01-01\"}}";
+            respond(exchange, 200, resp);
         });
-        sp.setParamValue(value);
-        systemParameterRepository.saveAndFlush(sp);
+        server.createContext("/submit", exchange -> {
+            String[] b = submitBehavior.get();
+            respond(exchange, Integer.parseInt(b[0]), b[1]);
+        });
+        server.createContext("/status", exchange -> {
+            respond(exchange, 200, "{\"state\":\"APPROVED\",\"gibReference\":\"REF\",\"message\":\"onaylandı\"}");
+        });
+        server.start();
+        int port = server.getAddress().getPort();
+        String base = "http://localhost:" + port;
+
+        var dto = new IntegrationConfigDto();
+        dto.setProviderCode("EDEFTER_INTEGRATOR");
+        dto.setName("Test e-Defter Entegratörü " + (seq++));
+        dto.setActive(true);
+        dto.setTestMode(true);
+        dto.setValues(Map.of(
+                "signEndpoint", base + "/sign",
+                "signingToken", "test-signing-token",
+                "submitEndpoint", base + "/submit",
+                "submissionToken", "test-submission-token",
+                "statusEndpoint", base + "/status"));
+        integrationConfigService.create(COMPANY, 1L, dto);
+        return base;
     }
 
-    /** enable → precheck-pass → number → generate → sign (FakeSigner) → SIGNED dönem. */
-    private EdefterPeriod signedPeriod(int year) {
-        setParam("EDEFTER_SIGN_PROVIDER", "LOCAL_MALI_MUHUR");
+    private void respond(com.sun.net.httpserver.HttpExchange exchange, int status, String body) throws java.io.IOException {
+        byte[] b = body.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().add("Content-Type", "application/json");
+        exchange.sendResponseHeaders(status, b.length);
+        exchange.getResponseBody().write(b);
+        exchange.close();
+    }
+
+    /** enable → precheck-pass → number → generate → sign (yerel sahte sunucu) → SIGNED dönem. */
+    private EdefterPeriod signedPeriod(int year) throws Exception {
+        activateEdefterIntegration();
         FiscalYear fy = new FiscalYear();
         fy.setCompanyId(COMPANY);
         fy.setStartDate(LocalDate.of(year, 1, 1));
@@ -158,8 +197,9 @@ class EdefterSubmissionF8IntegrationTest {
 
     @Test
     void submit_notConfigured_returnsToSigned() {
-        setParam("EDEFTER_SUBMIT_PROVIDER", "NOT_CONFIGURED");
-        EdefterPeriod p = signedPeriod(2090);
+        // aktif e-Defter entegrasyonu YOK (activateEdefterIntegration çağrılmadı) - ama SIGNED'a
+        // ulaşmak için yine de geçici bir entegrasyonla imzalayıp SONRA pasife alalım.
+        EdefterPeriod p = trySignedPeriodThenDeactivate(2090);
         assertThat(p.getStatus()).isEqualTo(EdefterState.SIGNED);
 
         assertThatThrownBy(() -> submissionRunner.run(job(p.getId(), EdefterJobOperation.EDEFTER_SUBMISSION), Map.of()))
@@ -167,9 +207,26 @@ class EdefterSubmissionF8IntegrationTest {
         assertThat(periodRepository.findById(p.getId()).orElseThrow().getStatus()).isEqualTo(EdefterState.SIGNED);
     }
 
+    private EdefterPeriod trySignedPeriodThenDeactivate(int year) throws RuntimeException {
+        try {
+            EdefterPeriod p = signedPeriod(year);
+            // entegrasyonu pasife al - artık SubmissionProviderRegistry NOT_CONFIGURED dönmeli.
+            integrationConfigService.list(COMPANY).stream()
+                    .filter(c -> "EDEFTER_INTEGRATOR".equals(c.getProviderCode()))
+                    .forEach(c -> {
+                        var upd = new IntegrationConfigDto();
+                        upd.setActive(false);
+                        upd.setVersion(c.getVersion());
+                        integrationConfigService.update(COMPANY, 1L, c.getId(), upd);
+                    });
+            return periodRepository.findById(p.getId()).orElseThrow();
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
     @Test
-    void submit_mockProvider_reachesSubmitted_withSubmissionRow() {
-        setParam("EDEFTER_SUBMIT_PROVIDER", "MOCK");
+    void submit_configuredIntegrator_reachesSubmitted_withSubmissionRow() throws Exception {
         EdefterPeriod p = signedPeriod(2091);
 
         String summary = submissionRunner.run(job(p.getId(), EdefterJobOperation.EDEFTER_SUBMISSION), Map.of());
@@ -180,15 +237,14 @@ class EdefterSubmissionF8IntegrationTest {
         assertThat(re.getSubmissionId()).isNotNull();
         var sub = submissionRepository.findById(re.getSubmissionId()).orElseThrow();
         assertThat(sub.getStatus()).isEqualTo(EdefterSubmissionStatus.SUBMITTED);
-        assertThat(sub.getGibReference()).startsWith("MOCK-");
-        assertThat(sub.getProvider()).isEqualTo(SubmissionProviderType.MOCK);
+        assertThat(sub.getGibReference()).isEqualTo("REF");
+        assertThat(sub.getProvider()).isEqualTo(SubmissionProviderType.PRIVATE_INTEGRATOR);
         assertThat(beratRepository.findByPeriodId(p.getId())).allSatisfy(b ->
                 assertThat(b.getStatus()).isEqualTo(EdefterBeratStatus.SUBMITTED));
     }
 
     @Test
-    void submit_idempotent_secondCallReturnsAlreadySubmitted() {
-        setParam("EDEFTER_SUBMIT_PROVIDER", "MOCK");
+    void submit_idempotent_secondCallReturnsAlreadySubmitted() throws Exception {
         EdefterPeriod p = signedPeriod(2092);
         stateTransitionService.transition(p, EdefterState.SUBMITTING, 1L, "t", null, null);
         var r1 = submissionService.submit(COMPANY, p.getId(), 1L, "j1", "c1");
@@ -208,11 +264,9 @@ class EdefterSubmissionF8IntegrationTest {
     }
 
     @Test
-    void submit_transientFailure_returnsToSigned_recordsRetryAndClass() {
-        setParam("EDEFTER_SUBMIT_PROVIDER", "SANDBOX");
-        FakeSubmissionProvider.behavior = req ->
-                EdefterSubmissionProvider.SubmitResult.transientFailure("TIMEOUT", "geçici zaman aşımı");
+    void submit_transientFailure_returnsToSigned_recordsRetryAndClass() throws Exception {
         EdefterPeriod p = signedPeriod(2093);
+        submitBehavior = () -> new String[]{"503", "{}"};
 
         assertThatThrownBy(() -> submissionRunner.run(job(p.getId(), EdefterJobOperation.EDEFTER_SUBMISSION), Map.of()))
                 .isInstanceOf(EdefterException.class)
@@ -227,11 +281,9 @@ class EdefterSubmissionF8IntegrationTest {
     }
 
     @Test
-    void submit_permanentReject_reachesGibRejected() {
-        setParam("EDEFTER_SUBMIT_PROVIDER", "SANDBOX");
-        FakeSubmissionProvider.behavior = req ->
-                EdefterSubmissionProvider.SubmitResult.permanentReject("SCHEMA_INVALID", "berat şeması geçersiz");
+    void submit_permanentReject_reachesGibRejected() throws Exception {
         EdefterPeriod p = signedPeriod(2094);
+        submitBehavior = () -> new String[]{"400", "{\"errorCode\":\"SCHEMA_INVALID\",\"errorMessage\":\"berat şeması geçersiz\"}"};
 
         String summary = submissionRunner.run(job(p.getId(), EdefterJobOperation.EDEFTER_SUBMISSION), Map.of());
         assertThat(summary).contains("outcome=GIB_REJECTED");
@@ -243,8 +295,7 @@ class EdefterSubmissionF8IntegrationTest {
     }
 
     @Test
-    void gibStatusCheck_mockApproved_movesToGibApproved_withApprovedBeratHash() {
-        setParam("EDEFTER_SUBMIT_PROVIDER", "MOCK");
+    void gibStatusCheck_approved_movesToGibApproved_withApprovedBeratHash() throws Exception {
         EdefterPeriod p = signedPeriod(2095);
         submissionRunner.run(job(p.getId(), EdefterJobOperation.EDEFTER_SUBMISSION), Map.of());
 
@@ -260,50 +311,5 @@ class EdefterSubmissionF8IntegrationTest {
         });
         // GIB_APPROVED → ARCHIVING geçişi mümkün
         assertThat(EdefterState.GIB_APPROVED.canTransitionTo(EdefterState.ARCHIVING)).isTrue();
-    }
-
-    // ── test sağlayıcıları ───────────────────────────────────────────────────
-
-    static class FakeSubmissionProvider implements EdefterSubmissionProvider {
-        static volatile Function<SubmitRequest, SubmitResult> behavior =
-                req -> SubmitResult.ok("REF", "SUB", "ok");
-
-        @Override public SubmissionProviderType type() {
-            return SubmissionProviderType.SANDBOX;
-        }
-        @Override public boolean isConfigured(Long companyId) {
-            return true;
-        }
-        @Override public SubmitResult submit(SubmitRequest request) {
-            return behavior.apply(request);
-        }
-        @Override public StatusResult checkStatus(StatusRequest request) {
-            return new StatusResult("APPROVED", "REF", Map.of(), "fake approved");
-        }
-    }
-
-    @TestConfiguration
-    static class Cfg {
-        @Bean
-        SignerProvider fakeMaliMuhurSigner() {
-            return new SignerProvider() {
-                @Override public SignerProviderType type() {
-                    return SignerProviderType.LOCAL_MALI_MUHUR;
-                }
-                @Override public boolean isConfigured(Long companyId) {
-                    return true;
-                }
-                @Override public SignResult sign(SignRequest req) {
-                    return new SignResult("SIG", "XAdES-BES", "SHA256withRSA", "CERT-1", "CN=DEMO",
-                            LocalDateTime.now().minusYears(1), LocalDateTime.now().plusYears(1),
-                            LocalDateTime.now(), null, null);
-                }
-            };
-        }
-
-        @Bean
-        EdefterSubmissionProvider fakeSubmissionProvider() {
-            return new FakeSubmissionProvider();
-        }
     }
 }

@@ -3,7 +3,9 @@ package com.serp.service.edefter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.serp.domain.edefter.EdefterEnums.SignerProviderType;
-import com.serp.service.SystemParameterService;
+import com.serp.domain.integration.IntegrationCategory;
+import com.serp.service.integration.IntegrationConfigService;
+import com.serp.service.integration.IntegrationContext;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -17,10 +19,15 @@ import org.springframework.stereotype.Component;
 /**
  * bkz. PROGRESS madde 127 FAZ 7 - spec §25, §28. İmzalamayı bir entegratör/HSM servisine HTTP
  * ile devreden sağlayıcı ({@code EInvoiceIntegratorClient} deseni - JDK {@link HttpClient},
- * yeni bağımlılık YOK). Uç nokta {@code EDEFTER_SIGN_ENDPOINT} parametresinden; kimlik bilgisi
- * {@code INTEGRATOR_SIGNING_TOKEN} <b>şifreli</b> sırdan ({@link EdefterSecretService}) okunur.
+ * yeni bağımlılık YOK).
  *
- * <p>İstek: {@code POST {endpoint} {"sha256":"...","artifactType":"JOURNAL_BERAT"}}
+ * <p>bkz. kullanıcı talebi ("e-imza entegrasyonunu Entegrasyonlar sayfasından yönetelim, veri
+ * tekrarı olmasın") - yapılandırma artık {@code system_parameters}/{@code edefter_secrets}
+ * DEĞİL, {@link IntegrationConfigService#resolveActive} ile {@code integration_configs}'tan
+ * ({@link IntegrationCategory#EDEFTER}, {@code EDEFTER_INTEGRATOR} sağlayıcısı) okunur - diğer
+ * TÜM dış servis bağlantılarıyla AYNI ekran/şifreleme.
+ *
+ * <p>İstek: {@code POST {signEndpoint} {"sha256":"...","artifactType":"JOURNAL_BERAT"}}
  * Yanıt (beklenen): {@code {"signatureValue","signatureFormat","algorithm","certificate":{
  * "serial","subject","validFrom","validTo"},"timestampToken"}}
  */
@@ -29,13 +36,11 @@ public class IntegratorSignerProvider implements SignerProvider {
 
     private static final Logger log = LoggerFactory.getLogger(IntegratorSignerProvider.class);
 
-    private final SystemParameterService systemParameterService;
-    private final EdefterSecretService secretService;
+    private final IntegrationConfigService integrationConfigService;
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
 
-    public IntegratorSignerProvider(SystemParameterService systemParameterService, EdefterSecretService secretService) {
-        this.systemParameterService = systemParameterService;
-        this.secretService = secretService;
+    public IntegratorSignerProvider(IntegrationConfigService integrationConfigService) {
+        this.integrationConfigService = integrationConfigService;
     }
 
     @Override
@@ -45,22 +50,27 @@ public class IntegratorSignerProvider implements SignerProvider {
 
     @Override
     public boolean isConfigured(Long companyId) {
-        String endpoint = systemParameterService.getString(companyId, "EDEFTER_SIGN_ENDPOINT", "");
-        return endpoint != null && !endpoint.isBlank()
-                && secretService.exists(companyId, "INTEGRATOR_SIGNING_TOKEN");
+        return integrationConfigService.resolveActive(companyId, IntegrationCategory.EDEFTER)
+                .map(ctx -> !ctx.get("signEndpoint", "").isBlank() && !ctx.get("signingToken", "").isBlank())
+                .orElse(false);
     }
 
     @Override
     public SignResult sign(SignRequest req) {
-        String endpoint = systemParameterService.getString(req.companyId(), "EDEFTER_SIGN_ENDPOINT", "");
-        if (endpoint == null || endpoint.isBlank()) {
-            throw EdefterException.conflict("SIGNER_NOT_CONFIGURED",
-                    "EDEFTER_SIGN_ENDPOINT tanımlı değil - imzalama yapılamaz.");
-        }
-        String token = secretService.resolve(req.companyId(), "INTEGRATOR_SIGNING_TOKEN")
+        IntegrationContext ctx = integrationConfigService.resolveActive(req.companyId(), IntegrationCategory.EDEFTER)
                 .orElseThrow(() -> EdefterException.conflict("SIGNER_NOT_CONFIGURED",
-                        "INTEGRATOR_SIGNING_TOKEN sırrı tanımlı değil."));
-        int timeoutMs = systemParameterService.getInteger(req.companyId(), "EDEFTER_SIGN_TIMEOUT_MS", 20000);
+                        "Sistem > Entegrasyonlar'dan aktif bir e-Defter entegratörü tanımlanmadan imzalama yapılamaz."));
+        String endpoint = ctx.get("signEndpoint", "");
+        if (endpoint.isBlank()) {
+            throw EdefterException.conflict("SIGNER_NOT_CONFIGURED",
+                    "e-Defter entegratörünün İmza Uç Noktası girilmemiş.");
+        }
+        String token = ctx.get("signingToken", "");
+        if (token.isBlank()) {
+            throw EdefterException.conflict("SIGNER_NOT_CONFIGURED",
+                    "e-Defter entegratörünün İmza API Anahtarı girilmemiş.");
+        }
+        int timeoutMs = ctx.getInt("timeoutMs", 20000);
 
         String body = String.format("{\"sha256\":\"%s\",\"artifactType\":\"%s\",\"artifactId\":%d}",
                 req.sha256Hex(), req.artifactType(), req.artifactId());

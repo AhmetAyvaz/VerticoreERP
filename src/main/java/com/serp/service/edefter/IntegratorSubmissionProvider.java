@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.serp.domain.edefter.EdefterEnums.SubmissionErrorClass;
 import com.serp.domain.edefter.EdefterEnums.SubmissionProviderType;
-import com.serp.service.SystemParameterService;
+import com.serp.domain.integration.IntegrationCategory;
+import com.serp.service.integration.IntegrationConfigService;
+import com.serp.service.integration.IntegrationContext;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -12,6 +14,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -21,19 +24,23 @@ import org.springframework.stereotype.Component;
  * devreder ({@code EInvoiceIntegratorClient} deseni). Yanıt validasyonu (spec §33): HTTP kodu +
  * gövde {@code status}/{@code accepted}/{@code errorCode}. Hata sınıfı (spec §32): 5xx/timeout/
  * bağlantı → TRANSIENT; 4xx + kalıcı GİB reddi → PERMANENT.
+ *
+ * <p>bkz. kullanıcı talebi ("Entegrasyonlar ekranı, veri tekrarı olmasın") - yapılandırma artık
+ * {@code system_parameters}/{@code edefter_secrets} DEĞİL, {@link IntegrationConfigService} ile
+ * {@code integration_configs}'tan ({@link IntegrationCategory#EDEFTER}) okunur - {@link
+ * IntegratorSignerProvider} ile AYNI yapılandırma satırını (aynı entegratör, hem imza hem
+ * gönderim uç noktası) paylaşır.
  */
 @Component
 public class IntegratorSubmissionProvider implements EdefterSubmissionProvider {
 
     private static final Logger log = LoggerFactory.getLogger(IntegratorSubmissionProvider.class);
 
-    private final SystemParameterService systemParameterService;
-    private final EdefterSecretService secretService;
+    private final IntegrationConfigService integrationConfigService;
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
 
-    public IntegratorSubmissionProvider(SystemParameterService systemParameterService, EdefterSecretService secretService) {
-        this.systemParameterService = systemParameterService;
-        this.secretService = secretService;
+    public IntegratorSubmissionProvider(IntegrationConfigService integrationConfigService) {
+        this.integrationConfigService = integrationConfigService;
     }
 
     @Override
@@ -41,23 +48,33 @@ public class IntegratorSubmissionProvider implements EdefterSubmissionProvider {
         return SubmissionProviderType.PRIVATE_INTEGRATOR;
     }
 
+    private Optional<IntegrationContext> activeCtx(Long companyId) {
+        return integrationConfigService.resolveActive(companyId, IntegrationCategory.EDEFTER);
+    }
+
     @Override
     public boolean isConfigured(Long companyId) {
-        String endpoint = systemParameterService.getString(companyId, "EDEFTER_SUBMIT_ENDPOINT", "");
-        return endpoint != null && !endpoint.isBlank()
-                && secretService.exists(companyId, "INTEGRATOR_SUBMISSION_TOKEN");
+        return activeCtx(companyId)
+                .map(ctx -> !ctx.get("submitEndpoint", "").isBlank() && !ctx.get("submissionToken", "").isBlank())
+                .orElse(false);
     }
 
     @Override
     public SubmitResult submit(SubmitRequest req) {
-        String endpoint = systemParameterService.getString(req.companyId(), "EDEFTER_SUBMIT_ENDPOINT", "");
-        if (endpoint == null || endpoint.isBlank()) {
-            throw EdefterException.conflict("SUBMISSION_NOT_CONFIGURED", "EDEFTER_SUBMIT_ENDPOINT tanımlı değil.");
-        }
-        String token = secretService.resolve(req.companyId(), "INTEGRATOR_SUBMISSION_TOKEN")
+        IntegrationContext ctx = activeCtx(req.companyId())
                 .orElseThrow(() -> EdefterException.conflict("SUBMISSION_NOT_CONFIGURED",
-                        "INTEGRATOR_SUBMISSION_TOKEN sırrı tanımlı değil."));
-        int timeoutMs = systemParameterService.getInteger(req.companyId(), "EDEFTER_SIGN_TIMEOUT_MS", 20000);
+                        "Sistem > Entegrasyonlar'dan aktif bir e-Defter entegratörü tanımlanmadan gönderim yapılamaz."));
+        String endpoint = ctx.get("submitEndpoint", "");
+        if (endpoint.isBlank()) {
+            throw EdefterException.conflict("SUBMISSION_NOT_CONFIGURED",
+                    "e-Defter entegratörünün GİB Gönderim Uç Noktası girilmemiş.");
+        }
+        String token = ctx.get("submissionToken", "");
+        if (token.isBlank()) {
+            throw EdefterException.conflict("SUBMISSION_NOT_CONFIGURED",
+                    "e-Defter entegratörünün Gönderim API Anahtarı girilmemiş.");
+        }
+        int timeoutMs = ctx.getInt("timeoutMs", 20000);
 
         try {
             StringBuilder body = new StringBuilder("{\"periodId\":").append(req.periodId())
@@ -113,12 +130,17 @@ public class IntegratorSubmissionProvider implements EdefterSubmissionProvider {
 
     @Override
     public StatusResult checkStatus(StatusRequest req) {
-        String endpoint = systemParameterService.getString(req.companyId(), "EDEFTER_STATUS_ENDPOINT", "");
-        if (endpoint == null || endpoint.isBlank()) {
-            return new StatusResult("UNKNOWN", null, Map.of(), "EDEFTER_STATUS_ENDPOINT tanımlı değil.");
+        Optional<IntegrationContext> maybeCtx = activeCtx(req.companyId());
+        if (maybeCtx.isEmpty()) {
+            return new StatusResult("UNKNOWN", null, Map.of(), "e-Defter entegratörü yapılandırılmadı.");
         }
-        String token = secretService.resolve(req.companyId(), "INTEGRATOR_SUBMISSION_TOKEN").orElse("");
-        int timeoutMs = systemParameterService.getInteger(req.companyId(), "EDEFTER_SIGN_TIMEOUT_MS", 20000);
+        IntegrationContext ctx = maybeCtx.get();
+        String endpoint = ctx.get("statusEndpoint", "");
+        if (endpoint.isBlank()) {
+            return new StatusResult("UNKNOWN", null, Map.of(), "Durum Sorgu Uç Noktası tanımlı değil.");
+        }
+        String token = ctx.get("submissionToken", "");
+        int timeoutMs = ctx.getInt("timeoutMs", 20000);
         try {
             HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(timeoutMs)).build();
             HttpRequest httpReq = HttpRequest.newBuilder(

@@ -13,7 +13,6 @@ import com.serp.domain.edefter.EdefterEnums.EdefterArtifactType;
 import com.serp.domain.edefter.EdefterEnums.EdefterBeratStatus;
 import com.serp.domain.edefter.EdefterEnums.EdefterJobOperation;
 import com.serp.domain.edefter.EdefterEnums.EdefterState;
-import com.serp.domain.edefter.EdefterEnums.SignerProviderType;
 import com.serp.domain.edefter.EdefterEnums.UploadPreference;
 import com.serp.domain.edefter.EdefterJob;
 import com.serp.domain.edefter.EdefterPeriod;
@@ -38,8 +37,12 @@ import com.serp.service.edefter.EdefterPeriodService;
 import com.serp.service.edefter.EdefterSigningRunner;
 import com.serp.service.edefter.EdefterStateTransitionService;
 import com.serp.service.edefter.EdefterSubmissionRunner;
-import com.serp.service.edefter.SignerProvider;
+import com.serp.service.integration.IntegrationConfigService;
+import com.serp.web.dto.IntegrationConfigDto;
+import com.sun.net.httpserver.HttpServer;
 import java.math.BigDecimal;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -47,11 +50,10 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -95,8 +97,17 @@ class EdefterEndToEndF11IntegrationTest {
     @Autowired FiscalYearRepository fiscalYearRepository;
     @Autowired JournalEntryRepository journalEntryRepository;
     @Autowired SystemParameterRepository systemParameterRepository;
+    @Autowired IntegrationConfigService integrationConfigService;
 
     private long seq = System.nanoTime() % 100000;
+    private HttpServer server;
+
+    @AfterEach
+    void stopServer() {
+        if (server != null) {
+            server.stop(0);
+        }
+    }
 
     private void setParam(String key, String value) {
         SystemParameter sp = systemParameterRepository.findByCompanyIdAndParamKey(COMPANY, key).orElseGet(() -> {
@@ -109,6 +120,40 @@ class EdefterEndToEndF11IntegrationTest {
         });
         sp.setParamValue(value);
         systemParameterRepository.saveAndFlush(sp);
+    }
+
+    /** bkz. kullanıcı talebi ("Entegrasyonlar ekranı") - gerçek imza/gönderim HTTP çağrılarını
+     * yerel bir sahte "entegratör" sunucusuna yönlendirir (F7/F8/F9 ile AYNI desen). */
+    private void activateEdefterIntegration() throws Exception {
+        server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+        server.createContext("/sign", exchange -> respond(exchange, 200,
+                "{\"signatureValue\":\"SIG\",\"signatureFormat\":\"XAdES-BES\",\"algorithm\":\"SHA256withRSA\","
+                        + "\"certificate\":{\"serial\":\"CERT-E2E\",\"subject\":\"CN=E2E-DEMO\",\"validFrom\":\"2025-01-01\",\"validTo\":\"2030-01-01\"}}"));
+        server.createContext("/submit", exchange -> respond(exchange, 200,
+                "{\"accepted\":true,\"gibReference\":\"REF\",\"gibSubmissionId\":\"SUB\",\"message\":\"ok\"}"));
+        server.createContext("/status", exchange -> respond(exchange, 200,
+                "{\"state\":\"APPROVED\",\"gibReference\":\"REF\",\"message\":\"onaylandı\"}"));
+        server.start();
+        String base = "http://localhost:" + server.getAddress().getPort();
+
+        var dto = new IntegrationConfigDto();
+        dto.setProviderCode("EDEFTER_INTEGRATOR");
+        dto.setName("Test e-Defter Entegratörü " + (seq++));
+        dto.setActive(true);
+        dto.setTestMode(true);
+        dto.setValues(Map.of(
+                "signEndpoint", base + "/sign", "signingToken", "test-signing-token",
+                "submitEndpoint", base + "/submit", "submissionToken", "test-submission-token",
+                "statusEndpoint", base + "/status"));
+        integrationConfigService.create(COMPANY, 1L, dto);
+    }
+
+    private void respond(com.sun.net.httpserver.HttpExchange exchange, int status, String body) throws java.io.IOException {
+        byte[] b = body.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().add("Content-Type", "application/json");
+        exchange.sendResponseHeaders(status, b.length);
+        exchange.getResponseBody().write(b);
+        exchange.close();
     }
 
     private FiscalYear fiscalYear(int year) {
@@ -165,9 +210,8 @@ class EdefterEndToEndF11IntegrationTest {
     // ═══════════════════════════════════════ MUTLU YOL ═══════════════════════════════════════
 
     @Test
-    void fullChain_journalToArchive_reachesArchived_withImmutableArtifactsAndAuditTrail() {
-        setParam("EDEFTER_SIGN_PROVIDER", "LOCAL_MALI_MUHUR");
-        setParam("EDEFTER_SUBMIT_PROVIDER", "MOCK");
+    void fullChain_journalToArchive_reachesArchived_withImmutableArtifactsAndAuditTrail() throws Exception {
+        activateEdefterIntegration();
         int year = 2110;
         FiscalYear fy = fiscalYear(year);
         List<EdefterPeriod> periods = periodService.enableEdefter(
@@ -332,9 +376,9 @@ class EdefterEndToEndF11IntegrationTest {
     }
 
     @Test
-    void n6_signBeforeGenerated_refused() {
+    void n6_signBeforeGenerated_refused() throws Exception {
         int year = 2116;
-        setParam("EDEFTER_SIGN_PROVIDER", "LOCAL_MALI_MUHUR");
+        activateEdefterIntegration();
         FiscalYear fy = fiscalYear(year);
         EdefterPeriod jan = periodService.enableEdefter(
                 COMPANY, 1L, fy.getId(), null, UploadPreference.MONTHLY, null).get(0);
@@ -349,9 +393,9 @@ class EdefterEndToEndF11IntegrationTest {
     }
 
     @Test
-    void n7_submitBeforeSigned_refused() {
+    void n7_submitBeforeSigned_refused() throws Exception {
         int year = 2117;
-        setParam("EDEFTER_SUBMIT_PROVIDER", "MOCK");
+        activateEdefterIntegration();
         FiscalYear fy = fiscalYear(year);
         EdefterPeriod jan = periodService.enableEdefter(
                 COMPANY, 1L, fy.getId(), null, UploadPreference.MONTHLY, null).get(0);
@@ -415,8 +459,7 @@ class EdefterEndToEndF11IntegrationTest {
 
     @Test
     void n11_tamperedArchiveFile_detectedAsMismatch() throws Exception {
-        setParam("EDEFTER_SIGN_PROVIDER", "LOCAL_MALI_MUHUR");
-        setParam("EDEFTER_SUBMIT_PROVIDER", "MOCK");
+        activateEdefterIntegration();
         int year = 2121;
         FiscalYear fy = fiscalYear(year);
         EdefterPeriod jan = periodService.enableEdefter(
@@ -441,25 +484,4 @@ class EdefterEndToEndF11IntegrationTest {
                 .isEqualTo(ArchiveVerifyResult.MISMATCH);
     }
 
-    // ── sahte imza sağlayıcısı ───────────────────────────────────────────────
-
-    @TestConfiguration
-    static class Cfg {
-        @Bean
-        SignerProvider e2eFakeSigner() {
-            return new SignerProvider() {
-                @Override public SignerProviderType type() {
-                    return SignerProviderType.LOCAL_MALI_MUHUR;
-                }
-                @Override public boolean isConfigured(Long companyId) {
-                    return true;
-                }
-                @Override public SignResult sign(SignRequest req) {
-                    return new SignResult("SIG", "XAdES-BES", "SHA256withRSA", "CERT-E2E", "CN=E2E-DEMO",
-                            LocalDateTime.now().minusYears(1), LocalDateTime.now().plusYears(1),
-                            LocalDateTime.now(), null, null);
-                }
-            };
-        }
-    }
 }

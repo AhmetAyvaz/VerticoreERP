@@ -15,45 +15,48 @@ import com.serp.domain.edefter.EdefterEnums.SignerProviderType;
 import com.serp.domain.edefter.EdefterEnums.UploadPreference;
 import com.serp.domain.edefter.EdefterJob;
 import com.serp.domain.edefter.EdefterPeriod;
-import com.serp.domain.parameter.ParameterDataType;
-import com.serp.domain.parameter.SystemParameter;
 import com.serp.repository.FiscalYearRepository;
 import com.serp.repository.JournalEntryRepository;
-import com.serp.repository.SystemParameterRepository;
 import com.serp.repository.edefter.EdefterBeratRepository;
 import com.serp.repository.edefter.EdefterPeriodRepository;
-import com.serp.repository.edefter.EdefterSecretRepository;
 import com.serp.repository.edefter.EdefterSignatureRepository;
 import com.serp.service.edefter.EdefterException;
 import com.serp.service.edefter.EdefterGenerationService;
 import com.serp.service.edefter.EdefterNumberingEngine;
 import com.serp.service.edefter.EdefterPeriodService;
-import com.serp.service.edefter.EdefterSecretService;
 import com.serp.service.edefter.EdefterSigningRunner;
 import com.serp.service.edefter.EdefterSigningService;
 import com.serp.service.edefter.EdefterStateTransitionService;
 import com.serp.service.edefter.SignerProvider;
 import com.serp.service.edefter.SignerProviderRegistry;
+import com.serp.service.integration.IntegrationConfigService;
+import com.serp.web.dto.IntegrationConfigDto;
+import com.sun.net.httpserver.HttpServer;
 import java.math.BigDecimal;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * bkz. PROGRESS madde 127 FAZ 7 - imza soyutlaması + şifreli sır deposu (spec §24-26).
+ * bkz. PROGRESS madde 127 FAZ 7 - imza soyutlaması (spec §24-26).
  *
- * <p>KAPSAM: AES-GCM sır round-trip + DB'de plaintext YOK; NOT_CONFIGURED sağlayıcı →
- * SIGNER_NOT_CONFIGURED; registry seçimi; imza yapılandırılmadıysa runner → SIGNING_FAILED;
- * yapılandırılmış (test) sağlayıcı → edefter_signatures'a HASH ≠ SIGNATURE ≠ CERT AYRI + berat
- * SIGNED + dönem SIGNED.
+ * <p>bkz. kullanıcı talebi ("Entegrasyonlar ekranı, veri tekrarı olmasın") - yapılandırma artık
+ * {@code system_parameters}/{@code edefter_secrets} DEĞİL, {@code integration_configs}
+ * ({@code IntegrationCategory.EDEFTER}) üzerinden - bu testler de o yolu kullanır (gerçek
+ * {@link IntegratorSignerProvider} HTTP çağrısı, yerel {@link HttpServer} ile).
+ *
+ * <p>KAPSAM: NOT_CONFIGURED sağlayıcı → SIGNER_NOT_CONFIGURED; registry aktif entegrasyona göre
+ * seçim yapar; imza yapılandırılmadıysa runner → SIGNING_FAILED; gerçek (yerel HTTP sunucu)
+ * entegratör → edefter_signatures'a HASH ≠ SIGNATURE ≠ CERT AYRI + berat SIGNED + dönem SIGNED.
  */
 @SpringBootTest
 @Transactional
@@ -62,8 +65,6 @@ class EdefterSigningF7IntegrationTest {
 
     private static final Long COMPANY = 1L;
 
-    @Autowired EdefterSecretService secretService;
-    @Autowired EdefterSecretRepository secretRepository;
     @Autowired SignerProviderRegistry signerRegistry;
     @Autowired EdefterSigningService signingService;
     @Autowired EdefterSigningRunner signingRunner;
@@ -76,21 +77,46 @@ class EdefterSigningF7IntegrationTest {
     @Autowired EdefterPeriodRepository periodRepository;
     @Autowired FiscalYearRepository fiscalYearRepository;
     @Autowired JournalEntryRepository journalEntryRepository;
-    @Autowired SystemParameterRepository systemParameterRepository;
+    @Autowired IntegrationConfigService integrationConfigService;
 
     private long seq = System.nanoTime() % 100000;
+    private HttpServer signServer;
 
-    private void setParam(String key, String value) {
-        SystemParameter sp = systemParameterRepository.findByCompanyIdAndParamKey(COMPANY, key).orElseGet(() -> {
-            SystemParameter n = new SystemParameter();
-            n.setCompanyId(COMPANY);
-            n.setParamKey(key);
-            n.setModule("EDEFTER");
-            n.setDataType(ParameterDataType.STRING);
-            return n;
+    @AfterEach
+    void stopServer() {
+        if (signServer != null) {
+            signServer.stop(0);
+        }
+    }
+
+    /** bkz. sınıf yorumu - gerçek {@code IntegratorSignerProvider} HTTP çağrısını yerel bir
+     * sahte "entegratör" sunucusuna yönlendirir (webhook testlerindeki AYNI desen). */
+    private void activateEdefterIntegration() throws Exception {
+        signServer = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+        signServer.createContext("/sign", exchange -> {
+            String resp = "{\"signatureValue\":\"FAKE-SIGNATURE-BLOB\",\"signatureFormat\":\"XAdES-BES\","
+                    + "\"algorithm\":\"SHA256withRSA\",\"certificate\":{\"serial\":\"FAKE-CERT-01\","
+                    + "\"subject\":\"CN=DEMO TICARET AS\",\"validFrom\":\"2025-01-01\",\"validTo\":\"2030-01-01\"}}";
+            byte[] body = resp.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
         });
-        sp.setParamValue(value);
-        systemParameterRepository.saveAndFlush(sp);
+        signServer.start();
+        int port = signServer.getAddress().getPort();
+
+        var dto = new IntegrationConfigDto();
+        dto.setProviderCode("EDEFTER_INTEGRATOR");
+        dto.setName("Test e-Defter Entegratörü " + (seq++));
+        dto.setActive(true);
+        dto.setTestMode(true);
+        dto.setValues(Map.of(
+                "signEndpoint", "http://localhost:" + port + "/sign",
+                "signingToken", "test-signing-token",
+                "submitEndpoint", "http://localhost:" + port + "/submit",
+                "submissionToken", "test-submission-token"));
+        integrationConfigService.create(COMPANY, 1L, dto);
     }
 
     private EdefterPeriod generatedPeriod(int year) {
@@ -132,22 +158,6 @@ class EdefterSigningF7IntegrationTest {
     // ═══════════════════════════════════════════════════════════════════════
 
     @Test
-    void secret_encryptDecryptRoundTrip_noPlaintextInDb() {
-        secretService.store(COMPANY, "INTEGRATOR_SIGNING_TOKEN", "super-secret-token-123");
-        assertThat(secretService.resolve(COMPANY, "INTEGRATOR_SIGNING_TOKEN")).contains("super-secret-token-123");
-        assertThat(secretService.exists(COMPANY, "INTEGRATOR_SIGNING_TOKEN")).isTrue();
-
-        var row = secretRepository.findByCompanyIdAndSecretKey(COMPANY, "INTEGRATOR_SIGNING_TOKEN").orElseThrow();
-        assertThat(row.getCiphertext()).doesNotContain("super-secret-token-123");
-        assertThat(row.getAlgorithm()).isEqualTo("AES-256-GCM");
-        assertThat(row.getIv()).isNotBlank();
-
-        // rotasyon (üzerine yazma)
-        secretService.store(COMPANY, "INTEGRATOR_SIGNING_TOKEN", "rotated-999");
-        assertThat(secretService.resolve(COMPANY, "INTEGRATOR_SIGNING_TOKEN")).contains("rotated-999");
-    }
-
-    @Test
     void notConfiguredProvider_isDefault_andRejectsSign() {
         SignerProvider p = signerRegistry.resolve(COMPANY);
         assertThat(p.type()).isEqualTo(SignerProviderType.NOT_CONFIGURED);
@@ -158,14 +168,13 @@ class EdefterSigningF7IntegrationTest {
     }
 
     @Test
-    void registry_resolvesIntegrator_whenParamSet() {
-        setParam("EDEFTER_SIGN_PROVIDER", "INTEGRATOR");
+    void registry_resolvesIntegrator_whenEdefterIntegrationActive() throws Exception {
+        activateEdefterIntegration();
         assertThat(signerRegistry.resolve(COMPANY).type()).isEqualTo(SignerProviderType.INTEGRATOR);
     }
 
     @Test
     void signingRunner_notConfigured_movesPeriodToSigningFailed() {
-        setParam("EDEFTER_SIGN_PROVIDER", "NOT_CONFIGURED");
         EdefterPeriod p = generatedPeriod(2080);
 
         EdefterJob job = job(p.getId());
@@ -174,8 +183,8 @@ class EdefterSigningF7IntegrationTest {
     }
 
     @Test
-    void signing_withConfiguredProvider_writesSeparateHashSignatureCert_andMarksSigned() {
-        setParam("EDEFTER_SIGN_PROVIDER", "LOCAL_MALI_MUHUR"); // FakeSigner (TestConfiguration)
+    void signing_withActiveEdefterIntegration_writesSeparateHashSignatureCert_andMarksSigned() throws Exception {
+        activateEdefterIntegration();
         EdefterPeriod p = generatedPeriod(2081);
 
         var r = signingRunner.run(job(p.getId()), Map.of());
@@ -187,7 +196,7 @@ class EdefterSigningF7IntegrationTest {
             assertThat(s.getSha256Hash()).hasSize(64);
             assertThat(s.getSignatureValue()).isEqualTo("FAKE-SIGNATURE-BLOB").isNotEqualTo(s.getSha256Hash());
             assertThat(s.getCertificateSerial()).isEqualTo("FAKE-CERT-01");
-            assertThat(s.getSignerProvider()).isEqualTo(SignerProviderType.LOCAL_MALI_MUHUR);
+            assertThat(s.getSignerProvider()).isEqualTo(SignerProviderType.INTEGRATOR);
         });
 
         assertThat(beratRepository.findByPeriodId(p.getId())).allSatisfy(b ->
@@ -205,27 +214,5 @@ class EdefterSigningF7IntegrationTest {
         j.setCorrelationId("c-" + (seq++));
         j.setCreatedBy(1L);
         return j;
-    }
-
-    // ── yapılandırılmış sahte imza sağlayıcı (LOCAL_MALI_MUHUR türü - gerçek impl YOK) ──
-
-    @TestConfiguration
-    static class FakeSignerConfig {
-        @Bean
-        SignerProvider fakeMaliMuhurSigner() {
-            return new SignerProvider() {
-                @Override public SignerProviderType type() {
-                    return SignerProviderType.LOCAL_MALI_MUHUR;
-                }
-                @Override public boolean isConfigured(Long companyId) {
-                    return true;
-                }
-                @Override public SignResult sign(SignRequest req) {
-                    return new SignResult("FAKE-SIGNATURE-BLOB", "XAdES-BES", "SHA256withRSA",
-                            "FAKE-CERT-01", "CN=DEMO TICARET AS", LocalDateTime.now().minusYears(1),
-                            LocalDateTime.now().plusYears(1), LocalDateTime.now(), null, null);
-                }
-            };
-        }
     }
 }

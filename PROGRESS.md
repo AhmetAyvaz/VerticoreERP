@@ -7299,3 +7299,55 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       3 yeni test dosyası (17 test), tüm suite baseline'a göre sıfır regresyon (46/46). Headless
       Chrome ile tüm akışlar (enable formu, dönem ızgarası + gecikme uyarıları, önizleme modalı,
       kural parametreleri sayfası + oluşturma formu uçtan uca gerçek kayıtla) görsel doğrulandı.**
+- [x] **e-Defter imza/gönderim yapılandırması — Entegrasyonlar (Integration Hub) mimarisine taşındı,
+      Sistem Kontrol Paneli'nden kaldırıldı** — kullanıcının iki gözlemi tetikledi: "neden bu şifre
+      entegrasyonlar sayfasında değil daha mantıklı olmaz mıydı" ve "eğer imzayı ben atmıyorsam
+      neden imzala butonum var - uyumsoft'tan imzalanıyormuş, ben sadece gönderiyormuşum" (bkz.
+      [[edefter-review-findings]]). Kullanıcı kararı: "entegrasyonlar sayfasının mimarsine uygun
+      bir şekilde yap ve veri tekrarı olmaması açısından sistem kontrol panelinden de kaldır o
+      zaman veri tekrarı olmasın" — yani üstüne ikinci bir UI eklemek DEĞİL, eski mekanizmayı
+      (`system_parameters` EDEFTER_SIGN_*/EDEFTER_SUBMIT_* + ayrı `edefter_secrets` AES-256-GCM
+      kasası, hiç arayüzü olmayan) TAMAMEN SÖKÜP diğer tüm dış servis bağlantılarıyla (e-Dönüşüm,
+      iyzico vb.) AYNI Entegrasyon Merkezi'ne taşımak.
+      **Mimari:** yeni `IntegrationCategory.EDEFTER` — BİLEREK `E_TRANSFORMATION`'dan AYRI (aynı
+      kategoriye karıştırılsaydı `EInvoiceIntegratorClient.resolveActive`'in kategori başına
+      tek-aktif-kayıt varsayımı bozulur, e-Fatura gönderimi etkilenirdi). Yeni
+      `EdefterIntegratorProviderHandler` (`EDEFTER_INTEGRATOR`, `EDonusumIntegrationHandler` ile
+      aynı desen) — imza + GİB gönderimi TEK entegratör kaydı altında (gerçek hayatta aynı
+      sağlayıcı - Uyumsoft vb. - ikisini de sunar): `signEndpoint`/`signingToken`/`submitEndpoint`/
+      `submissionToken` (zorunlu), `statusEndpoint`/`timestampEndpoint`/`timeoutMs`/`maxRetry`
+      (opsiyonel), health-check GET signEndpoint'e (401/403→AUTH_ERROR deseni diğer handler'larla
+      aynı). `IntegratorSignerProvider`/`SignerProviderRegistry`/`IntegratorSubmissionProvider`/
+      `SubmissionProviderRegistry`/`EdefterTimestampService` artık `SystemParameterService`/
+      `EdefterSecretService` DEĞİL, `IntegrationConfigService.resolveActive(companyId, EDEFTER)`
+      okuyor; ortam (`TEST`/`PRODUCTION`) artık ayrı `EDEFTER_ENVIRONMENT` parametresi değil,
+      config'in kendi `testMode` bayrağından türetiliyor. `EdefterSecretService`/`EdefterSecret`/
+      `EdefterSecretRepository` tamamen silindi (kullanan hiçbir kod kalmadı). `EdefterParameters`
+      kataloğu 12→4 alana küçüldü (yalnızca gerçekten entegratör-bağlantısı OLMAYANlar kaldı:
+      `EDEFTER_SECONDARY_STORAGE_ROOT`, `EDEFTER_TAXPAYER_TYPE`, iki XSD yol parametresi). V234
+      migration: 9 artık kullanılmayan `system_parameters` satırını siler + `DROP TABLE
+      edefter_secrets` (hem yerelde hem üretimde bu parametrelerin hâlâ `NOT_CONFIGURED` olduğu
+      doğrulanarak veri kaybı riski olmadığı teyit edildi). Frontend: `IntegrationsSettingsPage`
+      `CATEGORIES` dizisine "e-Defter (İmza + Gönderim)" eklendi — ayrı bir ekran YOK, var olan
+      Entegrasyon Merkezi arayüzü (kart seçici, dinamik form, Aktif/Test Modu, sağlık kontrolü,
+      şifreli `credentials_json`) olduğu gibi kullanılıyor.
+      **Bilinçli kapsam kararı (kullanıcıyla ayrıca teyit edilmedi, işaretlendi):**
+      `SubmissionProviderType.MOCK`/`SANDBOX` (gerçek kimlik bilgisi olmadan demo/test amaçlı
+      gönderim) artık hiçbir UI/config yolundan erişilebilir değil — eskiden
+      `EDEFTER_SUBMIT_PROVIDER` parametresiyle seçilebiliyordu, yeni registry yalnızca
+      NOT_CONFIGURED/PRIVATE_INTEGRATOR ayrımı yapıyor. `MockSubmissionProvider` bean'i hâlâ
+      kayıtlı ama registry üzerinden ulaşılamıyor (ölü kod). İstenirse e-Fatura'nın
+      GENERIC/UYUMSOFT ikilisine benzer şekilde bir "Mock/Demo e-Defter Gönderici" sağlayıcısı
+      seçiciye eklenebilir.
+      **Testler:** 4 büyük entegrasyon test dosyası (`EdefterSigningF7IntegrationTest`,
+      `EdefterSubmissionF8IntegrationTest`, `EdefterArchiveF9IntegrationTest`,
+      `EdefterEndToEndF11IntegrationTest`) `@TestConfiguration` sahte-bean enjeksiyonundan
+      GERÇEK yerel `com.sun.net.httpserver.HttpServer` test double + `IntegrationConfigService
+      .create()`/`.update()` desenine geçirildi (`WebhookDeliveryIntegrationTest` emsal alındı) -
+      artık kayıt seçimi parametre değil gerçek entegrasyon config'i üzerinden test ediliyor. Tüm
+      suite baseline'a göre sıfır regresyon (46/46). Headless Chrome ile uçtan uca gerçek kayıtla
+      doğrulandı: Entegrasyon Merkezi listesinde "e-Defter (İmza + Gönderim)" kategorisi →
+      "Sağlayıcı Seç" modalında `EDEFTER_INTEGRATOR` kartı → form (8 alan, sır alanları
+      password-tipinde) → doldur+kaydet → "Kaydedildi" toast + liste satırı (AKTİF/TEST rozetleri,
+      sağlık durumu "BİLİNMİYOR") → API yanıtında sır değerleri `***` maskeli → test kaydı
+      temizlendi (silindi).

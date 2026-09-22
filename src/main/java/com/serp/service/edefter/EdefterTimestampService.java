@@ -1,8 +1,10 @@
 package com.serp.service.edefter;
 
 import com.serp.domain.edefter.EdefterSignature;
+import com.serp.domain.integration.IntegrationCategory;
 import com.serp.repository.edefter.EdefterSignatureRepository;
-import com.serp.service.SystemParameterService;
+import com.serp.service.integration.IntegrationConfigService;
+import com.serp.service.integration.IntegrationContext;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -10,6 +12,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -20,9 +23,12 @@ import org.springframework.transaction.annotation.Transactional;
  * verdiği şekilde beratlara <b>zaman damgası (TSA)</b> alınır - böylece yasal son tarih
  * kaçırılmamış olur; sistem normale döndüğünde gönderim yeniden yürütülür.
  *
- * <p>TSA uç noktası {@code EDEFTER_TIMESTAMP_ENDPOINT}'ten okunur. Tanımlı değilse akış
- * atlanır (uyarı loglanır) - zaman damgası ZORUNLU kılınmaz (mevzuat + entegratör kılavuzuna
- * göre yapılandırılır).
+ * <p>bkz. kullanıcı talebi ("Entegrasyonlar ekranı, veri tekrarı olmasın") - TSA uç noktası
+ * artık {@code system_parameters} DEĞİL, Sistem > Entegrasyonlar'daki ({@link
+ * IntegrationCategory#EDEFTER}) aynı yapılandırmanın {@code timestampEndpoint} alanından
+ * okunur; token AYNI entegratör bağlantısının {@code submissionToken}'ıdır (TSA genelde aynı
+ * entegratör ilişkisinin bir eklentisidir). Tanımlı değilse akış atlanır (uyarı loglanır) -
+ * zaman damgası ZORUNLU kılınmaz.
  */
 @Service
 public class EdefterTimestampService {
@@ -30,21 +36,21 @@ public class EdefterTimestampService {
     private static final Logger log = LoggerFactory.getLogger(EdefterTimestampService.class);
 
     private final EdefterSignatureRepository signatureRepository;
-    private final SystemParameterService systemParameterService;
-    private final EdefterSecretService secretService;
+    private final IntegrationConfigService integrationConfigService;
 
     public EdefterTimestampService(
             EdefterSignatureRepository signatureRepository,
-            SystemParameterService systemParameterService,
-            EdefterSecretService secretService) {
+            IntegrationConfigService integrationConfigService) {
         this.signatureRepository = signatureRepository;
-        this.systemParameterService = systemParameterService;
-        this.secretService = secretService;
+        this.integrationConfigService = integrationConfigService;
+    }
+
+    private Optional<IntegrationContext> activeCtx(Long companyId) {
+        return integrationConfigService.resolveActive(companyId, IntegrationCategory.EDEFTER);
     }
 
     public boolean isConfigured(Long companyId) {
-        String ep = systemParameterService.getString(companyId, "EDEFTER_TIMESTAMP_ENDPOINT", "");
-        return ep != null && !ep.isBlank();
+        return activeCtx(companyId).map(ctx -> !ctx.get("timestampEndpoint", "").isBlank()).orElse(false);
     }
 
     /**
@@ -55,13 +61,19 @@ public class EdefterTimestampService {
      */
     @Transactional
     public int acquireForPeriod(Long companyId, Long periodId, List<Long> artifactIds) {
-        String endpoint = systemParameterService.getString(companyId, "EDEFTER_TIMESTAMP_ENDPOINT", "");
-        if (endpoint == null || endpoint.isBlank()) {
-            log.info("e-Defter: EDEFTER_TIMESTAMP_ENDPOINT tanımlı değil - zaman damgası akışı atlandı (dönem {}).", periodId);
+        Optional<IntegrationContext> maybeCtx = activeCtx(companyId);
+        if (maybeCtx.isEmpty()) {
+            log.info("e-Defter: aktif entegratör yapılandırması yok - zaman damgası akışı atlandı (dönem {}).", periodId);
             return 0;
         }
-        String token = secretService.resolve(companyId, "INTEGRATOR_SUBMISSION_TOKEN").orElse("");
-        int timeoutMs = systemParameterService.getInteger(companyId, "EDEFTER_SIGN_TIMEOUT_MS", 20000);
+        IntegrationContext ctx = maybeCtx.get();
+        String endpoint = ctx.get("timestampEndpoint", "");
+        if (endpoint.isBlank()) {
+            log.info("e-Defter: Zaman Damgası Uç Noktası tanımlı değil - zaman damgası akışı atlandı (dönem {}).", periodId);
+            return 0;
+        }
+        String token = ctx.get("submissionToken", "");
+        int timeoutMs = ctx.getInt("timeoutMs", 20000);
         int stamped = 0;
 
         for (Long artifactId : artifactIds) {
