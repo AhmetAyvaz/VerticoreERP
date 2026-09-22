@@ -77,6 +77,37 @@ export interface EdefterCorrectionCase {
   approvedBy?: number
 }
 
+/** bkz. "kilitlemeden önce içerik önizlemesi" (mali müşavir incelemesi madde 5) -
+ * `EdefterNumberingEngine.preview` salt-okunur tahmini, HİÇBİR ŞEY YAZMAZ/KİLİTLEMEZ. */
+export interface EdefterPreviewEntry {
+  id: number
+  entryNumber: string
+  entryDate: string
+  description?: string
+  debitTotal: number
+  creditTotal: number
+  predictedEdefterNumber: number
+}
+export interface EdefterPreviewResult {
+  predictedStartNumber: number
+  predictedEndNumber: number
+  entries: EdefterPreviewEntry[]
+}
+
+/** bkz. "kanunen bir şey değiştiğinde manuel değiştirme" (mali müşavir incelemesi madde 6). */
+export interface EdefterRuleVersion {
+  id: number
+  companyId?: number | null
+  ruleCode: string
+  version: string
+  effectiveFrom: string
+  effectiveTo?: string | null
+  valueJson: string
+  sourceReference: string
+  isActive: boolean
+  createdAt?: string
+}
+
 const BASE = '/api/v1/edefter'
 
 export const edefterApi = {
@@ -124,6 +155,21 @@ export const edefterApi = {
     apiClient.post<EdefterCorrectionCase>(`${BASE}/corrections/${id}/approve`).then((r) => r.data),
   applyCorrection: (id: number, body: { correctivePeriodId?: number; correctiveJournalEntryId?: number }) =>
     apiClient.post<EdefterCorrectionCase>(`${BASE}/corrections/${id}/apply`, body).then((r) => r.data),
+
+  preview: (periodId: number) => apiClient.get<EdefterPreviewResult>(`${BASE}/periods/${periodId}/preview`).then((r) => r.data),
+
+  ruleVersions: () => apiClient.get<EdefterRuleVersion[]>(`${BASE}/rule-versions`).then((r) => r.data),
+  createRuleVersion: (body: {
+    global: boolean
+    ruleCode: string
+    version: string
+    effectiveFrom: string
+    effectiveTo?: string
+    valueJson: string
+    sourceReference: string
+  }) => apiClient.post<EdefterRuleVersion>(`${BASE}/rule-versions`, body).then((r) => r.data),
+  deactivateRuleVersion: (id: number) =>
+    apiClient.put<EdefterRuleVersion>(`${BASE}/rule-versions/${id}/deactivate`).then((r) => r.data),
 }
 
 async function enqueue(url: string, method: 'post' | 'get' = 'post'): Promise<{ jobId?: string; status?: string }> {

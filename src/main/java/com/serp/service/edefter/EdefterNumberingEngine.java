@@ -64,6 +64,48 @@ public class EdefterNumberingEngine {
 
     public record NumberingResult(long startNumber, long endNumber, int entryCount, int lineCount) {}
 
+    /** bkz. kullanıcı talebi ("kilitlemeden önce içerik önizlemesi") - {@link #numberAndLock} ile
+     * AYNI deterministik sıralama + numara tahmini mantığını kullanır ama HİÇBİR ŞEY YAZMAZ/
+     * KİLİTLEMEZ (salt-okunur, advisory lock ALINMAZ) - bu yüzden gerçek numaralandırma sırasında
+     * (aradan başka bir fiş eklenir/silinirse) burada gösterilen numaralar değişebilir; bu
+     * BEKLENEN bir davranıştır ("tahmini önizleme", garanti değil). */
+    public record PreviewEntry(Long id, String entryNumber, LocalDate entryDate, String description,
+            java.math.BigDecimal debitTotal, java.math.BigDecimal creditTotal, long predictedEdefterNumber) {}
+
+    public record PreviewResult(long predictedStartNumber, long predictedEndNumber, List<PreviewEntry> entries) {}
+
+    @Transactional(readOnly = true)
+    public PreviewResult preview(Long companyId, Long periodId) {
+        EdefterPeriod period = periodRepository.findByIdAndCompanyId(periodId, companyId)
+                .orElseThrow(() -> EdefterException.notFound("PERIOD_NOT_FOUND", "e-Defter dönemi bulunamadı: " + periodId));
+
+        List<JournalEntry> entries = journalEntryRepository
+                .findByCompanyIdAndEntryDateBetweenOrderByEntryDateAscIdAsc(
+                        companyId, period.getStartDate(), period.getEndDate())
+                .stream()
+                .filter(e -> e.getStatus() == JournalStatus.POSTED && !Boolean.TRUE.equals(e.getIsDeleted()))
+                .sorted(deterministicOrder())
+                .toList();
+
+        long startNumber = journalEntryRepository.maxEdefterJournalNumberInRange(
+                companyId,
+                LocalDate.of(period.getPeriodYear(), 1, 1),
+                LocalDate.of(period.getPeriodYear(), 12, 31)) + 1;
+
+        long jn = startNumber;
+        List<PreviewEntry> preview = new java.util.ArrayList<>();
+        for (JournalEntry e : entries) {
+            java.math.BigDecimal debit = e.getLines().stream().map(JournalEntryLine::getDebit)
+                    .filter(java.util.Objects::nonNull).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+            java.math.BigDecimal credit = e.getLines().stream().map(JournalEntryLine::getCredit)
+                    .filter(java.util.Objects::nonNull).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+            preview.add(new PreviewEntry(e.getId(), e.getEntryNumber(), e.getEntryDate(), e.getDescription(),
+                    debit, credit, jn++));
+        }
+        long endNumber = entries.isEmpty() ? startNumber - 1 : startNumber + entries.size() - 1;
+        return new PreviewResult(startNumber, endNumber, preview);
+    }
+
     /**
      * Tek transaction: advisory lock → doğrula → sırala → numara ata → boşluksuzluğu doğrula →
      * dönem alanlarını güncelle → NUMBERING → NUMBERED → LOCKING → LOCKED. Herhangi bir adım

@@ -247,6 +247,7 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   // bkz. PROGRESS madde 235 - "Stok Hesap Bağlantısı".
   '/accounting/setup/product-account-mappings': Boxes,
   '/accounting/setup/account-roles': ListChecks,
+  '/accounting/setup/edefter-rules': ScrollText,
   // bkz. PROGRESS madde 238 - "Personel Hesap Bağlantısı" (İK > Kurulum'dan taşındı).
   '/accounting/setup/payroll-account-mappings': Users,
   // bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 1 - eski "Sistem Kurulumu" (ve
@@ -404,6 +405,7 @@ const IMPLEMENTED_ROUTES = new Set([
   '/accounting/setup/cash-bank-account-mappings',
   // bkz. PROGRESS madde 235 - "Stok Hesap Bağlantısı" (Ürün/Ürün Kategorisi × 600/621/153).
   '/accounting/setup/account-roles',
+  '/accounting/setup/edefter-rules',
   '/accounting/setup/product-account-mappings',
   // bkz. PROGRESS madde 238 - "Personel Hesap Bağlantısı" (İK > Kurulum'dan taşındı).
   '/accounting/setup/payroll-account-mappings',
@@ -533,7 +535,7 @@ function categorize(route: string, module?: string): SubCategory {
   // "Muhasebe Hesap Tanımları" (account-roles) diğer Hesap Bağlantısı sayfalarıyla (account-mappings)
   // AYNI akordiyona (KURULUM) gider - rota adı "-mappings" değil "-roles" olduğundan yukarıdaki
   // desene uymuyordu, ayrı bir özel-durum gerekti.
-  if (route.includes('account-mappings') || route.includes('account-roles')) return 'KURULUM'
+  if (route.includes('account-mappings') || route.includes('account-roles') || route.includes('edefter-rules')) return 'KURULUM'
   // bkz. "MASTER PROMPT: KULLANICI YÖNETİMİ MODÜLÜ VE LOGİN EKRANI YENİLEMESİ" bölüm 1 - Kullanıcı
   // Yönetimi modülünün TANIMLAMALAR/RAPORLAR akordiyonlarına giren 2 sayfasının rotaları genel
   // "/settings"/"/reports" desenine UYMUYOR ("/security-settings", "/audit-logs") - bu yüzden

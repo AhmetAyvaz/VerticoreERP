@@ -59,6 +59,20 @@ final class EdefterParameters {
 
         of("EDEFTER_TIMESTAMP_ENDPOINT", EDEFTER, STRING, "").title("e-Defter Zaman Damgası Uç Noktası").advanced()
             .desc("Zaman damgası (TSA) uç noktası - GİB erişilemediğinde. Boşsa zaman damgası akışı devre dışı.")
-            .consumedBy("service.edefter.EdefterTimestampService").build()
+            .consumedBy("service.edefter.EdefterTimestampService").build(),
+
+        // bkz. kullanıcı talebi ("gerçek GİB XSD/Schematron doğrulaması") - gerçek GİB XBRL-GL XSD
+        // dosyaları elde edilince buraya (sunucudaki bir dosya yolu) verilir; boşken sistem yalnızca
+        // well-formedness (JAXP) kontrolü yapar (bkz. EdefterOutputValidator). Claude/geliştirici bu
+        // dosyaları İCAT EDEMEZ - gerçek GİB teknik kılavuzundan temin edilmesi gerekir.
+        of("EDEFTER_XSD_JOURNAL_PATH", EDEFTER, STRING, "").title("e-Defter Yevmiye XSD Dosya Yolu").advanced()
+            .desc("Gerçek GİB XBRL-GL Yevmiye Defteri XSD dosyasının sunucudaki tam yolu. Boşsa yalnızca "
+                    + "well-formedness (biçimsel geçerlilik) kontrol edilir, gerçek şema doğrulaması YAPILMAZ.")
+            .consumedBy("service.edefter.EdefterOutputValidator").build(),
+
+        of("EDEFTER_XSD_GENERAL_LEDGER_PATH", EDEFTER, STRING, "").title("e-Defter Kebir XSD Dosya Yolu").advanced()
+            .desc("Gerçek GİB XBRL-GL Defter-i Kebir XSD dosyasının sunucudaki tam yolu. Boşsa yalnızca "
+                    + "well-formedness (biçimsel geçerlilik) kontrol edilir, gerçek şema doğrulaması YAPILMAZ.")
+            .consumedBy("service.edefter.EdefterOutputValidator").build()
     );
 }

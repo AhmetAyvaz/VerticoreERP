@@ -151,6 +151,7 @@ import { WarehouseFormPage } from './pages/warehouses/WarehouseFormPage'
 import { WarehouseListPage } from './pages/warehouses/WarehouseListPage'
 import { DriverListPage } from './pages/drivers/DriverListPage'
 import { EdefterPage } from './pages/edefter/EdefterPage'
+import { EdefterRuleVersionsPage } from './pages/edefter/EdefterRuleVersionsPage'
 
 /** bkz. UI/UX Yeniden Tasarım Paketi madde 7 - eski /pricing/group-agreements/:id bağlantısını
  * id'yi koruyarak yeni birleşik /pricing/agreements/:id'ye yönlendirir (aynı commercial_agreements
@@ -327,6 +328,7 @@ function App() {
           {/* bkz. PROGRESS madde 128 - e-Defter Listesi, Genel Muhasebe > İşlemler
            * (eski bağımsız "/e-transformation/e-defter" rotası taşındı). */}
           <Route path="accounting/operations/e-defter" element={<EdefterPage />} />
+          <Route path="accounting/setup/edefter-rules" element={<EdefterRuleVersionsPage />} />
           <Route path="accounting/operations/fx-revaluation" element={<FxRevaluationPage />} />
           <Route path="accounting/operations/fixed-assets" element={<FixedAssetsPage />} />
           <Route path="accounting/operations/period-end-close" element={<PeriodEndClosePage />} />

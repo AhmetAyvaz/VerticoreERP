@@ -144,6 +144,7 @@ public class EdefterGenerationService {
         for (EdefterXmlGenerator.XmlPart part : journalParts) {
             String fname = fileName(period, "yevmiye", part.partNumber(), journalParts.size(), savedRun.getId(), "xml");
             outputValidator.assertWellFormed(fname, part.xml());
+            outputValidator.assertSchemaValid(companyId, com.serp.domain.edefter.EdefterEnums.EdefterBookType.JOURNAL, fname, part.xml());
             EdefterArtifact xmlArt = storeArtifact(companyId, periodId, EdefterArtifactType.JOURNAL_XML,
                     EdefterBookType.JOURNAL, part.partNumber(), fname, part.xml(), savedRun.getId(), techVersion);
             artifacts.add(xmlArt);
@@ -154,6 +155,7 @@ public class EdefterGenerationService {
         EdefterXmlGenerator.XmlPart gl = xmlGenerator.generateGeneralLedger(company, period, entries);
         String glName = fileName(period, "kebir", 1, 1, savedRun.getId(), "xml");
         outputValidator.assertWellFormed(glName, gl.xml());
+        outputValidator.assertSchemaValid(companyId, com.serp.domain.edefter.EdefterEnums.EdefterBookType.GENERAL_LEDGER, glName, gl.xml());
         EdefterArtifact glArt = storeArtifact(companyId, periodId, EdefterArtifactType.GENERAL_LEDGER_XML,
                 EdefterBookType.GENERAL_LEDGER, 1, glName, gl.xml(), savedRun.getId(), techVersion);
         artifacts.add(glArt);

@@ -1,4 +1,4 @@
-import { BookLock, Info, RefreshCw, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, BookLock, Eye, FastForward, FilePlus2, Info, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { FiscalYear } from '../../api/types'
@@ -6,13 +6,71 @@ import {
   edefterApi,
   pollJob,
   type EdefterArtifact,
+  type EdefterCorrectionCase,
   type EdefterJob,
   type EdefterPeriod,
   type EdefterPrecheckResult,
+  type EdefterPreviewResult,
 } from '../../api/edefter'
+import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 import { downloadFromApi } from '../../utils/downloadBlob'
+
+/** bkz. "mali müşavir gözüyle e-Defter incelemesi" (madde 1/2/3/4/5) - EdefterState (backend
+ * enum) ile AYNI ordinal sırası: LOCKING ve sonrası "journal hard locked" (bkz. EdefterEnums.
+ * isJournalHardLocked - CANCELLED hariç). Düzeltme vakası yalnızca bu durumlarda anlamlıdır;
+ * önizleme yalnızca bu durumlara ULAŞILMADAN önce anlamlıdır. */
+const HARD_LOCKED_STATUSES = new Set([
+  'LOCKING', 'LOCKED', 'GENERATING', 'GENERATED', 'GENERATION_FAILED', 'SIGNING', 'SIGNED',
+  'SIGNING_FAILED', 'SUBMITTING', 'SUBMITTED', 'GIB_PROCESSING', 'GIB_APPROVED', 'GIB_REJECTED',
+  'ARCHIVING', 'ARCHIVED', 'ARCHIVE_FAILED',
+])
+/** Bu durumlara ulaşmış bir dönem artık "geç kaldım" uyarısı GEREKTİRMEZ - iş zaten ilerliyor/bitti. */
+const DEADLINE_SATISFIED_STATUSES = new Set(['SUBMITTED', 'GIB_PROCESSING', 'GIB_APPROVED', 'ARCHIVING', 'ARCHIVED'])
+
+const UPLOAD_PREFERENCE_LABEL: Record<string, string> = {
+  MONTHLY: 'Aylık',
+  TAX_PERIOD_BASED: 'Vergilendirme Dönemine Göre',
+}
+const SIGNATURE_METHOD_LABEL: Record<string, string> = {
+  LOCAL_QUALIFIED: 'Yerel Nitelikli e-İmza',
+  LOCAL_MALI_MUHUR: 'Yerel Mali Mühür',
+  CLOUD_HSM: 'Bulut HSM',
+  INTEGRATOR: 'Entegratör Üzerinden',
+}
+
+const CORRECTION_TYPE_LABEL: Record<string, string> = {
+  REVERSAL: 'Ters Kayıt (otomatik, sonraki açık dönemde)',
+  ADJUSTMENT: 'Düzeltme Kaydı',
+  OMITTED_ENTRY: 'Unutulan/Eksik Fiş',
+  WRONG_ACCOUNT: 'Yanlış Hesap',
+  WRONG_AMOUNT: 'Yanlış Tutar',
+  WRONG_DOCUMENT_REFERENCE: 'Yanlış Belge Referansı',
+  TECHNICAL_REGENERATION: 'Teknik Yeniden Üretim',
+  OTHER: 'Diğer',
+}
+const CORRECTION_STATUS_LABEL: Record<string, string> = {
+  DRAFT: 'Taslak',
+  PENDING_APPROVAL: 'Onay Bekliyor',
+  APPROVED: 'Onaylandı',
+  APPLIED: 'Uygulandı',
+  REJECTED: 'Reddedildi',
+  CANCELLED: 'İptal',
+}
+const CORRECTION_STATUS_CLASS: Record<string, string> = {
+  DRAFT: 'status-badge-gray',
+  PENDING_APPROVAL: 'status-badge-amber',
+  APPROVED: 'status-badge-blue',
+  APPLIED: 'status-badge-green',
+  REJECTED: 'status-badge-red',
+  CANCELLED: 'status-badge-red',
+}
+
+function isOverdue(p: EdefterPeriod): boolean {
+  if (!p.submissionDeadline || DEADLINE_SATISFIED_STATUSES.has(p.status) || p.status === 'ARCHIVED') return false
+  return p.submissionDeadline < new Date().toISOString().slice(0, 10)
+}
 
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık']
 
@@ -234,16 +292,41 @@ export function EdefterPage() {
   const [precheck, setPrecheck] = useState<EdefterPrecheckResult[]>([])
   const [artifacts, setArtifacts] = useState<EdefterArtifact[]>([])
   const [jobs, setJobs] = useState<EdefterJob[]>([])
+  const [corrections, setCorrections] = useState<EdefterCorrectionCase[]>([])
+
+  // bkz. madde 3 ("yükleme tercihi + e-Defter başlangıç tarihi UI'dan seçilemiyor") - Etkinleştir formu.
+  const [enableUploadPreference, setEnableUploadPreference] = useState('MONTHLY')
+  const [enableSignatureMethod, setEnableSignatureMethod] = useState('INTEGRATOR')
+  const [enableStartDate, setEnableStartDate] = useState('')
+
+  // bkz. madde 1 (Düzeltme Vakası UI).
+  const [correctionModalOpen, setCorrectionModalOpen] = useState(false)
+  const [applyModalFor, setApplyModalFor] = useState<EdefterCorrectionCase | null>(null)
+
+  // bkz. madde 5 (kilitlemeden önce içerik önizlemesi).
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [previewData, setPreviewData] = useState<EdefterPreviewResult | null>(null)
+  const [previewLoading, setPreviewLoading] = useState(false)
+
+  // bkz. madde 4 (aylar için toplu/sıralı işlem).
+  const [batchRunning, setBatchRunning] = useState(false)
+  const [batchLog, setBatchLog] = useState<string[]>([])
 
   const fy = useMemo(() => fiscalYears.find((f) => f.id === fyId), [fiscalYears, fyId])
   const selected = useMemo(() => periods.find((p) => p.id === selectedId) ?? null, [periods, selectedId])
 
-  useEffect(() => {
+  const loadFiscalYears = useCallback(() => {
     apiClient.get<FiscalYear[]>('/api/accounting/fiscal-years').then((res) => {
       setFiscalYears(res.data)
       if (res.data.length && fyId === '') setFyId(res.data[0].id!)
     })
   }, [fyId])
+  useEffect(loadFiscalYears, [loadFiscalYears])
+
+  // Etkinleştir formunun başlangıç tarihi varsayılanı: seçili mali yılın başlangıcı.
+  useEffect(() => {
+    if (fy && !fy.edefterEnabled) setEnableStartDate(fy.startDate?.slice(0, 10) ?? '')
+  }, [fy])
 
   const loadPeriods = useCallback(() => {
     if (!fyId) return
@@ -259,6 +342,7 @@ export function EdefterPage() {
     edefterApi.preCheckResults(selectedId).then(setPrecheck).catch(() => setPrecheck([]))
     edefterApi.artifacts(selectedId).then(setArtifacts).catch(() => setArtifacts([]))
     edefterApi.jobsForPeriod(selectedId).then(setJobs).catch(() => setJobs([]))
+    edefterApi.corrections().then((all) => setCorrections(all.filter((c) => c.originalPeriodId === selectedId))).catch(() => setCorrections([]))
   }, [selectedId])
   useEffect(loadDetail, [loadDetail])
 
@@ -266,8 +350,17 @@ export function EdefterPage() {
     if (!fyId) return
     setBusy(true)
     try {
-      await edefterApi.enable(fyId, { uploadPreference: 'MONTHLY', signatureMethod: 'INTEGRATOR' })
+      await edefterApi.enable(fyId, {
+        uploadPreference: enableUploadPreference,
+        signatureMethod: enableSignatureMethod,
+        edefterStartDate: enableStartDate || undefined,
+      })
       showNotification({ type: 'success', title: 'e-Defter Etkinleştirildi', message: '12 aylık dönem oluşturuldu.' })
+      // bkz. görsel doğrulama sırasında bulunan hata: `fy.edefterEnabled` ayrı bir state'ten
+      // (fiscalYears) geliyor - yalnızca loadPeriods() çağrılırsa etkinleştirme formu SESSİZCE
+      // ekranda kalmaya devam ediyordu (kullanıcı sayfayı elle yenilemeden dönem ızgarasını
+      // GÖREMEZDİ). fiscalYears de tazelenmeli.
+      loadFiscalYears()
       loadPeriods()
     } catch (err: any) {
       showNotification({ type: 'error', title: 'Hata', message: err.response?.data?.message ?? 'Etkinleştirilemedi' })
@@ -276,32 +369,129 @@ export function EdefterPage() {
     }
   }
 
-  const runAction = async (key: string) => {
+  const openPreview = async () => {
     if (!selectedId) return
-    setBusy(true)
+    setPreviewOpen(true)
+    setPreviewLoading(true)
+    try {
+      setPreviewData(await edefterApi.preview(selectedId))
+    } catch (err: any) {
+      showNotification({ type: 'error', title: 'Önizleme Alınamadı', message: err.response?.data?.message ?? 'Hata' })
+      setPreviewOpen(false)
+    } finally {
+      setPreviewLoading(false)
+    }
+  }
+
+  /** bkz. madde 4 - `periodId` verilirse (toplu işlem) o dönem için çalışır, aksi halde şu an
+   * seçili dönem için. Sonucu `{ok, message}` olarak döner (toplu işlemde durup durmayacağına
+   * karar vermek için) - tekil kullanımda olduğu gibi ayrıca bildirim de gösterir. */
+  const runStep = async (key: string, periodId: number, notify = true): Promise<{ ok: boolean; message: string }> => {
     try {
       const fn: Record<string, () => Promise<{ jobId?: string }>> = {
-        'pre-check': () => edefterApi.preCheck(selectedId),
-        'lock-and-number': () => edefterApi.lockAndNumber(selectedId),
-        generate: () => edefterApi.generate(selectedId),
-        sign: () => edefterApi.sign(selectedId),
-        submit: () => edefterApi.submit(selectedId),
-        'submission-status': () => edefterApi.submissionStatus(selectedId),
-        archive: () => edefterApi.archive(selectedId),
+        'pre-check': () => edefterApi.preCheck(periodId),
+        'lock-and-number': () => edefterApi.lockAndNumber(periodId),
+        generate: () => edefterApi.generate(periodId),
+        sign: () => edefterApi.sign(periodId),
+        submit: () => edefterApi.submit(periodId),
+        'submission-status': () => edefterApi.submissionStatus(periodId),
+        archive: () => edefterApi.archive(periodId),
       }
       const { jobId } = await fn[key]()
       if (jobId) {
         const done = await pollJob(jobId)
         if (done.status === 'FAILED') {
-          showNotification({ type: 'error', title: 'İşlem Başarısız', message: humanizeErrorCode(done.errorCode, done.errorMessage) })
-        } else {
-          showNotification({ type: 'success', title: 'İşlem Tamamlandı', message: humanizeJobResult(done) })
+          const msg = humanizeErrorCode(done.errorCode, done.errorMessage)
+          if (notify) showNotification({ type: 'error', title: 'İşlem Başarısız', message: msg })
+          return { ok: false, message: msg }
         }
+        const msg = humanizeJobResult(done)
+        if (notify) showNotification({ type: 'success', title: 'İşlem Tamamlandı', message: msg })
+        return { ok: true, message: msg }
       }
+      return { ok: true, message: 'Tamamlandı.' }
+    } catch (err: any) {
+      const msg = err.response?.data?.message ?? err.response?.data?.code ?? 'İşlem başarısız'
+      if (notify) showNotification({ type: 'error', title: 'Hata', message: msg })
+      return { ok: false, message: msg }
+    }
+  }
+
+  const runAction = async (key: string) => {
+    if (!selectedId) return
+    setBusy(true)
+    try {
+      await runStep(key, selectedId)
       loadPeriods()
       loadDetail()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** bkz. madde 4 ("Aylar için toplu/sıralı işlem butonu yok") - müteselsil kural zaten ayları
+   * sıra zorunlu kıldığından, seçili mali yıldaki TÜM bekleyen (henüz ARCHIVED/CANCELLED olmayan)
+   * dönemleri, her biri için o anki durumun izin verdiği bir sonraki adımı sırayla çalıştırarak
+   * ilerletir - bir dönem/adım BAŞARISIZ olursa (ör. imza/gönderim sağlayıcısı yapılandırılmamış)
+   * DURUR ve nerede kaldığını bildirir (sessizce atlamaz). GİB'e gönderim DAHİL otomatik ilerler -
+   * bu, "işlemi bilerek başlatan" kullanıcının onayı sayılır (buton kendisi açık bir eylemdir). */
+  const runBatch = async () => {
+    if (!fyId) return
+    setBatchRunning(true)
+    setBatchLog([])
+    const log = (line: string) => setBatchLog((prev) => [...prev, line])
+    try {
+      let current = await edefterApi.periods(fyId)
+      const pending = current
+        .filter((p) => p.status !== 'ARCHIVED' && p.status !== 'CANCELLED')
+        .sort((a, b) => a.periodMonth - b.periodMonth)
+      if (pending.length === 0) {
+        log('Bekleyen dönem yok - tüm aylar zaten arşivlenmiş.')
+        return
+      }
+      for (const p0 of pending) {
+        // her adımdan sonra dönemi TAZE oku (durum bir önceki adımla değişmiş olabilir).
+        let guard = 0
+        for (;;) {
+          if (++guard > 8) {
+            log(`${MONTHS[p0.periodMonth - 1]}: çok fazla adım (olası döngü) - durduruldu.`)
+            return
+          }
+          const fresh = (await edefterApi.periods(fyId)).find((p) => p.id === p0.id)
+          if (!fresh) break
+          const act = nextAction(fresh.status)
+          if (!act) {
+            log(`${MONTHS[fresh.periodMonth - 1]}: ${STATUS_LABEL[fresh.status] ?? fresh.status} - bu durumda otomatik ilerlenecek bir sonraki adım yok, sıradaki aya geçiliyor.`)
+            break
+          }
+          log(`${MONTHS[fresh.periodMonth - 1]}: ${act.label}...`)
+          const r = await runStep(act.key, fresh.id, false)
+          if (!r.ok) {
+            log(`${MONTHS[fresh.periodMonth - 1]}: DURDU - ${r.message}`)
+            showNotification({ type: 'error', title: 'Toplu İşlem Durdu', message: `${MONTHS[fresh.periodMonth - 1]}: ${r.message}` })
+            return
+          }
+          log(`${MONTHS[fresh.periodMonth - 1]}: ✓ ${r.message}`)
+          if (act.key === 'submission-status') break // GİB henüz PROCESSING olabilir - sonsuz döngüye girmesin, sıradaki aya geç.
+        }
+      }
+      log('Tüm bekleyen aylar işlendi.')
+      showNotification({ type: 'success', title: 'Toplu İşlem Tamamlandı', message: 'Bekleyen aylar sırayla işlendi.' })
+    } finally {
+      loadPeriods()
+      loadDetail()
+      setBatchRunning(false)
+    }
+  }
+
+  const approveCorrection = async (id: number) => {
+    setBusy(true)
+    try {
+      await edefterApi.approveCorrection(id)
+      showNotification({ type: 'success', title: 'Onaylandı', message: 'Düzeltme vakası onaylandı - şimdi uygulanabilir.' })
+      loadDetail()
     } catch (err: any) {
-      showNotification({ type: 'error', title: 'Hata', message: err.response?.data?.message ?? err.response?.data?.code ?? 'İşlem başarısız' })
+      showNotification({ type: 'error', title: 'Hata', message: err.response?.data?.message ?? 'Onaylanamadı' })
     } finally {
       setBusy(false)
     }
@@ -324,19 +514,52 @@ export function EdefterPage() {
                 </option>
               ))}
             </select>
-            <button type="button" className="btn btn-secondary" onClick={() => { loadPeriods(); loadDetail() }}>
+            <button type="button" className="btn btn-secondary" onClick={() => { loadFiscalYears(); loadPeriods(); loadDetail() }}>
               <RefreshCw size={14} /> Yenile
             </button>
+            {fy?.edefterEnabled && (
+              <button type="button" className="btn btn-secondary" disabled={batchRunning || busy} onClick={runBatch}
+                title="Bekleyen tüm ayları sırayla, o an durumun izin verdiği bir sonraki adıma göre ilerletir (GİB'e gönderim dahil) - bir adım başarısız olursa durur.">
+                <FastForward size={14} /> {batchRunning ? 'İşleniyor…' : 'Bekleyen Ayları Sırayla İşlet'}
+              </button>
+            )}
           </div>
         }
       />
+
+      {batchLog.length > 0 && (
+        <div className="card" style={{ marginBottom: '0.75rem', fontSize: '0.8rem', fontFamily: 'monospace', maxHeight: 160, overflow: 'auto' }}>
+          {batchLog.map((l, i) => <div key={i}>{l}</div>)}
+        </div>
+      )}
 
       {fy && !fy.edefterEnabled && (
         <div className="card" style={{ borderLeft: '4px solid var(--color-primary, #2563eb)' }}>
           <p style={{ margin: 0 }}>
             Bu mali yıl için e-Defter henüz etkinleştirilmedi. Etkinleştirildiğinde <strong>12 aylık</strong> e-Defter
-            dönemi oluşturulur (yükleme tercihi: aylık).
+            dönemi oluşturulur.
           </p>
+          <div className="form-grid-2" style={{ marginTop: '0.75rem' }}>
+            <label>
+              Yükleme Tercihi
+              <select value={enableUploadPreference} onChange={(e) => setEnableUploadPreference(e.target.value)}>
+                {Object.entries(UPLOAD_PREFERENCE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </label>
+            <label>
+              İmza Yöntemi
+              <select value={enableSignatureMethod} onChange={(e) => setEnableSignatureMethod(e.target.value)}>
+                {Object.entries(SIGNATURE_METHOD_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </label>
+            <label>
+              e-Defter Başlangıç Tarihi
+              <input type="date" value={enableStartDate} onChange={(e) => setEnableStartDate(e.target.value)} />
+              <span className="form-hint" style={{ display: 'block', marginTop: 2 }}>
+                Şirket yıl ortasında kurulduysa/yükümlü olduysa, ilk ayı buradan seçin (varsayılan: mali yıl başlangıcı).
+              </span>
+            </label>
+          </div>
           <div className="card-actions">
             <button type="button" className="btn btn-primary" onClick={enable} disabled={busy}>
               e-Defter'i Etkinleştir
@@ -349,30 +572,38 @@ export function EdefterPage() {
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 360px) 1fr', gap: '1rem', marginTop: '1rem' }}>
           {/* dönem kartları */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', alignContent: 'start' }}>
-            {periods.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => setSelectedId(p.id)}
-                className="card"
-                style={{
-                  textAlign: 'left',
-                  padding: '0.65rem',
-                  cursor: 'pointer',
-                  border: p.id === selectedId ? '2px solid var(--color-primary, #2563eb)' : '1px solid var(--color-border)',
-                }}
-              >
-                <div style={{ fontWeight: 700, fontSize: '0.85rem' }}>{MONTHS[p.periodMonth - 1]}</div>
-                <span className={`status-badge ${badgeClass(p.status)}`} style={{ marginTop: '0.25rem', display: 'inline-block' }}>
-                  {STATUS_LABEL[p.status] ?? p.status}
-                </span>
-                <div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', marginTop: '0.3rem' }}>
-                  {p.journalEntryCount} fiş
-                  {p.startJournalNumber ? ` · No ${p.startJournalNumber}-${p.endJournalNumber}` : ''}
-                  {p.submissionDeadline ? ` · Son: ${p.submissionDeadline}` : ''}
-                </div>
-              </button>
-            ))}
+            {periods.map((p) => {
+              const overdue = isOverdue(p)
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setSelectedId(p.id)}
+                  className="card"
+                  style={{
+                    textAlign: 'left',
+                    padding: '0.65rem',
+                    cursor: 'pointer',
+                    border: p.id === selectedId
+                      ? '2px solid var(--color-primary, #2563eb)'
+                      : overdue ? '2px solid var(--color-danger, #dc2626)' : '1px solid var(--color-border)',
+                  }}
+                >
+                  <div style={{ fontWeight: 700, fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 4 }}>
+                    {MONTHS[p.periodMonth - 1]}
+                    {overdue && <AlertTriangle size={13} color="var(--color-danger, #dc2626)" />}
+                  </div>
+                  <span className={`status-badge ${badgeClass(p.status)}`} style={{ marginTop: '0.25rem', display: 'inline-block' }}>
+                    {STATUS_LABEL[p.status] ?? p.status}
+                  </span>
+                  <div style={{ fontSize: '0.72rem', color: overdue ? 'var(--color-danger, #dc2626)' : 'var(--color-text-muted)', marginTop: '0.3rem', fontWeight: overdue ? 700 : 400 }}>
+                    {p.journalEntryCount} fiş
+                    {p.startJournalNumber ? ` · No ${p.startJournalNumber}-${p.endJournalNumber}` : ''}
+                    {p.submissionDeadline ? ` · Son: ${p.submissionDeadline}${overdue ? ' (SÜRESİ GEÇTİ)' : ''}` : ''}
+                  </div>
+                </button>
+              )
+            })}
           </div>
 
           {/* seçili dönem detayı */}
@@ -383,7 +614,18 @@ export function EdefterPage() {
                   {MONTHS[selected.periodMonth - 1]} {selected.periodYear}{' '}
                   <span className={`status-badge ${badgeClass(selected.status)}`}>{STATUS_LABEL[selected.status] ?? selected.status}</span>
                 </h3>
-                <div style={{ display: 'flex', gap: '0.4rem' }}>
+                <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  {!HARD_LOCKED_STATUSES.has(selected.status) && (
+                    <button type="button" className="btn btn-secondary" disabled={busy} onClick={openPreview}
+                      title="Numaralandırıp kilitlemeden önce hangi fişlerin hangi sırayla/numarayla dahil edileceğinin tahmini önizlemesi.">
+                      <Eye size={14} /> Önizle
+                    </button>
+                  )}
+                  {HARD_LOCKED_STATUSES.has(selected.status) && (
+                    <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setCorrectionModalOpen(true)}>
+                      <FilePlus2 size={14} /> Düzeltme Vakası Oluştur
+                    </button>
+                  )}
                   {selected.status === 'PRECHECK_PASSED' && (
                     <button type="button" className="btn btn-primary" disabled={busy} onClick={() => runAction('lock-and-number')}>
                       Numaralandır ve Kilitle
@@ -403,7 +645,11 @@ export function EdefterPage() {
                 <Field label="Fiş Sayısı" value={String(selected.journalEntryCount)} />
                 <Field label="Borç / Alacak" value={`${money(selected.totalDebit)} / ${money(selected.totalCredit)}`} />
                 <Field label="Müteselsil No" value={selected.startJournalNumber ? `${selected.startJournalNumber} – ${selected.endJournalNumber}` : '—'} />
-                <Field label="Yükleme Son Tarihi" value={selected.submissionDeadline ?? '—'} />
+                <Field
+                  label="Yükleme Son Tarihi"
+                  value={selected.submissionDeadline ? `${selected.submissionDeadline}${isOverdue(selected) ? ' — SÜRESİ GEÇTİ' : ''}` : '—'}
+                  danger={isOverdue(selected)}
+                />
               </dl>
 
               {selected.status === 'GIB_APPROVED' && (
@@ -500,19 +746,230 @@ export function EdefterPage() {
                   </table>
                 </>
               )}
+
+              {/* bkz. madde 1 - Düzeltme Vakaları (backend'de zaten vardı, önceden hiç UI'ı yoktu) */}
+              {corrections.length > 0 && (
+                <>
+                  <h4 style={{ margin: '1rem 0 0.4rem' }}>Düzeltme Vakaları</h4>
+                  <table className="items-table" style={{ fontSize: '0.8rem' }}>
+                    <thead>
+                      <tr><th>Tür</th><th>Gerekçe</th><th>Durum</th><th>Düzeltici Fiş</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                      {corrections.map((c) => (
+                        <tr key={c.id}>
+                          <td>{CORRECTION_TYPE_LABEL[c.correctionType] ?? c.correctionType}</td>
+                          <td>{c.reason}</td>
+                          <td><span className={`status-badge ${CORRECTION_STATUS_CLASS[c.status] ?? 'status-badge-gray'}`}>{CORRECTION_STATUS_LABEL[c.status] ?? c.status}</span></td>
+                          <td>{c.correctiveJournalEntryId ?? (c.correctionType === 'REVERSAL' ? '(uygulanınca otomatik)' : '—')}</td>
+                          <td>
+                            {(c.status === 'DRAFT' || c.status === 'PENDING_APPROVAL') && (
+                              <button type="button" className="btn btn-sm btn-secondary" disabled={busy} onClick={() => approveCorrection(c.id)}>Onayla</button>
+                            )}
+                            {c.status === 'APPROVED' && (
+                              <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => setApplyModalFor(c)}>Uygula</button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </>
+              )}
             </div>
           )}
         </div>
+      )}
+
+      {previewOpen && (
+        <Modal title={selected ? `${MONTHS[selected.periodMonth - 1]} ${selected.periodYear} — İçerik Önizlemesi` : 'Önizleme'} onClose={() => setPreviewOpen(false)}>
+          <p className="form-hint" style={{ marginTop: 0 }}>
+            Bu, <strong>tahmini</strong> bir önizlemedir - hiçbir şey kaydedilmez/kilitlenmez. Gerçek numaralandırmaya
+            kadar arada yeni fiş eklenir/silinirse gösterilen numaralar değişebilir.
+          </p>
+          {previewLoading ? (
+            <div>Yükleniyor…</div>
+          ) : previewData && previewData.entries.length === 0 ? (
+            <div style={{ color: 'var(--color-text-muted)' }}>Bu dönemde henüz onaylı (POSTED) fiş yok - boş dönem olarak numaralandırılabilir.</div>
+          ) : previewData ? (
+            <>
+              <p style={{ fontWeight: 600 }}>Tahmini numara aralığı: {previewData.predictedStartNumber} – {previewData.predictedEndNumber} ({previewData.entries.length} fiş)</p>
+              <div className="report-table-scroll" style={{ maxHeight: 360 }}>
+                <table className="items-table" style={{ fontSize: '0.8rem' }}>
+                  <thead><tr><th>Tahmini No</th><th>Fiş No</th><th>Tarih</th><th>Açıklama</th><th>Borç</th><th>Alacak</th></tr></thead>
+                  <tbody>
+                    {previewData.entries.map((e) => (
+                      <tr key={e.id}>
+                        <td>{e.predictedEdefterNumber}</td>
+                        <td>{e.entryNumber}</td>
+                        <td>{e.entryDate}</td>
+                        <td>{e.description ?? '—'}</td>
+                        <td>{money(e.debitTotal)}</td>
+                        <td>{money(e.creditTotal)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : null}
+        </Modal>
+      )}
+
+      {correctionModalOpen && selected && (
+        <Modal title={`${MONTHS[selected.periodMonth - 1]} ${selected.periodYear} — Yeni Düzeltme Vakası`} onClose={() => setCorrectionModalOpen(false)}>
+          <CorrectionCreateForm
+            periodId={selected.id}
+            onDone={() => { setCorrectionModalOpen(false); loadDetail() }}
+            onError={(msg) => showNotification({ type: 'error', title: 'Hata', message: msg })}
+          />
+        </Modal>
+      )}
+
+      {applyModalFor && (
+        <Modal title="Düzeltme Vakasını Uygula" onClose={() => setApplyModalFor(null)}>
+          <CorrectionApplyForm
+            correctionCase={applyModalFor}
+            periods={periods}
+            onDone={() => { setApplyModalFor(null); loadDetail() }}
+            onError={(msg) => showNotification({ type: 'error', title: 'Hata', message: msg })}
+          />
+        </Modal>
       )}
     </div>
   )
 }
 
-function Field({ label, value }: { label: string; value: string }) {
+/** bkz. madde 1 - `correctionType`'a göre `reason` her zaman zorunlu; `originalJournalEntryId`
+ * yalnızca REVERSAL için gerçekten zorunludur (backend `apply` sırasında bunu ister) ama diğer
+ * tiplerde de "hangi fişle ilgili" bağlamı faydalı olduğundan opsiyonel olarak sorulur. */
+function CorrectionCreateForm({ periodId, onDone, onError }: { periodId: number; onDone: () => void; onError: (msg: string) => void }) {
+  const [correctionType, setCorrectionType] = useState('ADJUSTMENT')
+  const [originalJournalEntryId, setOriginalJournalEntryId] = useState('')
+  const [reason, setReason] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const submit = async () => {
+    if (!reason.trim()) {
+      onError('Düzeltme gerekçesi zorunludur.')
+      return
+    }
+    if (correctionType === 'REVERSAL' && !originalJournalEntryId.trim()) {
+      onError('Ters Kayıt için orijinal yevmiye fişinin id\'si zorunludur.')
+      return
+    }
+    setSaving(true)
+    try {
+      await edefterApi.createCorrection({
+        originalPeriodId: periodId,
+        originalJournalEntryId: originalJournalEntryId.trim() ? Number(originalJournalEntryId) : undefined,
+        correctionType,
+        reason: reason.trim(),
+      })
+      onDone()
+    } catch (err: any) {
+      onError(err.response?.data?.message ?? 'Düzeltme vakası oluşturulamadı.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div>
+      <div className="form-grid-2">
+        <label className="form-col-span-2">
+          Düzeltme Türü
+          <select value={correctionType} onChange={(e) => setCorrectionType(e.target.value)}>
+            {Object.entries(CORRECTION_TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </label>
+        <label className="form-col-span-2">
+          Orijinal Yevmiye Fişi ID {correctionType === 'REVERSAL' && <span style={{ color: 'var(--color-danger)' }}>*</span>}
+          <input type="number" value={originalJournalEntryId} onChange={(e) => setOriginalJournalEntryId(e.target.value)}
+            placeholder="Yevmiye Fiş Listesi'nden ilgili fişin id'si" />
+        </label>
+        <label className="form-col-span-2">
+          Gerekçe <span style={{ color: 'var(--color-danger)' }}>*</span>
+          <textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Hatanın ne olduğu ve neden düzeltildiği..." />
+        </label>
+      </div>
+      <div className="card-actions">
+        <button type="button" className="btn btn-primary" onClick={submit} disabled={saving}>Oluştur (Taslak)</button>
+      </div>
+    </div>
+  )
+}
+
+function CorrectionApplyForm({ correctionCase, periods, onDone, onError }: {
+  correctionCase: EdefterCorrectionCase; periods: EdefterPeriod[]; onDone: () => void; onError: (msg: string) => void
+}) {
+  const isReversal = correctionCase.correctionType === 'REVERSAL'
+  const isTechnical = correctionCase.correctionType === 'TECHNICAL_REGENERATION'
+  const openPeriods = periods.filter((p) => !HARD_LOCKED_STATUSES.has(p.status))
+  const [correctivePeriodId, setCorrectivePeriodId] = useState('')
+  const [correctiveJournalEntryId, setCorrectiveJournalEntryId] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const submit = async () => {
+    if (!isReversal && !isTechnical && !correctiveJournalEntryId.trim()) {
+      onError('Bu düzeltme türü için düzeltici yevmiye fişinin id\'si zorunludur.')
+      return
+    }
+    setSaving(true)
+    try {
+      await edefterApi.applyCorrection(correctionCase.id, {
+        correctivePeriodId: correctivePeriodId.trim() ? Number(correctivePeriodId) : undefined,
+        correctiveJournalEntryId: correctiveJournalEntryId.trim() ? Number(correctiveJournalEntryId) : undefined,
+      })
+      onDone()
+    } catch (err: any) {
+      onError(err.response?.data?.message ?? 'Düzeltme uygulanamadı.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div>
+      <p className="form-hint" style={{ marginTop: 0 }}>
+        {CORRECTION_TYPE_LABEL[correctionCase.correctionType] ?? correctionCase.correctionType} — {correctionCase.reason}
+      </p>
+      <div className="form-grid-2">
+        <label className="form-col-span-2">
+          Düzeltme Dönemi {!isReversal && '(boş bırakılırsa orijinalden sonraki ilk açık ay seçilir)'}
+          <select value={correctivePeriodId} onChange={(e) => setCorrectivePeriodId(e.target.value)}>
+            <option value="">(otomatik)</option>
+            {openPeriods.map((p) => (
+              <option key={p.id} value={p.id}>{MONTHS[p.periodMonth - 1]} {p.periodYear}</option>
+            ))}
+          </select>
+        </label>
+        {!isReversal && !isTechnical && (
+          <label className="form-col-span-2">
+            Düzeltici Yevmiye Fişi ID <span style={{ color: 'var(--color-danger)' }}>*</span>
+            <input type="number" value={correctiveJournalEntryId} onChange={(e) => setCorrectiveJournalEntryId(e.target.value)}
+              placeholder="Düzeltmeyi yapan (sizin önceden oluşturduğunuz) fişin id'si" />
+          </label>
+        )}
+        {isReversal && (
+          <p className="form-col-span-2 form-hint">Ters kayıt (orijinal satırların Borç/Alacak yer değiştirmiş hali) otomatik oluşturulacak.</p>
+        )}
+        {isTechnical && (
+          <p className="form-col-span-2 form-hint">Bu vaka yalnızca kayıt amaçlıdır - gerçek yeniden üretim "XML / Berat Üret" akışından yapılır.</p>
+        )}
+      </div>
+      <div className="card-actions">
+        <button type="button" className="btn btn-primary" onClick={submit} disabled={saving}>Uygula</button>
+      </div>
+    </div>
+  )
+}
+
+function Field({ label, value, danger }: { label: string; value: string; danger?: boolean }) {
   return (
     <div>
       <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>{label}</div>
-      <div style={{ fontWeight: 500 }}>{value}</div>
+      <div style={{ fontWeight: danger ? 700 : 500, color: danger ? 'var(--color-danger, #dc2626)' : undefined }}>{value}</div>
     </div>
   )
 }

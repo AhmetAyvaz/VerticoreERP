@@ -7237,3 +7237,65 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       olduğunu değil, GERÇEK (zorunlu alanı dolu) bir yapılandırma oluşturulunca kategori sorgusunun
       onu döndürdüğünü doğruluyor. Headless Chrome ile doğrulandı: temizlik sonrası tablo "0
       yapılandırma" gösteriyor (önceden yanıltıcı şekilde "1 yapılandırma" gösteriyordu).
+
+- [x] **e-Defter Listesi — mali müşavir incelemesi sonrası 7 maddelik eksik giderme** (bkz.
+      [[edefter-review-findings]] hafıza kaydı) — kullanıcı onayıyla ("onay istemene gerek yok
+      başlayabilirsin") sırayla, her biri Chrome + kod + testle doğrulanarak tamamlandı:
+      **(1) Düzeltme (Correction Case) UI'ı** — backend zaten tamdı (`EdefterCorrectionService`/
+      `EdefterCorrectionController`, FAZ 9), hiç ekranı yoktu. `EdefterPage.tsx`'e "Düzeltme
+      Vakaları" tablosu (dönem kilitliyken görünür) + "Yeni Düzeltme Vakası"/"Onayla"/"Uygula"
+      modalları eklendi (`CorrectionCreateForm`/`CorrectionApplyForm`) - düzeltme türüne göre
+      (REVERSAL/ADJUSTMENT/WRONG_*/OMITTED_ENTRY/TECHNICAL_REGENERATION) dinamik alan gösterimi.
+      **(2) Son tarih görsel uyarısı** — `isOverdue()` (frontend, deadline < bugün VE henüz
+      SUBMITTED/GIB_APPROVED/ARCHIVED değil) dönem kartlarında kırmızı çerçeve + ⚠️ ikon +
+      "SÜRESİ GEÇTİ" rozeti, detay panelinde kırmızı/kalın "Yükleme Son Tarihi" alanı.
+      **(3) Yükleme tercihi + e-Defter başlangıç tarihi UI'dan seçilebilir** — Etkinleştir formu
+      artık 3 alan (Yükleme Tercihi/İmza Yöntemi/Başlangıç Tarihi dropdown+date input) - backend
+      zaten destekliyordu (`edefterStartDate`), yalnızca UI hiç sormuyordu. **Bu sırada görsel
+      doğrulamada GERÇEK bir mevcut hata bulundu ve düzeltildi:** `enable()` başarılı olunca
+      yalnızca `loadPeriods()` çağrılıyordu, `fiscalYears` state'i (ayrı kaynak) hiç tazelenmiyordu
+      - kullanıcı etkinleştirdikten sonra sayfayı elle yenilemeden dönem ızgarasını GÖREMİYORDU
+      (Etkinleştir formu sessizce ekranda kalmaya devam ediyordu). `loadFiscalYears` reusable hale
+      getirilip `enable()` ve "Yenile" butonuna eklendi.
+      **(4) Aylar için toplu/sıralı işlem** — "Bekleyen Ayları Sırayla İşlet" butonu: seçili mali
+      yıldaki tüm bekleyen (ARCHIVED/CANCELLED olmayan) dönemleri sırayla, her birinde o anki
+      durumun izin verdiği bir sonraki adımı (`nextAction` state makinesi - AYNI tekil buton
+      mantığı) çalıştırarak ilerletir; bir adım BAŞARISIZ olursa (ör. imza sağlayıcısı
+      yapılandırılmamış) durur ve hangi ayda/adımda kaldığını bildirir - GİB'e gönderim DAHİL
+      otomatik ilerler (butonun kendisi zaten açık bir kullanıcı onayı).
+      **(5) Kilitlemeden önce içerik önizlemesi** (kullanıcının "çok önemli" dediği madde) — YENİ
+      salt-okunur `GET /api/v1/edefter/periods/{id}/preview` (`EdefterNumberingEngine.preview` -
+      `numberAndLock` ile AYNI deterministik sıralama + numara tahmini mantığı ama HİÇBİR ŞEY
+      YAZMAZ/KİLİTLEMEZ, advisory lock ALINMAZ). "Önizle" butonu (dönem henüz kilitlenmemişken
+      görünür) tahmini numara aralığı + fiş listesini (No/Tarih/Açıklama/Borç/Alacak) bir modalda
+      gösterir, "tahmini, garanti değil" uyarısıyla.
+      **(6) `edefter_rule_versions` admin ekranı** (kullanıcı sorusuyla ortaya çıkan madde) — YENİ
+      `EdefterRuleVersionController` (`/api/v1/edefter/rule-versions` GET/POST/PUT-deactivate) +
+      `EdefterRuleVersionsPage.tsx` (Muhasebe > Kurulum > "e-Defter Kural Parametreleri",
+      DataTable deseni). Append-only ilkesi (spec §1.1 ile AYNI): kayıtlar SİLİNMEZ, "değiştirmek"
+      yeni versiyon EKLEMEK demektir, "Pasife Al" yalnızca `is_active=false` yapar. **Küresel
+      (company_id=NULL, TÜM şirketleri etkileyen) bir kural eklemek/pasife almak PLATFORM ADMIN
+      gerektirir** (`PlatformAdminController` ile AYNI ilke - bir şirketin admin'i başka
+      şirketleri etkileyecek bir yasal parametreyi değiştiremez); şirkete özel override yalnızca
+      `EDEFTER.ADMIN` ister. Test: `EdefterAdminExtensionsIntegrationTest` (7 - preview 2, rule
+      version 5: company-scoped create, global create platform-admin-reddi, global create
+      platform-admin-kabulü, deactivate, eksik sourceReference reddi).
+      **(7) Gerçek GİB XSD/Schematron doğrulaması — hazır altyapı (gerçek şema dosyası HARİÇ)** —
+      Claude gerçek GİB XSD içeriğini icat edemez/üretemez (kullanıcıya bu sınır en başta
+      açıklandı). Bunun yerine: `EDEFTER_XSD_JOURNAL_PATH`/`EDEFTER_XSD_GENERAL_LEDGER_PATH` yeni
+      sistem parametreleri (V233 seed, EDEFTER_SIGN_ENDPOINT ile AYNI desen) + `EdefterOutputValidator
+      .assertSchemaValid` (JAXP `javax.xml.validation`, yeni bağımlılık YOK) - yol boşken (bugünkü
+      hal) sessizce atlanır (best-effort well-formedness ile yetinilir), yol GERÇEK bir XSD
+      dosyasına işaret ettiğinde GERÇEK şema doğrulaması yapar ve uymayan XML'i reddeder
+      (`XML_SCHEMA_INVALID`, gerçek validator mesajıyla); dosya okunamıyorsa/geçersizse
+      `XSD_FILE_INVALID` (sessizce "yapılandırdım ama çalışmıyordu" riskini önler). `EdefterGenerationService`'e
+      Yevmiye + Kebir XML'i için bu adım eklendi (berat XML'i hariç - ayrı XSD'si GİB tarafından
+      henüz netleştirilmedi). Test: `EdefterXsdValidationIntegrationTest` (5) - minimal, kontrollü
+      bir test XSD'siyle (GERÇEK GİB şeması DEĞİL) altyapının uçtan uca çalıştığı kanıtlandı: yol
+      yoksa geçer, yol var+XML uyumlu→geçer, yol var+XML uymuyor→reddedilir (gerçek hata mesajı),
+      yol var+dosya yok→`XSD_FILE_INVALID`, Yevmiye yolu Kebir doğrulamasını etkilemez.
+      **Toplam: 2 yeni migration (V232 zaten ayrı maddede, V233), 2 yeni backend dosyası
+      (`EdefterRuleVersionController`, `EdefterRuleVersionsPage.tsx`), 1 yeni frontend rotası,
+      3 yeni test dosyası (17 test), tüm suite baseline'a göre sıfır regresyon (46/46). Headless
+      Chrome ile tüm akışlar (enable formu, dönem ızgarası + gecikme uyarıları, önizleme modalı,
+      kural parametreleri sayfası + oluşturma formu uçtan uca gerçek kayıtla) görsel doğrulandı.**

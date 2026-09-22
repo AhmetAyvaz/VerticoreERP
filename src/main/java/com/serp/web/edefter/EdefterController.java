@@ -40,6 +40,7 @@ public class EdefterController {
     private final EdefterArtifactStorage artifactStorage;
     private final EdefterArchiveService archiveService;
     private final UserPermissionService userPermissionService;
+    private final com.serp.service.edefter.EdefterNumberingEngine numberingEngine;
 
     public EdefterController(
             EdefterPeriodService periodService,
@@ -49,7 +50,8 @@ public class EdefterController {
             EdefterArtifactRepository artifactRepository,
             EdefterArtifactStorage artifactStorage,
             EdefterArchiveService archiveService,
-            UserPermissionService userPermissionService) {
+            UserPermissionService userPermissionService,
+            com.serp.service.edefter.EdefterNumberingEngine numberingEngine) {
         this.periodService = periodService;
         this.stateTransitionService = stateTransitionService;
         this.jobService = jobService;
@@ -58,6 +60,17 @@ public class EdefterController {
         this.artifactStorage = artifactStorage;
         this.archiveService = archiveService;
         this.userPermissionService = userPermissionService;
+        this.numberingEngine = numberingEngine;
+    }
+
+    /** bkz. kullanıcı talebi ("kilitlemeden önce içerik önizlemesi") - salt-okunur, HERHANGİ bir
+     * dönem durumunda çağrılabilir (kilitleme/numaralandırma gibi kalıcı bir etkisi yoktur).
+     * Gösterilen numaralar TAHMİNİDİR - gerçek numaralandırmaya kadar arada yeni fiş eklenir/
+     * silinirse değişebilir. */
+    @GetMapping("/periods/{periodId}/preview")
+    public com.serp.service.edefter.EdefterNumberingEngine.PreviewResult preview(@PathVariable Long periodId) {
+        var u = CurrentUser.get();
+        return numberingEngine.preview(u.companyId(), periodId);
     }
 
     /** spec §51 - Precheck. Dönemi PRECHECK_RUNNING'e taşır, işi kuyruğa alır. */
