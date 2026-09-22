@@ -24,7 +24,11 @@ public class ProductDto {
     private BigDecimal purchasePrice;
     private BigDecimal salesPrice;
     private BigDecimal purchaseVatRate;
+    /** bkz. V231 - master_data_items(VAT_RATE).id, id KULLANICI UI'INDA GOSTERILMEZ (izleme amaçlı). */
+    private Long purchaseVatRateId;
     private BigDecimal salesVatRate;
+    /** bkz. V231 - #purchaseVatRateId ile AYNI ilke. */
+    private Long salesVatRateId;
     /** bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI, ÜRÜN İSKONTO OTO-DOLDURMA..."
      * master prompt bölüm 2 (V43). */
     private BigDecimal defaultDiscountRate;

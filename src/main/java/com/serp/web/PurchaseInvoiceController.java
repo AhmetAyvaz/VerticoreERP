@@ -417,6 +417,10 @@ public class PurchaseInvoiceController {
             item.setDiscountAmount(itemDto.getDiscountAmount());
             item.setUnitPrice(effectiveUnitPrice);
             item.setVatRate(itemDto.getVatRate());
+            // bkz. SalesInvoiceController'daki AYNI yorum - vatRateId SADECE izleme amaçlı,
+            // hesaplama daima yukarıdaki itemDto.getVatRate() sayısal değerinden gelir.
+            var vatRateItem = masterDataLinkResolver.resolveNumeric(companyId, "VAT_RATE", itemDto.getVatRateId(), itemDto.getVatRate());
+            item.setVatRateId(vatRateItem != null ? vatRateItem.getId() : null);
             item.setWithholdingCode(whCode);
             item.setWithholdingNumerator(whNum);
             item.setWithholdingDenominator(whDen);

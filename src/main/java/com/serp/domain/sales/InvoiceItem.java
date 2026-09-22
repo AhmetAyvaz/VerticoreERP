@@ -58,6 +58,12 @@ public class InvoiceItem {
     @Column(name = "vat_rate", precision = 5, scale = 2)
     private BigDecimal vatRate = new BigDecimal("20");
 
+    /** bkz. V231 - master_data_items(VAT_RATE).id, YALNIZCA izleme/raporlama amaçlı (kullanıcı
+     * kararı: KDV hesaplaması HER ZAMAN {@link #vatRate} sayısal alanından yapılır, bu id ASLA
+     * hesaplamanın kaynağı değildir - katalogda oran değişse bile geçmiş satırlar etkilenmez). */
+    @Column(name = "vat_rate_id")
+    private Long vatRateId;
+
     /** @deprecated bkz. PROGRESS madde 132 - {@link #withholdingCode} + kesir kullanılır; oran alanı
      * geriye uyum için korunur (eski kayıtlar). */
     @Deprecated

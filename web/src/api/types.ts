@@ -244,7 +244,11 @@ export interface Product {
   purchasePrice?: number
   salesPrice?: number
   purchaseVatRate?: number
+  /** bkz. V231 - master_data_items(VAT_RATE).id, YALNIZCA izleme amaçlı; id UI'da hiç gösterilmez. */
+  purchaseVatRateId?: number
   salesVatRate?: number
+  /** bkz. V231 - #purchaseVatRateId ile AYNI ilke. */
+  salesVatRateId?: number
   /** bkz. PROGRESS madde 133 - hareketli ağırlıklı ortalama maliyet (WACC); stok fişlerinde
    * maliyet-tahmini için salt-okunur gösterilir, onayda mühürlenir. */
   movingAvgCost?: number
@@ -414,6 +418,9 @@ export interface InvoiceItem {
    * satirda birlikte kullanilmaz, frontend '%'/'TL' toggle'i ile ikisinden yalnizca biri doldurulur. */
   discountAmount?: number
   vatRate: number
+  /** bkz. V231 - master_data_items(VAT_RATE).id, YALNIZCA izleme amaçlı; id UI'da hiç gösterilmez,
+   * hesaplama HER ZAMAN vatRate sayısal alanından gelir. */
+  vatRateId?: number
   withholdingRate?: number
   /** bkz. PROGRESS madde 132 FAZ A - GİB tevkifat kodu + salt-okunur kesir/hesaplanan tevkif KDV. */
   withholdingCode?: string
@@ -1461,6 +1468,8 @@ export interface PurchaseInvoiceItem {
   quantity: number
   unitPrice: number
   vatRate: number
+  /** bkz. V231 - InvoiceItem.vatRateId ile AYNI ilke. */
+  vatRateId?: number
   /** bkz. test.md ALS-01 (madde 242 FAZ 4) - PurchaseOrderItem ile SİMETRİK 3 kademeli + sabit
    * tutar iskonto (Belge Çağır ile taşınır, manuel de girilebilir). */
   discount1?: number

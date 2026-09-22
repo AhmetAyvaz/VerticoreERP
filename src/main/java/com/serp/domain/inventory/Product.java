@@ -103,8 +103,18 @@ public class Product {
     @Column(name = "purchase_vat_rate", precision = 5, scale = 2)
     private BigDecimal purchaseVatRate = new BigDecimal("20");
 
+    /** bkz. V231 - master_data_items(VAT_RATE).id, YALNIZCA izleme/raporlama amaçlı (bkz.
+     * InvoiceItem#vatRateId yorumu - AYNI ilke: hesaplama HER ZAMAN {@link #purchaseVatRate}
+     * sayısal alanından, bu id yalnızca "hangi katalog satırı seçilmişti" izler). */
+    @Column(name = "purchase_vat_rate_id")
+    private Long purchaseVatRateId;
+
     @Column(name = "sales_vat_rate", precision = 5, scale = 2)
     private BigDecimal salesVatRate = new BigDecimal("20");
+
+    /** bkz. #purchaseVatRateId yorumu - AYNI ilke, {@link #salesVatRate} için. */
+    @Column(name = "sales_vat_rate_id")
+    private Long salesVatRateId;
 
     /** bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI, ÜRÜN İSKONTO OTO-DOLDURMA..."
      * master prompt bölüm 2 (V43) - Fatura kalem satırına ürün seçilince otomatik aktarılan

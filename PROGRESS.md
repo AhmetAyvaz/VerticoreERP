@@ -7172,3 +7172,30 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       Product id ile) - toplam 10. Frontend: `web/src/api/types.ts`'e 6 arayüze `currencyId?: number` eklendi
       (id UI'da hiç gösterilmiyor, yalnızca gelecekteki olası kullanım için tip desteği). KDV Oranı (bir önceki
       maddenin diğer kapsam-dışı maddesi) hâlâ ayrı, kullanıcıyla değerlendirilecek bir karar.
+
+- [x] **Muhasebe Hesap Tanımları — Aşama 2 devamı (KDV Oranı izleme id'si, kullanıcı kararı)** — KDV Oranı,
+      Vergi Dairesi/Ödeme Yöntemi/Fatura Tipi/Para Birimi'nden BİLİNÇLİ OLARAK FARKLI bir ilkeyle bağlandı:
+      araştırmada tartışılan risk gerçekti - KDV oranı satır kaleminde SAYISAL bir değer ve o anki işlemin
+      BİREBİR yasal kaydı; "canlı" bir katalog id'sine bağlanırsa, katalogdaki bir oran (`%20`) sonradan
+      değiştirilir/pasife alınırsa geçmiş faturaların tutarı sessizce bozulabilirdi. Kullanıcı kararı: `vat_rate_id`
+      eklenir ama SADECE izleme/raporlama amaçlı ("satır oluşturulduğunda hangi katalog satırı seçilmişti"),
+      hesaplamanın kaynağı ASLA olmaz - `vat_rate` (sayısal) alanı bugünkü gibi doğrudan istemciden gelen
+      değerle yazılmaya devam eder, `vat_rate_id` yalnızca best-effort eşleştirilip EK bilgi olarak saklanır.
+      Kapsam, `field_definitions`'ta gerçek `MASTER:VAT_RATE` dropdown'ı olan alanlarla sınırlı: `invoice_items.
+      vat_rate_id`, `purchase_invoice_items.vat_rate_id`, `products.sales_vat_rate_id` + `products.
+      purchase_vat_rate_id` (V231; şirket-bazlı SAYISAL eşleşmeyle geri dolduruldu - `code::numeric = vat_rate`,
+      Para Birimi/Vergi Dairesi'ndeki metin eşleşmesinden FARKLI). `MasterDataLinkResolver`'a yeni, ayrı bir
+      metot eklendi: `resolveNumeric` (id verilmişse doğrulanır; verilmemişse sayısal değerden best-effort
+      eşleşir) - BİLEREK "id'den sayı türet" YAPMAZ (tersi yön, yalnızca id-only bir isteğe kolaylık olurdu ama
+      satır toplamları id'den ÖNCE zaten sayısal değerden hesaplandığından tutarsızlık riski taşırdı - bu yüzden
+      `SalesInvoiceController`/`PurchaseInvoiceController`'da `vat_rate` yazımı DEĞİŞMEDEN bırakıldı, `vat_rate_id`
+      ayrı, sonraki bir satırda EK olarak çözümlenir). Test: `MasterDataIdLinkIntegrationTest`'e 2 yeni test
+      (satış faturası + ürün kartı, hem izleme id'sinin doğru eşleştiğini hem de sayısal `vat_rate`/hesaplamanın
+      HİÇ etkilenmediğini doğrular) - toplam 12. Frontend: `InvoiceItem`/`PurchaseInvoiceItem`/`Product`
+      arayüzlerine `vatRateId?`/`salesVatRateId?`/`purchaseVatRateId?` eklendi (id UI'da hiç gösterilmiyor).
+      UID/UUID tartışması (kullanıcı sorusu): sistemde iç FK ilişkileri için BIGINT id ile devam kararı verildi -
+      UUID'in gerçek ERP'lerdeki kullanım alanları (çok-sistemli replikasyon, offline istemci senkronizasyonu,
+      çok-kiracılı SaaS'ta dış API, dış sistem uyumluluğu - bizde zaten `efatura_uuid` ile var) şu an bu projede
+      somut bir ihtiyaç değil; ileride somut bir plan (örn. şirket-bazlı ayrı fiziksel DB, offline mobil satış
+      uygulaması, geniş 3. parti API entegrasyonu) netleştiğinde YALNIZCA o tabloya ayrı bir `public_uuid` kolonu
+      eklenmesi (mevcut BIGINT id/FK'leri DEĞİŞTİRMEDEN) önerildi - şimdilik YAGNI gerekçesiyle ertelendi.

@@ -282,6 +282,58 @@ class MasterDataIdLinkIntegrationTest {
         assertThat(created.getInvoiceType()).isEqualTo("SATIS");
     }
 
+    /** bkz. V231 - KDV Oranı kararı (kullanıcı onayı): vat_rate_id YALNIZCA izleme amaçlı, hesaplama
+     * (ve satırdaki vatRate) HER ZAMAN sayısal değerden gelir - id bunu asla ezmez/değiştirmez. */
+    @Test
+    void salesInvoiceCreate_withVatRate_resolvesTrackingIdWithoutAffectingCalculation() {
+        Customer customer = persistCustomer();
+        Warehouse warehouse = persistWarehouse();
+        Product product = persistProduct(warehouse);
+        MasterDataItem yirmi = masterDataItemRepository
+                .findFirstByCompanyIdAndCategoryAndCodeIgnoreCase(COMPANY, "VAT_RATE", "20").orElseThrow();
+
+        InvoiceDto dto = new InvoiceDto();
+        dto.setCustomerId(customer.getId());
+        dto.setWarehouseId(warehouse.getId());
+        dto.setInvoiceDate(LocalDate.now());
+        dto.setPaymentType("CASH");
+        dto.setInvoiceProfile("EARSIV");
+        dto.setInvoiceType("SATIS");
+        InvoiceItemDto item = new InvoiceItemDto();
+        item.setProductId(product.getId());
+        item.setQuantity(new BigDecimal("1"));
+        item.setUnitPrice(new BigDecimal("100"));
+        item.setVatRate(new BigDecimal("20"));
+        dto.setItems(List.of(item));
+
+        InvoiceDto created = salesInvoiceController.create(dto);
+
+        assertThat(created.getItems()).hasSize(1);
+        InvoiceItemDto createdItem = created.getItems().get(0);
+        assertThat(createdItem.getVatRate()).isEqualByComparingTo(new BigDecimal("20"));
+        assertThat(createdItem.getVatRateId()).isEqualTo(yirmi.getId());
+    }
+
+    @Test
+    void productCreate_withVatRates_resolvesTrackingIds() {
+        MasterDataItem yirmi = masterDataItemRepository
+                .findFirstByCompanyIdAndCategoryAndCodeIgnoreCase(COMPANY, "VAT_RATE", "20").orElseThrow();
+        MasterDataItem bir = masterDataItemRepository
+                .findFirstByCompanyIdAndCategoryAndCodeIgnoreCase(COMPANY, "VAT_RATE", "1").orElseThrow();
+        var request = new com.serp.web.dto.ProductDto();
+        request.setProductName("MDLINK Test Urun KDV " + (seq++));
+        request.setUnit("BR-0001");
+        request.setSalesPrice(new BigDecimal("100"));
+        request.setPurchasePrice(new BigDecimal("60"));
+        request.setSalesVatRate(new BigDecimal("20"));
+        request.setPurchaseVatRate(new BigDecimal("1"));
+
+        var created = productController.create(request);
+
+        assertThat(created.getSalesVatRateId()).isEqualTo(yirmi.getId());
+        assertThat(created.getPurchaseVatRateId()).isEqualTo(bir.getId());
+    }
+
     // ------------------------------------------------------------------ yardımcılar
 
     private static String validVkn() {

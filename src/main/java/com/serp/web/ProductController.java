@@ -517,8 +517,22 @@ public class ProductController {
         if (request.getPurchaseVatRate() != null) {
             product.setPurchaseVatRate(request.getPurchaseVatRate());
         }
+        // bkz. SalesInvoiceController'daki AYNI yorum - *VatRateId SADECE izleme amaçlı,
+        // hesaplama daima yukarıdaki *VatRate sayısal alanından gelir.
+        if (request.getPurchaseVatRate() != null || request.getPurchaseVatRateId() != null) {
+            var purchaseVatRateItem = masterDataLinkResolver.resolveNumeric(
+                    companyId, "VAT_RATE", request.getPurchaseVatRateId(),
+                    request.getPurchaseVatRate() != null ? request.getPurchaseVatRate() : product.getPurchaseVatRate());
+            product.setPurchaseVatRateId(purchaseVatRateItem != null ? purchaseVatRateItem.getId() : null);
+        }
         if (request.getSalesVatRate() != null) {
             product.setSalesVatRate(request.getSalesVatRate());
+        }
+        if (request.getSalesVatRate() != null || request.getSalesVatRateId() != null) {
+            var salesVatRateItem = masterDataLinkResolver.resolveNumeric(
+                    companyId, "VAT_RATE", request.getSalesVatRateId(),
+                    request.getSalesVatRate() != null ? request.getSalesVatRate() : product.getSalesVatRate());
+            product.setSalesVatRateId(salesVatRateItem != null ? salesVatRateItem.getId() : null);
         }
         if (request.getDefaultDiscountRate() != null) {
             product.setDefaultDiscountRate(request.getDefaultDiscountRate());
@@ -658,7 +672,9 @@ public class ProductController {
         dto.setPurchasePrice(product.getPurchasePrice());
         dto.setSalesPrice(product.getSalesPrice());
         dto.setPurchaseVatRate(product.getPurchaseVatRate());
+        dto.setPurchaseVatRateId(product.getPurchaseVatRateId());
         dto.setSalesVatRate(product.getSalesVatRate());
+        dto.setSalesVatRateId(product.getSalesVatRateId());
         dto.setDefaultDiscountRate(product.getDefaultDiscountRate());
         dto.setCriticalStockLevel(product.getCriticalStockLevel());
         dto.setCurrentStock(product.getCurrentStock());

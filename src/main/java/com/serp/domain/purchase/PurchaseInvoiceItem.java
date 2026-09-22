@@ -33,6 +33,12 @@ public class PurchaseInvoiceItem {
     @Column(name = "vat_rate", precision = 5, scale = 2)
     private BigDecimal vatRate = new BigDecimal("20");
 
+    /** bkz. V231 - master_data_items(VAT_RATE).id, YALNIZCA izleme/raporlama amaçlı (kullanıcı
+     * kararı: KDV hesaplaması HER ZAMAN {@link #vatRate} sayısal alanından yapılır, bu id ASLA
+     * hesaplamanın kaynağı değildir - katalogda oran değişse bile geçmiş satırlar etkilenmez). */
+    @Column(name = "vat_rate_id")
+    private Long vatRateId;
+
     // ── bkz. test.md ALS-01 (madde 242 FAZ 4) - PurchaseOrderItem (discountRate/discount2/
     // discount3/discountAmount) ile SİMETRİK 3 kademeli + sabit tutar iskonto (V215). ──
     @Column(name = "discount_1", precision = 5, scale = 2)

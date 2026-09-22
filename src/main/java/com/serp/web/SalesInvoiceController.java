@@ -629,6 +629,11 @@ public class SalesInvoiceController {
             item.setDiscount4(itemDto.getDiscount4());
             item.setDiscountAmount(itemDto.getDiscountAmount());
             item.setVatRate(itemDto.getVatRate());
+            // bkz. KDV Oranı kararı (kullanıcı onayı) - vatRateId SADECE izleme amaçlı, yukarıdaki
+            // satırı (ve bu satırdan ÖNCE zaten yapılmış toplam hesaplamalarını) ASLA etkilemez;
+            // hesaplama daima itemDto.getVatRate() sayısal değerinden gelir.
+            var vatRateItem = masterDataLinkResolver.resolveNumeric(companyId, "VAT_RATE", itemDto.getVatRateId(), itemDto.getVatRate());
+            item.setVatRateId(vatRateItem != null ? vatRateItem.getId() : null);
             item.setWithholdingRate(itemDto.getWithholdingRate());
             item.setWithholdingCode(whCode);
             item.setWithholdingNumerator(whNum);

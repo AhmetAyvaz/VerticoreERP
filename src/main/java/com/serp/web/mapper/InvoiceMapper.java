@@ -120,6 +120,7 @@ public class InvoiceMapper {
             itemDto.setDiscount4(item.getDiscount4());
             itemDto.setDiscountAmount(item.getDiscountAmount());
             itemDto.setVatRate(item.getVatRate());
+            itemDto.setVatRateId(item.getVatRateId());
             itemDto.setWithholdingRate(item.getWithholdingRate());
             itemDto.setWithholdingCode(item.getWithholdingCode());
             itemDto.setWithholdingNumerator(item.getWithholdingNumerator());

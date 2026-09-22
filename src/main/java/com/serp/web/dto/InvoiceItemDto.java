@@ -22,6 +22,8 @@ public class InvoiceItemDto {
     private BigDecimal discount4;
     private BigDecimal discountAmount;
     private BigDecimal vatRate;
+    /** bkz. V231 - master_data_items(VAT_RATE).id, id KULLANICI UI'INDA GOSTERILMEZ (izleme amaçlı). */
+    private Long vatRateId;
     @Deprecated
     private BigDecimal withholdingRate;
     /** bkz. PROGRESS madde 132 FAZ A ([TC-VERGI-003]) - GİB tevkifat kodu; null → tevkifat yok. */

@@ -13,6 +13,8 @@ public class PurchaseInvoiceItemDto {
     private BigDecimal quantity;
     private BigDecimal unitPrice;
     private BigDecimal vatRate;
+    /** bkz. V231 - master_data_items(VAT_RATE).id, id KULLANICI UI'INDA GOSTERILMEZ (izleme amaçlı). */
+    private Long vatRateId;
     /** bkz. test.md ALS-01 (madde 242 FAZ 4) - InvoiceItemDto (Satış) ile SİMETRİK 3 kademeli
      * + sabit tutar iskonto (PurchaseOrderItem ile aynı şekil). */
     private BigDecimal discount1;

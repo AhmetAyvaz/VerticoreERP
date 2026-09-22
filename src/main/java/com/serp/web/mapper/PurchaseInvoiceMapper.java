@@ -74,6 +74,7 @@ public class PurchaseInvoiceMapper {
             itemDto.setQuantity(item.getQuantity());
             itemDto.setUnitPrice(item.getUnitPrice());
             itemDto.setVatRate(item.getVatRate());
+            itemDto.setVatRateId(item.getVatRateId());
             // bkz. test.md ALS-01 (madde 242 FAZ 4) - InvoiceMapper (Satış) ile AYNI.
             itemDto.setDiscount1(item.getDiscount1());
             itemDto.setDiscount2(item.getDiscount2());
