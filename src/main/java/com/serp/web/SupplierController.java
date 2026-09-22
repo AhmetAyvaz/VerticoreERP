@@ -36,6 +36,9 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/purchases/suppliers")
 public class SupplierController {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.MasterDataLinkResolver masterDataLinkResolver;
+
     private static final String SCREEN_KEY = "purchases.suppliers.form";
 
     private final SupplierRepository supplierRepository;
@@ -155,6 +158,7 @@ public class SupplierController {
         String supplierCode = request.getSupplierCode() != null
                 ? request.getSupplierCode()
                 : documentNumberGenerator.generate(companyId, NumeratorObjectType.SUPPLIER_CODE, "PURCH_SUPP_AUTO_CODE_FORMAT", "TED", "SUPPLIER_CODE");
+        resolveTaxOfficeTextFromId(request, companyId);
         fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, toFieldValues(request, supplierCode));
         partyTaxNumberUniquenessService.assertSupplierTaxNumberUnique(companyId, request.getTaxNumber(), null);
         requireAccountCode(request);
@@ -164,7 +168,7 @@ public class SupplierController {
         supplier.setSupplierCode(supplierCode);
         supplier.setCompanyName(request.getCompanyName());
         supplier.setTaxNumber(request.getTaxNumber());
-        supplier.setTaxOffice(request.getTaxOffice());
+        applyTaxOffice(supplier, companyId, request.getTaxOfficeId(), request.getTaxOffice());
         supplier.setEmail(request.getEmail());
         supplier.setPhone(request.getPhone());
         // is_efaktura_user READ_ONLY_STATUS - istemciden asla kabul edilmez, VKN/TCKN'ye gore
@@ -219,13 +223,14 @@ public class SupplierController {
         return supplierRepository
                 .findById(id)
                 .map(supplier -> {
+                    resolveTaxOfficeTextFromId(request, companyId);
                     fieldDefinitionValidationService.validateUpdate(
                             companyId, SCREEN_KEY, toFieldValues(request, supplier.getSupplierCode()));
                     partyTaxNumberUniquenessService.assertSupplierTaxNumberUnique(companyId, request.getTaxNumber(), id);
                     requireAccountCode(request);
                     supplier.setCompanyName(request.getCompanyName());
                     supplier.setTaxNumber(request.getTaxNumber());
-                    supplier.setTaxOffice(request.getTaxOffice());
+                    applyTaxOffice(supplier, companyId, request.getTaxOfficeId(), request.getTaxOffice());
                     supplier.setEmail(request.getEmail());
                     supplier.setPhone(request.getPhone());
                     supplier.setIsEfaturaUser(efaturaMukellefiyetLookupService.isEfaturaMukellefi(request.getTaxNumber()));
@@ -332,6 +337,7 @@ public class SupplierController {
         dto.setCompanyName(supplier.getCompanyName());
         dto.setTaxNumber(supplier.getTaxNumber());
         dto.setTaxOffice(supplier.getTaxOffice());
+        dto.setTaxOfficeId(supplier.getTaxOfficeId());
         dto.setEmail(supplier.getEmail());
         dto.setPhone(supplier.getPhone());
         dto.setIsEfaturaUser(supplier.getIsEfaturaUser());
@@ -374,5 +380,20 @@ public class SupplierController {
         s.setMersisNo(r.getMersisNo() == null || r.getMersisNo().isBlank() ? null : r.getMersisNo().trim());
         s.setTradeRegistryNo(r.getTradeRegistryNo() == null || r.getTradeRegistryNo().isBlank() ? null : r.getTradeRegistryNo().trim());
         s.setMinOrderQty(r.getMinOrderQty());
+    }
+
+    private void resolveTaxOfficeTextFromId(SupplierDto request, Long companyId) {
+        if (request.getTaxOfficeId() != null) {
+            var item = masterDataLinkResolver.resolve(companyId, "TAX_OFFICE", request.getTaxOfficeId(), null);
+            if (item != null) {
+                request.setTaxOffice(com.serp.service.MasterDataLinkResolver.textOf(item));
+            }
+        }
+    }
+
+    private void applyTaxOffice(com.serp.domain.purchase.Supplier supplier, Long companyId, Long taxOfficeId, String taxOffice) {
+        var item = masterDataLinkResolver.resolve(companyId, "TAX_OFFICE", taxOfficeId, taxOffice);
+        supplier.setTaxOffice(item != null ? com.serp.service.MasterDataLinkResolver.textOf(item) : taxOffice);
+        supplier.setTaxOfficeId(item != null ? item.getId() : null);
     }
 }

@@ -42,6 +42,10 @@ public class Supplier {
     @Column(name = "tax_office", length = 100)
     private String taxOffice;
 
+    /** Vergi Dairesi bağlantısı (master_data_items.id, TAX_OFFICE). `taxOffice` metnin teknik anahtarı olarak KALIR - bu id, eşlenik tutulur. */
+    @Column(name = "tax_office_id")
+    private Long taxOfficeId;
+
     @Column(length = 255)
     private String email;
 

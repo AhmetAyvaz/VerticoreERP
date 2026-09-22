@@ -110,6 +110,9 @@ public class PurchaseInvoice {
 
     @Column(name = "invoice_type", length = 30)
     private String invoiceType;
+/** Fatura Tipi bağlantısı (master_data_items.id, INVOICE_TYPE). `invoiceType` teknik anahtarı olarak KALIR. */
+    @Column(name = "invoice_type_id")
+    private Long invoiceTypeId;
 
     @Column(name = "waybill_number", length = 50)
     private String waybillNumber;

@@ -27,6 +27,9 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/purchases/invoices")
 public class PurchaseInvoiceController {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.MasterDataLinkResolver masterDataLinkResolver;
+
     private static final String SCREEN_KEY = "purchases.invoices.form";
 
     private final PurchaseInvoiceRepository purchaseInvoiceRepository;
@@ -287,7 +290,9 @@ public class PurchaseInvoiceController {
                             + ") önce olamaz.");
         }
         invoice.setInvoiceProfile(request.getInvoiceProfile());
-        invoice.setInvoiceType(request.getInvoiceType());
+        var invoiceTypeItem = masterDataLinkResolver.resolve(companyId, "INVOICE_TYPE", request.getInvoiceTypeId(), request.getInvoiceType());
+        invoice.setInvoiceType(invoiceTypeItem != null ? com.serp.service.MasterDataLinkResolver.textOf(invoiceTypeItem) : request.getInvoiceType());
+        invoice.setInvoiceTypeId(invoiceTypeItem != null ? invoiceTypeItem.getId() : null);
         invoice.setWaybillNumber(request.getWaybillNumber());
         invoice.setWaybillDate(request.getWaybillDate());
         invoice.setOrderNumber(request.getOrderNumber());

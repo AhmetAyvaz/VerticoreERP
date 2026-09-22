@@ -60,6 +60,9 @@ import org.springframework.web.bind.annotation.*;
 public class PaymentController {
 
     @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.MasterDataLinkResolver masterDataLinkResolver;
+
+    @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.AccountRoleService accountRoleService;
 
     private static final String SCREEN_KEY = "finance.transactions.form";
@@ -210,7 +213,9 @@ public class PaymentController {
         payment.setCompanyId(companyId);
         payment.setPaymentNumber(generatePaymentNumber(companyId));
         payment.setPaymentType(paymentType);
-        payment.setPaymentMethod(request.getPaymentMethod());
+        var paymentMethodItem = masterDataLinkResolver.resolve(companyId, "PAYMENT_TYPE", request.getPaymentMethodId(), request.getPaymentMethod());
+        payment.setPaymentMethod(paymentMethodItem != null ? com.serp.service.MasterDataLinkResolver.textOf(paymentMethodItem) : request.getPaymentMethod());
+        payment.setPaymentMethodId(paymentMethodItem != null ? paymentMethodItem.getId() : null);
         payment.setPartyType(partyType);
         payment.setPartyId(request.getPartyId());
         payment.setCashBankAccountId(request.getCashBankAccountId());
@@ -723,6 +728,7 @@ public class PaymentController {
         dto.setIsBalanceOffset(Boolean.TRUE.equals(payment.getIsBalanceOffset()));
         dto.setPaymentType(payment.getPaymentType() == null ? null : payment.getPaymentType().name());
         dto.setPaymentMethod(payment.getPaymentMethod());
+        dto.setPaymentMethodId(payment.getPaymentMethodId());
         dto.setPartyType(payment.getPartyType() == null ? null : payment.getPartyType().name());
         dto.setPartyId(payment.getPartyId());
         dto.setCashBankAccountId(payment.getCashBankAccountId());

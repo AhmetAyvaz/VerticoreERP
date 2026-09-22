@@ -34,6 +34,8 @@ public class PurchaseInvoiceDto {
     private BigDecimal specialTaxTotal;
     private String invoiceProfile;
     private String invoiceType;
+    /** Fatura Tipi id bağlantısı (master_data_items.id). */
+    private Long invoiceTypeId;
     private String waybillNumber;
     /** bkz. GÖREV bölüm 4 (madde 48) - "İrsaliye Bilgisi Ekle" toggle'ının İrsaliye Tarihi alanı. */
     private LocalDate waybillDate;

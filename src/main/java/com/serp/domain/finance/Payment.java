@@ -48,6 +48,9 @@ public class Payment {
     /** field_definitions: finance.transactions.form / payment_method (NAKIT/KREDI_KARTI/HAVALE_EFT/CEK_SENET). */
     @Column(name = "payment_method", length = 20)
     private String paymentMethod;
+/** Ödeme Yöntemi bağlantısı (master_data_items.id, PAYMENT_TYPE). `paymentMethod` teknik anahtarı olarak KALIR. */
+    @Column(name = "payment_method_id")
+    private Long paymentMethodId;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "party_type", length = 10)

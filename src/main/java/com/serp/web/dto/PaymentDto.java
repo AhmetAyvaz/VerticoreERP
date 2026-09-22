@@ -21,6 +21,8 @@ public class PaymentDto {
     private String warning;
     private String paymentType;
     private String paymentMethod;
+    /** Ödeme Yöntemi id bağlantısı (master_data_items.id). */
+    private Long paymentMethodId;
     private String partyType;
     private Long partyId;
     private Long cashBankAccountId;

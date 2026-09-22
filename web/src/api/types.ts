@@ -70,6 +70,7 @@ export interface Customer {
   companyName: string
   taxNumber?: string
   taxOffice?: string
+  taxOfficeId?: number
   email?: string
   phone?: string
   iban?: string
@@ -670,6 +671,7 @@ export interface Supplier {
   companyName: string
   taxNumber?: string
   taxOffice?: string
+  taxOfficeId?: number
   email?: string
   phone?: string
   isEfaturaUser?: boolean
@@ -1008,6 +1010,7 @@ export interface Payment {
   warning?: string
   paymentType: 'TAHSILAT' | 'ODEME'
   paymentMethod?: string
+  paymentMethodId?: number
   partyType: 'CUSTOMER' | 'SUPPLIER'
   partyId: number
   cashBankAccountId?: number
@@ -1383,6 +1386,7 @@ export interface Invoice {
   vehiclePlate?: string
   invoiceProfile?: string
   invoiceType?: string
+  invoiceTypeId?: number
   waybillNumber?: string
   /** bkz. GÖREV bölüm 4 (madde 48) - "İrsaliye Bilgisi Ekle" toggle'ının İrsaliye Tarihi alanı. */
   waybillDate?: string
@@ -1514,6 +1518,7 @@ export interface PurchaseInvoice {
   grandTotal?: number
   invoiceProfile?: string
   invoiceType?: string
+  invoiceTypeId?: number
   waybillNumber?: string
   /** bkz. GÖREV bölüm 4 (madde 48) - "İrsaliye Bilgisi Ekle" toggle'ının İrsaliye Tarihi alanı. */
   waybillDate?: string

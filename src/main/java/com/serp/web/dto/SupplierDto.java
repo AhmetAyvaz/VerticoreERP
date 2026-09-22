@@ -17,6 +17,8 @@ public class SupplierDto {
     private String companyName;
     private String taxNumber;
     private String taxOffice;
+    /** Vergi Dairesi id bağlantısı (master_data_items.id). İstekte gönderilirse `taxOffice` bundan türetilir; yanıtta salt-okunur döner. */
+    private Long taxOfficeId;
     private String email;
     private String phone;
     private Boolean isEfaturaUser;

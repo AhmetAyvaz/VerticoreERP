@@ -36,6 +36,9 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/sales/customers")
 public class CustomerController {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.MasterDataLinkResolver masterDataLinkResolver;
+
     private static final String SCREEN_KEY = "sales.customers.form";
 
     private final CustomerRepository customerRepository;
@@ -167,6 +170,7 @@ public class CustomerController {
         String customerCode = request.getCustomerCode() != null
                 ? request.getCustomerCode()
                 : documentNumberGenerator.generate(companyId, NumeratorObjectType.CUSTOMER_CODE, "SALES_CUST_AUTO_CODE_FORMAT", "MUS", "CUSTOMER_CODE");
+        resolveTaxOfficeTextFromId(request, companyId);
         fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, toFieldValues(request, customerCode));
         partyTaxNumberUniquenessService.assertCustomerTaxNumberUnique(companyId, request.getTaxNumber(), null);
         validateCustomerPayload(request);
@@ -177,7 +181,7 @@ public class CustomerController {
         customer.setCustomerCode(customerCode);
         customer.setCompanyName(request.getCompanyName());
         customer.setTaxNumber(request.getTaxNumber());
-        customer.setTaxOffice(request.getTaxOffice());
+        applyTaxOffice(customer, companyId, request.getTaxOfficeId(), request.getTaxOffice());
         customer.setEmail(request.getEmail());
         customer.setPhone(request.getPhone());
         customer.setIban(request.getIban());
@@ -251,6 +255,7 @@ public class CustomerController {
         return customerRepository
                 .findById(id)
                 .map(customer -> {
+                    resolveTaxOfficeTextFromId(request, companyId);
                     fieldDefinitionValidationService.validateUpdate(
                             companyId, SCREEN_KEY, toFieldValues(request, customer.getCustomerCode()));
                     partyTaxNumberUniquenessService.assertCustomerTaxNumberUnique(companyId, request.getTaxNumber(), id);
@@ -258,7 +263,7 @@ public class CustomerController {
                     requireAccountCode(request);
                     customer.setCompanyName(request.getCompanyName());
                     customer.setTaxNumber(request.getTaxNumber());
-                    customer.setTaxOffice(request.getTaxOffice());
+                    applyTaxOffice(customer, companyId, request.getTaxOfficeId(), request.getTaxOffice());
                     customer.setEmail(request.getEmail());
                     customer.setPhone(request.getPhone());
                     customer.setIban(request.getIban());
@@ -397,6 +402,7 @@ public class CustomerController {
         dto.setCompanyName(customer.getCompanyName());
         dto.setTaxNumber(customer.getTaxNumber());
         dto.setTaxOffice(customer.getTaxOffice());
+        dto.setTaxOfficeId(customer.getTaxOfficeId());
         dto.setEmail(customer.getEmail());
         dto.setPhone(customer.getPhone());
         dto.setIban(customer.getIban());
@@ -430,5 +436,20 @@ public class CustomerController {
             dto.setDefaultCountry(defaultAddress.getCountry());
         }
         return dto;
+    }
+
+    private void resolveTaxOfficeTextFromId(CustomerDto request, Long companyId) {
+        if (request.getTaxOfficeId() != null) {
+            var item = masterDataLinkResolver.resolve(companyId, "TAX_OFFICE", request.getTaxOfficeId(), null);
+            if (item != null) {
+                request.setTaxOffice(com.serp.service.MasterDataLinkResolver.textOf(item));
+            }
+        }
+    }
+
+    private void applyTaxOffice(com.serp.domain.sales.Customer customer, Long companyId, Long taxOfficeId, String taxOffice) {
+        var item = masterDataLinkResolver.resolve(companyId, "TAX_OFFICE", taxOfficeId, taxOffice);
+        customer.setTaxOffice(item != null ? com.serp.service.MasterDataLinkResolver.textOf(item) : taxOffice);
+        customer.setTaxOfficeId(item != null ? item.getId() : null);
     }
 }

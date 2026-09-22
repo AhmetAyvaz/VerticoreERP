@@ -7133,3 +7133,21 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       payments.payment_type, customers/invoices.currency) düz-metin/kod yerine gerçek FK id'sine geçirilmesi - bu,
       Birim'deki unit_id dönüşümünün ~5 katı genişlikte (satış/alış/finansın çekirdek tablolarının çoğuna dokunur),
       ayrı bir proje olarak ele alınmalı.
+
+- [x] **Muhasebe Hesap Tanımları — Aşama 2 (id tabanlı bağlantı, kullanıcı kararı)** — Bir önceki maddede "kapsam
+      dışı" bırakılan tüketen tablo dönüşümü, kullanıcının "ERP mantığı için doğrusu bu" kararıyla uygulandı: Vergi
+      Dairesi (`customers.tax_office_id`, `suppliers.tax_office_id`), Ödeme Yöntemi (`payments.payment_method_id`),
+      Fatura Tipi (`invoices.invoice_type_id`, `purchase_invoices.invoice_type_id`) artık gerçek `master_data_items.id`
+      ile bağlanıyor (V229; şirket-bazlı ad/kod eşleşmesiyle geri dolduruldu, eşleşme yoksa id boş kalır - eski/serbest
+      metin veri bozulmaz). Metin/kod kolonları (`tax_office`, `payment_method`, `invoice_type`) KALDI - Birim
+      Tanımlama'daki `unit_id` ile AYNI ilke: değişmeyen teknik anahtar, backend her yazımda id ile birlikte eşler
+      (`MasterDataLinkResolver` - Customer/Supplier/Payment/Sales+PurchaseInvoiceController'ın PAYLAŞTIĞI TEK
+      çözümleyici: istekte id varsa şirket+kategori doğrulanıp metin ondan türetilir, yalnızca metin/kod varsa
+      best-effort eşleştirilir). Composite FK doğal olmadığından (id global, company_id ayrı) şirket eşleşmesi
+      uygulama katmanında doğrulanır. Frontend hiç değişmedi - formlar zaten katalogdan seçilen metni/kodu
+      gönderiyordu, id'yi backend sessizce ek bilgi olarak çözümleyip döner. Test: `MasterDataIdLinkIntegrationTest` (6).
+      KAPSAM DIŞI (bilinçli, ayrı aşama): Para Birimi (8 tüketen tablo - customers/suppliers/cash_bank_accounts/
+      invoices/purchase_invoices/offers/orders/price_lists) ve KDV Oranı (satır kalemi tablolarında sayısal değer
+      zaten anlık işlem anının BİREBİR yasal kaydı olarak saklanmalı - bir id'ye "canlı" bağlanırsa katalog
+      düzenlemesi geçmiş faturaların tutarını sessizce değiştirebilir; buraya id eklenirse yalnızca "hangi katalog
+      satırı seçilmişti" izleme amaçlı olmalı, hesaplamanın kaynağı asla olmamalı).

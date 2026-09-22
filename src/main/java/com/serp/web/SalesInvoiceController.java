@@ -38,6 +38,9 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/sales/invoices")
 public class SalesInvoiceController {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.MasterDataLinkResolver masterDataLinkResolver;
+
     private static final String SCREEN_KEY = "sales.invoices.form";
 
     private final InvoiceRepository invoiceRepository;
@@ -422,7 +425,9 @@ public class SalesInvoiceController {
         invoice.setDriverName(request.getDriverName());
         invoice.setVehiclePlate(request.getVehiclePlate());
         invoice.setInvoiceProfile(request.getInvoiceProfile());
-        invoice.setInvoiceType(request.getInvoiceType());
+        var invoiceTypeItem = masterDataLinkResolver.resolve(companyId, "INVOICE_TYPE", request.getInvoiceTypeId(), request.getInvoiceType());
+        invoice.setInvoiceType(invoiceTypeItem != null ? com.serp.service.MasterDataLinkResolver.textOf(invoiceTypeItem) : request.getInvoiceType());
+        invoice.setInvoiceTypeId(invoiceTypeItem != null ? invoiceTypeItem.getId() : null);
         // bkz. PROGRESS madde 153 — İADE tipli faturada iade edilen orijinal fatura (GİB BillingReference).
         invoice.setOriginalInvoiceId(request.getOriginalInvoiceId());
         invoice.setWaybillNumber(request.getWaybillNumber());

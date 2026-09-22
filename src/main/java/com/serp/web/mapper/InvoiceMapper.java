@@ -80,6 +80,7 @@ public class InvoiceMapper {
         dto.setVehiclePlate(invoice.getVehiclePlate());
         dto.setInvoiceProfile(invoice.getInvoiceProfile());
         dto.setInvoiceType(invoice.getInvoiceType());
+        dto.setInvoiceTypeId(invoice.getInvoiceTypeId());
         dto.setWaybillNumber(invoice.getWaybillNumber());
         dto.setWaybillDate(invoice.getWaybillDate());
         dto.setOrderNumber(invoice.getOrderNumber());
