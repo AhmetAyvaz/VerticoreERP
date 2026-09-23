@@ -14,7 +14,6 @@
 |---|---|---|---|
 | IK-01 | İK | Kıdem/İhbar Tazminatı, net sözleşmeli personelde net maaşı brüt gibi kullanıyor (~%20 eksik) | **Kritik** |
 | IK-02 | İK | "Eksik gün" SGK/vergi matrahını küçültmüyor, mükerrer kesinti yapılıyor | **Kritik** |
-| SIS-01 | Sistem | Yeni şirket admin'i için davet linki API'de asla dönmüyor — şirket hiç kullanılamıyor | **Kritik** |
 | SIS-02 | Sistem | Özel rol izinleri sol menü görünürlüğünü etkilemiyor | **Kritik** |
 | SIS-03 | Sistem | Tek bir alt-izin, modülün TÜM API'sine (okuma+yazma) erişim veriyor | **Kritik** |
 | IK-03 | İK | İhbar/izin ücretinin gelir vergisi, personelin yıllık kümülatif matrahından bağımsız hesaplanıyor | Yüksek |
@@ -24,7 +23,7 @@
 | IK-05 | İK | Çalışma Türü alanı katalog doğrulaması olmadan yazılabiliyor | Orta |
 | SIS-07 | Sistem | Muhasebeleşmemiş bir Alış Faturası — seed veri şüphesiyle kanıtlanamadı | Düşük |
 
-**Toplam: 11 açık bulgu** (5 Kritik, 2 Yüksek, 3 Orta, 1 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1: SAT-01/SAT-02/SIS-05; FAZ 2: STK-01/02/03/04/06/07; FAZ 3: FIN-01/FIN-02; **FAZ 4 TAMAMEN KAPANDI**: ALS-01/02/03/04/05/06; FAZ 5: SAT-03/MUH-01/MUH-02/MUH-04/MUH-05/SIS-06; ayrıca SAT-04/SAT-05 kapandı — bkz. ilgili bölümler. MUH-03 kapanış planı adım 1'de KAPANDI; STK-05 (ayrı, daha büyük alt-görev) açık; SIS-01 kullanıcı isteğiyle plan dışı. Kalan: IK-01→05 (FAZ 6) + SIS-02/03/04 (FAZ 7).)
+**Toplam: 10 açık bulgu** (4 Kritik, 2 Yüksek, 3 Orta, 1 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1: SAT-01/SAT-02/SIS-05; FAZ 2: STK-01/02/03/04/06/07; FAZ 3: FIN-01/FIN-02; **FAZ 4 TAMAMEN KAPANDI**: ALS-01/02/03/04/05/06; FAZ 5: SAT-03/MUH-01/MUH-02/MUH-04/MUH-05/SIS-06; ayrıca SAT-04/SAT-05 kapandı — bkz. ilgili bölümler. MUH-03 kapanış planı adım 1'de KAPANDI; STK-05 (ayrı, daha büyük alt-görev) açık; SIS-01 kapanış planı adım 2'de KAPANDI. Kalan: IK-01→05 (FAZ 6) + SIS-02/03/04 (FAZ 7).)
 
 ---
 
@@ -281,9 +280,13 @@ Brütten-nete temel motor (SGK/GV/damga/istisna/net — tek tek elle hesaplanıp
 
 # 7. SİSTEM / AYARLAR / RAPORLAR / UÇTAN UCA TUTARLILIK
 
-### SIS-01 [KRİTİK] — Yeni şirket admin'i için davet linki API'de asla dönmüyor — şirket hiç kullanılamıyor
-
-Yeni şirket + ilk admin oluşturulunca, veritabanında davet token'ı gerçekten üretiliyor ama API yanıtında hep `null` dönüyor (kod içinde sabit/hardcoded). Frontend zaten bunu hiçbir yerde göstermiyor. Kaçış yolu da yok — yeniden davet ucu çağıranın kendi şirketine kilitli, başka şirket için sessizce hiçbir şey yapmıyor. **"Çoklu Şirket" özelliğinin en temel akışı (yeni şirket açıp kullanmaya başlamak) uçtan uca çalışmıyor** — tek çözüm doğrudan veritabanına girip token'ı elle okumak.
+> **SIS-01 (KAPANDI, madde 242 kapanış planı adım 2)** — `CompanyProvisioningService#createCompany` artık gerçek
+> davet token'ını + geçerlilik tarihini döner; Şirketler ekranı kopyalanabilir tam bağlantıyı gösterir (yanıltıcı
+> "Kullanıcı Listesi'nde görünür" metni kaldırıldı - o liste platform yöneticisinin kendi şirketiydi). Kaçış yolu:
+> `POST /api/platform/companies/{id}/reinvite-admin` (yalnız platform yöneticisi) bekleyen daveti yeniler (eski
+> bağlantı geçersiz olur); tabloda "Davet" kolonu (Bekliyor/Süresi Doldu/Kabul Edildi) + "Daveti Yenile". Ek bulgu:
+> geçersiz/süresi dolmuş davet bağlantısında global 401 interceptor kullanıcıyı mesajsız login'e atıyordu -
+> `/api/auth/**` hataları artık formda gösteriliyor.
 
 ### SIS-02 [KRİTİK] — Özel rol izinleri sol menü görünürlüğünü neredeyse hiç etkilemiyor
 

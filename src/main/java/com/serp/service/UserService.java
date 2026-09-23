@@ -91,6 +91,25 @@ public class UserService {
         return toDto(userRepository.findById(user.getId()).orElseThrow());
     }
 
+    /** Daveti bekleyen (INVITED) kullanıcıya YENİ bir davet bağlantısı üretir (eski bağlantı geçersiz olur,
+     * süre 7 gün yeniden başlar) ve davet e-postasını tekrar gönderir. Şifresini zaten belirlemiş (ACTIVE) bir
+     * kullanıcıya davet üretilmez - onun için "şifre sıfırlama" akışı kullanılır. */
+    @Transactional
+    public User reissueInvite(Long companyId, Long userId) {
+        User user = userRepository.findById(userId)
+                .filter(u -> companyId.equals(u.getCompanyId()))
+                .orElseThrow(() -> new IllegalArgumentException("Kullanıcı bulunamadı: id=" + userId));
+        if (user.getStatus() != UserStatus.INVITED) {
+            throw new BusinessRuleViolationException("'" + user.getUsername() + "' daveti zaten kabul etmiş (durum: "
+                    + user.getStatus() + ") - yeni davet bağlantısı üretilmez.");
+        }
+        user.setInviteToken(UUID.randomUUID().toString());
+        user.setInviteTokenExpiresAt(LocalDateTime.now().plusDays(7));
+        user = userRepository.save(user);
+        sendInviteEmail(user);
+        return user;
+    }
+
     /** bkz. sınıf yorumu - SMTP yapılandırılmamışsa veya gönderim başarısız olursa sessizce
      * yutulur (davet kaydı zaten oluşturuldu, admin bağlantıyı panelden kopyalayıp iletebilir -
      * bkz. UserController#invite). */

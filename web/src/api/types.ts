@@ -2074,6 +2074,9 @@ export interface CompanyProfile {
   createdAt?: string
   userCount?: number
   eDonusumStatus?: string
+  /** Şifresini henüz belirlememiş (davet bekleyen) ilk kullanıcı - yoksa null. */
+  pendingInviteUsername?: string | null
+  pendingInviteExpired?: boolean | null
 }
 
 /** bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ UI/UX VE REFACTORING GELİŞTİRME SPESİFİKASYONU" master

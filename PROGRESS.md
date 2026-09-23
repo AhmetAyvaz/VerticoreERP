@@ -7001,7 +7001,27 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
           → V236 sonrası 46/46 kullanılabilir; Kontrol Paneli'nin 4 sekmesinde silinen parametrelerin hiçbiri yok,
           canlı olanlar yerinde; taslak fire fişi ekranda düzenlenip "Onayla & İşle" → "Onaylandı" bildirimi,
           yevmiye 689.05 B 300 / 153.01 A 300 / 689.05 B 60 / 391.01 A 60 (dengeli, var olan hesaplar).
-    - [ ] 2. SIS-01 yeni şirket admin davet linki
+    - [x] 2. SIS-01 yeni şirket admin davet linki — **KAPANDI**. Kök neden: `CompanyProvisioningService#
+          createCompany` token'ı üretiyor ama `ProvisionResult`'a sabit `null` yazıyordu; ekran ise "davet linki
+          Kullanıcı Listesi'nde görünür" diyordu (platform yöneticisinin listesi KENDİ şirketi - yeni şirketin
+          kullanıcısı orada hiç yok), normal yeniden davet ucu da çağıranın şirketine kilitli → şirket kullanılamıyordu.
+          Düzeltme: `ProvisionResult` gerçek `inviteToken` + `inviteTokenExpiresAt` döner; yeni
+          `POST /api/platform/companies/{id}/reinvite-admin` (yalnız platform yöneticisi) daveti bekleyen yöneticiye
+          (yoksa daveti bekleyen ilk kullanıcıya) yeni bağlantı üretir, e-postayı tekrar dener, bağlantıyı döner
+          (eski bağlantı geçersiz olur; daveti kabul etmiş kullanıcıya üretmez) - `UserService#reissueInvite`.
+          Şirket özetine `pendingInviteUsername`/`pendingInviteExpired`. Ekran (`CompaniesPage`): oluşturma sonrası
+          kopyalanabilir tam bağlantı + geçerlilik tarihi kartı, "Davet" kolonu (Bekliyor/Süresi Doldu/Kabul Edildi),
+          satır aksiyonları icon-btn desenine (Daveti Yenile ✉ yalnız bekleyen davette / Profili Ziyaret Et 👁).
+          Canlı testte bulunan ek hata: geçersiz/süresi dolmuş davet bağlantısıyla şifre gönderilince global 401
+          interceptor kullanıcıyı HİÇ MESAJ GÖSTERMEDEN login'e atıyordu (şifre sıfırlamada da aynı) - `/api/auth/**`
+          401'leri artık yönlendirmez, formdaki hata görünür.
+          Test: `PlatformCompanyInviteIntegrationTest` (3 - dönen token daveti kabul ettirip kullanıcıyı ACTIVE
+          yapar; yenileme eski bağlantıyı geçersiz kılar ve kabulden sonra reddedilir; platform yöneticisi olmayan
+          reddedilir), `CompanyProvisioningServiceTest` yeşil.
+          Canlı (headless Chrome): Şirketler > Yeni Şirket → kart + bağlantı + "BEKLİYOR"; ✉ Daveti Yenile → yeni
+          bağlantı; eski bağlantı → "Davet bağlantısı geçersiz veya süresi dolmuş." (sayfada kalır); yeni bağlantı →
+          "Şifreniz oluşturuldu"; yeni yönetici gerçek girişle (şirket 71, ADMIN) oturum açtı; satır "KABUL EDİLDİ",
+          ✉ ikonu gizlendi. (QA kullanıcısına test süresince verilen platform yöneticisi yetkisi geri alındı.)
     - [ ] 3. SIS-04 özel rolde sessiz SATIS_PERSONELI düşüşü
     - [ ] 4. SIS-02/SIS-03 buton bazlı tek RBAC sistemi
     - [ ] 5. IK-05 Çalışma Türü katalog doğrulaması

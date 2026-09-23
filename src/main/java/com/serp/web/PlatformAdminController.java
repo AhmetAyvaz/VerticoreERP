@@ -39,6 +39,7 @@ public class PlatformAdminController {
     private final CompanyProvisioningService companyProvisioningService;
     private final CompanyProfileService companyProfileService;
     private final PermissionService permissionService;
+    private final com.serp.service.UserService userService;
 
     public PlatformAdminController(
             CompanyRepository companyRepository,
@@ -46,13 +47,15 @@ public class PlatformAdminController {
             IntegrationConfigRepository integrationConfigRepository,
             CompanyProvisioningService companyProvisioningService,
             CompanyProfileService companyProfileService,
-            PermissionService permissionService) {
+            PermissionService permissionService,
+            com.serp.service.UserService userService) {
         this.companyRepository = companyRepository;
         this.userRepository = userRepository;
         this.integrationConfigRepository = integrationConfigRepository;
         this.companyProvisioningService = companyProvisioningService;
         this.companyProfileService = companyProfileService;
         this.permissionService = permissionService;
+        this.userService = userService;
     }
 
     private void requirePlatformAdmin() {
@@ -97,9 +100,42 @@ public class PlatformAdminController {
                 templateCompanyId, request.company(), request.adminFullName(), request.adminUsername());
     }
 
+    public record InviteLinkResponse(Long userId, String username, String fullName, String inviteToken,
+            java.time.LocalDateTime inviteTokenExpiresAt) {}
+
+    /** test.md SIS-01 - yeni şirketin ilk yöneticisinin davet bağlantısı kaybolursa ya da süresi dolarsa tek
+     * kurtarma yolu: şirketin kendi kullanıcı ekranları platform yöneticisine kapalı (başka şirket), normal
+     * yeniden davet ucu da çağıranın şirketine kilitli. Daveti bekleyen yönetici (yoksa daveti bekleyen ilk
+     * kullanıcı) için yeni bağlantı üretir, e-postayı tekrar gönderir ve bağlantıyı döner. */
+    @PostMapping("/companies/{id}/reinvite-admin")
+    public InviteLinkResponse reinviteAdmin(@PathVariable Long id) {
+        requirePlatformAdmin();
+        companyRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Sirket bulunamadi: id=" + id));
+        User pending = pendingInvite(id)
+                .orElseThrow(() -> new com.serp.service.BusinessRuleViolationException(
+                        "Bu şirkette daveti bekleyen kullanıcı yok - yönetici şifresini zaten belirlemiş."));
+        User u = userService.reissueInvite(id, pending.getId());
+        return new InviteLinkResponse(u.getId(), u.getUsername(), u.getFullName(), u.getInviteToken(),
+                u.getInviteTokenExpiresAt());
+    }
+
+    /** Daveti bekleyen (INVITED) kullanıcılardan önce ADMIN rolündeki, yoksa en eski olan. */
+    private java.util.Optional<User> pendingInvite(Long companyId) {
+        return userRepository.findByCompanyId(companyId).stream()
+                .filter(u -> u.getStatus() == com.serp.domain.user.UserStatus.INVITED)
+                .min(java.util.Comparator
+                        .comparing((User u) -> u.getRole() == com.serp.domain.user.UserRole.ADMIN ? 0 : 1)
+                        .thenComparing(User::getId));
+    }
+
     private CompanyProfileDto toSummaryDto(Company c) {
         CompanyProfileDto dto = companyProfileService.toDto(c);
         dto.setUserCount(userRepository.findByCompanyId(c.getId()).size());
+        pendingInvite(c.getId()).ifPresent(u -> {
+            dto.setPendingInviteUsername(u.getUsername());
+            dto.setPendingInviteExpired(u.getInviteTokenExpiresAt() != null
+                    && u.getInviteTokenExpiresAt().isBefore(java.time.LocalDateTime.now()));
+        });
         dto.setEDonusumStatus(
                 integrationConfigRepository.findByCompanyIdAndCategoryAndActiveTrue(c.getId(), IntegrationCategory.E_TRANSFORMATION)
                         .stream().findFirst().map(ic -> ic.getLastHealthStatus() == null ? "YAPILANDIRILDI" : ic.getLastHealthStatus())

@@ -41,4 +41,8 @@ public class CompanyProfileDto {
     /** integration_configs.last_health_status (E_TRANSFORMATION kategorisindeki aktif
      * yapılandırma) - null ise hiç yapılandırılmamış demektir. */
     private String eDonusumStatus;
+    /** Şifresini henüz belirlememiş (INVITED) ilk kullanıcının adı - null ise bekleyen davet yok. */
+    private String pendingInviteUsername;
+    /** Bekleyen davetin bağlantısının süresi dolmuş mu (7 gün). */
+    private Boolean pendingInviteExpired;
 }

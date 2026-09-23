@@ -9,6 +9,7 @@ import com.serp.domain.parameter.MasterDataItem;
 import com.serp.domain.parameter.Numerator;
 import com.serp.domain.parameter.SystemParameter;
 import com.serp.domain.user.Role;
+import com.serp.domain.user.User;
 import com.serp.domain.user.RoleModulePermission;
 import com.serp.domain.user.RolePermission;
 import com.serp.repository.ChartOfAccountRepository;
@@ -65,6 +66,7 @@ public class CompanyProvisioningService {
     private final NumeratorRepository numeratorRepository;
     private final PostingRuleRepository postingRuleRepository;
     private final UserService userService;
+    private final com.serp.repository.UserRepository userRepository;
 
     public CompanyProvisioningService(
             CompanyRepository companyRepository,
@@ -77,7 +79,8 @@ public class CompanyProvisioningService {
             SystemParameterRepository systemParameterRepository,
             NumeratorRepository numeratorRepository,
             PostingRuleRepository postingRuleRepository,
-            UserService userService) {
+            UserService userService,
+            com.serp.repository.UserRepository userRepository) {
         this.companyRepository = companyRepository;
         this.roleRepository = roleRepository;
         this.rolePermissionRepository = rolePermissionRepository;
@@ -89,9 +92,14 @@ public class CompanyProvisioningService {
         this.numeratorRepository = numeratorRepository;
         this.postingRuleRepository = postingRuleRepository;
         this.userService = userService;
+        this.userRepository = userRepository;
     }
 
-    public record ProvisionResult(CompanyProfileDto company, UserDto adminUser, String inviteToken) {}
+    /** {@code inviteToken}: ilk yöneticinin şifre belirleme bağlantısının anahtarı. SMTP yapılandırılmamış olabilir
+     * (yeni şirketin kendi SMTP'si henüz yok) - platform yöneticisi bağlantıyı ekrandan kopyalayıp iletir. Eskiden
+     * burada sabit {@code null} dönüyordu ve bağlantıya hiçbir ekrandan ulaşılamıyordu (test.md SIS-01). */
+    public record ProvisionResult(CompanyProfileDto company, UserDto adminUser, String inviteToken,
+            java.time.LocalDateTime inviteTokenExpiresAt) {}
 
     @Transactional
     public ProvisionResult createCompany(Long templateCompanyId, CompanyProfileDto profile,
@@ -143,8 +151,10 @@ public class CompanyProvisioningService {
             adminReq.setRoleIds(List.of(adminRoleId));
         }
         UserDto createdAdmin = userService.invite(newId, adminReq);
+        User adminUser = userRepository.findById(createdAdmin.getId()).orElseThrow();
 
-        return new ProvisionResult(toProfileDto(company), createdAdmin, null);
+        return new ProvisionResult(toProfileDto(company), createdAdmin, adminUser.getInviteToken(),
+                adminUser.getInviteTokenExpiresAt());
     }
 
     /** @return yeni şirketteki "ADMIN" kod'lu rolün id'si (ilk kullanıcıya atanır), yoksa null. */

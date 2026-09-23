@@ -1,4 +1,4 @@
-import { Building2, Plus } from 'lucide-react'
+import { Building2, Copy, Eye, Mail, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -12,7 +12,28 @@ interface ProvisionResult {
   company: CompanyProfile
   adminUser: { id: number; username: string; fullName?: string }
   inviteToken?: string | null
+  inviteTokenExpiresAt?: string | null
 }
+
+interface InviteLinkResponse {
+  userId: number
+  username: string
+  fullName?: string
+  inviteToken: string
+  inviteTokenExpiresAt: string
+}
+
+/** Ekranda gösterilen davet kartının verisi - yeni şirket oluşturma ya da "Daveti Yenile" sonrası. */
+interface InviteCard {
+  title: string
+  username: string
+  link: string
+  expiresAt?: string | null
+}
+
+const inviteLinkOf = (token: string) => `${window.location.origin}/accept-invite?token=${encodeURIComponent(token)}`
+
+const formatDateTime = (iso?: string | null) => (iso ? iso.slice(0, 16).replace('T', ' ') : '-')
 
 const HEALTH_LABEL: Record<string, string> = {
   HEALTHY: '🟢 Sağlıklı',
@@ -38,7 +59,8 @@ export function CompaniesPage() {
   const [loading, setLoading] = useState(true)
   const [modalOpen, setModalOpen] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [lastResult, setLastResult] = useState<ProvisionResult | null>(null)
+  const [inviteCard, setInviteCard] = useState<InviteCard | null>(null)
+  const [reinvitingId, setReinvitingId] = useState<number | null>(null)
   const [form, setForm] = useState({ name: '', taxNumber: '', taxOffice: '', city: '', adminFullName: '', adminUsername: '' })
 
   const load = () => {
@@ -65,7 +87,16 @@ export function CompaniesPage() {
         adminFullName: form.adminFullName || undefined,
         adminUsername: form.adminUsername,
       })
-      setLastResult(res.data)
+      setInviteCard(
+        res.data.inviteToken
+          ? {
+              title: `${res.data.company.name} oluşturuldu — ilk yönetici davet edildi`,
+              username: res.data.adminUser.username,
+              link: inviteLinkOf(res.data.inviteToken),
+              expiresAt: res.data.inviteTokenExpiresAt,
+            }
+          : null,
+      )
       setModalOpen(false)
       setForm({ name: '', taxNumber: '', taxOffice: '', city: '', adminFullName: '', adminUsername: '' })
       load()
@@ -75,6 +106,32 @@ export function CompaniesPage() {
     } finally {
       setSaving(false)
     }
+  }
+
+  const reinvite = async (c: CompanyProfile) => {
+    setReinvitingId(c.id!)
+    try {
+      const res = await apiClient.post<InviteLinkResponse>(`/api/platform/companies/${c.id}/reinvite-admin`)
+      setInviteCard({
+        title: `${c.name} — yeni davet bağlantısı üretildi (eski bağlantı artık geçersiz)`,
+        username: res.data.username,
+        link: inviteLinkOf(res.data.inviteToken),
+        expiresAt: res.data.inviteTokenExpiresAt,
+      })
+      load()
+      showNotification({ type: 'success', title: 'Davet Yenilendi', message: `${res.data.username} için yeni davet bağlantısı üretildi.` })
+    } catch (err) {
+      const e = err as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'Yenilenemedi', message: e.response?.data?.message ?? 'Davet yenilenemedi.' })
+    } finally {
+      setReinvitingId(null)
+    }
+  }
+
+  const copyInviteLink = () => {
+    if (!inviteCard) return
+    navigator.clipboard?.writeText(inviteCard.link)
+    showNotification({ type: 'info', title: 'Kopyalandı', message: 'Davet bağlantısı panoya kopyalandı.' })
   }
 
   const columns: ColumnDef<CompanyProfile>[] = [
@@ -113,6 +170,25 @@ export function CompaniesPage() {
       ),
     },
     {
+      key: 'pendingInvite',
+      header: 'Davet',
+      accessor: (r) => (r.pendingInviteUsername ? (r.pendingInviteExpired ? 'Süresi Doldu' : 'Bekliyor') : 'Kabul Edildi'),
+      filterType: 'enum',
+      enumOptions: ['Bekliyor', 'Süresi Doldu', 'Kabul Edildi'],
+      width: '150px',
+      render: (r) =>
+        r.pendingInviteUsername ? (
+          <span
+            className={`status-badge ${r.pendingInviteExpired ? 'status-cancelled' : 'status-badge-gray'}`}
+            title={`${r.pendingInviteUsername} henüz şifresini belirlemedi`}
+          >
+            {r.pendingInviteExpired ? 'Süresi Doldu' : 'Bekliyor'}
+          </span>
+        ) : (
+          <span className="status-badge status-approved">Kabul Edildi</span>
+        ),
+    },
+    {
       key: 'createdAt',
       header: 'Oluşturulma',
       accessor: (r) => r.createdAt ?? '',
@@ -134,13 +210,24 @@ export function CompaniesPage() {
         }
       />
 
-      {lastResult && (
-        <div className="card" style={{ marginBottom: '1rem', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-          <strong>✅ {lastResult.company.name} oluşturuldu — ilk yönetici davet edildi</strong>
+      {inviteCard && (
+        <div className="card" style={{ marginBottom: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <strong>✅ {inviteCard.title}</strong>
           <p className="form-hint" style={{ margin: 0 }}>
-            Kullanıcı adı: <strong>{lastResult.adminUser.username}</strong>. Şifre belirleme daveti gönderildi (bkz. Kullanıcı
-            Listesi &gt; {lastResult.adminUser.username} - davet linki oradan tekrar görüntülenebilir/kopyalanabilir).
+            <Mail size={14} /> Kullanıcı adı: <strong>{inviteCard.username}</strong>. Şifre belirleme bağlantısını kopyalayıp
+            yöneticiye iletin (e-posta yalnızca SMTP yapılandırılmışsa gönderilir). Bağlantı{' '}
+            <strong>{formatDateTime(inviteCard.expiresAt)}</strong> tarihine kadar geçerlidir; kaybolursa ya da süresi dolarsa
+            tablodaki <strong>Daveti Yenile</strong> ile yenisini üretebilirsiniz.
           </p>
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <input value={inviteCard.link} readOnly style={{ flex: 1 }} aria-label="Davet bağlantısı" />
+            <button type="button" className="btn btn-secondary" onClick={copyInviteLink}>
+              <Copy size={14} /> Kopyala
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => setInviteCard(null)}>
+              Kapat
+            </button>
+          </div>
         </div>
       )}
 
@@ -154,11 +241,29 @@ export function CompaniesPage() {
           searchPlaceholder="Şirket ara..."
           storageKey="table_platform_companies_v1"
           renderRowActions={(r) => (
-            <button type="button" className="btn btn-secondary" onClick={() => navigate(`/system/companies/${r.id}`)}>
-              Profili Ziyaret Et
-            </button>
+            <>
+              {r.pendingInviteUsername && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => reinvite(r)}
+                  disabled={reinvitingId === r.id}
+                  title={reinvitingId === r.id ? 'Yenileniyor…' : `Daveti Yenile (${r.pendingInviteUsername})`}
+                >
+                  <Mail size={15} />
+                </button>
+              )}
+              <button
+                type="button"
+                className="icon-btn icon-btn-edit"
+                title="Profili Ziyaret Et"
+                onClick={() => navigate(`/system/companies/${r.id}`)}
+              >
+                <Eye size={15} />
+              </button>
+            </>
           )}
-          actionsWidth="150px"
+          actionsWidth="120px"
         />
       )}
 
@@ -188,7 +293,7 @@ export function CompaniesPage() {
             <label className="form-col-span-2">
               İlk Yönetici — Kullanıcı Adı <span style={{ color: 'var(--color-danger)' }}>*</span>
               <input value={form.adminUsername} onChange={(e) => setForm((f) => ({ ...f, adminUsername: e.target.value }))} />
-              <span className="form-hint">Şifre belirleme daveti bu kullanıcıya gönderilir (davet linki Kullanıcı Listesi'nde görünür).</span>
+              <span className="form-hint">Oluşturulunca şifre belirleme bağlantısı bu ekranda gösterilir - kopyalayıp yöneticiye iletin.</span>
             </label>
           </div>
           <div className="card-actions" style={{ marginTop: '0.75rem', justifyContent: 'flex-end' }}>

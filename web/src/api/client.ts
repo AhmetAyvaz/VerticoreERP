@@ -88,7 +88,10 @@ apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
     const status = error.response?.status
-    if (status === 401) {
+    // /api/auth/** (davet kabul, şifre sıfırlama, giriş) 401'i "oturum düştü" değil formun kendi hatasıdır
+    // ("Davet bağlantısı geçersiz veya süresi dolmuş" vb.) - login'e atılırsa kullanıcı mesajı hiç göremez.
+    const isAuthEndpoint = String(error.config?.url ?? '').startsWith('/api/auth/')
+    if (status === 401 && !isAuthEndpoint) {
       clearToken()
       if (window.location.pathname !== '/login') {
         window.location.href = '/login'
