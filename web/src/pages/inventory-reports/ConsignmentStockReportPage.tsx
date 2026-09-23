@@ -5,7 +5,7 @@ import { Repeat } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { PageHeader } from '../../components/PageHeader'
 import { ReportActionsMenu } from '../../components/ReportActionsMenu'
-import { exportRowsAsCsv } from '../../utils/reportExport'
+import { exportRowsAsCsv, formatMoney } from '../../utils/reportExport'
 import { UnitText } from '../../hooks/useUnitLabel'
 
 interface ConsignmentStockRow {
@@ -18,6 +18,8 @@ interface ConsignmentStockRow {
   partyId: number
   partyName?: string
   qtyOnHand: number
+  /** test.md STK-05 - nazım hesaptaki (maliyet) değer. */
+  memoValue?: number
 }
 
 /**
@@ -74,18 +76,27 @@ export function ConsignmentStockReportPage() {
         </strong>
       ),
     },
+    {
+      key: 'memoValue',
+      header: 'Nazım Değer',
+      accessor: (r) => r.memoValue ?? 0,
+      filterType: 'numberRange',
+      width: '150px',
+      render: (r) => formatMoney(r.memoValue ?? 0),
+    },
   ]
 
   const exportCsv = () =>
     exportRowsAsCsv(
       `konsinye_stok_durumu_${new Date().toISOString().slice(0, 10)}.csv`,
-      ['Stok Kodu', 'Ürün Adı', 'Yön', 'Cari', 'Bekleyen Miktar'],
+      ['Stok Kodu', 'Ürün Adı', 'Yön', 'Cari', 'Bekleyen Miktar', 'Nazım Değer'],
       filteredRows.map((r) => [
         r.stockCode ?? '',
         r.productName ?? '',
         r.direction === 'OUT' ? 'Konsinye Sat' : 'Konsinye Al',
         r.partyName ?? '',
         r.qtyOnHand,
+        r.memoValue ?? 0,
       ]),
     )
 

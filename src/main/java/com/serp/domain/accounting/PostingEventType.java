@@ -179,5 +179,15 @@ public enum PostingEventType {
     STOCK_VOUCHER_SURPLUS_APPROVED,
     STOCK_VOUCHER_SURPLUS_CANCELLED,
     STOCK_VOUCHER_OPENING_APPROVED,
-    STOCK_VOUCHER_OPENING_CANCELLED
+    STOCK_VOUCHER_OPENING_CANCELLED,
+
+    /** bkz. test.md STK-05 - konsinye nazım hesap kayıtları (ConsignmentMemoService, pathway C): fiş onay/iptali ve
+     * Konsinye Sat/Al faturasının kapattığı (ve iptalde geri açtığı) değer. SALES_/PURCHASE_ öneki yevmiye
+     * ekranında kaynak faturaya bağlantı verir. */
+    STOCK_VOUCHER_CONSIGNMENT_APPROVED,
+    STOCK_VOUCHER_CONSIGNMENT_CANCELLED,
+    SALES_INVOICE_CONSIGNMENT_SETTLED,
+    SALES_INVOICE_CONSIGNMENT_SETTLEMENT_CANCELLED,
+    PURCHASE_INVOICE_CONSIGNMENT_SETTLED,
+    PURCHASE_INVOICE_CONSIGNMENT_SETTLEMENT_CANCELLED
 }

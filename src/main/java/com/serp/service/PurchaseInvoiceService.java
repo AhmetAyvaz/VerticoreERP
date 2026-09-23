@@ -87,6 +87,7 @@ public class PurchaseInvoiceService {
     private final com.serp.service.wms.WmsStagingGateService wmsStagingGateService;
     private final WarehouseLocationService warehouseLocationService;
     private final com.serp.repository.ConsignmentBalanceRepository consignmentBalanceRepository;
+    private final ConsignmentMemoService consignmentMemoService;
 
     public PurchaseInvoiceService(
             PurchaseInvoiceRepository purchaseInvoiceRepository,
@@ -110,7 +111,9 @@ public class PurchaseInvoiceService {
             DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService,
             com.serp.service.wms.WmsStagingGateService wmsStagingGateService,
             WarehouseLocationService warehouseLocationService,
-            com.serp.repository.ConsignmentBalanceRepository consignmentBalanceRepository) {
+            com.serp.repository.ConsignmentBalanceRepository consignmentBalanceRepository,
+            ConsignmentMemoService consignmentMemoService) {
+        this.consignmentMemoService = consignmentMemoService;
         this.wmsStagingGateService = wmsStagingGateService;
         this.warehouseLocationService = warehouseLocationService;
         this.consignmentBalanceRepository = consignmentBalanceRepository;
@@ -505,6 +508,7 @@ public class PurchaseInvoiceService {
                     com.serp.domain.common.PartyType.SUPPLIER, invoice.getSupplierId(),
                     invoice.getInvoiceNumber(), lines);
         }
+        postConsignmentMemo(invoice, confirmedByUserId, false);
         // bkz. AUDIT_REPORT.md bulgu 1.4 - "Alış İrsaliyesi → Alış Faturası Akışında Maliyet
         // Güncellemesi HİÇBİR ZAMAN Çalışmıyor": eskiden bu döngü `!fromDeliveryNote &&
         // autoStockEntry`nin İÇİNDEYDİ - stok hareketinin TEKRARINI önleme kararıyla YANLIŞLIKLA
@@ -722,6 +726,7 @@ public class PurchaseInvoiceService {
             }
         }
 
+        postConsignmentMemo(invoice, cancelledByUserId, true);
         invoice.setStatus(DocumentStatus.CANCELLED);
         closePaymentStatusOnCancel(invoice);
         purchaseInvoiceRepository.save(invoice);
@@ -796,6 +801,10 @@ public class PurchaseInvoiceService {
             throw new BusinessRuleViolationException(
                     productName + " için bu tedarikçide yeterli konsinye bakiyesi yok (mevcut: " + available + ", istenen: " + need + ").");
         }
+        // bkz. test.md STK-05 - nazım değer kapatılan miktar oranında düşer, kaleme yazılır (iptalde geri açılır).
+        BigDecimal memoValue = ConsignmentMemoService.closingValue(balance, need);
+        item.setConsignmentMemoValue(memoValue);
+        balance.setMemoValue(nz(balance.getMemoValue()).subtract(memoValue));
         balance.setQtyOnHand(available.subtract(need));
         balance.setUpdatedAt(LocalDateTime.now());
         consignmentBalanceRepository.save(balance);
@@ -819,8 +828,31 @@ public class PurchaseInvoiceService {
                     return b;
                 });
         balance.setQtyOnHand(nz(balance.getQtyOnHand()).add(qty));
+        balance.setMemoValue(nz(balance.getMemoValue()).add(nz(item.getConsignmentMemoValue())));
         balance.setUpdatedAt(LocalDateTime.now());
         consignmentBalanceRepository.save(balance);
+    }
+
+    /** bkz. test.md STK-05 - Konsinye Al kalemlerinin konsinye nazım hesaptan kapattığı değer (kaleme yazılmış
+     * {@code consignmentMemoValue} toplamı) tek kayıtla kapatılır; iptalde aynı tutar geri açılır ve kalem değeri
+     * temizlenir (yeniden onayda bayat değer tekrar sayılmasın). */
+    private void postConsignmentMemo(PurchaseInvoice invoice, Long userId, boolean cancelled) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (PurchaseInvoiceItem item : invoice.getItems()) {
+            if (Boolean.TRUE.equals(item.getIsConsignmentSettlement())) {
+                total = total.add(nz(item.getConsignmentMemoValue()));
+                if (cancelled) {
+                    item.setConsignmentMemoValue(null);
+                }
+            }
+        }
+        if (total.signum() <= 0) {
+            return;
+        }
+        consignmentMemoService.post(invoice.getCompanyId(), "IN", cancelled, total,
+                cancelled ? java.time.LocalDate.now() : invoice.getInvoiceDate(),
+                cancelled ? PostingEventType.PURCHASE_INVOICE_CONSIGNMENT_SETTLEMENT_CANCELLED : PostingEventType.PURCHASE_INVOICE_CONSIGNMENT_SETTLED,
+                invoice.getId(), (cancelled ? "İptal - " : "") + "Konsinye Al - " + invoice.getInvoiceNumber(), userId);
     }
 
     /** bkz. GÖREV bölüm 4 (madde 46) - stok DAİMA Ana Birim cinsinden hareket eder. */

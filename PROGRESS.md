@@ -6868,7 +6868,7 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         - her alanın kendi kuralı değişmedi. Canlı doğrulandı: boş bir Tahsilat isteği artık 5
         eksik alanın hepsini tek yanıtta listeliyor; geçerli istekler etkilenmedi. Tam regresyon
         suite'i (822 test) baseline'da (15 önceden var olan hata) kaldı.
-  - [ ] FAZ 2 — Stok Bütünlüğü (STK-01→STK-07) — STK-01/02/03/04/06/07 KAPANDI, sadece STK-05 AÇIK.
+  - [x] FAZ 2 — Stok Bütünlüğü (STK-01→STK-07) — STK-01/02/03/04/06/07 KAPANDI; STK-05 madde 242 kapanış planı adım 10'da KAPANDI.
         - STK-01/02: `sales.invoices.form` field_definitions'a (V210, 3 şirket) `warehouse_id`
           HEADER alanı `is_required=true` eklendi; `SalesInvoiceController#applyRequestToInvoice`
           artık bu değeri `headerValues` haritasına YAZIYOR (ilk uygulamada bu adım unutulmuş,
@@ -7147,7 +7147,28 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
           personelin Eylül bordrosunda yalnız 2 ay sayılır, eski formülle sonuç farklı). Canlı: 2027-07 girişli 200.000
           brüt personel, Temmuz/Ağustos/Aralık bordroları → Aralık istisnası 3.315,70 GV (+197,38 damga = bordro
           pusulasında 3.513,08) - 2 aylık tabanla %15 diliminde; eski formül 11 ay sayıp %20 dilimine taşıyordu (~4.420,94).
-    - [ ] 10. STK-05 konsinye nazım hesap rolleri
+    - [x] 10. STK-05 konsinye nazım hesap rolleri — **KAPANDI**. Konsinye fişindeki maliyet artık nazım (bilanço dışı)
+          hesaplara yevmiye olarak yazılır. Muhasebe Hesap Tanımları'na "Konsinye" grubu (4 rol):
+          `CONSIGNMENT_OUT_GOODS/CONTRA` (Konsinye Verilen Mallar / ... Alacaklısı - malımız müşteride) ve
+          `CONSIGNMENT_IN_GOODS/CONTRA` (Konsinye Emanet Mallar / ... Alacaklısı - tedarikçinin malı bizde). Yeni
+          `ConsignmentMemoService` (pathway C, `FinanceJournalPostingService`): fiş onayı BORÇ nazım / ALACAK karşılık,
+          fiş iptali tersi; Konsinye Sat (Satış Faturası onayı) / Konsinye Al (Alış Faturası GİB onayı) kapatılan miktar
+          oranında kapatır, fatura iptali/reddi aynı tutarı geri açar. Bakiyenin nazım değeri
+          `consignment_balances.memo_value`'da, kapatılan tutar kalemde (`consignment_memo_value`) tutulur. Rol
+          tanımsızsa fiş onayı engellenir (`AccountRoleService#require`). V241: kolonlar + mevcut şirketlerin hesap
+          planına 900/900.01/900.02 ve 901/901.01/901.02 nazım hesapları + rol atamaları (akış durmasın diye; yeni
+          şirkette roller boş başlar). Yeni olay tipleri `STOCK_VOUCHER_CONSIGNMENT_APPROVED/CANCELLED`,
+          `SALES_/PURCHASE_INVOICE_CONSIGNMENT_SETTLED/SETTLEMENT_CANCELLED` (SALES_/PURCHASE_ öneki yevmiye
+          ekranında faturaya bağlantı verir). UI: konsinye fişinde onayda hangi hesaplara yazılacağı rozeti,
+          "Konsinye Stok Durumu" raporunda "Nazım Değer" kolonu. Test: `ConsignmentMemoAccountTest` (4 - çıkış
+          onayı/Konsinye Sat oranla kapatma/iptalde geri açma, fiş iptali ters kayıt, tanımsız rol engeli, giriş +
+          Konsinye Al); `Madde137StockVoucherTest` konsinye beklentisi güncellendi. Canlı (ekrandan): Konsinye çıkış
+          fişi 6 adet ekrandan onaylandı → YEV 900.01 B / 901.01 A 574,74; Konsinye Sat ekranından 2 adet fatura →
+          FAT-2026-000002 listeden onaylandı → 901.01 B / 900.01 A 191,58 (=574,74×2/6), rapor kalan 383,16; konsinye
+          giriş 4×80 → 900.02 / 901.02 320,00; Muhasebe Hesap Tanımları'nda 4 rol "Tanımlı".
+          NOT (yeni bulgu, kapsam dışı): konsinye GİRİŞ (tedarikçinin malı) `applyIn` ile bizim hareketli ortalama
+          maliyetimize/maliyet katmanlarımıza giriyor - canlı testte 100 TL'lik ürünün ortalaması 80 TL'lik emanet mal
+          yüzünden 95,79'a düştü. Mülkiyet devri (Konsinye Al) anına kadar maliyete girmemeli - ayrıca ele alınmalı.
     - [ ] 11. Temizlik: SIS-07 tekrar kontrol, madde 148/159 kalan alt maddeler
 - [x] **Müşteri/Tedarikçi Grup No + seed grup temizliği** — V17/V20'nin her yeni kurulumda geri getirdiği
       8 örnek grup (KURUMSAL/BIREYSEL/BAYI/PERAKENDE, YERLI URETICI/ITHALATCI/DAGITICI/HIZMET SAGLAYICI)

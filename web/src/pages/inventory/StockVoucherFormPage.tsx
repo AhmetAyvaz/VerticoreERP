@@ -38,7 +38,7 @@ type CreatableType = Exclude<StockVoucherType, 'COUNT_DIFF'>
 
 const TYPE_OPTIONS: { value: CreatableType; label: string; hint: string }[] = [
   { value: 'SCRAP', label: 'Fire / Zayi / İmha', hint: 'Stok çıkışı + maliyet üzerinden zarar/gider yevmiyesi (KDV 30/c opsiyonel).' },
-  { value: 'CONSIGNMENT', label: 'Konsinye', hint: 'Cari ile konsinye giriş/çıkış - onayda resmi Konsinye İrsaliyesi kesilir.' },
+  { value: 'CONSIGNMENT', label: 'Konsinye', hint: 'Cari ile konsinye giriş/çıkış - onayda resmi Konsinye İrsaliyesi kesilir, maliyet nazım hesaplara yazılır.' },
   { value: 'TRANSFER', label: 'Depolar Arası Transfer', hint: 'Çıkış deposundan hedef depoya - muhasebe etkisi yok.' },
   { value: 'LOCATION_TRANSFER', label: 'Depo İçi Lokasyon Transferi', hint: 'Genel depo stoğu DEĞİŞMEZ; yalnızca depo içi lokasyon bakiyeleri güncellenir.' },
   { value: 'OPENING', label: 'Stok Açılış / Manuel Düzeltme', hint: 'Dönem açılışı veya elle stok düzeltmesi (yön: giriş/çıkış).' },
@@ -773,6 +773,14 @@ export function StockVoucherFormPage() {
           {costRelevant && (
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '1rem', flexWrap: 'wrap' }}>
               <span className="status-badge status-default">Toplam Tutar: {formatMoney(totalCost)}</span>
+              {/* test.md STK-05 - konsinye tutarı artık nazım hesaplara yevmiye olarak gider. */}
+              {voucherType === 'CONSIGNMENT' && (
+                <span className="status-badge status-default" title="Muhasebe > Kurulum > Muhasebe Hesap Tanımları > Konsinye">
+                  {direction === 'OUT'
+                    ? 'Onayda: Konsinye Verilen Mallar (B) / Konsinye Verilen Mallar Alacaklısı (A)'
+                    : 'Onayda: Konsinye Emanet Mallar (B) / Konsinye Emanet Mallar Alacaklısı (A)'}
+                </span>
+              )}
             </div>
           )}
 

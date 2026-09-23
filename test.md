@@ -12,10 +12,9 @@
 
 | # | Modül | Bulgu | Önem |
 |---|---|---|---|
-| STK-05 | Stok/Depo | Konsinye fişlerdeki maliyet alanı hiçbir muhasebe etkisi olmayan "süs" | Orta |
 | SIS-07 | Sistem | Muhasebeleşmemiş bir Alış Faturası — seed veri şüphesiyle kanıtlanamadı | Düşük |
 
-**Toplam: 2 açık bulgu** (0 Kritik, 0 Yüksek, 1 Orta, 1 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1: SAT-01/SAT-02/SIS-05; FAZ 2: STK-01/02/03/04/06/07; FAZ 3: FIN-01/FIN-02; **FAZ 4 TAMAMEN KAPANDI**: ALS-01/02/03/04/05/06; FAZ 5: SAT-03/MUH-01/MUH-02/MUH-04/MUH-05/SIS-06; ayrıca SAT-04/SAT-05 kapandı — bkz. ilgili bölümler. MUH-03 kapanış planı adım 1'de KAPANDI; STK-05 (ayrı, daha büyük alt-görev) açık; SIS-01 kapanış planı adım 2'de KAPANDI. IK-01→05 (FAZ 6) ve SIS-02/03/04 (FAZ 7) kapanış planında KAPANDI.)
+**Toplam: 1 açık bulgu** (0 Kritik, 0 Yüksek, 0 Orta, 1 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1: SAT-01/SAT-02/SIS-05; FAZ 2: STK-01/02/03/04/06/07; FAZ 3: FIN-01/FIN-02; **FAZ 4 TAMAMEN KAPANDI**: ALS-01/02/03/04/05/06; FAZ 5: SAT-03/MUH-01/MUH-02/MUH-04/MUH-05/SIS-06; ayrıca SAT-04/SAT-05 kapandı — bkz. ilgili bölümler. MUH-03 kapanış planı adım 1'de KAPANDI; STK-05 kapanış planı adım 10'da KAPANDI; SIS-01 kapanış planı adım 2'de KAPANDI. IK-01→05 (FAZ 6) ve SIS-02/03/04 (FAZ 7) kapanış planında KAPANDI.)
 
 ---
 
@@ -145,9 +144,10 @@ Temel KDV/yevmiye hesaplaması (TL, normal senaryo, tam dengeli), Mal Kabul otom
 > ürün fikstürlerine gerçek bir `purchasePrice` eklendi (test.md'nin kendisiyle ilgisiz, salt
 > test-altyapı güncellemesi). Tam regresyon suite'i yeşil.
 
-### STK-05 [ORTA] — Konsinye fişlerdeki maliyet alanı hiçbir muhasebe etkisi olmayan "süs"
-
-Form kullanıcıdan birim fiyat isteyip "Toplam Tutar: 1.200,00" gibi bir rakam gösteriyor ama bu rakam hiçbir yevmiye kaydına gitmiyor (kasıtlı tasarım, ama kullanıcı yanıltıcı bulabilir). **Not:** kullanıcı kararı gereği bu alan kaldırılmayacak, gerçek muhasebe etkisi kazanacak (nazım/off-balance-sheet hesap) — yeni bir `PostingEventType`/bileşen gerektirdiğinden ayrı, daha büyük bir alt-görev olarak planlandı, henüz uygulanmadı.
+> **STK-05 (KAPANDI, madde 242 kapanış planı adım 10)** — Konsinye fişinin maliyeti artık Muhasebe Hesap Tanımları'ndaki
+> "Konsinye" rollerine (Konsinye Verilen Mallar / Konsinye Emanet Mallar ve Alacaklıları - 900/901 nazım hesaplar)
+> yevmiye olarak yazılır; Konsinye Sat/Al faturası kapatılan miktar oranında kapatır, iptaller ters kayıt atar, rol
+> tanımsızsa fiş onaylanamaz. "Konsinye Stok Durumu" raporunda bakiyenin nazım değeri görünür.
 
 > **STK-06 (KAPANDI, madde 242 FAZ 2 — kod değişikliği gerekmedi)** — İncelemede görüldü ki
 > `WmsInboundService#complete` (PROGRESS madde 180) ZATEN her kalemde kabul>beklenen durumunu

@@ -82,6 +82,7 @@ public class StockVoucherService {
     // habersizdi, pasif bir ürünle doğrudan onaylanabilen bir fiş oluşturulabiliyordu.
     private final OrderReferenceValidator orderReferenceValidator;
     private final KitComponentService kitComponentService;
+    private final ConsignmentMemoService consignmentMemoService;
 
     public StockVoucherService(StockVoucherRepository repository, StockVoucherItemRepository itemRepository,
             ProductRepository productRepository, StockMovementService stockMovementService,
@@ -90,8 +91,9 @@ public class StockVoucherService {
             WarehouseLocationRepository warehouseLocationRepository, WarehouseLocationService warehouseLocationService,
             DomainEventDispatcher domainEventDispatcher, WmsStagingGateService wmsStagingGateService,
             StockLotService stockLotService, OrderReferenceValidator orderReferenceValidator,
-            KitComponentService kitComponentService) {
+            KitComponentService kitComponentService, ConsignmentMemoService consignmentMemoService) {
         this.kitComponentService = kitComponentService;
+        this.consignmentMemoService = consignmentMemoService;
         this.repository = repository;
         this.itemRepository = itemRepository;
         this.productRepository = productRepository;
@@ -295,7 +297,8 @@ public class StockVoucherService {
                         sealedCost = it.getUnitCost() != null && it.getUnitCost().signum() > 0 ? it.getUnitCost() : fallbackCost;
                         applyIn(companyId, it, product, v.getWarehouseId(), StockMovementType.VOUCHER_IN, v.getId(), sealedCost);
                     }
-                    adjustConsignmentBalance(companyId, v, it, it.getQuantity());
+                    adjustConsignmentBalance(companyId, v, it, it.getQuantity(),
+                            it.getQuantity().multiply(sealedCost).setScale(2, RoundingMode.HALF_UP));
                 }
                 default -> throw new BusinessRuleViolationException("Bilinmeyen fiş türü: " + v.getVoucherType());
             }
@@ -338,6 +341,13 @@ public class StockVoucherService {
         // konsinye → otomatik resmi Konsinye İrsaliyesi
         if (v.getVoucherType() == StockVoucherType.CONSIGNMENT) {
             v.setDeliveryNoteId(createConsignmentDeliveryNote(companyId, v).getId());
+            // bkz. test.md STK-05 - fişteki maliyet artık "süs" değil: nazım hesaplara yazılır (rol tanımsızsa
+            // onay engellenir). Kayıt Konsinye Sat/Al faturasıyla ya da fiş iptaliyle kapanır.
+            var memo = consignmentMemoService.post(companyId, v.getDirection(), true, totalCost, v.getVoucherDate(),
+                    PostingEventType.STOCK_VOUCHER_CONSIGNMENT_APPROVED, v.getId(), voucherLabel(v), userId);
+            if (memo != null) {
+                v.setJournalEntryId(memo.getId());
+            }
         }
 
         // parametrik yevmiye (posting_rules) - transfer + konsinye hariç
@@ -434,7 +444,8 @@ public class StockVoucherService {
                     } else {
                         reverseIn(companyId, it, v.getWarehouseId(), v.getId(), cost, StockMovementType.VOUCHER_IPTAL);
                     }
-                    adjustConsignmentBalance(companyId, v, it, it.getQuantity().negate());
+                    adjustConsignmentBalance(companyId, v, it, it.getQuantity().negate(),
+                            it.getQuantity().multiply(nz(cost)).setScale(2, RoundingMode.HALF_UP).negate());
                 }
                 default -> { /* yok */ }
             }
@@ -458,6 +469,15 @@ public class StockVoucherService {
                     .productAccountBreakdown(productAccountBreakdownOf(v))
                     .build();
             journalPostingService.postOrWarn(ctx).ifPresent(je -> v.setReversalJournalEntryId(je.getId()));
+        }
+
+        // bkz. test.md STK-05 - konsinye nazım kaydının tersi.
+        if (v.getVoucherType() == StockVoucherType.CONSIGNMENT && v.getJournalEntryId() != null) {
+            var memo = consignmentMemoService.post(companyId, v.getDirection(), false, v.getTotalCost(), LocalDate.now(),
+                    PostingEventType.STOCK_VOUCHER_CONSIGNMENT_CANCELLED, v.getId(), "İptal - " + voucherLabel(v), userId);
+            if (memo != null) {
+                v.setReversalJournalEntryId(memo.getId());
+            }
         }
 
         // konsinye irsaliyesi iptal
@@ -656,7 +676,8 @@ public class StockVoucherService {
         }
     }
 
-    private void adjustConsignmentBalance(Long companyId, StockVoucher v, StockVoucherItem it, BigDecimal delta) {
+    private void adjustConsignmentBalance(Long companyId, StockVoucher v, StockVoucherItem it, BigDecimal delta,
+            BigDecimal valueDelta) {
         String direction = "IN".equalsIgnoreCase(v.getDirection()) ? "IN" : "OUT";
         String partyType = v.getPartyType() == null ? "CUSTOMER" : v.getPartyType();
         ConsignmentBalance b = consignmentBalanceRepository
@@ -676,6 +697,9 @@ public class StockVoucherService {
             throw new BusinessRuleViolationException("Konsinye bakiye negatife düşemez (kalan: " + b.getQtyOnHand() + ")");
         }
         b.setQtyOnHand(next);
+        // bkz. test.md STK-05 - nazım değer bakiyeyle birlikte izlenir (Konsinye Sat/Al oranla kapatır).
+        BigDecimal nextValue = next.signum() == 0 ? BigDecimal.ZERO : nz(b.getMemoValue()).add(valueDelta).max(BigDecimal.ZERO);
+        b.setMemoValue(nextValue);
         b.setUpdatedAt(LocalDateTime.now());
         consignmentBalanceRepository.save(b);
     }

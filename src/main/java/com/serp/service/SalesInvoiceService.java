@@ -106,6 +106,7 @@ public class SalesInvoiceService {
     private final WarehouseLocationService warehouseLocationService;
     private final com.serp.repository.ConsignmentBalanceRepository consignmentBalanceRepository;
     private final KitComponentService kitComponentService;
+    private final ConsignmentMemoService consignmentMemoService;
 
     public SalesInvoiceService(
             InvoiceRepository invoiceRepository,
@@ -139,8 +140,9 @@ public class SalesInvoiceService {
             StockCostService stockCostService,
             WarehouseLocationService warehouseLocationService,
             com.serp.repository.ConsignmentBalanceRepository consignmentBalanceRepository,
-            KitComponentService kitComponentService) {
+            KitComponentService kitComponentService, ConsignmentMemoService consignmentMemoService) {
         this.kitComponentService = kitComponentService;
+        this.consignmentMemoService = consignmentMemoService;
         this.wmsStagingGateService = wmsStagingGateService;
         this.stockCostService = stockCostService;
         this.warehouseLocationService = warehouseLocationService;
@@ -365,6 +367,7 @@ public class SalesInvoiceService {
                     invoice.getInvoiceNumber(), lines);
         }
 
+        postConsignmentMemo(invoice, approvedByUserId, false);
         invoice.setStatus(DocumentStatus.APPROVED);
         // bkz. GÖREV bölüm 11 (madde 63) - "Onayla" ve "GİB'e Gönder" ARTIK İKİ AYRI aksiyon
         // (eskiden `approve()` ikisini TEK ADIMDA yapıyordu - efaturaStatus burada ARTIK
@@ -1199,6 +1202,8 @@ public class SalesInvoiceService {
             linkedDeliveryNotes.forEach(link -> deliveryNoteInvoiceLinkService.reopenDeliveryNoteIfInvoiced(link.getId().getDeliveryNoteId()));
         }
 
+        postConsignmentMemo(invoice, null, true);
+
         if (invoice.getCustomerId() != null) {
             Customer customer = customerRepository.findById(invoice.getCustomerId()).orElse(null);
             if (customer != null) {
@@ -1252,6 +1257,10 @@ public class SalesInvoiceService {
             throw new BusinessRuleViolationException(
                     productName + " için müşteride yeterli konsinye bakiyesi yok (mevcut: " + available + ", istenen: " + need + ").");
         }
+        // bkz. test.md STK-05 - nazım değer kapatılan miktar oranında düşer, kaleme yazılır (iptalde geri açılır).
+        BigDecimal memoValue = ConsignmentMemoService.closingValue(balance, need);
+        item.setConsignmentMemoValue(memoValue);
+        balance.setMemoValue(nz(balance.getMemoValue()).subtract(memoValue));
         balance.setQtyOnHand(available.subtract(need));
         balance.setUpdatedAt(java.time.LocalDateTime.now());
         consignmentBalanceRepository.save(balance);
@@ -1281,8 +1290,31 @@ public class SalesInvoiceService {
                     return b;
                 });
         balance.setQtyOnHand(nz(balance.getQtyOnHand()).add(qty));
+        balance.setMemoValue(nz(balance.getMemoValue()).add(nz(item.getConsignmentMemoValue())));
         balance.setUpdatedAt(java.time.LocalDateTime.now());
         consignmentBalanceRepository.save(balance);
+    }
+
+    /** bkz. test.md STK-05 - Konsinye Sat kalemlerinin konsinye nazım hesaptan kapattığı değer (kaleme yazılmış
+     * {@code consignmentMemoValue} toplamı) tek kayıtla kapatılır; iptalde aynı tutar geri açılır ve kalem değeri
+     * temizlenir (yeniden onayda bayat değer tekrar sayılmasın). */
+    private void postConsignmentMemo(Invoice invoice, Long userId, boolean cancelled) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (InvoiceItem item : invoice.getItems()) {
+            if (Boolean.TRUE.equals(item.getIsConsignmentSettlement())) {
+                total = total.add(nz(item.getConsignmentMemoValue()));
+                if (cancelled) {
+                    item.setConsignmentMemoValue(null);
+                }
+            }
+        }
+        if (total.signum() <= 0) {
+            return;
+        }
+        consignmentMemoService.post(invoice.getCompanyId(), "OUT", cancelled, total,
+                cancelled ? java.time.LocalDate.now() : invoice.getInvoiceDate(),
+                cancelled ? PostingEventType.SALES_INVOICE_CONSIGNMENT_SETTLEMENT_CANCELLED : PostingEventType.SALES_INVOICE_CONSIGNMENT_SETTLED,
+                invoice.getId(), (cancelled ? "İptal - " : "") + "Konsinye Sat - " + invoice.getInvoiceNumber(), userId);
     }
 
     /** bkz. GÖREV bölüm 4 (madde 46) - stok DAİMA Ana Birim cinsinden hareket eder. */

@@ -194,6 +194,14 @@ public class PostingBlueprintRegistry {
         // canlı bırakılan eski Fire/Zayi akışı, bkz. plan dosyası "uygulama sırasında bulunan plan
         // hatası" notu) da AYNI pathway C'yi (`financeJournalPostingService.post`) kullanıyor.
         blueprints.put(PostingEventType.STOCK_SCRAP_POSTED, List.of(f.preResolvedLines()));
+        // bkz. test.md STK-05 - ConsignmentMemoService de financeJournalPostingService.post kullanır.
+        for (PostingEventType consignment : List.of(PostingEventType.STOCK_VOUCHER_CONSIGNMENT_APPROVED,
+                PostingEventType.STOCK_VOUCHER_CONSIGNMENT_CANCELLED, PostingEventType.SALES_INVOICE_CONSIGNMENT_SETTLED,
+                PostingEventType.SALES_INVOICE_CONSIGNMENT_SETTLEMENT_CANCELLED,
+                PostingEventType.PURCHASE_INVOICE_CONSIGNMENT_SETTLED,
+                PostingEventType.PURCHASE_INVOICE_CONSIGNMENT_SETTLEMENT_CANCELLED)) {
+            blueprints.put(consignment, List.of(f.preResolvedLines()));
+        }
 
         // bkz. PROGRESS madde 134 FAZ C - DepreciationService#dispose/#revalue DEPRECIATION_POSTED
         // İLE AYNI şekilde HİÇBİR engine katmanından (JournalPostingService/PostingRuleEngine/

@@ -44,6 +44,10 @@ public class ConsignmentBalance {
     @Column(name = "qty_on_hand", nullable = false, precision = 18, scale = 3)
     private BigDecimal qtyOnHand = BigDecimal.ZERO;
 
+    /** bkz. test.md STK-05 - bakiyenin nazım hesaptaki (maliyet) değeri; kapatmada miktar oranında düşer. */
+    @Column(name = "memo_value", nullable = false, precision = 18, scale = 2)
+    private BigDecimal memoValue = BigDecimal.ZERO;
+
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt = LocalDateTime.now();
 }

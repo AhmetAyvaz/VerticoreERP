@@ -272,7 +272,10 @@ class Madde137StockVoucherTest {
                 List.of(item(p.getId(), "8"))).getId(), USER);
 
         assertThat(stockOf(p.getId())).isEqualByComparingTo("52");
-        assertThat(approved.getJournalEntryId()).isNull();
+        // test.md STK-05 - konsinye maliyeti artık nazım hesaplara yazılır (eskiden yevmiye yoktu).
+        assertThat(approved.getJournalEntryId()).isNotNull();
+        assertThat(journalEntryRepository.findById(approved.getJournalEntryId()).orElseThrow().getSourceEvent())
+                .isEqualTo(com.serp.domain.accounting.PostingEventType.STOCK_VOUCHER_CONSIGNMENT_APPROVED);
         assertThat(approved.getDeliveryNoteId()).isNotNull();
         assertThat(deliveryNoteRepository.findById(approved.getDeliveryNoteId())).isPresent();
         assertThat(consignmentBalanceRepository

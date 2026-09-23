@@ -234,4 +234,8 @@ public class InvoiceItem {
      * kapatıyor - onayda depo stoğuna DOKUNULMAZ, yalnızca {@code ConsignmentBalance} düşer. */
     @Column(name = "is_consignment_settlement", nullable = false)
     private Boolean isConsignmentSettlement = false;
+
+    /** bkz. test.md STK-05 - bu kalemin konsinye nazım hesaptan kapattığı değer (iptalde birebir geri açılır). */
+    @Column(name = "consignment_memo_value", precision = 18, scale = 2)
+    private java.math.BigDecimal consignmentMemoValue;
 }

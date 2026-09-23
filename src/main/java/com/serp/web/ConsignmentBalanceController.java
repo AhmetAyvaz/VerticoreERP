@@ -62,6 +62,7 @@ public class ConsignmentBalanceController {
         dto.setPartyType(b.getPartyType());
         dto.setPartyId(b.getPartyId());
         dto.setQtyOnHand(b.getQtyOnHand());
+        dto.setMemoValue(b.getMemoValue());
         Product p = productRepository.findById(b.getProductId()).orElse(null);
         if (p != null) {
             dto.setProductName(p.getProductName());
@@ -138,5 +139,7 @@ public class ConsignmentBalanceController {
         private Long partyId;
         private String partyName;
         private BigDecimal qtyOnHand;
+        /** test.md STK-05 - bakiyenin nazım hesaptaki (maliyet) değeri. */
+        private BigDecimal memoValue;
     }
 }

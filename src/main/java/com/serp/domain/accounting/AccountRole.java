@@ -110,7 +110,19 @@ public enum AccountRole {
     ROUNDING_LOSS("Finans", "Kuruş Yuvarlama Gideri", "Yevmiyedeki kuruş farkı eksiğinin yazıldığı olağandışı gider hesabı.",
             "Tüm otomatik fişler", "689.01"),
     SALES_DISCOUNT("Satış", "Satış İskontoları", "Satış faturasındaki iskontonun borç yazıldığı hesap (611).",
-            "Satış Faturası", "611.01");
+            "Satış Faturası", "611.01"),
+
+    // ── Konsinye (nazım hesaplar, bkz. test.md STK-05) ──
+    CONSIGNMENT_OUT_GOODS("Konsinye", "Konsinye Verilen Mallar",
+            "Müşteriye konsinye sevk edilen malın maliyetinin borç yazıldığı nazım hesap (Konsinye Sat ile kapanır).",
+            "Konsinye Fişi / Konsinye Sat", "900.01"),
+    CONSIGNMENT_OUT_CONTRA("Konsinye", "Konsinye Verilen Mallar Alacaklısı",
+            "Konsinye verilen malların karşılığının alacak yazıldığı nazım hesap.", "Konsinye Fişi / Konsinye Sat", "901.01"),
+    CONSIGNMENT_IN_GOODS("Konsinye", "Konsinye Emanet Mallar",
+            "Tedarikçiden konsinye alınan (mülkiyeti tedarikçide) malın borç yazıldığı nazım hesap (Konsinye Al ile kapanır).",
+            "Konsinye Fişi / Konsinye Al", "900.02"),
+    CONSIGNMENT_IN_CONTRA("Konsinye", "Konsinye Emanet Mallar Alacaklısı",
+            "Konsinye emanet malların karşılığının alacak yazıldığı nazım hesap.", "Konsinye Fişi / Konsinye Al", "901.02");
 
     private final String group;
     private final String title;
