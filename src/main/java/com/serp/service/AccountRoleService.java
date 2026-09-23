@@ -31,19 +31,33 @@ public class AccountRoleService {
         this.chartOfAccountRepository = chartOfAccountRepository;
     }
 
-    /** Rolün hesap kodunu döner; tanımsızsa belge onayını engelleyen anlaşılır hata fırlatır. */
+    /** Rolün hesap kodunu döner; tanımsızsa ya da atanmış hesap hesap planında yoksa (silinmişse) belge onayını
+     * engelleyen anlaşılır hata fırlatır - var olmayan bir hesaba sessizce yevmiye yazılmaz (KDV Hesap
+     * Bağlantısı'ndaki {@code VatRateAccountRouter} ilkesiyle aynı). */
     public String require(Long companyId, AccountRole role) {
-        return repository.findByCompanyIdAndRoleKey(companyId, role.name())
+        String code = repository.findByCompanyIdAndRoleKey(companyId, role.name())
                 .map(AccountRoleAssignment::getAccountCode)
                 .orElseThrow(() -> new BusinessRuleViolationException(
                         "Muhasebe Hesap Tanımları'nda '" + role.getTitle() + "' tanımlı değil - yevmiye kaydı "
                                 + "oluşturulamadı. Muhasebe > Kurulum > Muhasebe Hesap Tanımları ekranından tanımlayın."));
+        if (chartOfAccountRepository.findByCompanyIdAndAccountCode(companyId, code).filter(this::usable).isEmpty()) {
+            throw new BusinessRuleViolationException(
+                    "Muhasebe Hesap Tanımları'nda '" + role.getTitle() + "' için atanmış '" + code + "' hesabı hesap "
+                            + "planında bulunamadı - yevmiye kaydı oluşturulamadı. Muhasebe > Kurulum > Muhasebe Hesap "
+                            + "Tanımları ekranından geçerli bir hesap seçin.");
+        }
+        return code;
+    }
+
+    private boolean usable(ChartOfAccount account) {
+        return !Boolean.TRUE.equals(account.getIsDeleted());
     }
 
     public List<AccountRoleDto> list(Long companyId) {
         Map<String, String> assigned = repository.findByCompanyId(companyId).stream()
                 .collect(Collectors.toMap(AccountRoleAssignment::getRoleKey, AccountRoleAssignment::getAccountCode, (a, b) -> a));
         Map<String, ChartOfAccount> chart = chartOfAccountRepository.findByCompanyId(companyId).stream()
+                .filter(this::usable)
                 .collect(Collectors.toMap(ChartOfAccount::getAccountCode, Function.identity(), (a, b) -> a));
         return Arrays.stream(AccountRole.values()).map(role -> {
             AccountRoleDto dto = new AccountRoleDto();
@@ -74,6 +88,7 @@ public class AccountRoleService {
         }
         String code = accountCode.trim();
         chartOfAccountRepository.findByCompanyIdAndAccountCode(companyId, code)
+                .filter(this::usable)
                 .orElseThrow(() -> new BusinessRuleViolationException(
                         "Hesap şirketin hesap planında bulunamadı: " + code));
         AccountRoleAssignment a = repository.findByCompanyIdAndRoleKey(companyId, role.name())

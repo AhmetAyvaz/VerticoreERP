@@ -32,6 +32,7 @@ class Madde135BolumCTest {
     private static final Long COMPANY = 1L;
 
     @Autowired StockScrapService stockScrapService;
+    @Autowired AccountRoleService accountRoleService;
     @Autowired StockMovementService stockMovementService;
     @Autowired ProductRepository productRepository;
     @Autowired WarehouseRepository warehouseRepository;
@@ -110,7 +111,7 @@ class Madde135BolumCTest {
         assertThat(debit).isEqualByComparingTo(credit);
         assertThat(debit).isEqualByComparingTo("120.00");   // 100 maliyet + 20 KDV düzeltmesi
         assertThat(lines).anyMatch(l -> l.getAccountCode().equals("153.01") && l.getCredit().compareTo(new BigDecimal("100")) == 0);
-        assertThat(lines).anyMatch(l -> l.getAccountCode().equals("391.20") && l.getCredit().compareTo(new BigDecimal("20")) == 0);
+        assertThat(lines).anyMatch(l -> l.getAccountCode().equals(accountRoleService.require(1L, com.serp.domain.accounting.AccountRole.STOCK_SCRAP_VAT_OFFSET)) && l.getCredit().compareTo(new BigDecimal("20")) == 0);
     }
 
     @Test

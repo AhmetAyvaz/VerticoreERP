@@ -32,6 +32,7 @@ class Madde140ProfessionalReceiptTest {
     private static final Long USER = 1L;
 
     @Autowired ProfessionalReceiptService receiptService;
+    @Autowired AccountRoleService accountRoleService;
     @Autowired CashBankAccountRepository cashBankAccountRepository;
     @Autowired JournalEntryRepository journalEntryRepository;
     @Autowired PostingRuleRepository postingRuleRepository;
@@ -113,7 +114,7 @@ class Madde140ProfessionalReceiptTest {
         BigDecimal credit = lines.stream().map(JournalEntryLine::getCredit).reduce(BigDecimal.ZERO, BigDecimal::add);
         assertThat(debit).isEqualByComparingTo(credit).isEqualByComparingTo("1200.00");
         assertThat(lines).anyMatch(l -> "770.30".equals(l.getAccountCode()) && l.getDebit().compareTo(new BigDecimal("1000")) == 0);
-        assertThat(lines).anyMatch(l -> "191.20".equals(l.getAccountCode()) && l.getDebit().compareTo(new BigDecimal("200")) == 0);
+        assertThat(lines).anyMatch(l -> accountRoleService.require(1L, com.serp.domain.accounting.AccountRole.SMM_INPUT_VAT).equals(l.getAccountCode()) && l.getDebit().compareTo(new BigDecimal("200")) == 0);
         assertThat(lines).anyMatch(l -> "360.09".equals(l.getAccountCode()) && l.getCredit().compareTo(new BigDecimal("200")) == 0);
         assertThat(lines).anyMatch(l -> "100.01".equals(l.getAccountCode()) && l.getCredit().compareTo(new BigDecimal("1000")) == 0);
     }

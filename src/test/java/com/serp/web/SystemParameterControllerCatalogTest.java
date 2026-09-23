@@ -53,10 +53,10 @@ class SystemParameterControllerCatalogTest {
     @Test
     void putEnforcesCatalogRegex_forAccountCode() {
         authenticate();
-        assertThatThrownBy(() -> controller.update("INV_SCRAP_EXPENSE_ACCOUNT", Map.of("value", "not-an-account")))
+        assertThatThrownBy(() -> controller.update("FX_REVAL_AR_ACCOUNT", Map.of("value", "not-an-account")))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThat(controller.update("INV_SCRAP_EXPENSE_ACCOUNT", Map.of("value", "689.99")).getBody().getParamValue())
-                .isEqualTo("689.99");
+        assertThat(controller.update("FX_REVAL_AR_ACCOUNT", Map.of("value", "120.99")).getBody().getParamValue())
+                .isEqualTo("120.99");
     }
 
     @Test

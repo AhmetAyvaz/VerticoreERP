@@ -200,9 +200,12 @@ public class StockVoucherService {
         v.setNotes(patch.getNotes());
         validateHeader(v);
         orderReferenceValidator.requireProducts(companyId, items.stream().map(StockVoucherItem::getProductId).toList());
-        itemRepository.deleteByVoucherId(v.getId());
+        // Eski kalemler YALNIZCA orphanRemoval ile silinir. Önce toplu JPQL DELETE (deleteByVoucherId) +
+        // ardından clear() yapılıyordu: toplu silme persistence context'i atladığından Hibernate aynı
+        // satırları flush'ta ikinci kez silmeye çalışıyor, "Row was updated or deleted by another
+        // transaction" → 409 OPTIMISTIC_LOCK dönüyordu - hiçbir taslak stok fişi düzenlenemiyordu.
         v.getItems().clear();
-        repository.save(v);
+        repository.saveAndFlush(v);
         attachItems(v, items);
         return get(companyId, id);
     }

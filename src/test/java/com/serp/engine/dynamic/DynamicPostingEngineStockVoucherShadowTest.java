@@ -48,6 +48,7 @@ class DynamicPostingEngineStockVoucherShadowTest {
     @Autowired DynamicPostingEngine dynamicPostingEngine;
     @Autowired ProductAccountMappingService productAccountMappingService;
     @Autowired ChartOfAccountRepository chartOfAccountRepository;
+    @Autowired com.serp.service.AccountRoleService accountRoleService;
     @Autowired ProductRepository productRepository;
 
     private long seq = System.nanoTime() % 100000;
@@ -62,6 +63,7 @@ class DynamicPostingEngineStockVoucherShadowTest {
     @Test
     void scrapApproved_withVatAdjustment_matchesOldEngine() {
         Product product = persistProduct(null);
+        alignScrapVatRoleWithLegacyRule();
         PostingContext ctx = stockContext(PostingEventType.STOCK_VOUCHER_SCRAP_APPROVED, product, "5", "200.00", "20");
         assertShadowMatch(ctx);
     }
@@ -69,6 +71,7 @@ class DynamicPostingEngineStockVoucherShadowTest {
     @Test
     void scrapCancelled_withVatAdjustment_matchesOldEngine() {
         Product product = persistProduct(null);
+        alignScrapVatRoleWithLegacyRule();
         PostingContext ctx = stockContext(PostingEventType.STOCK_VOUCHER_SCRAP_CANCELLED, product, "5", "200.00", "20");
         assertShadowMatch(ctx);
     }
@@ -179,6 +182,16 @@ class DynamicPostingEngineStockVoucherShadowTest {
         dto.setTargetAccountCode(targetAccountCode);
         dto.setIsActive(true);
         productAccountMappingService.create(COMPANY, dto);
+    }
+
+    /** Eski motorun kural tablosu Fire KDV'sini sabit 391.20'ye yazar; yeni motor Muhasebe Hesap Tanımları'ndaki
+     * rolü okur (V236 sonrası şirket 1'de 391.01). Karşılaştırma "aynı yapılandırmada aynı fiş" olduğundan
+     * rol burada eski kuralın hesabına bağlanır. */
+    private void alignScrapVatRoleWithLegacyRule() {
+        if (chartOfAccountRepository.findByCompanyIdAndAccountCode(COMPANY, "391.20").isEmpty()) {
+            persistChartOfAccount("391.20", "Hesaplanan KDV %20 (gölge test)");
+        }
+        accountRoleService.assign(COMPANY, "STOCK_SCRAP_VAT_OFFSET", "391.20", 1L);
     }
 
     private void persistChartOfAccount(String code, String name) {

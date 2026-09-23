@@ -15,14 +15,6 @@ final class SalesParameters {
     private SalesParameters() {}
 
     static final List<ParameterDefinition> LIST = List.of(
-        of("MEAL_TICKET_COMMISSION_EXPENSE_ACCOUNT", SALES, STRING, "653.02").title("Yemek Çeki Komisyon Gider Hesabı")
-            .regex(CatalogRegex.ACCOUNT_CODE).desc("Yemek çeki firması komisyon gideri TDHP hesabı.")
-            .consumedBy("service.MealTicketReconciliationService").build(),
-
-        of("MEAL_TICKET_COMMISSION_VAT_ACCOUNT", SALES, STRING, "191.20").title("Yemek Çeki Komisyon KDV Hesabı")
-            .regex(CatalogRegex.ACCOUNT_CODE).desc("Yemek çeki komisyonuna ait indirilecek KDV TDHP hesabı.")
-            .consumedBy("service.MealTicketReconciliationService").build(),
-
         of("ORDER_ALLOWED_VAT_RATES", SALES, STRING, "0,1,10,20").title("Sipariş Geçerli KDV Oranları").unit("%")
             .regex(CatalogRegex.INT_CSV)
             .desc("Sipariş kalemlerinde kabul edilen KDV oranları (virgülle ayrık). Liste dışı oran girilirse kaydedilmez.")

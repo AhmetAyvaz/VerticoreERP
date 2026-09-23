@@ -38,16 +38,25 @@ class AccountRoleIntegrationTest {
     @Autowired ProductRepository productRepository;
     @Autowired WarehouseRepository warehouseRepository;
     @Autowired JournalEntryRepository journalEntryRepository;
+    @Autowired com.serp.repository.AccountRoleAssignmentRepository roleAssignmentRepository;
 
     private long seq = System.nanoTime() % 100000;
 
     @Test
     void migration_seedsEveryRoleForExistingCompanyWithTodaysAccount() {
+        // V224/V227 bugünkü hesabı yazar; V236 bunlardan şirket 1'in hesap planında HİÇ olmayan KDV
+        // varsayılanlarını (191.20/391.20) şirketin kendi KDV hesabına (191.01/391.01) yönlendirir, eksik
+        // bordro hesaplarını (770.01/770.10) hesap planına ekler. Sonuç: her rol kullanılabilir.
+        java.util.Set<String> repointed = java.util.Set.of("SMM_INPUT_VAT", "MEAL_TICKET_COMMISSION_VAT", "STOCK_SCRAP_VAT_OFFSET");
         for (AccountRole role : AccountRole.values()) {
+            String expected = repointed.contains(role.name())
+                    ? role.getLegacyDefault().substring(0, 3) + ".01"
+                    : role.getLegacyDefault();
             assertThat(roleService.require(COMPANY, role))
                     .as("rol %s", role.name())
-                    .isEqualTo(role.getLegacyDefault());
+                    .isEqualTo(expected);
         }
+        assertThat(roleService.list(COMPANY)).noneMatch(r -> Boolean.TRUE.equals(r.getAccountMissingInChart()));
         assertThat(roleService.list(COMPANY)).hasSize(AccountRole.values().length)
                 .allMatch(r -> r.getAccountCode() != null);
     }
@@ -67,6 +76,24 @@ class AccountRoleIntegrationTest {
         JournalEntry e = journalEntryRepository.findById(approved.getJournalEntryId()).orElseThrow();
         assertThat(e.getLines()).anyMatch(l -> "500".equals(l.getAccountCode()) && l.getCredit().compareTo(new BigDecimal("50")) == 0);
         assertThat(e.getLines()).noneMatch(l -> "500.01".equals(l.getAccountCode()));
+    }
+
+    @Test
+    void require_blocksWhenAssignedAccountIsMissingFromChart_andListFlagsIt() {
+        roleAssignmentRepository.findByCompanyIdAndRoleKey(COMPANY, "STOCK_OPENING_COUNTERPART").ifPresent(a -> {
+            a.setAccountCode("999.98");
+            roleAssignmentRepository.saveAndFlush(a);
+        });
+
+        assertThatThrownBy(() -> roleService.require(COMPANY, AccountRole.STOCK_OPENING_COUNTERPART))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageContaining("'999.98' hesabı hesap planında bulunamadı")
+                .hasMessageContaining("Muhasebe Hesap Tanımları");
+        assertThatThrownBy(() -> approveOpening())
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageContaining("Stok Açılış Karşı Hesabı");
+        assertThat(roleService.list(COMPANY)).filteredOn(r -> r.getRoleKey().equals("STOCK_OPENING_COUNTERPART"))
+                .singleElement().satisfies(r -> assertThat(r.getAccountMissingInChart()).isTrue());
     }
 
     @Test

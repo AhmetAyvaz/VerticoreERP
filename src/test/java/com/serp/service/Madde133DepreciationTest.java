@@ -79,7 +79,7 @@ class Madde133DepreciationTest {
                 .filter(e -> e.getPeriodYear() == 2031 && e.getPeriodMonth() == 3).findFirst().orElseThrow().getPosted()).isTrue();
     }
 
-    /** bkz. test.md HC-04 - elden çıkarma kâr hesabı artık parametrik (ASSET_DISPOSAL_GAIN_ACCOUNT).
+    /** bkz. test.md HC-04 - elden çıkarma kâr hesabı artık parametrik (ASSET_DISPOSAL_GAIN rolü).
      * Hesap planını özelleştiren müşteri kendi kodunu kullanabilir. */
     @Test
     void dispose_usesRoleGainAccount_notHardcoded679_03() {

@@ -31,6 +31,9 @@ export function AccountRolesPage() {
   }, [])
 
   const undefinedCount = rows.filter((r) => !r.accountCode).length
+  // Atanmış hesabı hesap planında olmayan rol de kullanılamaz (belge onayı engellenir) - "tanımlı" sayılmaz.
+  const missingCount = rows.filter((r) => r.accountCode && r.accountMissingInChart).length
+  const usableCount = rows.length - undefinedCount - missingCount
 
   const openEdit = (r: AccountRole) => {
     setEditing(r)
@@ -81,7 +84,7 @@ export function AccountRolesPage() {
       <PageHeader
         breadcrumb={['Muhasebe', 'Kurulum', 'Muhasebe Hesap Tanımları']}
         title="Muhasebe Hesap Tanımları"
-        badge={{ icon: ListChecks, text: `${rows.length - undefinedCount} / ${rows.length} tanımlı` }}
+        badge={{ icon: ListChecks, text: `${usableCount} / ${rows.length} tanımlı` }}
       />
       <p className="form-hint" style={{ marginTop: 0 }}>
         Yevmiye motorunda kullanılan her hesabın rolünü (ör. "Stok Açılış Karşı Hesabı") burada bir hesap planı koduna
@@ -94,6 +97,15 @@ export function AccountRolesPage() {
               {undefinedCount} rol tanımsız.
             </strong>{' '}
             Tanımsız bir rolü kullanan belge (fiş, fatura vb.) onaylanamaz.
+          </>
+        )}
+        {missingCount > 0 && (
+          <>
+            {' '}
+            <strong style={{ color: 'var(--color-danger)' }}>
+              {missingCount} rolün hesabı hesap planında yok.
+            </strong>{' '}
+            Bu rolleri kullanan belge onaylanamaz - "Hesap Yok" satırlarına geçerli bir hesap atayın.
           </>
         )}
       </p>

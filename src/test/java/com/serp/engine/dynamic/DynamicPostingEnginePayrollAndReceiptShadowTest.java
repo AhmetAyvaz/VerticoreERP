@@ -31,6 +31,8 @@ class DynamicPostingEnginePayrollAndReceiptShadowTest {
 
     @Autowired PostingRuleEngine postingRuleEngine;
     @Autowired DynamicPostingEngine dynamicPostingEngine;
+    @Autowired com.serp.service.AccountRoleService accountRoleService;
+    @Autowired com.serp.repository.ChartOfAccountRepository chartOfAccountRepository;
 
     @Test
     void hrPayrollPosted_matchesOldEngine() {
@@ -72,6 +74,7 @@ class DynamicPostingEnginePayrollAndReceiptShadowTest {
                 new BigDecimal("5000.00"), new BigDecimal("1000.00"),
                 new BigDecimal("1000.00"), new BigDecimal("5000.00"),
                 "100.01", LocalDate.now(), 1L, "Gölge Karşılaştırma - e-SMM Onayı");
+        alignSmmVatRoleWithLegacyRule();
         assertShadowMatch(PostingContext.ofProfessionalReceipt(request));
     }
 
@@ -82,7 +85,23 @@ class DynamicPostingEnginePayrollAndReceiptShadowTest {
                 new BigDecimal("5000.00"), new BigDecimal("1000.00"),
                 new BigDecimal("1000.00"), new BigDecimal("5000.00"),
                 "100.01", LocalDate.now(), 1L, "Gölge Karşılaştırma - e-SMM İptal");
+        alignSmmVatRoleWithLegacyRule();
         assertShadowMatch(PostingContext.ofProfessionalReceipt(request));
+    }
+
+    /** Eski motorun kural tablosu e-SMM KDV'sini sabit 191.20'ye yazar; yeni motor rolü okur (V236 sonrası
+     * şirket 1'de 191.01) - karşılaştırma için rol eski kuralın hesabına bağlanır. */
+    private void alignSmmVatRoleWithLegacyRule() {
+        if (chartOfAccountRepository.findByCompanyIdAndAccountCode(COMPANY, "191.20").isEmpty()) {
+            com.serp.domain.accounting.ChartOfAccount a = new com.serp.domain.accounting.ChartOfAccount();
+            a.setCompanyId(COMPANY);
+            a.setAccountCode("191.20");
+            a.setAccountName("İndirilecek KDV %20 (gölge test)");
+            a.setAccountLevel(com.serp.domain.accounting.AccountLevel.ALT_HESAP);
+            a.setIsSelectable(true);
+            chartOfAccountRepository.save(a);
+        }
+        accountRoleService.assign(COMPANY, "SMM_INPUT_VAT", "191.20", 1L);
     }
 
     private void assertShadowMatch(PostingContext ctx) {

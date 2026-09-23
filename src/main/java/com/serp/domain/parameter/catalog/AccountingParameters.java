@@ -15,11 +15,6 @@ final class AccountingParameters {
     private AccountingParameters() {}
 
     static final List<ParameterDefinition> LIST = List.of(
-        of("ACCOUNTING_SALES_DISCOUNT_ACCOUNT", ACCOUNTING, STRING, "611.01")
-            .title("Satış İskonto Hesabı").regex(CatalogRegex.ACCOUNT_CODE)
-            .desc("Satış faturası otomatik yevmiye fişinde iskontonun yazılacağı TDHP hesabı.")
-            .consumedBy("service.pricing.PricingAccountingBridge").build(),
-
         of("ACCT_ALLOW_NON_LEAF_ACCOUNT_ENTRY", ACCOUNTING, BOOLEAN, "false")
             .title("Ana Hesaba Doğrudan Fiş Girişi")
             .desc("Grup/Sınıf/Ana Hesap (alt hesap olmayan) kodlarına doğrudan yevmiye satırı yazılabilsin mi?")
@@ -61,23 +56,6 @@ final class AccountingParameters {
             .desc("TDHP'de Grup.Sınıf.Ana Hesap.Alt Hesap basamak uzunluklarını tanımlayan format. (Henüz iş mantığına bağlı değil.)")
             .consumedBy().build(),
 
-        of("ASSET_DISPOSAL_DEFAULT_COLLECTION_ACCOUNT", ACCOUNTING, STRING, "100.01")
-            .title("Elden Çıkarma Varsayılan Tahsilat Hesabı").regex(CatalogRegex.ACCOUNT_CODE)
-            .desc("Duran varlık elden çıkarmada tahsil hesabı belirtilmezse kullanılan varsayılan (nakit).")
-            .consumedBy("service.DepreciationService").build(),
-
-        of("ASSET_DISPOSAL_GAIN_ACCOUNT", ACCOUNTING, STRING, "679.03").title("Sabit Kıymet Satış Kârı Hesabı")
-            .regex(CatalogRegex.ACCOUNT_CODE).desc("Duran varlık satış kârı TDHP hesabı.")
-            .consumedBy("service.DepreciationService").build(),
-
-        of("ASSET_DISPOSAL_LOSS_ACCOUNT", ACCOUNTING, STRING, "689.03").title("Sabit Kıymet Satış Zararı Hesabı")
-            .regex(CatalogRegex.ACCOUNT_CODE).desc("Duran varlık satış zararı TDHP hesabı.")
-            .consumedBy("service.DepreciationService").build(),
-
-        of("ASSET_REVALUATION_FUND_ACCOUNT", ACCOUNTING, STRING, "522.01").title("Yeniden Değerleme Fonu Hesabı")
-            .regex(CatalogRegex.ACCOUNT_CODE).desc("VUK Mük.298 yeniden değerleme artışları (özkaynak) TDHP hesabı.")
-            .consumedBy("service.DepreciationService").build(),
-
         of("FX_DIFF_INVOICE_ENABLED", ACCOUNTING, BOOLEAN, "true").title("Kur Farkı Faturası Otomasyonu")
             .desc("Dövizli fatura farklı kurla kapandığında KDV'li kur farkı faturası otomatik önerilsin mi (KDV GUT III/A-5.3).")
             .consumedBy("service.FxDifferenceInvoiceService").build(),
@@ -85,16 +63,6 @@ final class AccountingParameters {
         of("FX_FORWARD_FILL_DAYS", ACCOUNTING, DECIMAL, "7").title("Kur Forward-Fill Gün Sınırı").unit("gün").min("0").advanced()
             .desc("Kur bulunamayan bir tarih için en fazla kaç iş günü geriye giderek son kur kullanılır. (Henüz iş mantığına bağlı değil.)")
             .consumedBy().build(),
-
-        of("FX_PAYMENT_GAIN_ACCOUNT", ACCOUNTING, STRING, "646.01").title("Tahsilat/Ödeme Kur Farkı Kârı Hesabı")
-            .regex(CatalogRegex.ACCOUNT_CODE)
-            .desc("Tahsilat/Ödeme sırasında gerçekleşen kur farkı KÂR ise yazılacak TDHP hesabı (kambiyo kârı).")
-            .consumedBy("web.PaymentController").build(),
-
-        of("FX_PAYMENT_LOSS_ACCOUNT", ACCOUNTING, STRING, "656.01").title("Tahsilat/Ödeme Kur Farkı Zararı Hesabı")
-            .regex(CatalogRegex.ACCOUNT_CODE)
-            .desc("Tahsilat/Ödeme sırasında gerçekleşen kur farkı ZARAR ise yazılacak TDHP hesabı (kambiyo zararı).")
-            .consumedBy("web.PaymentController").build(),
 
         of("FX_RATE_POLICY", ACCOUNTING, ENUM, "SAME_DAY").enumOpts("SAME_DAY,PREVIOUS_DAY_FIXED")
             .title("Kur Politikası")

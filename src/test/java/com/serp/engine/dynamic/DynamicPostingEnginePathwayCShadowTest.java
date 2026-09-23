@@ -117,7 +117,7 @@ class DynamicPostingEnginePathwayCShadowTest {
     @Test
     void smallRoundingDiff_autoBalancedWithGainAccount() {
         // bkz. sınıf yorumu - FinanceJournalPostingService.ROUNDING_TOLERANCE ile BİREBİR aynı:
-        // borç fazla (0.02 TL) -> ALACAK tarafına FIN_ROUNDING_GAIN_ACCOUNT (679.01) eklenir.
+        // borç fazla (0.02 TL) -> ALACAK tarafına ROUNDING_GAIN rolü (679.01) eklenir.
         List<ResolvedPostingLine> preResolved = List.of(
                 new ResolvedPostingLine("101.01", PostingSide.DEBIT, new BigDecimal("1000.02")),
                 new ResolvedPostingLine("120.01", PostingSide.CREDIT, new BigDecimal("1000.00")));

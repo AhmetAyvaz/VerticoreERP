@@ -55,18 +55,6 @@ final class InventoryParameters {
             .desc("Stok hareketi olan bir ürün silinmek istendiğinde davranış.")
             .consumedBy("web.ProductController").build(),
 
-        of("INV_SCRAP_EXPENSE_ACCOUNT", INVENTORY, STRING, "689.05").title("Fire/Zayi Gider Hesabı").regex(CatalogRegex.ACCOUNT_CODE)
-            .desc("Fire/zayi/imha gideri TDHP hesabı.")
-            .consumedBy("service.StockScrapService").build(),
-
-        of("INV_SCRAP_STOCK_ACCOUNT", INVENTORY, STRING, "153.01").title("Fire Stok Hesabı").regex(CatalogRegex.ACCOUNT_CODE)
-            .desc("Fire fişinde alacaklandırılan ticari mal hesabı.")
-            .consumedBy("service.StockScrapService").build(),
-
-        of("INV_SCRAP_VAT_ACCOUNT", INVENTORY, STRING, "391.20").title("Fire KDV Düzeltme Hesabı").regex(CatalogRegex.ACCOUNT_CODE)
-            .desc("KDV 30/c indirilen KDV düzeltme hesabı (hesaplanan KDV).")
-            .consumedBy("service.StockScrapService").build(),
-
         of("INV_TRACK_SERIAL_LOT_NUMBER", INVENTORY, BOOLEAN, "false").title("Seri/Lot Takibi Aktif mi?")
             .desc("Ürünlerde seri numarası veya lot/parti takibi yapılabilsin mi?")
             .consumedBy("web.ProductController").build(),

@@ -20,12 +20,11 @@
 | IK-03 | İK | İhbar/izin ücretinin gelir vergisi, personelin yıllık kümülatif matrahından bağımsız hesaplanıyor | Yüksek |
 | SIS-04 | Sistem | Eşleşmeyen özel rol kodu sessizce "Satış Personeli"ne düşüyor | Yüksek |
 | STK-05 | Stok/Depo | Konsinye fişlerdeki maliyet alanı hiçbir muhasebe etkisi olmayan "süs" | Orta |
-| MUH-03 | Muhasebe | Stok "rol" hesapları (Fire/Sayım Fazlası/Açılış) tamamen sabit kodlanmış | Orta |
 | IK-04 | İK | Asgari ücret istisnası kümülatif tabanı yaklaşık hesaplanıyor (gerçek değil) | Orta |
 | IK-05 | İK | Çalışma Türü alanı katalog doğrulaması olmadan yazılabiliyor | Orta |
 | SIS-07 | Sistem | Muhasebeleşmemiş bir Alış Faturası — seed veri şüphesiyle kanıtlanamadı | Düşük |
 
-**Toplam: 12 açık bulgu** (5 Kritik, 2 Yüksek, 4 Orta, 1 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1: SAT-01/SAT-02/SIS-05; FAZ 2: STK-01/02/03/04/06/07; FAZ 3: FIN-01/FIN-02; **FAZ 4 TAMAMEN KAPANDI**: ALS-01/02/03/04/05/06; FAZ 5: SAT-03/MUH-01/MUH-02/MUH-04/MUH-05/SIS-06; ayrıca SAT-04/SAT-05 kapandı — bkz. ilgili bölümler. STK-05 ve MUH-03 (ikisi de ayrı, daha büyük alt-görev olarak ertelendi) açık kaldı; SIS-01 kullanıcı isteğiyle plan dışı. Kalan: IK-01→05 (FAZ 6) + SIS-02/03/04 (FAZ 7).)
+**Toplam: 11 açık bulgu** (5 Kritik, 2 Yüksek, 3 Orta, 1 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1: SAT-01/SAT-02/SIS-05; FAZ 2: STK-01/02/03/04/06/07; FAZ 3: FIN-01/FIN-02; **FAZ 4 TAMAMEN KAPANDI**: ALS-01/02/03/04/05/06; FAZ 5: SAT-03/MUH-01/MUH-02/MUH-04/MUH-05/SIS-06; ayrıca SAT-04/SAT-05 kapandı — bkz. ilgili bölümler. MUH-03 kapanış planı adım 1'de KAPANDI; STK-05 (ayrı, daha büyük alt-görev) açık; SIS-01 kullanıcı isteğiyle plan dışı. Kalan: IK-01→05 (FAZ 6) + SIS-02/03/04 (FAZ 7).)
 
 ---
 
@@ -192,9 +191,15 @@ Lot/seri takip 31 üründen 24'ünde tutarlı (7'sinde uyuşmazlık var, muhteme
 > `vat_rate_account_mappings` referans kontrolü eklendi (mevcut posting_rule_lines kontrolüyle
 > aynı desende).
 
-### MUH-03 [ORTA, AÇIK] — Stok "rol" hesapları (689.05 Fire, 679.02 Sayım Fazlası, 500.01 Açılış) tamamen sabit kodlanmış
-
-Bu üç hesap hiçbir ekrandan değiştirilemiyor, kod değişikliği gerekiyor — madde 239'daki "hesap bağlantısı eksikleri" denetiminin kapsamı dışında kalmış. Şu an hata üretmiyor (hesaplar mevcut) ama farklı hesap planı kullanan bir şirket için mimari kısıt. **Not:** araştırıldı — `ProductAccountRouter`/`VatRateAccountRouter` zincirini kullanmadan yeni bir `PostingComponentFactory` metodu + `ProductAccountMappingService.VALID_BASE_CODES` genişletmesi + **frontend** `ProductAccountMappingsPage.tsx` güncellemesi gerekiyor (backend-only bir çözüm hiçbir UI'dan erişilemezdi). Bu turda kapsam dışı bırakıldı, sonraki bir round'da ele alınacak.
+> **MUH-03 (KAPANDI, madde 242 kapanış planı adım 1)** — Muhasebe Hesap Tanımları Aşama 2a ile üç hesap
+> (500.01/679.02/689.05) zaten `AccountRole` rolüne dönüşmüş, Muhasebe > Kurulum > Muhasebe Hesap Tanımları
+> ekranından değiştirilebiliyordu (canlı doğrulandı). Doğrulama sırasında bulunup düzeltilenler: (1) rollere
+> taşınmış 19 ölü `*_ACCOUNT` sistem parametresi Kontrol Paneli'nden kaldırıldı (V235); (2) şirket 1'de 5 rol
+> (191.20/391.20/770.01/770.10) hesap planında OLMAYAN hesaplara bağlıydı ve motor bunu kontrol etmediğinden
+> Bordro/Kıdem/e-SMM/Yemek Çeki/Fire fişleri var olmayan hesaplara yazılabiliyordu - `AccountRoleService#require`
+> artık hesabın varlığını doğruluyor, V236 veriyi onardı, ekran sayacı "Hesap Yok" rolleri tanımlı saymıyor;
+> (3) taslak stok fişi düzenleme (PUT) her zaman 409 OPTIMISTIC_LOCK veriyordu (kalemler iki kez siliniyordu) -
+> düzeltildi.
 
 ### MUH-04 [DÜŞÜK, KAPANDI] — Geçersiz enum değeri gönderilince API hangi alanın hatalı olduğunu söylemiyor
 

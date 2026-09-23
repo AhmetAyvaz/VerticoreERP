@@ -6963,7 +6963,54 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
           (kod regresyonu değildi).
   - [ ] FAZ 6 — İK Bordro/Tazminat Motoru (IK-01→IK-05, sadece ileriye dönük)
   - [ ] FAZ 7 — RBAC Tam Kapsam Refactor (SIS-02, SIS-03, SIS-04)
-  - [ ] FAZ 8 — Risk Limiti Çift Sayım (SIS-06)
+  - [x] FAZ 8 — Risk Limiti Çift Sayım (SIS-06) — FAZ 5 içinde kapandı (bkz. yukarısı).
+  - **Kapanış planı (2026-09-23, kullanıcı onaylı sıra)** — her madde: kök neden → düzeltme → test +
+    tam suite → Chrome'da kullanıcı akışı → kullanıcı onayı → PROGRESS/test.md + commit → sonraki.
+    Kullanıcı kararları: RBAC **buton bazlı** (sayfa + buton izinleri, menü VE API aynı izne bakar);
+    eski `role_module_permissions` matrisi **tek sisteme birleştirilir** (7 hazır rolün bugünkü
+    yetkisi izin ağacına taşınır, mevcut kullanıcıların erişimi değişmez); kıdem/ihbar tabanı
+    **giydirilmiş brüt** (net→brüt bordro motoruyla + düzenli yemek/yol); konsinye için
+    **Muhasebe Hesap Tanımları'nda yeni roller** (tanımsızsa fiş onayı engellenir).
+    - [x] 1. MUH-03 doğrulama/kapatma — **KAPANDI**. 500.01/679.02/689.05 Aşama 2a'dan beri rol ve
+          Muhasebe Hesap Tanımları ekranından değiştirilebiliyor (canlı doğrulandı). Doğrulama sırasında
+          bulunup düzeltilen 3 gerçek sorun:
+          (a) Rollere taşınmış ama katalogda kalan 19 ölü `*_ACCOUNT` parametresi (INV_SCRAP_*, FIN_CEK/SENET_*,
+          FIN_ROUNDING_*, FX_PAYMENT_*, ASSET_DISPOSAL_*, MEAL_TICKET_*, ACCOUNTING_SALES_DISCOUNT_ACCOUNT)
+          Kontrol Paneli'nde "değiştirilebilir" görünüp hiçbir etki yapmıyordu - katalogdan + V235 ile DB'den
+          silindi (V227'nin kapsamadığı FX_PAYMENT_* değeri rolü tanımsız şirkette önce FX_GAIN/FX_LOSS rolüne taşınır).
+          (b) Şirket 1'de 5 rol (SMM/Yemek Çeki KDV 191.20, Fire KDV 391.20, Bordro 770.01, Kıdem 770.10) hesap
+          planında OLMAYAN hesaplara bağlıydı; `AccountRoleService#require` yalnızca rolün varlığına baktığından
+          bu fişler var olmayan hesaplara yazılabiliyordu (mizan/e-Defter tutarsızlığı; ekran "46/46 tanımlı"
+          diyordu). `require` artık hesabın hesap planında (silinmemiş) varlığını doğruluyor, net hata mesajıyla
+          engelliyor; `list`/`assign` silinmiş hesabı da "yok" sayıyor; ekran sayacı "Hesap Yok" rolleri tanımlı
+          saymıyor + ayrı uyarı. V236 veriyi onardı: KDV rolleri şirketin KENDİ KDV Hesap Bağlantısı'nın %20
+          hesabına (şirket 1: 191.01/391.01), bordro rolleri için 770.01/770.10 kardeş alt hesap yapısıyla hesap
+          planına eklendi (yalnızca hesabı eksik satırlara dokunur).
+          (c) Canlı UI testinde bulundu: taslak stok fişini düzenleme (PUT) HER ZAMAN 409 OPTIMISTIC_LOCK
+          veriyordu (madde 137'den beri) - kalemler önce toplu JPQL DELETE, sonra orphanRemoval ile iki kez
+          siliniyordu; düzenleme ekranındaki "Onayla & İşle" hep "Onaylanamadı"ya düşüyordu. Toplu silme
+          kaldırıldı (`StockVoucherItemRepository#deleteByVoucherId` silindi), regresyon testi eklendi
+          (düzeltme olmadan aynı hatayla kırıldığı doğrulandı).
+          Testler: `AccountRoleIntegrationTest` (yeni: hesap planında olmayan rol hesabı engellenir),
+          `Madde137StockVoucherTest` (yeni: taslak güncelle→onayla), rol-bağımlı 5 test 391.20/191.20 sabiti
+          yerine rolden okunan hesaba, 2 gölge test "aynı yapılandırma" ilkesine göre güncellendi. Tam suite A/B:
+          HEAD'de (değişiklik yokken, aynı DB kopyası `serp_base`) 42 hata; değişiklikle 32 - YENİ kırılan 0,
+          düzelen 10 (kalan 32 önceden var olan veri-kirliliği hatası: şirket 1 KDV bağlantısı 391.01 iken
+          391.20 bekleyen testler, eksik 120.02/600.05, kur verisi yok vb.).
+          Canlı (headless Chrome, QA kullanıcısı `qa.claude@local`): Hesap Tanımları ekranı "Hesap Yok" uyarısı
+          → V236 sonrası 46/46 kullanılabilir; Kontrol Paneli'nin 4 sekmesinde silinen parametrelerin hiçbiri yok,
+          canlı olanlar yerinde; taslak fire fişi ekranda düzenlenip "Onayla & İşle" → "Onaylandı" bildirimi,
+          yevmiye 689.05 B 300 / 153.01 A 300 / 689.05 B 60 / 391.01 A 60 (dengeli, var olan hesaplar).
+    - [ ] 2. SIS-01 yeni şirket admin davet linki
+    - [ ] 3. SIS-04 özel rolde sessiz SATIS_PERSONELI düşüşü
+    - [ ] 4. SIS-02/SIS-03 buton bazlı tek RBAC sistemi
+    - [ ] 5. IK-05 Çalışma Türü katalog doğrulaması
+    - [ ] 6. IK-02 eksik gün matrah orantılama
+    - [ ] 7. IK-01 kıdem/ihbar giydirilmiş brüt
+    - [ ] 8. IK-03 ihbar/izin GV kümülatif matrah
+    - [ ] 9. IK-04 asgari ücret istisnası gerçek kümülatif taban
+    - [ ] 10. STK-05 konsinye nazım hesap rolleri
+    - [ ] 11. Temizlik: SIS-07 tekrar kontrol, madde 148/159 kalan alt maddeler
 - [x] **Müşteri/Tedarikçi Grup No + seed grup temizliği** — V17/V20'nin her yeni kurulumda geri getirdiği
       8 örnek grup (KURUMSAL/BIREYSEL/BAYI/PERAKENDE, YERLI URETICI/ITHALATCI/DAGITICI/HIZMET SAGLAYICI)
       V216 ile soft-delete edildi (müşteri/tedarikçi/kampanya bağlantıları boşaltıldı). `party_groups.group_no`

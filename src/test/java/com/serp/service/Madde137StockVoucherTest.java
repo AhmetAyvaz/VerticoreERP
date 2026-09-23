@@ -35,6 +35,7 @@ class Madde137StockVoucherTest {
     private static final Long USER = 1L;
 
     @Autowired StockVoucherService voucherService;
+    @Autowired AccountRoleService accountRoleService;
     @Autowired ProductRepository productRepository;
     @Autowired WarehouseRepository warehouseRepository;
     @Autowired JournalEntryRepository journalEntryRepository;
@@ -96,6 +97,39 @@ class Madde137StockVoucherTest {
         assertThat(stockOf(p.getId())).isEqualByComparingTo("100");
     }
 
+    /** Taslak düzenleme (PUT) regresyonu: eskiden kalemler önce toplu JPQL DELETE ile, sonra orphanRemoval ile
+     * İKİ KEZ silinmeye çalışılıyor, "Row was updated or deleted by another transaction" (409 OPTIMISTIC_LOCK)
+     * dönüyordu - hiçbir taslak stok fişi düzenlenemiyor, "Onayla & İşle" düzenleme ekranında hep başarısızdı. */
+    @Test
+    void draft_update_replacesItems_thenApproveUsesNewItems() {
+        Product p1 = product(new BigDecimal("100"));
+        Product p2 = product(new BigDecimal("50"));
+        Warehouse w = warehouse();
+        StockVoucher draft = new StockVoucher();
+        draft.setVoucherType(StockVoucherType.SCRAP);
+        draft.setDirection("OUT");
+        draft.setWarehouseId(w.getId());
+        draft.setReasonCode("FIRE");
+        StockVoucher v = voucherService.create(COMPANY, USER, draft, List.of(item(p1.getId(), "10")));
+
+        StockVoucher patch = new StockVoucher();
+        patch.setVoucherType(StockVoucherType.SCRAP);
+        patch.setDirection("OUT");
+        patch.setWarehouseId(w.getId());
+        patch.setReasonCode("BOZULMA");
+        StockVoucher updated = voucherService.update(COMPANY, v.getId(), patch,
+                List.of(item(p1.getId(), "3"), item(p2.getId(), "4")));
+
+        assertThat(updated.getReasonCode()).isEqualTo("BOZULMA");
+        assertThat(updated.getItems()).extracting(StockVoucherItem::getQuantity)
+                .usingElementComparator(BigDecimal::compareTo)
+                .containsExactlyInAnyOrder(new BigDecimal("3"), new BigDecimal("4"));
+
+        voucherService.approve(COMPANY, v.getId(), USER);
+        assertThat(stockOf(p1.getId())).isEqualByComparingTo("97");
+        assertThat(stockOf(p2.getId())).isEqualByComparingTo("46");
+    }
+
     @Test
     void scrap_approve_reducesStock_andPostsBalancedJournal_withVatAdjustment() {
         Product p = product(new BigDecimal("100"));
@@ -122,7 +156,7 @@ class Madde137StockVoucherTest {
         assertThat(debit).isEqualByComparingTo(credit).isEqualByComparingTo("120.00");
         assertThat(lines).anyMatch(l -> "689.05".equals(l.getAccountCode()) && l.getDebit().compareTo(new BigDecimal("100")) == 0);
         assertThat(lines).anyMatch(l -> "153.01".equals(l.getAccountCode()) && l.getCredit().compareTo(new BigDecimal("100")) == 0);
-        assertThat(lines).anyMatch(l -> "391.20".equals(l.getAccountCode()) && l.getCredit().compareTo(new BigDecimal("20")) == 0);
+        assertThat(lines).anyMatch(l -> accountRoleService.require(1L, com.serp.domain.accounting.AccountRole.STOCK_SCRAP_VAT_OFFSET).equals(l.getAccountCode()) && l.getCredit().compareTo(new BigDecimal("20")) == 0);
     }
 
     @Test
