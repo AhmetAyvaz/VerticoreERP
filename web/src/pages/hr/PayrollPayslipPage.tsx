@@ -45,7 +45,7 @@ export function PayrollPayslipPage() {
   const deductionItems = (l.items ?? []).filter((it) => it.itemType === 'DEDUCTION')
   const totalDeductions = (l.sgkEmployee ?? 0) + (l.unemploymentEmployee ?? 0) + incomeTaxNet + stampTaxNet
     + (l.besDeduction ?? 0) + (l.garnishmentDeduction ?? 0) + (l.privateInsuranceDeduction ?? 0)
-    + (l.advanceDeduction ?? 0) + (l.missingDayDeduction ?? 0)
+    + (l.advanceDeduction ?? 0)
     + deductionItems.reduce((sum, it) => sum + it.amount, 0)
 
   return (
@@ -118,6 +118,16 @@ export function PayrollPayslipPage() {
                 <tr style={{ fontWeight: 700, borderTop: '2px solid var(--glass-border)' }}>
                   <td>Toplam Brüt</td><td style={{ textAlign: 'right' }}>{formatMoney(l.grossSalary ?? 0)}</td>
                 </tr>
+                {(l.missingDays ?? 0) > 0 && (
+                  // test.md IK-02 - eksik gün ücrete (ve SGK/vergi matrahına) çalışılan gün oranında yansır;
+                  // ayrı bir kesinti DEĞİLDİR (eskiden hem matrah tam ay alınıp hem net'ten ayrıca düşülüyordu).
+                  <tr className="form-hint">
+                    <td>
+                      Çalışılan Gün: {l.workedDays ?? 30} / 30 (eksik gün: {l.missingDays}) - ücrete etkisi
+                    </td>
+                    <td style={{ textAlign: 'right' }}>-{formatMoney(l.missingDayDeduction ?? 0)}</td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -133,7 +143,6 @@ export function PayrollPayslipPage() {
                 {(l.garnishmentDeduction ?? 0) > 0 && <tr><td>İcra Kesintisi</td><td style={{ textAlign: 'right' }}>{formatMoney(l.garnishmentDeduction ?? 0)}</td></tr>}
                 {(l.privateInsuranceDeduction ?? 0) > 0 && <tr><td>Özel Sigorta Kesintisi</td><td style={{ textAlign: 'right' }}>{formatMoney(l.privateInsuranceDeduction ?? 0)}</td></tr>}
                 {(l.advanceDeduction ?? 0) > 0 && <tr><td>Avans Kesintisi</td><td style={{ textAlign: 'right' }}>{formatMoney(l.advanceDeduction ?? 0)}</td></tr>}
-                {(l.missingDayDeduction ?? 0) > 0 && <tr><td>Eksik Gün Kesintisi</td><td style={{ textAlign: 'right' }}>{formatMoney(l.missingDayDeduction ?? 0)}</td></tr>}
                 {deductionItems.map((it) => (
                   <tr key={it.id}><td>{it.itemDefinitionName}</td><td style={{ textAlign: 'right' }}>{formatMoney(it.amount)}</td></tr>
                 ))}

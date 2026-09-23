@@ -7100,7 +7100,22 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
           tahmin edilemez - kullanıcı düzenlerken seçer). Test: `EmployeeCatalogValidationTest` (3). Canlı: API ile katalog
           dışı değer → 409 + mesaj; eski değerli (BELIRSIZ_SURELI) kayıt ekranda açılıp değiştirilmeden kaydedildi
           ("Personel Kaydedildi"), Stajyer seçilip kaydedildi, listede ham kod yerine "Stajyer".
-    - [ ] 6. IK-02 eksik gün matrah orantılama
+    - [x] 6. IK-02 eksik gün matrah orantılama — **KAPANDI**. Kök neden: `LegalPayrollEngine.Params.workedDayRatio`
+          hiç kullanılmıyor, `PayrollService` hep 1 geçiyor; SGK/GV/DV TAM AY brüt üzerinden hesaplanıp ARDINDAN eksik
+          gün tutarı net'ten ayrıca düşülüyordu (mükerrer kesinti + SGK'ya fazla matrah/prim günü). Ayrıca puantaj
+          yokken onaylı ücretsiz izin/rapordan yalnızca kesinti TUTARI yazılıyor, eksik gün SAYISI satıra hiç
+          yazılmıyordu (çalışılan gün, yemek/yol yardımı ve SGK prim günü hep 30). Düzeltme (`recalculateLine`):
+          çalışılan gün = 30 − eksik gün; brüt sözleşmede brüt, NET sözleşmede anlaşılan net (sonra brüte çıkılır)
+          ÇALIŞILAN GÜN / 30 ile orantılanır; SGK tavanı (BES ve SGK teşviki dahil) ve asgari ücret istisnası da aynı
+          oranla (5510 prim günü, GVK); "önce çarp sonra 30'a böl" (oran yuvarlamasından kuruş sapması olmasın).
+          `missingDayDeduction` artık yalnız BİLGİ (eksik günün ücrete etkisi - brüt sözleşmede brüt, net sözleşmede
+          net), net'ten düşülmez; izin kaynaklı gün sayısı `missingDaysFromLeaves` ile satıra yazılır (30 ile sınırlı).
+          Eksik gün yoksa oran 1 - diğer tüm bordrolar birebir aynı. Bordro pusulası: "Eksik Gün Kesintisi" kesintilerden
+          çıkarıldı (toplam kesinti artık yalnız gerçek kesintiler), yerine kazançlarda "Çalışılan Gün N/30 (eksik gün M)
+          - ücrete etkisi −X" bilgi satırı. Test: `PayrollMissingDayR2Test` (brüt: gün sayısı yazılır, brüt/SGK/damga
+          orantılı, net = brüt − yasal kesintiler; net sözleşme: 3 eksik günde ödenen net = 45.000×27/30 ±0,05).
+          Canlı: brüt 60.000 personel + onaylı 3 gün ücretsiz izin → ekrandan Mart 2027 dönemi oluşturuldu: brüt
+          54.000, SGK işçi 7.560, net 41.766,91 (= 54.000 − 12.233,09 toplam kesinti), pusulada bilgi satırı doğru.
     - [ ] 7. IK-01 kıdem/ihbar giydirilmiş brüt
     - [ ] 8. IK-03 ihbar/izin GV kümülatif matrah
     - [ ] 9. IK-04 asgari ücret istisnası gerçek kümülatif taban

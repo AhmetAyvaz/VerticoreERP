@@ -13,13 +13,12 @@
 | # | Modül | Bulgu | Önem |
 |---|---|---|---|
 | IK-01 | İK | Kıdem/İhbar Tazminatı, net sözleşmeli personelde net maaşı brüt gibi kullanıyor (~%20 eksik) | **Kritik** |
-| IK-02 | İK | "Eksik gün" SGK/vergi matrahını küçültmüyor, mükerrer kesinti yapılıyor | **Kritik** |
 | IK-03 | İK | İhbar/izin ücretinin gelir vergisi, personelin yıllık kümülatif matrahından bağımsız hesaplanıyor | Yüksek |
 | STK-05 | Stok/Depo | Konsinye fişlerdeki maliyet alanı hiçbir muhasebe etkisi olmayan "süs" | Orta |
 | IK-04 | İK | Asgari ücret istisnası kümülatif tabanı yaklaşık hesaplanıyor (gerçek değil) | Orta |
 | SIS-07 | Sistem | Muhasebeleşmemiş bir Alış Faturası — seed veri şüphesiyle kanıtlanamadı | Düşük |
 
-**Toplam: 6 açık bulgu** (2 Kritik, 1 Yüksek, 2 Orta, 1 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1: SAT-01/SAT-02/SIS-05; FAZ 2: STK-01/02/03/04/06/07; FAZ 3: FIN-01/FIN-02; **FAZ 4 TAMAMEN KAPANDI**: ALS-01/02/03/04/05/06; FAZ 5: SAT-03/MUH-01/MUH-02/MUH-04/MUH-05/SIS-06; ayrıca SAT-04/SAT-05 kapandı — bkz. ilgili bölümler. MUH-03 kapanış planı adım 1'de KAPANDI; STK-05 (ayrı, daha büyük alt-görev) açık; SIS-01 kapanış planı adım 2'de KAPANDI. Kalan: IK-01→05 (FAZ 6) + SIS-02/03/04 (FAZ 7).)
+**Toplam: 5 açık bulgu** (1 Kritik, 1 Yüksek, 2 Orta, 1 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1: SAT-01/SAT-02/SIS-05; FAZ 2: STK-01/02/03/04/06/07; FAZ 3: FIN-01/FIN-02; **FAZ 4 TAMAMEN KAPANDI**: ALS-01/02/03/04/05/06; FAZ 5: SAT-03/MUH-01/MUH-02/MUH-04/MUH-05/SIS-06; ayrıca SAT-04/SAT-05 kapandı — bkz. ilgili bölümler. MUH-03 kapanış planı adım 1'de KAPANDI; STK-05 (ayrı, daha büyük alt-görev) açık; SIS-01 kapanış planı adım 2'de KAPANDI. Kalan: IK-01→05 (FAZ 6) + SIS-02/03/04 (FAZ 7).)
 
 ---
 
@@ -250,9 +249,12 @@ Küçük bir gözlem: eski/legacy bir POS ödeme alanı yanlış davranabilir am
 
 **Etki:** Şirketi işçi alacağı davasına (kıdem/ihbar farkı) açık bırakan, parasal olarak ciddi bir hata.
 
-### IK-02 [KRİTİK] — "Eksik gün" (ücretsiz izin/rapor) SGK/vergi matrahını hiç küçültmüyor, mükerrer kesinti yapılıyor
-
-Personel 1 gün eksik çalışsa bile SGK primi ve gelir vergisi TAM AY üzerinden kesiliyor (matrah küçülmüyor — motorun kendi "eksik gün oranı" parametresi kodda var ama her zaman sabit "1" gönderiliyor), SONRA ayrıca net'ten bir günlük ücret daha düşülüyor. Personel iki kez "cezalandırılmış" oluyor, ayrıca SGK'ya bildirilen prim günü/matrahı gerçekte olması gerekenden yüksek — resmi bildirim hatası.
+> **IK-02 (KAPANDI, madde 242 kapanış planı adım 6)** — `PayrollService#recalculateLine`: ücret (brüt sözleşmede brüt,
+> net sözleşmede hedef net), SGK tavanı ve asgari ücret istisnası ÇALIŞILAN GÜN / 30 oranında; eksik gün tutarı net'ten
+> ayrıca düşülmez (yalnız bilgi). Puantaj yokken onaylı ücretsiz izin/rapor günleri artık `missingDays`'e de yazılıyor
+> (eskiden yalnız tutar yazılıp gün sayısı 0 kalıyordu → çalışılan gün/SGK prim günü hep 30). Canlı: brüt 60.000,
+> 3 gün ücretsiz izin → brüt 54.000, SGK 7.560, net = brüt − yasal kesintiler (41.766,91); pusulada "Çalışılan Gün 27/30 -
+> ücrete etkisi −6.000" bilgi satırı, kesintilerde mükerrer satır yok.
 
 ### IK-03 [YÜKSEK] — İhbar/izin ücretinin gelir vergisi, personelin yıllık kümülatif matrahından bağımsız, sıfırdan hesaplanıyor
 

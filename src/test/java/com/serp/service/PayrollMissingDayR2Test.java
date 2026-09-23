@@ -73,5 +73,65 @@ class PayrollMissingDayR2Test {
         // 2000'in tam katı (gün × günlük ücret)
         assertThat(line.getMissingDayDeduction().remainder(new BigDecimal("2000.00")))
                 .isEqualByComparingTo("0.00");
+
+        // test.md IK-02 - eksik gün SAYISI satıra yazılır ve ücret/SGK/vergi ÇALIŞILAN GÜN üzerinden hesaplanır.
+        BigDecimal missing = line.getMissingDays();
+        assertThat(missing).isGreaterThan(BigDecimal.ZERO);
+        assertThat(line.getWorkedDays()).isEqualByComparingTo(new BigDecimal("30").subtract(missing));
+        BigDecimal proratedGross = new BigDecimal("60000.00").subtract(line.getMissingDayDeduction());
+        assertThat(line.getGrossSalary()).isEqualByComparingTo(proratedGross);
+        assertThat(line.getSgkEmployee()).isEqualByComparingTo(pct(proratedGross, "14"));
+        assertThat(line.getStampTax()).isEqualByComparingTo(pct(proratedGross, "0.759"));
+        // Net = brüt - yasal kesintiler; eksik gün tutarı net'ten AYRICA düşülmez (eskiden mükerrer kesiliyordu).
+        BigDecimal expectedNet = line.getGrossSalary()
+                .subtract(line.getSgkEmployee()).subtract(line.getUnemploymentEmployee())
+                .subtract(line.getIncomeTax().subtract(line.getMinwageIncomeTaxExemption()).max(BigDecimal.ZERO))
+                .subtract(line.getStampTax().subtract(line.getMinwageStampTaxExemption()).max(BigDecimal.ZERO));
+        assertThat(line.getNetPayable()).isEqualByComparingTo(expectedNet);
+    }
+
+    /** test.md IK-02 - NET sözleşmede anlaşılan net çalışılan gün oranında ödenir (ondan brüte çıkılır). */
+    @Test
+    void netEmployee_unpaidLeave_paysNetForWorkedDays_withoutDoubleDeduction() {
+        int y = 2039;
+        int m = 4;
+        Employee e = new Employee();
+        e.setCompanyId(COMPANY);
+        e.setEmployeeNo("R2N-" + (System.nanoTime() % 1_000_000));
+        e.setFullName("R2 Net Eksik Gün " + System.nanoTime());
+        e.setEmploymentType("TAM_ZAMANLI");
+        e.setSalaryType("NET");
+        e.setBaseNetSalary(new BigDecimal("45000.00"));
+        e.setBesStatus("HARIC");
+        e.setStatus(EmployeeStatus.ACTIVE);
+        e.setHireDate(LocalDate.of(2030, 1, 1));
+        e = employeeRepository.save(e);
+
+        LeaveRequest lr = new LeaveRequest();
+        lr.setCompanyId(COMPANY);
+        lr.setEmployeeId(e.getId());
+        lr.setLeaveType("UCRETSIZ");
+        lr.setStartDate(LocalDate.of(y, m, 14));
+        lr.setEndDate(LocalDate.of(y, m, 16));
+        lr.setTotalDays(new BigDecimal("3"));
+        lr.setNetDays(new BigDecimal("3"));
+        lr.setStatus(LeaveStatus.ONAYLANDI);
+        leaveRequestRepository.save(lr);
+
+        Long empId = e.getId();
+        PayrollPeriod period = payrollService.generatePeriod(COMPANY, y, m);
+        PayrollLine line = payrollLineRepository.findByPayrollPeriodId(period.getId()).stream()
+                .filter(l -> empId.equals(l.getEmployeeId())).findFirst().orElseThrow();
+
+        BigDecimal worked = line.getWorkedDays();
+        assertThat(line.getMissingDays()).isGreaterThan(BigDecimal.ZERO);
+        BigDecimal expectedNet = new BigDecimal("45000.00").multiply(worked)
+                .divide(new BigDecimal("30"), 2, java.math.RoundingMode.HALF_UP);
+        assertThat(line.getNetPayable().subtract(expectedNet).abs()).isLessThanOrEqualTo(new BigDecimal("0.05"));
+        assertThat(line.getMissingDayDeduction()).isEqualByComparingTo(new BigDecimal("45000.00").subtract(expectedNet));
+    }
+
+    private static BigDecimal pct(BigDecimal amount, String rate) {
+        return amount.multiply(new BigDecimal(rate)).divide(new BigDecimal("100"), 2, java.math.RoundingMode.HALF_UP);
     }
 }

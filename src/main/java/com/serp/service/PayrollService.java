@@ -170,14 +170,10 @@ public class PayrollService {
                 line.setMissingDayReasonCode(att.missingReasonCode());
                 line.setOvertime50Hours(att.ot50Hours());
                 line.setOvertime100Hours(att.ot100Hours());
-                // bkz. test.md 2. tur BUG-R2-006 - GROSS maaşlı personelde baseNetSalary=0
-                // olduğundan eksik gün kesintisi SIFIR çıkıyordu (izinli günler tam ücretli).
-                BigDecimal monthlyRef = nz(employee.getBaseNetSalary()).signum() > 0
-                        ? nz(employee.getBaseNetSalary()) : nz(employee.getGrossSalary());
-                BigDecimal daily = monthlyRef.divide(BigDecimal.valueOf(30), 4, RoundingMode.HALF_UP);
-                line.setMissingDayDeduction(daily.multiply(att.missingDays()).setScale(2, RoundingMode.HALF_UP));
             } else {
-                line.setMissingDayDeduction(missingDayDeduction(employee, periodStart, periodEnd));
+                // test.md IK-02 - puantaj yoksa onaylı ücretsiz izin/rapor günleri. Eskiden yalnızca bir kesinti
+                // TUTARI yazılıyor, eksik gün SAYISI satıra hiç yazılmıyordu (çalışılan gün/SGK prim günü hep 30).
+                line.setMissingDays(missingDaysFromLeaves(employee, periodStart, periodEnd));
             }
             recalculateLine(companyId, line, employee, period);
             payrollLineRepository.save(line);
@@ -301,11 +297,23 @@ public class PayrollService {
         if (monthlyWorkHours.signum() <= 0) {
             monthlyWorkHours = new BigDecimal("225");
         }
-        BigDecimal baseGross = "GROSS".equalsIgnoreCase(employee.getSalaryType())
+        BigDecimal fullMonthGross = "GROSS".equalsIgnoreCase(employee.getSalaryType())
                 ? nz(employee.getGrossSalary()) : BigDecimal.ZERO; // NET ise gross-up ile bulunur
-        BigDecimal targetNet = nz(employee.getBaseNetSalary());
-        BigDecimal refMonthlyGross = baseGross.signum() > 0 ? baseGross
-                : targetNet.multiply(new BigDecimal("1.55")); // gross-up öncesi kaba tahmin (yalnızca mesai saatlik ücreti için)
+        BigDecimal fullMonthNet = nz(employee.getBaseNetSalary());
+        // test.md IK-02 - eksik gün (ücretsiz izin/rapor/devamsızlık): ücret, SGK tavanı ve asgari ücret istisnası
+        // ÇALIŞILAN GÜN oranında hesaplanır (5510 s.K. prim günü, GVK). NET sözleşmede anlaşılan net gün oranında
+        // ödenir ve ondan brüte çıkılır. Eskiden SGK/GV tam ay üzerinden kesilip eksik gün tutarı ayrıca net'ten
+        // düşülüyordu (mükerrer kesinti + SGK'ya fazla matrah). Eksik gün yoksa oran 1 - sonuç değişmez.
+        BigDecimal dayRatio = workedDayCount.divide(new BigDecimal("30"), 6, RoundingMode.HALF_UP);
+        // Önce çarp sonra böl (oranı yuvarlayıp çarpmak 28/30 gibi oranlarda kuruş sapması üretir).
+        BigDecimal effectiveSgkCeiling = prorate(sgkCeiling, workedDayCount);
+        BigDecimal baseGross = prorate(fullMonthGross, workedDayCount);
+        BigDecimal targetNet = prorate(fullMonthNet, workedDayCount);
+        // Bilgi amaçlı: eksik günün ücrete etkisi (brüt sözleşmede brüt, net sözleşmede net) - net'ten AYRICA düşülmez.
+        line.setMissingDayDeduction("GROSS".equalsIgnoreCase(employee.getSalaryType())
+                ? fullMonthGross.subtract(baseGross) : fullMonthNet.subtract(targetNet));
+        BigDecimal refMonthlyGross = fullMonthGross.signum() > 0 ? fullMonthGross
+                : fullMonthNet.multiply(new BigDecimal("1.55")); // gross-up öncesi kaba tahmin (yalnızca mesai saatlik ücreti için)
         BigDecimal hourly = refMonthlyGross.divide(monthlyWorkHours, 4, RoundingMode.HALF_UP);
         BigDecimal ot50 = hourly.multiply(nz(line.getOvertime50Hours())).multiply(new BigDecimal("1.5"));
         BigDecimal ot100 = hourly.multiply(nz(line.getOvertime100Hours())).multiply(new BigDecimal("2.0"));
@@ -318,15 +326,16 @@ public class PayrollService {
                 .add(mealTaxable).add(transportTaxable).add(itemsTaxable);
 
         LegalPayrollEngine.Params p = new LegalPayrollEngine.Params(
-                sgkCeiling, sgkEmployeeRate, unempEmployeeRate, sgkEmployerRate, unempEmployerRate,
-                stampTaxRate, brackets, minWageGross, cumBaseBefore, cumMwBaseBefore,
-                disability, besRate, BigDecimal.ONE);
+                effectiveSgkCeiling,
+                sgkEmployeeRate, unempEmployeeRate, sgkEmployerRate, unempEmployerRate,
+                stampTaxRate, brackets, prorate(minWageGross, workedDayCount),
+                cumBaseBefore, cumMwBaseBefore, disability, besRate, dayRatio);
 
         LegalPayrollEngine.Breakdown b = "GROSS".equalsIgnoreCase(employee.getSalaryType())
                 ? LegalPayrollEngine.computeFromGross(baseGross, overtimeAmount, bonus, p)
                 : LegalPayrollEngine.grossUp(targetNet, overtimeAmount, bonus, p);
 
-        BigDecimal besDeduction = pct(minWithCeiling(b.gross(), sgkCeiling), besRate);
+        BigDecimal besDeduction = pct(minWithCeiling(b.gross(), effectiveSgkCeiling), besRate);
         line.setGrossSalary(b.gross());
         line.setSgkEmployee(b.sgkEmployee());
         line.setUnemploymentEmployee(b.unemploymentEmployee());
@@ -362,7 +371,7 @@ public class PayrollService {
         if (incentiveCode != null && !incentiveCode.isBlank()) {
             BigDecimal incentiveRate = param(companyId, at, "HR_SGK_INCENTIVE_" + incentiveCode.trim() + "_RATE",
                     paramStr(companyId, at, "HR_SGK_INCENTIVE_DEFAULT_RATE", "5"));
-            BigDecimal sgkBaseForIncentive = minWithCeiling(b.gross(), sgkCeiling);
+            BigDecimal sgkBaseForIncentive = minWithCeiling(b.gross(), effectiveSgkCeiling);
             sgkIncentive = pct(sgkBaseForIncentive, incentiveRate)
                     .min(b.sgkEmployer().add(b.unemploymentEmployer()));
         }
@@ -382,7 +391,6 @@ public class PayrollService {
                 .subtract(incomeTaxNet).subtract(stampTaxNet)
                 .subtract(besDeduction).subtract(garnishment).subtract(privateIns)
                 .subtract(nz(line.getAdvanceDeduction()))
-                .subtract(nz(line.getMissingDayDeduction()))
                 // bkz. PROGRESS madde 237 FAZ 3 - genelleştirilmiş DEDUCTION kalemleri Avans İLE
                 // AYNI muameleyi görür: net'ten düşer ama işveren maliyetinin (taxBucket) DIŞINDA
                 // kalır (zaten ödenmiş/borç sayılmayan bir kesinti varsayılır).
@@ -526,25 +534,23 @@ public class PayrollService {
         return nz(amount).multiply(nz(rate)).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
     }
 
-    private BigDecimal missingDayDeduction(Employee employee, LocalDate periodStart, LocalDate periodEnd) {
+    /** Aylık tutarın çalışılan güne düşen kısmı (30 gün esası). */
+    private static BigDecimal prorate(BigDecimal monthly, BigDecimal workedDays) {
+        return nz(monthly).multiply(workedDays).divide(new BigDecimal("30"), 2, RoundingMode.HALF_UP);
+    }
+
+    /** Dönemle kesişen onaylı ücretsiz izin / rapor günleri (HR_UNPAID_LEAVE_TYPES). */
+    private BigDecimal missingDaysFromLeaves(Employee employee, LocalDate periodStart, LocalDate periodEnd) {
         List<LeaveRequest> overlapping = leaveRequestRepository.findOverlapping(employee.getId(), LeaveStatus.ONAYLANDI, periodStart, periodEnd);
         java.util.Set<String> unpaidTypes = java.util.Arrays.stream(
                         systemParameterService.getString(employee.getCompanyId(), "HR_UNPAID_LEAVE_TYPES",
                                 "UCRETSIZ,HASTALIK_RAPORU").split(","))
                 .map(String::trim).filter(s -> !s.isEmpty()).collect(java.util.stream.Collectors.toSet());
-        BigDecimal missingDays = overlapping.stream()
+        return overlapping.stream()
                 .filter(lr -> lr.getLeaveType() != null && unpaidTypes.contains(lr.getLeaveType()))
                 .map(lr -> clampToPeriod(lr, periodStart, periodEnd))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        // bkz. test.md 2. tur BUG-R2-006 - eskiden yalnızca baseNetSalary bakılıyordu; GROSS
-        // maaşlı personelde (baseNetSalary=0) ücretsiz izin/rapor günleri hiç kesilmiyordu.
-        BigDecimal monthlyRef = nz(employee.getBaseNetSalary()).signum() > 0
-                ? nz(employee.getBaseNetSalary()) : nz(employee.getGrossSalary());
-        if (missingDays.signum() == 0 || monthlyRef.signum() == 0) {
-            return BigDecimal.ZERO;
-        }
-        BigDecimal dailyRate = monthlyRef.divide(BigDecimal.valueOf(30), 4, RoundingMode.HALF_UP);
-        return dailyRate.multiply(missingDays).setScale(2, RoundingMode.HALF_UP);
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .min(new BigDecimal("30"));
     }
 
     private BigDecimal clampToPeriod(LeaveRequest lr, LocalDate periodStart, LocalDate periodEnd) {
