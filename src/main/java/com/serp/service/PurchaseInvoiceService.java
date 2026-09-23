@@ -88,6 +88,7 @@ public class PurchaseInvoiceService {
     private final WarehouseLocationService warehouseLocationService;
     private final com.serp.repository.ConsignmentBalanceRepository consignmentBalanceRepository;
     private final ConsignmentMemoService consignmentMemoService;
+    private final StockCostService stockCostService;
 
     public PurchaseInvoiceService(
             PurchaseInvoiceRepository purchaseInvoiceRepository,
@@ -112,8 +113,9 @@ public class PurchaseInvoiceService {
             com.serp.service.wms.WmsStagingGateService wmsStagingGateService,
             WarehouseLocationService warehouseLocationService,
             com.serp.repository.ConsignmentBalanceRepository consignmentBalanceRepository,
-            ConsignmentMemoService consignmentMemoService) {
+            ConsignmentMemoService consignmentMemoService, StockCostService stockCostService) {
         this.consignmentMemoService = consignmentMemoService;
+        this.stockCostService = stockCostService;
         this.wmsStagingGateService = wmsStagingGateService;
         this.warehouseLocationService = warehouseLocationService;
         this.consignmentBalanceRepository = consignmentBalanceRepository;
@@ -808,6 +810,30 @@ public class PurchaseInvoiceService {
         balance.setQtyOnHand(available.subtract(need));
         balance.setUpdatedAt(LocalDateTime.now());
         consignmentBalanceRepository.save(balance);
+        capitalizeConsignmentCost(invoice, item, product, need);
+    }
+
+    /** test.md STK-08 - emanet mal girişte maliyetimize girmemişti (StockMovementService#recordInCostNeutral); mülkiyet
+     * Konsinye Al faturasıyla devrolunca, malın HÂLÂ STOKTA olan kısmı fatura birim maliyetiyle (TRY, ana birim) maliyet
+     * motoruna alınır (hareketli ortalama / FIFO katmanı; miktar zaten stoktaydı, değişmez). Önceden satılmış kısım
+     * için satış anındaki maliyet geri düzeltilmez. Fatura iptalinde normal alış iptaliyle aynı ilke: ortalama geri
+     * hesaplanmaz. */
+    private void capitalizeConsignmentCost(PurchaseInvoice invoice, PurchaseInvoiceItem item, Product product, BigDecimal baseQty) {
+        if (product == null || baseQty.signum() <= 0) {
+            return;
+        }
+        BigDecimal onHand = nz(product.getCurrentStock()).max(BigDecimal.ZERO);
+        BigDecimal portion = baseQty.min(onHand);
+        if (portion.signum() <= 0) {
+            return;
+        }
+        BigDecimal lineNetTry = lineUnitCostInTry(invoice, item).multiply(nz(item.getQuantity()));
+        BigDecimal baseUnitCost = lineNetTry.divide(baseQty, 4, java.math.RoundingMode.HALF_UP);
+        if (baseUnitCost.signum() <= 0) {
+            return;
+        }
+        stockCostService.recordInbound(invoice.getCompanyId(), item.getProductId(), invoice.getWarehouseId(), null,
+                portion, baseUnitCost, onHand.subtract(portion));
     }
 
     /** bkz. {@link #settleConsignmentItem} - simetriği: fatura iptal edilince kapatılan miktar

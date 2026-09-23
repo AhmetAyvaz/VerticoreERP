@@ -24,4 +24,10 @@ public interface PayrollLineRepository extends JpaRepository<PayrollLine, Long> 
             + "AND l.employeeId = :employeeId AND p.periodYear = :year AND p.periodMonth < :month")
     List<Object[]> findPriorLineMonthsInYear(
             @Param("employeeId") Long employeeId, @Param("year") int year, @Param("month") int month);
+
+    /** test.md IK-06 - personelin belirli bir aydaki bordro satırları (izin ücretine kalan SGK tavanı için). */
+    @Query("SELECT l FROM PayrollLine l, PayrollPeriod p WHERE l.payrollPeriodId = p.id "
+            + "AND l.employeeId = :employeeId AND p.periodYear = :year AND p.periodMonth = :month")
+    List<PayrollLine> findLinesInMonth(
+            @Param("employeeId") Long employeeId, @Param("year") int year, @Param("month") int month);
 }

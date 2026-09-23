@@ -172,7 +172,7 @@ export function SeverancePage() {
                   <tr>
                     <th>Kalem</th>
                     <th style={{ textAlign: 'right' }}>Brut</th>
-                    <th style={{ textAlign: 'right' }}>Vergi (Gelir+Damga)</th>
+                    <th style={{ textAlign: 'right' }}>Kesinti (SGK+Gelir+Damga)</th>
                     <th style={{ textAlign: 'right' }}>Net</th>
                   </tr>
                 </thead>
@@ -189,6 +189,18 @@ export function SeverancePage() {
                     result.unusedLeaveGross,
                     (result.unusedLeaveGross ?? 0) - (result.unusedLeaveNet ?? 0),
                     result.unusedLeaveNet,
+                  )}
+                  {/* test.md IK-06 - izin ücreti SGK primine tabi (5510 m.80): kesinti kırılımı. */}
+                  {result.unusedLeaveSgkEmployee != null && (result.unusedLeaveGross ?? 0) > 0 && (
+                    <tr>
+                      <td colSpan={4} className="form-hint" style={{ fontSize: '0.8rem' }}>
+                        İzin kesintisi: SGK işçi {formatMoney(result.unusedLeaveSgkEmployee ?? 0)} + işsizlik işçi{' '}
+                        {formatMoney(result.unusedLeaveUnemploymentEmployee ?? 0)} + gelir vergisi{' '}
+                        {formatMoney(result.unusedLeaveIncomeTax ?? 0)} + damga {formatMoney(result.unusedLeaveStampTax ?? 0)} TL
+                        {' '}· işveren SGK+işsizlik payı (gider){' '}
+                        {formatMoney((result.unusedLeaveSgkEmployer ?? 0) + (result.unusedLeaveUnemploymentEmployer ?? 0))} TL
+                      </td>
+                    </tr>
                   )}
                   <tr>
                     <td>

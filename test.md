@@ -12,10 +12,8 @@
 
 | # | Modül | Bulgu | Önem |
 |---|---|---|---|
-| STK-08 | Stok/Depo | Konsinye GİRİŞ (tedarikçinin emanet malı) bizim hareketli ortalama maliyetimize giriyor | Orta |
-| IK-06 | İK | Kullanılmayan yıllık izin ücretinden SGK primi kesilmiyor | Orta |
 
-**Toplam: 2 açık bulgu** (madde 242 kapanış planı sırasında bulunan YENİ bulgular - 37 bulguluk ilk raporun tamamı kapandı) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1: SAT-01/SAT-02/SIS-05; FAZ 2: STK-01/02/03/04/06/07; FAZ 3: FIN-01/FIN-02; **FAZ 4 TAMAMEN KAPANDI**: ALS-01/02/03/04/05/06; FAZ 5: SAT-03/MUH-01/MUH-02/MUH-04/MUH-05/SIS-06; ayrıca SAT-04/SAT-05 kapandı — bkz. ilgili bölümler. MUH-03 kapanış planı adım 1'de KAPANDI; STK-05 kapanış planı adım 10'da KAPANDI; SIS-01 kapanış planı adım 2'de KAPANDI. IK-01→05 (FAZ 6) ve SIS-02/03/04 (FAZ 7) kapanış planında KAPANDI.)
+**Toplam: 0 açık bulgu** (37 bulguluk ilk rapor + kapanış planında bulunan STK-08/IK-06 kapandı) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1: SAT-01/SAT-02/SIS-05; FAZ 2: STK-01/02/03/04/06/07; FAZ 3: FIN-01/FIN-02; **FAZ 4 TAMAMEN KAPANDI**: ALS-01/02/03/04/05/06; FAZ 5: SAT-03/MUH-01/MUH-02/MUH-04/MUH-05/SIS-06; ayrıca SAT-04/SAT-05 kapandı — bkz. ilgili bölümler. MUH-03 kapanış planı adım 1'de KAPANDI; STK-05 kapanış planı adım 10'da KAPANDI; SIS-01 kapanış planı adım 2'de KAPANDI. IK-01→05 (FAZ 6) ve SIS-02/03/04 (FAZ 7) kapanış planında KAPANDI.)
 
 ---
 
@@ -316,18 +314,11 @@ Brütten-nete temel motor (SGK/GV/damga/istisna/net — tek tek elle hesaplanıp
 > **SIS-07 (KAPANDI, madde 242 kapanış planı adım 11)** — Yeniden kontrol: GİB onaylı (iptal edilmemiş) alış faturası
 > ya da onaylı satış faturası içinde onay yevmiyesi olmayan kayıt kalmadı (0) - uygulama hatası olarak tekrar etmiyor.
 
-### STK-08 [ORTA, YENİ] — Konsinye giriş maliyeti hareketli ortalamaya giriyor
+> **STK-08 (KAPANDI)** — Konsinye GİRİŞ (emanet mal) artık yalnız miktar olarak girer; hareketli ortalama / son maliyet
+> / FIFO katmanı değişmez. Mülkiyet devrinde (Konsinye Al) malın hâlâ stokta olan kısmı fatura maliyetiyle maliyete alınır.
 
-STK-05 canlı testinde bulundu: `StockVoucherService` CONSIGNMENT/IN (tedarikçinin mülkiyetindeki emanet mal) için
-`applyIn` çağırıyor; bu, ürünün hareketli ortalama maliyetini ve maliyet katmanlarını güncelliyor. 100 TL ortalamalı
-üründe 80 TL'lik 4 adet emanet giriş, ortalamayı 95,79'a düşürdü - sonraki satışların STMM'si ve konsinye çıkışların
-nazım değeri bizim olmayan malın maliyetinden etkileniyor. Mülkiyet devri (Konsinye Al faturası) anına kadar emanet
-mal maliyete girmemeli.
-
-### IK-06 [ORTA, YENİ] — Kullanılmayan izin ücretinden SGK kesilmiyor
-
-IK-01/03 sırasında bulundu: kullanılmayan yıllık izin ücreti SGK primine tabidir (5510 m.80) ama tazminat hesabı izin
-ücretinden SGK işçi/işsizlik payı kesmiyor; yalnız gelir/damga vergisi hesaplanıyor.
+> **IK-06 (KAPANDI)** — Kullanılmayan izin ücretinden SGK + işsizlik işçi payı kesilir (çıkış ayı bordrosunun kullandığı
+> SGK tavanı düşülerek), GV matrahı bu paylar düşülmüş tutardır; işveren payı gider + Ödenecek SGK olarak yevmiyeye yazılır.
 
 ### Bilgi notu (yeni değil, zaten bilinen bir açık) — Çoklu Şirket izolasyonu RLS olmadan, tamamen uygulama kodu filtrelemesine dayanıyor
 

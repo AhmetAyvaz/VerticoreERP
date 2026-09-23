@@ -2294,6 +2294,13 @@ export interface SeveranceCalc {
   unusedLeaveDays?: number
   unusedLeaveGross?: number
   unusedLeaveNet?: number
+  /** test.md IK-06 - izin ücreti SGK primine tabi: kesinti kırılımı (eski kayıtlarda boş). */
+  unusedLeaveSgkEmployee?: number
+  unusedLeaveUnemploymentEmployee?: number
+  unusedLeaveIncomeTax?: number
+  unusedLeaveStampTax?: number
+  unusedLeaveSgkEmployer?: number
+  unusedLeaveUnemploymentEmployer?: number
   totalNet?: number
   status?: 'DRAFT' | 'POSTED'
   postedJournalEntryId?: number

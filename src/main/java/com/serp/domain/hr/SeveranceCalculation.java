@@ -106,6 +106,25 @@ public class SeveranceCalculation {
     @Column(name = "unused_leave_net", precision = 18, scale = 2, nullable = false)
     private BigDecimal unusedLeaveNet = BigDecimal.ZERO;
 
+    // test.md IK-06 - izin ücretinin kesinti kırılımı (SGK primine tabi, 5510 m.80). NULL = düzeltme öncesi kayıt.
+    @Column(name = "unused_leave_sgk_employee", precision = 18, scale = 2)
+    private BigDecimal unusedLeaveSgkEmployee;
+
+    @Column(name = "unused_leave_unemployment_employee", precision = 18, scale = 2)
+    private BigDecimal unusedLeaveUnemploymentEmployee;
+
+    @Column(name = "unused_leave_income_tax", precision = 18, scale = 2)
+    private BigDecimal unusedLeaveIncomeTax;
+
+    @Column(name = "unused_leave_stamp_tax", precision = 18, scale = 2)
+    private BigDecimal unusedLeaveStampTax;
+
+    @Column(name = "unused_leave_sgk_employer", precision = 18, scale = 2)
+    private BigDecimal unusedLeaveSgkEmployer;
+
+    @Column(name = "unused_leave_unemployment_employer", precision = 18, scale = 2)
+    private BigDecimal unusedLeaveUnemploymentEmployer;
+
     @Column(name = "total_net", precision = 18, scale = 2, nullable = false)
     private BigDecimal totalNet = BigDecimal.ZERO;
 

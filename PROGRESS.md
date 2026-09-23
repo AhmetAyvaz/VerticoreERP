@@ -6844,6 +6844,29 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     Service` bağımlılığı nedeniyle motor zaten inert olduğundan ayrı, açıkça istenirse ele
     alınacak bir adım olarak bırakıldı).
 
+- [x] **madde 243 — Kapanış planında bulunan yeni bulgular (STK-08, IK-06)** — kullanıcı talimatı: ikisi de düzeltilip
+      canlıya alınsın.
+  - [x] STK-08 konsinye giriş maliyeti — **KAPANDI**. Kök neden: CONSIGNMENT/IN fişi `applyIn` → `recordIn` →
+        `StockCostService#recordInbound` ile tedarikçinin emanet malını bizim hareketli ortalama/son maliyet/FIFO
+        katmanımıza sokuyordu. Yeni `StockMovementService#recordInCostNeutral/#recordOutCostNeutral` (miktar + depo
+        stoğu + hareket kaydı, maliyet motoru YOK); konsinye giriş onayı ve iptali bunları kullanır. Mülkiyet devrinde
+        (`PurchaseInvoiceService#capitalizeConsignmentCost`, Konsinye Al GİB onayı) malın hâlâ stokta olan kısmı fatura
+        birim maliyetiyle (TRY, ana birim) `recordInbound`'a verilir (miktar değişmez). Önceden satılmış kısmın STMM'si
+        geri düzeltilmez; fatura iptalinde normal alış iptaliyle aynı (ortalama geri hesaplanmaz). Test:
+        `ConsignmentInboundCostTest` (emanet giriş/iptal ortalamayı değiştirmez; Konsinye Al 4×90 → (10×100+4×90)/14 =
+        97,1429). Canlı: Test Urun A'da ekrandan onaylanan 5×40 TL emanet giriş sonrası stok 13→18, ortalama 95,7895
+        değişmedi (eski kodla ~80,3 olurdu).
+  - [x] IK-06 kullanılmayan izin ücreti SGK — **KAPANDI**. `SeveranceService`: izin ücretinden SGK işçi (%14) ve
+        işsizlik işçi (%1) payı kesilir; SGK matrahı çıkış ayı bordrosunun kullandığı SGK tavanı düşülerek sınırlanır
+        (`PayrollService#sgkRates/#sgkBaseInMonth`, yeni `PayrollLineRepository#findLinesInMonth`); GV matrahı = brüt −
+        işçi payları (kümülatif, ihbarın üstüne); işveren SGK/işsizlik payı hesaplanır. V242: 6 kırılım kolonu (NULL =
+        eski kayıt → izin kesintisi brüt−net farkından okunur, davranış değişmez). Yevmiye: eşleştirme yolunda izin gideri
+        + işveren payı BORÇ, SGK_ISCI/ISSIZLIK_ISCI/SGK_ISVEREN/ISSIZLIK_ISVEREN ALACAK; kural (varsayılan) yolunda kural
+        fişi aynen (gider tutarı işçi payı kadar az) + ek kayıt Tazminat Gideri B / Ödenecek SGK A (işçi+işveren). Ekran:
+        kesinti kolonu "SGK+Gelir+Damga", izin satırının altında kırılım. Test: `UnusedLeaveSgkTest` (3). Canlı: 60.000
+        brüt, 10 gün izin → 20.000 brütten SGK 2.800 + işsizlik 200, GV 17.000×%15 = 2.550, damga 151,80, net 14.298,20,
+        işveren 4.550; finansa aktarımda 770.10 B 489.716,78 + 7.550, 335.01 A 466.627,06, 360.01 A 23.089,72, 361.01 A
+        7.550 (dengeli).
 - [x] **madde 242 — Bug Hunting Raporu (test.md) 37 Bulgunun Düzeltilmesi** (kapanış planı 11/11 adım tamam) — kullanıcının talimatıyla
       7 paralel derin denetim ile sistem genelinde 37 bulgu bulundu (`test.md`, 13 Kritik/11
       Yüksek/8 Orta/5 Düşük), sonra kullanıcıyla ~12 karar noktası netleştirilip ayrıntılı bir

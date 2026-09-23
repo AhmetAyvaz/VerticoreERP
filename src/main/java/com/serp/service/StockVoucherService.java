@@ -295,7 +295,8 @@ public class StockVoucherService {
                         sealedCost = applyOut(companyId, it, product, v.getWarehouseId(), StockMovementType.VOUCHER_OUT, v.getId(), fallbackCost);
                     } else {
                         sealedCost = it.getUnitCost() != null && it.getUnitCost().signum() > 0 ? it.getUnitCost() : fallbackCost;
-                        applyIn(companyId, it, product, v.getWarehouseId(), StockMovementType.VOUCHER_IN, v.getId(), sealedCost);
+                        // bkz. test.md STK-08 - emanet mal (mülkiyet tedarikçide) maliyetimize GİRMEZ: yalnız miktar.
+                        applyIn(companyId, it, product, v.getWarehouseId(), StockMovementType.VOUCHER_IN, v.getId(), sealedCost, true);
                     }
                     adjustConsignmentBalance(companyId, v, it, it.getQuantity(),
                             it.getQuantity().multiply(sealedCost).setScale(2, RoundingMode.HALF_UP));
@@ -442,7 +443,7 @@ public class StockVoucherService {
                     if (isOut(v)) {
                         reverseOut(companyId, it, v.getWarehouseId(), v.getId(), cost);
                     } else {
-                        reverseIn(companyId, it, v.getWarehouseId(), v.getId(), cost, StockMovementType.VOUCHER_IPTAL);
+                        reverseIn(companyId, it, v.getWarehouseId(), v.getId(), cost, StockMovementType.VOUCHER_IPTAL, true);
                     }
                     adjustConsignmentBalance(companyId, v, it, it.getQuantity().negate(),
                             it.getQuantity().multiply(nz(cost)).setScale(2, RoundingMode.HALF_UP).negate());
@@ -624,7 +625,17 @@ public class StockVoucherService {
      * IN dalları) için. */
     private void applyIn(Long companyId, StockVoucherItem it, Product product, Long warehouseId, StockMovementType type,
             Long sourceId, BigDecimal cost) {
-        stockMovementService.recordIn(companyId, it.getProductId(), warehouseId, type, sourceId, it.getQuantity(), cost);
+        applyIn(companyId, it, product, warehouseId, type, sourceId, cost, false);
+    }
+
+    /** {@code costNeutral=true}: konsinye emanet giriş (test.md STK-08) - miktar artar, maliyet motoru etkilenmez. */
+    private void applyIn(Long companyId, StockVoucherItem it, Product product, Long warehouseId, StockMovementType type,
+            Long sourceId, BigDecimal cost, boolean costNeutral) {
+        if (costNeutral) {
+            stockMovementService.recordInCostNeutral(companyId, it.getProductId(), warehouseId, type, sourceId, it.getQuantity(), cost);
+        } else {
+            stockMovementService.recordIn(companyId, it.getProductId(), warehouseId, type, sourceId, it.getQuantity(), cost);
+        }
         if (stockLotService.isTracked(product)) {
             stockLotService.receive(companyId, product, warehouseId, it.getQuantity(), it.getLotNo(), null, null,
                     it.getExpiryDate(), null);
@@ -666,7 +677,16 @@ public class StockVoucherService {
      * IN dalı) iptali için. */
     private void reverseIn(Long companyId, StockVoucherItem it, Long warehouseId, Long sourceId, BigDecimal cost,
             StockMovementType type) {
-        stockMovementService.recordOut(companyId, it.getProductId(), warehouseId, type, sourceId, it.getQuantity(), cost);
+        reverseIn(companyId, it, warehouseId, sourceId, cost, type, false);
+    }
+
+    private void reverseIn(Long companyId, StockVoucherItem it, Long warehouseId, Long sourceId, BigDecimal cost,
+            StockMovementType type, boolean costNeutral) {
+        if (costNeutral) {
+            stockMovementService.recordOutCostNeutral(companyId, it.getProductId(), warehouseId, type, sourceId, it.getQuantity(), cost);
+        } else {
+            stockMovementService.recordOut(companyId, it.getProductId(), warehouseId, type, sourceId, it.getQuantity(), cost);
+        }
         warehouseLocationService.adjustBalanceIfLocationRequired(companyId, warehouseId, it.getProductId(), it.getQuantity().negate());
         // bkz. PROGRESS madde 192 - AYNI genelleme, IN yönlü fiş türleri (COUNT_DIFF-IN/OPENING-IN/
         // CONSIGNMENT-IN) için: applyIn'in receive()'ıyla SİMETRİK issue().

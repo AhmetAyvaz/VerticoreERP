@@ -50,6 +50,8 @@ public class SeveranceService {
     private final JournalVoucherTypeResolver journalVoucherTypeResolver;
     private final AccountingPeriodLockService accountingPeriodLockService;
     private final PayrollService payrollService;
+    private final FinanceJournalPostingService financeJournalPostingService;
+    private final AccountRoleService accountRoleService;
 
     public SeveranceService(
             SeveranceCalculationRepository severanceRepository,
@@ -61,7 +63,11 @@ public class SeveranceService {
             ResilientJournalNumberService resilientJournalNumberService,
             JournalVoucherTypeResolver journalVoucherTypeResolver,
             AccountingPeriodLockService accountingPeriodLockService,
-            PayrollService payrollService) {
+            PayrollService payrollService,
+            FinanceJournalPostingService financeJournalPostingService,
+            AccountRoleService accountRoleService) {
+        this.financeJournalPostingService = financeJournalPostingService;
+        this.accountRoleService = accountRoleService;
         this.severanceRepository = severanceRepository;
         this.employeeRepository = employeeRepository;
         this.parameterResolver = parameterResolver;
@@ -187,11 +193,28 @@ public class SeveranceService {
         int leaveDays = req.unusedLeaveDays() == null ? 0 : Math.max(0, req.unusedLeaveDays());
         if (leaveDays > 0) {
             BigDecimal leaveGross = bareDailyWage.multiply(BigDecimal.valueOf(leaveDays)).setScale(2, RoundingMode.HALF_UP);
-            BigDecimal incomeTax = incrementalTax(cumulativeTaxBase.add(noticeGross), leaveGross, incomeTaxBrackets);
+            // test.md IK-06 - izin ücreti SGK primine tabidir (5510 m.80): çıkış ayının kazancına eklenir, o ayın
+            // bordrosunda kullanılmış SGK tavanı düşülür. GV matrahı = brüt − SGK/işsizlik işçi payı (bordroyla aynı).
+            PayrollService.SgkRates rates = payrollService.sgkRates(companyId, exit);
+            BigDecimal sgkBase = leaveGross;
+            if (rates.ceiling().signum() > 0) {
+                BigDecimal used = payrollService.sgkBaseInMonth(companyId, emp.getId(), exit.getYear(), exit.getMonthValue());
+                sgkBase = leaveGross.min(rates.ceiling().subtract(used).max(BigDecimal.ZERO));
+            }
+            BigDecimal sgkEmployee = pct(sgkBase, rates.employee());
+            BigDecimal unempEmployee = pct(sgkBase, rates.unemploymentEmployee());
+            BigDecimal leaveTaxBase = leaveGross.subtract(sgkEmployee).subtract(unempEmployee);
+            BigDecimal incomeTax = incrementalTax(cumulativeTaxBase.add(noticeGross), leaveTaxBase, incomeTaxBrackets);
             BigDecimal stamp = leaveGross.multiply(stampRate).setScale(2, RoundingMode.HALF_UP);
             s.setUnusedLeaveDays(leaveDays);
             s.setUnusedLeaveGross(leaveGross);
-            s.setUnusedLeaveNet(leaveGross.subtract(incomeTax).subtract(stamp));
+            s.setUnusedLeaveSgkEmployee(sgkEmployee);
+            s.setUnusedLeaveUnemploymentEmployee(unempEmployee);
+            s.setUnusedLeaveIncomeTax(incomeTax);
+            s.setUnusedLeaveStampTax(stamp);
+            s.setUnusedLeaveSgkEmployer(pct(sgkBase, rates.employer()));
+            s.setUnusedLeaveUnemploymentEmployer(pct(sgkBase, rates.unemploymentEmployer()));
+            s.setUnusedLeaveNet(leaveGross.subtract(sgkEmployee).subtract(unempEmployee).subtract(incomeTax).subtract(stamp));
         }
 
         s.setTotalNet(s.getSeveranceNet().add(s.getNoticeNet()).add(s.getUnusedLeaveNet()));
@@ -202,6 +225,28 @@ public class SeveranceService {
     }
 
     /** Artan oranlı GV'de {@code amount}'un {@code cumulativeBefore} üstüne eklenmesinin getirdiği vergi. */
+    private static BigDecimal pct(BigDecimal amount, BigDecimal ratePct) {
+        return amount.multiply(ratePct).divide(HUNDRED, 2, RoundingMode.HALF_UP);
+    }
+
+    /** İzin kaleminin vergi kesintisi (gelir + damga). IK-06 öncesi kayıtlarda kırılım yok: brüt − net. */
+    private static BigDecimal leaveTax(SeveranceCalculation s) {
+        if (s.getUnusedLeaveIncomeTax() == null && s.getUnusedLeaveStampTax() == null) {
+            return nz(s.getUnusedLeaveGross()).subtract(nz(s.getUnusedLeaveNet()));
+        }
+        return nz(s.getUnusedLeaveIncomeTax()).add(nz(s.getUnusedLeaveStampTax()));
+    }
+
+    /** İzin kaleminin SGK + işsizlik İŞÇİ payı (IK-06; eski kayıtlarda 0). */
+    private static BigDecimal leaveEmployeeSgk(SeveranceCalculation s) {
+        return nz(s.getUnusedLeaveSgkEmployee()).add(nz(s.getUnusedLeaveUnemploymentEmployee()));
+    }
+
+    /** İzin kaleminin SGK + işsizlik İŞVEREN payı (IK-06; eski kayıtlarda 0) - işveren gideri. */
+    private static BigDecimal leaveEmployerSgk(SeveranceCalculation s) {
+        return nz(s.getUnusedLeaveSgkEmployer()).add(nz(s.getUnusedLeaveUnemploymentEmployer()));
+    }
+
     private static BigDecimal incrementalTax(BigDecimal cumulativeBefore, BigDecimal amount, String brackets) {
         return LegalPayrollEngine.progressiveIncomeTax(cumulativeBefore.add(amount), brackets)
                 .subtract(LegalPayrollEngine.progressiveIncomeTax(cumulativeBefore, brackets))
@@ -240,21 +285,36 @@ public class SeveranceService {
         BigDecimal totalGross = s.getSeveranceGross().add(s.getNoticeGross()).add(s.getUnusedLeaveGross());
         BigDecimal totalTax = s.getSeveranceStampTax()
                 .add(s.getNoticeIncomeTax()).add(s.getNoticeStampTax())
-                .add(s.getUnusedLeaveGross().subtract(s.getUnusedLeaveNet()));
+                .add(leaveTax(s));
         BigDecimal totalNet = s.getTotalNet();
+        // test.md IK-06 - izin ücretinin SGK işçi payı kural fişinin (gider / net / vergi) DIŞINDA, SGK işveren payıyla
+        // birlikte ayrı bir kayıtla Ödenecek SGK'ya yazılır: kural fişinin gider tutarı bu pay kadar azalır, ek kayıt
+        // gideri (işçi + işveren payı) tamamlar. İzin SGK'sı yoksa (eski kayıt / izin yok) kural fişi birebir aynı.
+        BigDecimal employeeSgk = leaveEmployeeSgk(s);
+        BigDecimal employerSgk = leaveEmployerSgk(s);
 
         PostingContext ctx = PostingContext.builder()
                 .companyId(companyId)
                 .eventType(PostingEventType.SEVERANCE_POSTED)
                 .sourceDocumentId(s.getId())
-                .netTotal(totalGross)
+                .netTotal(totalGross.subtract(employeeSgk))
                 .grandTotal(totalNet)
                 .costTotal(totalTax)
                 .entryDate(s.getExitDate())
                 .createdBy(userId)
                 .description("Kıdem/İhbar Tazminatı Tahakkuku - personel #" + s.getEmployeeId())
                 .build();
-        return journalPostingService.post(ctx);
+        JournalEntry entry = journalPostingService.post(ctx);
+        BigDecimal sgkTotal = employeeSgk.add(employerSgk);
+        if (sgkTotal.signum() > 0) {
+            String expense = accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.SEVERANCE_EXPENSE);
+            String sgkPayable = accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.PAYROLL_SGK_PAYABLE);
+            financeJournalPostingService.post(companyId, s.getExitDate(), PostingEventType.SEVERANCE_POSTED, s.getId(),
+                    "Kullanılmayan İzin Ücreti SGK (işçi + işveren) - personel #" + s.getEmployeeId(), userId,
+                    java.util.List.of(FinanceJournalPostingService.Line.debit(expense, sgkTotal),
+                            FinanceJournalPostingService.Line.credit(sgkPayable, sgkTotal)));
+        }
+        return entry;
     }
 
     /** bkz. #post sınıf yorumu - {@link PayrollAccountMappingResolverService}'in 3 katmanlı
@@ -272,13 +332,19 @@ public class SeveranceService {
         // ihbar gelir+damga + izin (brüt-net farkı = izin'in kendi gelir+damga vergisi).
         BigDecimal totalTax = nz(s.getSeveranceStampTax())
                 .add(nz(s.getNoticeIncomeTax())).add(nz(s.getNoticeStampTax()))
-                .add(nz(s.getUnusedLeaveGross()).subtract(nz(s.getUnusedLeaveNet())));
+                .add(leaveTax(s));
 
         Map<String, BigDecimal> debitByAccount = new LinkedHashMap<>();
         Map<String, BigDecimal> creditByAccount = new LinkedHashMap<>();
         addAmount(debitByAccount, resolve(companyId, PayrollAccountRole.KIDEM_GIDERI, employee, deptDimId), nz(s.getSeveranceGross()));
         addAmount(debitByAccount, resolve(companyId, PayrollAccountRole.IHBAR_GIDERI, employee, deptDimId), nz(s.getNoticeGross()));
-        addAmount(debitByAccount, resolve(companyId, PayrollAccountRole.TAZMINAT_IZIN_GIDERI, employee, deptDimId), nz(s.getUnusedLeaveGross()));
+        // test.md IK-06 - izin ücretinin SGK işveren payı da izin gideridir; işçi/işveren payları bordro SGK rollerine.
+        addAmount(debitByAccount, resolve(companyId, PayrollAccountRole.TAZMINAT_IZIN_GIDERI, employee, deptDimId),
+                nz(s.getUnusedLeaveGross()).add(leaveEmployerSgk(s)));
+        addAmount(creditByAccount, resolve(companyId, PayrollAccountRole.SGK_ISCI, employee, deptDimId), nz(s.getUnusedLeaveSgkEmployee()));
+        addAmount(creditByAccount, resolve(companyId, PayrollAccountRole.ISSIZLIK_ISCI, employee, deptDimId), nz(s.getUnusedLeaveUnemploymentEmployee()));
+        addAmount(creditByAccount, resolve(companyId, PayrollAccountRole.SGK_ISVEREN, employee, deptDimId), nz(s.getUnusedLeaveSgkEmployer()));
+        addAmount(creditByAccount, resolve(companyId, PayrollAccountRole.ISSIZLIK_ISVEREN, employee, deptDimId), nz(s.getUnusedLeaveUnemploymentEmployer()));
         addAmount(creditByAccount, resolve(companyId, PayrollAccountRole.TAZMINAT_BORCLAR, employee, deptDimId), nz(s.getTotalNet()));
         addAmount(creditByAccount, resolve(companyId, PayrollAccountRole.TAZMINAT_VERGI, employee, deptDimId), totalTax);
 

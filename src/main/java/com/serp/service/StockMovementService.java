@@ -115,6 +115,32 @@ public class StockMovementService {
         return save(companyId, productId, warehouseId, movementType, sourceDocumentId, BigDecimal.ZERO, quantity, effectiveCost, effectiveCost);
     }
 
+    /** test.md STK-08 - mülkiyeti bizde OLMAYAN mal (tedarikçinin konsinye emanet malı) girişi: miktar (ürün + depo)
+     * {@link #recordIn} gibi artar ama maliyet motoru ({@link StockCostService#recordInbound}) ÇAĞRILMAZ - hareketli
+     * ortalama, son maliyet ve FIFO katmanları değişmez. Maliyete giriş mülkiyet devrinde (Konsinye Al faturası). */
+    @Transactional
+    public StockMovement recordInCostNeutral(Long companyId, Long productId, Long warehouseId,
+            StockMovementType movementType, Long sourceDocumentId, BigDecimal quantity, BigDecimal unitCost) {
+        if (isServiceProduct(companyId, productId)) {
+            return null;
+        }
+        adjustProductStock(companyId, productId, warehouseId, quantity);
+        BigDecimal avg = productRepository.findById(productId).map(Product::getMovingAvgCost).orElse(null);
+        return save(companyId, productId, warehouseId, movementType, sourceDocumentId, quantity, BigDecimal.ZERO, unitCost, avg);
+    }
+
+    /** {@link #recordInCostNeutral} simetriği (emanet girişin iptali): miktar düşer, FIFO katmanı tüketilmez. */
+    @Transactional
+    public StockMovement recordOutCostNeutral(Long companyId, Long productId, Long warehouseId,
+            StockMovementType movementType, Long sourceDocumentId, BigDecimal quantity, BigDecimal unitCost) {
+        if (isServiceProduct(companyId, productId)) {
+            return null;
+        }
+        adjustProductStock(companyId, productId, warehouseId, quantity.negate());
+        BigDecimal avg = productRepository.findById(productId).map(Product::getMovingAvgCost).orElse(null);
+        return save(companyId, productId, warehouseId, movementType, sourceDocumentId, BigDecimal.ZERO, quantity, unitCost, avg);
+    }
+
     /** bkz. "SERP Fatura, e-İrsaliye, Stok, Finans, Yevmiye Fişi ve Bilanço Modülleri..." master
      * prompt bölüm 12 - Reddedilen/Kısmi Kabul'de eksik çıkan e-İrsaliye miktarlarını
      * SATILABİLİR {@code currentStock}a DEĞİL {@code product.quarantineStock}a ekler; ayrı bir

@@ -537,6 +537,31 @@ public class PayrollService {
     }
 
     /** Aynı yıl içinde {@code monthExclusive}'ten ÖNCEKİ dönem bordrolarının kümülatif gelir vergisi matrahı. */
+    /** test.md IK-06 - bordro ile AYNI kaynaktan SGK oranları/tavanı (tazminattaki izin ücreti SGK'sı için). */
+    public record SgkRates(BigDecimal ceiling, BigDecimal employee, BigDecimal unemploymentEmployee, BigDecimal employer,
+            BigDecimal unemploymentEmployer) {}
+
+    public SgkRates sgkRates(Long companyId, LocalDate at) {
+        return new SgkRates(param(companyId, at, "HR_SGK_CEILING", "0"),
+                param(companyId, at, "HR_SGK_EMPLOYEE_RATE", "14"),
+                param(companyId, at, "HR_UNEMPLOYMENT_EMPLOYEE_RATE", "1"),
+                param(companyId, at, "HR_SGK_EMPLOYER_RATE", "20.75"),
+                param(companyId, at, "HR_UNEMPLOYMENT_EMPLOYER_RATE", "2"));
+    }
+
+    /** test.md IK-06 - personelin o aydaki bordrolarında SGK primine esas tutulan kazanç (işçi SGK payından geri
+     * hesaplanır); izin ücretine o ay için kalan SGK tavanını bulmakta kullanılır. */
+    public BigDecimal sgkBaseInMonth(Long companyId, Long employeeId, int year, int month) {
+        BigDecimal rate = sgkRates(companyId, LocalDate.of(year, month, 1).plusMonths(1).minusDays(1)).employee();
+        if (rate.signum() <= 0) {
+            return BigDecimal.ZERO;
+        }
+        return payrollLineRepository.findLinesInMonth(employeeId, year, month).stream()
+                .map(PayrollLine::getSgkEmployee).filter(v -> v != null)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .multiply(new BigDecimal("100")).divide(rate, 2, RoundingMode.HALF_UP);
+    }
+
     public BigDecimal cumulativeIncomeTaxBase(Long employeeId, int year, int monthExclusive) {
         return payrollLineRepository.findPriorLinesInYear(employeeId, year, monthExclusive).stream()
                 .map(PayrollLine::getIncomeTaxBase).filter(v -> v != null)
