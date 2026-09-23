@@ -7089,7 +7089,17 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
           menüde tek girdi, satırlarda yalnız Görüntüle, faturaya URL ile gidince 403 sayfası; yalnız Fatura Onayla →
           Oluştur/İptal/Tahsilat düğmeleri yok, izin eklenince görünüyor; yönetici Rol ekranında modül+buton işaretledi,
           "(dolaylı)" gösterimi doğru, iki kez üst üste "İzinler Kaydedildi" (eskiden 500/400), yenilemede kalıcı.
-    - [ ] 5. IK-05 Çalışma Türü katalog doğrulaması
+    - [x] 5. IK-05 Çalışma Türü katalog doğrulaması — **KAPANDI**. Personel formu field_definitions kullanmıyor ve
+          `EmployeeService#validate` Çalışma Türü/Departman/Unvan'ı hiç kontrol etmiyordu (serbest metin yazılıyor,
+          listede ham kod "BELİRSİZ_SÜRELİ" görünüyordu). Yeni `validateCatalogFields`: Çalışma Türü (zorunlu; boşsa
+          bugünkü gibi TAM_ZAMANLI varsayılanı), Departman ve Unvan (isteğe bağlı) İK Kurulum kataloğunun
+          (master_data_items HR_EMPLOYMENT_TYPE/HR_DEPARTMENT/HR_JOB_TITLE) AKTİF öğesinin kodu (yoksa adı - frontend
+          `masterDataValue` ile aynı) olmalı; aksi 409 "Geçersiz Çalışma Türü: 'X'. İK > Kurulum ... listesinden aktif bir
+          değer seçin". Düzenlemede değiştirilmeyen eski değer kabul edilir (formun `withPreservedValue` davranışı - eski
+          kayıtlar kilitlenmesin); veri migration'ı yapılmadı (katalog dışı eski değerin hangi türe karşılık geldiği
+          tahmin edilemez - kullanıcı düzenlerken seçer). Test: `EmployeeCatalogValidationTest` (3). Canlı: API ile katalog
+          dışı değer → 409 + mesaj; eski değerli (BELIRSIZ_SURELI) kayıt ekranda açılıp değiştirilmeden kaydedildi
+          ("Personel Kaydedildi"), Stajyer seçilip kaydedildi, listede ham kod yerine "Stajyer".
     - [ ] 6. IK-02 eksik gün matrah orantılama
     - [ ] 7. IK-01 kıdem/ihbar giydirilmiş brüt
     - [ ] 8. IK-03 ihbar/izin GV kümülatif matrah

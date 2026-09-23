@@ -2,7 +2,9 @@ package com.serp.service;
 
 import com.serp.domain.hr.Employee;
 import com.serp.domain.hr.EmployeeStatus;
+import com.serp.domain.parameter.MasterDataItem;
 import com.serp.repository.EmployeeRepository;
+import com.serp.repository.MasterDataItemRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -23,14 +25,17 @@ public class EmployeeService {
     private final EmployeeRepository employeeRepository;
     private final DocumentSequenceService documentSequenceService;
     private final DocumentNumberingService documentNumberingService;
+    private final MasterDataItemRepository masterDataItemRepository;
 
     public EmployeeService(
             EmployeeRepository employeeRepository,
             DocumentSequenceService documentSequenceService,
-            DocumentNumberingService documentNumberingService) {
+            DocumentNumberingService documentNumberingService,
+            MasterDataItemRepository masterDataItemRepository) {
         this.employeeRepository = employeeRepository;
         this.documentSequenceService = documentSequenceService;
         this.documentNumberingService = documentNumberingService;
+        this.masterDataItemRepository = masterDataItemRepository;
     }
 
     public List<Employee> list(Long companyId) {
@@ -52,6 +57,7 @@ public class EmployeeService {
     @Transactional
     public Employee create(Long companyId, Employee request) {
         validate(companyId, null, request);
+        validateCatalogFields(companyId, null, request);
         Employee employee = new Employee();
         employee.setCompanyId(companyId);
         String requestedNo = request.getEmployeeNo() == null ? null : request.getEmployeeNo().trim();
@@ -81,6 +87,7 @@ public class EmployeeService {
             throw new IllegalArgumentException("Personel bulunamadi: id=" + id);
         }
         validate(companyId, id, request);
+        validateCatalogFields(companyId, employee, request);
         applyFields(employee, request);
         return employeeRepository.save(employee);
     }
@@ -197,6 +204,48 @@ public class EmployeeService {
         if (occ != null && !occ.isBlank() && !occ.trim().matches("\\d{4,10}")) {
             throw new BusinessRuleViolationException("Meslek Kodu (ISCO-08) yalnızca rakam ve 4-10 hane olmalıdır");
         }
+    }
+
+    /**
+     * test.md IK-05 - Çalışma Türü (zorunlu; boşsa TAM_ZAMANLI varsayılır), Departman ve Unvan (isteğe bağlı) İK
+     * Kurulum kataloğundaki (master_data_items) AKTİF bir öğe olmalı. Eskiden serbest metin olarak yazılabiliyor,
+     * listede ham kod ("BELİRSİZ_SÜRELİ") görünüyordu. Düzenlemede kaydın katalog DIŞI eski değeri DEĞİŞTİRİLMEDEN
+     * gönderilirse kabul edilir (formun withPreservedValue davranışı - eski kayıt kaydedilebilsin), yeni/değişen değer
+     * katalogdan olmalıdır.
+     */
+    private void validateCatalogFields(Long companyId, Employee existing, Employee request) {
+        String employmentType = blankToNull(request.getEmploymentType());
+        requireCatalogValue(companyId, "HR_EMPLOYMENT_TYPE", "Çalışma Türü",
+                employmentType == null ? "TAM_ZAMANLI" : employmentType,
+                existing == null ? null : existing.getEmploymentType());
+        String department = blankToNull(request.getDepartment());
+        if (department != null) {
+            requireCatalogValue(companyId, "HR_DEPARTMENT", "Departman", department,
+                    existing == null ? null : existing.getDepartment());
+        }
+        String jobTitle = blankToNull(request.getJobTitle());
+        if (jobTitle != null) {
+            requireCatalogValue(companyId, "HR_JOB_TITLE", "Unvan", jobTitle, existing == null ? null : existing.getJobTitle());
+        }
+    }
+
+    private void requireCatalogValue(Long companyId, String category, String label, String value, String previousValue) {
+        if (value.equals(previousValue)) {
+            return;
+        }
+        List<MasterDataItem> items =
+                masterDataItemRepository.findByCompanyIdAndCategoryAndIsActiveTrueOrderByDisplayOrderAscNameAsc(companyId, category);
+        // Frontend (useMasterData#masterDataValue) öğenin kodunu, kodu yoksa adını gönderir.
+        boolean known = items.stream().anyMatch(i -> value.equals(
+                i.getCode() != null && !i.getCode().isBlank() ? i.getCode() : i.getName()));
+        if (!known) {
+            throw new BusinessRuleViolationException("Geçersiz " + label + ": '" + value + "'. İK > Kurulum ekranındaki "
+                    + label + " listesinden aktif bir değer seçin.");
+        }
+    }
+
+    private static String blankToNull(String v) {
+        return v == null || v.isBlank() ? null : v.trim();
     }
 
     private void applyFields(Employee employee, Employee request) {

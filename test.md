@@ -17,10 +17,9 @@
 | IK-03 | İK | İhbar/izin ücretinin gelir vergisi, personelin yıllık kümülatif matrahından bağımsız hesaplanıyor | Yüksek |
 | STK-05 | Stok/Depo | Konsinye fişlerdeki maliyet alanı hiçbir muhasebe etkisi olmayan "süs" | Orta |
 | IK-04 | İK | Asgari ücret istisnası kümülatif tabanı yaklaşık hesaplanıyor (gerçek değil) | Orta |
-| IK-05 | İK | Çalışma Türü alanı katalog doğrulaması olmadan yazılabiliyor | Orta |
 | SIS-07 | Sistem | Muhasebeleşmemiş bir Alış Faturası — seed veri şüphesiyle kanıtlanamadı | Düşük |
 
-**Toplam: 7 açık bulgu** (2 Kritik, 1 Yüksek, 3 Orta, 1 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1: SAT-01/SAT-02/SIS-05; FAZ 2: STK-01/02/03/04/06/07; FAZ 3: FIN-01/FIN-02; **FAZ 4 TAMAMEN KAPANDI**: ALS-01/02/03/04/05/06; FAZ 5: SAT-03/MUH-01/MUH-02/MUH-04/MUH-05/SIS-06; ayrıca SAT-04/SAT-05 kapandı — bkz. ilgili bölümler. MUH-03 kapanış planı adım 1'de KAPANDI; STK-05 (ayrı, daha büyük alt-görev) açık; SIS-01 kapanış planı adım 2'de KAPANDI. Kalan: IK-01→05 (FAZ 6) + SIS-02/03/04 (FAZ 7).)
+**Toplam: 6 açık bulgu** (2 Kritik, 1 Yüksek, 2 Orta, 1 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1: SAT-01/SAT-02/SIS-05; FAZ 2: STK-01/02/03/04/06/07; FAZ 3: FIN-01/FIN-02; **FAZ 4 TAMAMEN KAPANDI**: ALS-01/02/03/04/05/06; FAZ 5: SAT-03/MUH-01/MUH-02/MUH-04/MUH-05/SIS-06; ayrıca SAT-04/SAT-05 kapandı — bkz. ilgili bölümler. MUH-03 kapanış planı adım 1'de KAPANDI; STK-05 (ayrı, daha büyük alt-görev) açık; SIS-01 kapanış planı adım 2'de KAPANDI. Kalan: IK-01→05 (FAZ 6) + SIS-02/03/04 (FAZ 7).)
 
 ---
 
@@ -263,9 +262,11 @@ Türk gelir vergisi aynı yıl içindeki TÜM ücret gelirlerinin (maaş+ihbar+i
 
 Gerçek birikmiş taban yerine "ay sırası × güncel asgari ücret" formülü kullanılıyor. Yıl içi işe giren personelde istisna olması gerekenden fazla çıkıyor, yıl içinde asgari ücret değiştiyse (zam) geçmiş aylar hiç hesaba katılmıyor.
 
-### IK-05 [ORTA] — Çalışma Türü alanı katalog doğrulaması olmadan yazılabiliyor
-
-Listede bazı personeller ham kod ("BELİRSİZ_SÜRELİ") gösteriyor çünkü bu değer tanım kataloğunda hiç yok — backend'de doğrulama/foreign-key yok.
+> **IK-05 (KAPANDI, madde 242 kapanış planı adım 5)** — `EmployeeService#validateCatalogFields`: Çalışma Türü
+> (zorunlu, boşsa TAM_ZAMANLI), Departman ve Unvan İK Kurulum kataloğunun AKTİF öğesi olmalı; aksi 409 + yönlendirici
+> mesaj. Düzenlemede değiştirilmeyen eski (katalog dışı) değer kabul edilir, böylece eski kayıtlar kaydedilebilir.
+> Canlı: katalog dışı değerle oluşturma reddedildi; eski değerli kayıt ekranda değiştirilmeden kaydedildi, "Stajyer"
+> seçilince listede ham kod yerine "Stajyer" göründü.
 
 ### İK'da doğru çalıştığı kapsamlı doğrulanan alanlar
 
