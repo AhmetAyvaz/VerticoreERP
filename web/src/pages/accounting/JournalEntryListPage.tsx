@@ -8,6 +8,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { JournalEntryAccountsCell } from '../../components/JournalEntryAccountsCell'
 import { PortalMenu } from '../../components/PortalMenu'
 import { RelatedDocumentsDrawer } from '../../components/RelatedDocumentsDrawer'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 // bkz. PROGRESS madde 139 - eskiden MUHASEBE > İŞLEMLER altında 4 ayrı sidebar sayfası olan
 // dönem sonu operasyonları, tek "İşlemler ▾" dropdown'ında toplandı (sidebar sadeleştirmesi).
@@ -225,9 +226,11 @@ export function JournalEntryListPage() {
                 </button>
               ))}
             </PortalMenu>
-            <button type="button" className="btn btn-primary" onClick={() => navigate('/accounting/journal-entries/create')}>
-              + Yeni Yevmiye Fişi
-            </button>
+            <IfPageAction action="CREATE">
+              <button type="button" className="btn btn-primary" onClick={() => navigate('/accounting/journal-entries/create')}>
+                + Yeni Yevmiye Fişi
+              </button>
+            </IfPageAction>
           </div>
         }
       />

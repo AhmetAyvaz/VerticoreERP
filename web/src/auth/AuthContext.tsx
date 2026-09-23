@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { apiClient, clearSessionField, clearToken, readSessionField, readToken, writeSessionField, writeToken } from '../api/client'
+import { invalidatePermissionsCache } from '../hooks/usePermissions'
 import type { LoginResponse } from '../api/types'
 
 const USERNAME_FIELD_KEY = 'serp.username'
@@ -37,6 +38,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (response.data.requiresTotp || !response.data.token) {
       return response.data
     }
+    // Önceki oturumun (başka kullanıcının) önbelleklenmiş izinleri yeni kullanıcıya taşınmasın.
+    invalidatePermissionsCache()
     writeToken(response.data.token, rememberMe)
     writeSessionField(USERNAME_FIELD_KEY, response.data.username, rememberMe)
     writeSessionField(ROLE_FIELD_KEY, response.data.role, rememberMe)
@@ -47,6 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const logout = () => {
+    invalidatePermissionsCache()
     clearToken()
     clearSessionField(USERNAME_FIELD_KEY)
     clearSessionField(ROLE_FIELD_KEY)

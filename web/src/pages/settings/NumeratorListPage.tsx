@@ -6,6 +6,7 @@ import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 /**
  * bkz. GÖREV bölüm 1 (madde 45) - Numaratör Yönetimi (`/settings/numerators`,
@@ -148,15 +149,17 @@ export function NumeratorListPage() {
           // bkz. PROGRESS madde 114 bölüm 1 - "+ Yeni Ekle butonu hiçbir senaryoda
           // kaybolmamalı": tüm nesne türleri tanımlıyken de görünür kalır (tıklanınca form
           // "tüm türler tanımlı" bilgisini gösterir), modül parametrik/güncellenebilir kalır.
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={openNew}
-            disabled={availableObjectTypes.length === 0}
-            title={availableObjectTypes.length === 0 ? 'Tüm nesne türleri için numaratör zaten tanımlı - mevcut satırları "İşlemler > Düzenle" ile güncelleyin.' : undefined}
-          >
-            + Yeni Numaratör Tanımı
-          </button>
+          <IfPageAction action="CREATE">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={openNew}
+              disabled={availableObjectTypes.length === 0}
+              title={availableObjectTypes.length === 0 ? 'Tüm nesne türleri için numaratör zaten tanımlı - mevcut satırları "İşlemler > Düzenle" ile güncelleyin.' : undefined}
+            >
+              + Yeni Numaratör Tanımı
+            </button>
+          </IfPageAction>
         }
       />
       <p className="form-hint">

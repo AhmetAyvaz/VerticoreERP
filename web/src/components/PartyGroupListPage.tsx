@@ -7,6 +7,7 @@ import { DataTable, deleteWithConfirm, type ColumnDef } from './DataTable'
 import { ExcelDataOperationsDropdown } from './ExcelDataOperationsDropdown'
 import { Modal } from './Modal'
 import { PageHeader } from './PageHeader'
+import { IfPageAction } from './PermissionGuard'
 
 /**
  * bkz. GÖREV bölüm 2 (Müşteri/Tedarikçi Grup Yönetimi). `CustomerGroupListPage`/
@@ -95,9 +96,11 @@ export function PartyGroupListPage({
         actions={
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
             {excelEntityKey && <ExcelDataOperationsDropdown entityKey={excelEntityKey} entityLabel={itemLabel} onImported={load} />}
-            <button type="button" className="btn btn-primary" onClick={openNew}>
-              + Yeni {itemLabel} Ekle
-            </button>
+            <IfPageAction action="CREATE">
+              <button type="button" className="btn btn-primary" onClick={openNew}>
+                + Yeni {itemLabel} Ekle
+              </button>
+            </IfPageAction>
           </div>
         }
       />

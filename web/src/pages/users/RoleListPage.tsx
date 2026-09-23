@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import type { AppRole, PermissionNode } from '../../api/types'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 const LEVEL_LABELS: Record<string, string> = { MODULE: 'Modül', PAGE: 'Sayfa', TAB: 'Sekme/Bölüm', BUTTON: 'Buton/Aksiyon' }
 
@@ -59,7 +60,28 @@ export function RoleListPage() {
     })
   }
 
-  const isChecked = (node: PermissionNode) => checked.has(node.key)
+  // madde 242 adım 4 - yetki kuralı (backend UserPermissionService ile AYNI): MODÜL işareti modüldeki her ekranı ve
+  // butonu verir; bir BUTON işareti o ekranı görüntülemeyi de içerir. Bunlar ağaçta "dolaylı" (işaretli, pasif) görünür
+  // - admin fiilen neyin verildiğini görür, kaydedilen yalnızca açıkça işaretlenenlerdir.
+  const implied = useMemo(() => {
+    const byKey = new Map(permissions.map((p) => [p.key, p]))
+    const byId = new Map(permissions.map((p) => [p.id, p]))
+    const out = new Map<string, string>()
+    for (const key of checked) {
+      const node = byKey.get(key)
+      if (!node) continue
+      if (node.level === 'MODULE') {
+        for (const d of descendantsOf(node)) if (!checked.has(d.key)) out.set(d.key, `"${node.label}" modülü ile verildi`)
+      } else if (node.level === 'BUTTON' && node.parentId != null) {
+        const parent = byId.get(node.parentId)
+        if (parent && !checked.has(parent.key) && !out.has(parent.key)) out.set(parent.key, 'Bir buton izni ekranı görüntülemeyi içerir')
+      }
+    }
+    return out
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checked, permissions])
+
+  const isChecked = (node: PermissionNode) => checked.has(node.key) || implied.has(node.key)
   const toggleNode = (node: PermissionNode) => {
     setChecked((prev) => {
       const next = new Set(prev)
@@ -136,8 +158,17 @@ export function RoleListPage() {
             <span style={{ width: 14, display: 'inline-block' }} />
           )}
           <label className="field-checkbox" style={{ margin: 0 }}>
-            <input type="checkbox" checked={isChecked(node)} onChange={() => toggleNode(node)} disabled={!selectedRole || selectedRole.isSystem === true && selectedRole.code === 'ADMIN'} />
-            <span>{node.label}</span>
+            <input
+              type="checkbox"
+              checked={isChecked(node)}
+              onChange={() => toggleNode(node)}
+              disabled={!selectedRole || (selectedRole.isSystem === true && selectedRole.code === 'ADMIN') || implied.has(node.key)}
+              title={implied.get(node.key)}
+            />
+            <span title={implied.get(node.key)}>
+              {node.label}
+              {implied.has(node.key) && <em style={{ color: 'var(--color-text-muted)', marginLeft: 6 }}>(dolaylı)</em>}
+            </span>
           </label>
           <span className="status-badge status-default" style={{ fontSize: '0.65rem' }}>
             {LEVEL_LABELS[node.level] ?? node.level}
@@ -155,9 +186,11 @@ export function RoleListPage() {
         title="Rol ve İzin Yönetimi"
         badge={{ icon: ShieldCheck, text: `${roles.length} Rol` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => setNewRoleModal(true)}>
-            <Plus size={16} /> Yeni Rol Ekle
-          </button>
+          <IfPageAction action="CREATE">
+            <button type="button" className="btn btn-primary" onClick={() => setNewRoleModal(true)}>
+              <Plus size={16} /> Yeni Rol Ekle
+            </button>
+          </IfPageAction>
         }
       />
       <div style={{ display: 'grid', gridTemplateColumns: '280px 1fr', gap: 'var(--space-4)' }}>
@@ -210,6 +243,12 @@ export function RoleListPage() {
                 </button>
               </div>
               {selectedRole.code === 'ADMIN' && <p className="form-hint">ADMIN rolü daima TÜM izinlere sahiptir (kod seviyesinde garanti edilir).</p>}
+              <p className="form-hint" style={{ marginTop: 0 }}>
+                <strong>Modül</strong> işareti modüldeki tüm ekranları ve butonları verir. <strong>Sayfa</strong> işareti
+                yalnızca ekranı görüntülemeyi verir; ekle/düzenle/sil/onayla gibi işlemler için ilgili{' '}
+                <strong>buton</strong> ayrıca işaretlenmelidir (buton işareti ekranı görüntülemeyi de içerir). Menü, ekranlar
+                ve API aynı izne bakar.
+              </p>
               <div style={{ maxHeight: '520px', overflowY: 'auto' }}>{childrenOf(null).map((n) => renderNode(n, 0))}</div>
             </>
           )}

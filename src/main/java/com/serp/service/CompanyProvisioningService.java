@@ -10,7 +10,6 @@ import com.serp.domain.parameter.Numerator;
 import com.serp.domain.parameter.SystemParameter;
 import com.serp.domain.user.Role;
 import com.serp.domain.user.User;
-import com.serp.domain.user.RoleModulePermission;
 import com.serp.domain.user.RolePermission;
 import com.serp.repository.ChartOfAccountRepository;
 import com.serp.repository.CompanyRepository;
@@ -18,7 +17,6 @@ import com.serp.repository.FieldDefinitionRepository;
 import com.serp.repository.MasterDataItemRepository;
 import com.serp.repository.NumeratorRepository;
 import com.serp.repository.PostingRuleRepository;
-import com.serp.repository.RoleModulePermissionRepository;
 import com.serp.repository.RolePermissionRepository;
 import com.serp.repository.RoleRepository;
 import com.serp.repository.SystemParameterRepository;
@@ -58,7 +56,6 @@ public class CompanyProvisioningService {
     private final CompanyRepository companyRepository;
     private final RoleRepository roleRepository;
     private final RolePermissionRepository rolePermissionRepository;
-    private final RoleModulePermissionRepository roleModulePermissionRepository;
     private final MasterDataItemRepository masterDataItemRepository;
     private final FieldDefinitionRepository fieldDefinitionRepository;
     private final ChartOfAccountRepository chartOfAccountRepository;
@@ -72,7 +69,6 @@ public class CompanyProvisioningService {
             CompanyRepository companyRepository,
             RoleRepository roleRepository,
             RolePermissionRepository rolePermissionRepository,
-            RoleModulePermissionRepository roleModulePermissionRepository,
             MasterDataItemRepository masterDataItemRepository,
             FieldDefinitionRepository fieldDefinitionRepository,
             ChartOfAccountRepository chartOfAccountRepository,
@@ -84,7 +80,6 @@ public class CompanyProvisioningService {
         this.companyRepository = companyRepository;
         this.roleRepository = roleRepository;
         this.rolePermissionRepository = rolePermissionRepository;
-        this.roleModulePermissionRepository = roleModulePermissionRepository;
         this.masterDataItemRepository = masterDataItemRepository;
         this.fieldDefinitionRepository = fieldDefinitionRepository;
         this.chartOfAccountRepository = chartOfAccountRepository;
@@ -136,7 +131,6 @@ public class CompanyProvisioningService {
         Long newId = company.getId();
 
         Long adminRoleId = cloneRoles(templateCompanyId, newId);
-        cloneRoleModulePermissions(templateCompanyId, newId);
         cloneMasterDataItems(templateCompanyId, newId);
         cloneFieldDefinitions(templateCompanyId, newId);
         cloneChartOfAccounts(templateCompanyId, newId);
@@ -189,21 +183,6 @@ public class CompanyProvisioningService {
             }
         }
         return adminRoleId;
-    }
-
-    /** bkz. eski/legacy RBAC katmanı (bkz. [[two-rbac-layers-trap]]) - `role` düz metin (UserRole
-     * enum adı), id remap GEREKMEZ. */
-    private void cloneRoleModulePermissions(Long templateCompanyId, Long newCompanyId) {
-        for (RoleModulePermission p : roleModulePermissionRepository.findByCompanyId(templateCompanyId)) {
-            RoleModulePermission copy = new RoleModulePermission();
-            copy.setCompanyId(newCompanyId);
-            copy.setRole(p.getRole());
-            copy.setModule(p.getModule());
-            copy.setCanView(p.getCanView());
-            copy.setCanEdit(p.getCanEdit());
-            copy.setCanApprove(p.getCanApprove());
-            roleModulePermissionRepository.save(copy);
-        }
     }
 
     /** bkz. V228 / docs/muhasebe-hesap-tanimlari-tasarim.md - TAX_OFFICE (Vergi Daireleri) şablon

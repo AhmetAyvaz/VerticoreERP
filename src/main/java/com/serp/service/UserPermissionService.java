@@ -1,5 +1,6 @@
 package com.serp.service;
 
+import com.serp.domain.user.PermissionNode;
 import com.serp.domain.user.User;
 import com.serp.domain.user.UserPermissionOverride;
 import com.serp.domain.user.UserRole;
@@ -8,25 +9,37 @@ import com.serp.repository.RolePermissionRepository;
 import com.serp.repository.UserPermissionOverrideRepository;
 import com.serp.repository.UserRepository;
 import com.serp.repository.UserRoleAssignmentRepository;
+import com.serp.security.rbac.PermissionCatalog;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
 
 /**
- * bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
- * REFACTORING" bölüm 9.A/9.B - YENİ, dinamik 4 seviyeli izin ağacının fiili çözümleyicisi
- * (bkz. Role/PermissionNode/RolePermission/UserRoleAssignment/UserPermissionOverride sınıf
- * yorumları - mevcut {@link PermissionService}/{@code RbacGuardInterceptor} RBAC katmanından
- * TAMAMEN BAĞIMSIZ, PARALEL bir sistem). Çözümleme sırası: (1) ADMIN her zaman TÜM izinlere
- * sahiptir (PermissionService#hasPermission ile AYNI "fail-open for admin" ilkesi); (2) kişiye
- * özel {@link UserPermissionOverride} varsa (granted alanı) rol izninin ÜZERİNE yazar; (3) aksi
- * halde kullanıcının atanmış rollerinden HERHANGİ birinin bu izne sahip olması yeterlidir.
+ * Yetki sisteminin TEK çözümleyicisi (madde 242 adım 4 - eski {@code role_module_permissions} matrisi kaldırıldı,
+ * bkz. V238). Kullanıcının izinleri = atanmış rollerinin {@code role_permissions} kayıtları + kişiye özel
+ * {@link UserPermissionOverride} (granted=true ekler, false geri alır). Bu ham küme {@link PermissionCatalog}
+ * hiyerarşisine göre GENİŞLETİLİR:
+ * <ul>
+ *   <li>ADMIN (sistem rolü) - katalogdaki TÜM izinler;</li>
+ *   <li>MODULE anahtarı - o modüldeki tüm ekranlar, butonlar ve özel yetkiler;</li>
+ *   <li>PAGE anahtarı - yalnızca ekranı görüntüleme;</li>
+ *   <li>BUTTON/özel yetki - o işlem + bağlı olduğu ekranı görüntüleme.</li>
+ * </ul>
+ * Menü, frontend ({@code /api/users/me/permissions}), API koruması ({@code RbacGuardInterceptor}) ve servis içi
+ * kontroller (e-Defter, fiyat override) AYNI genişletilmiş kümeye bakar.
  */
 @Service
 public class UserPermissionService {
+
+    private static final String REQUEST_CACHE_PREFIX = UserPermissionService.class.getName() + ".keys.";
 
     private final UserRepository userRepository;
     private final UserRoleAssignmentRepository userRoleAssignmentRepository;
@@ -47,25 +60,66 @@ public class UserPermissionService {
         this.permissionNodeRepository = permissionNodeRepository;
     }
 
-    /** bkz. GÖREV bölüm 9.A "Canlı Yetki Özet Paneli" - kullanıcının fiilen sahip olduğu TÜM
-     * izin anahtarlarının kümesi (frontend `hasPermission('BTN_KEY')` bu kümeye bakar). */
+    /** Kullanıcının fiilen sahip olduğu (genişletilmiş) izin anahtarları - aynı HTTP isteği içinde önbelleklenir. */
     @Transactional(readOnly = true)
     public Set<String> effectivePermissionKeys(Long userId) {
-        User user = userRepository.findById(userId).orElseThrow();
-        Set<String> allKeys = permissionNodeRepository.findAll().stream()
-                .map(com.serp.domain.user.PermissionNode::getKey)
-                .collect(Collectors.toSet());
-        if (user.getRole() == UserRole.ADMIN) {
-            return allKeys;
+        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+        String cacheKey = REQUEST_CACHE_PREFIX + userId;
+        if (attrs != null) {
+            @SuppressWarnings("unchecked")
+            Set<String> cached = (Set<String>) attrs.getAttribute(cacheKey, RequestAttributes.SCOPE_REQUEST);
+            if (cached != null) {
+                return cached;
+            }
         }
+        Set<String> keys = computeEffectiveKeys(userId);
+        if (attrs != null) {
+            attrs.setAttribute(cacheKey, keys, RequestAttributes.SCOPE_REQUEST);
+        }
+        return keys;
+    }
 
+    public boolean hasPermission(Long userId, String permissionKey) {
+        return effectivePermissionKeys(userId).contains(permissionKey);
+    }
+
+    /** Anahtarlardan en az birine sahip mi (boş liste = yalnızca yönetici). */
+    public boolean hasAny(Long userId, Collection<String> keys) {
+        if (isAdmin(userId)) {
+            return true;
+        }
+        Set<String> effective = effectivePermissionKeys(userId);
+        return keys.stream().anyMatch(effective::contains);
+    }
+
+    /** Modülde görüntüleyebildiği en az bir ekran/izin var mı (GraphQL modül erişimi vb.). */
+    public boolean hasAnyInModule(Long userId, String moduleKey) {
+        String prefix = moduleKey + ".";
+        return effectivePermissionKeys(userId).stream().anyMatch(k -> k.equals(moduleKey) || k.startsWith(prefix));
+    }
+
+    public boolean isAdmin(Long userId) {
+        return userRepository.findById(userId).map(u -> u.getRole() == UserRole.ADMIN).orElse(false);
+    }
+
+    private Set<String> computeEffectiveKeys(Long userId) {
+        User user = userRepository.findById(userId).orElseThrow();
+        List<PermissionCatalog.Node> catalog = PermissionCatalog.nodes();
+        if (user.getRole() == UserRole.ADMIN) {
+            return catalog.stream().map(PermissionCatalog.Node::key).collect(Collectors.toUnmodifiableSet());
+        }
+        return expand(grantedKeys(userId), catalog);
+    }
+
+    /** Rollerden + kişiye özel istisnalardan gelen HAM anahtarlar (genişletilmemiş). */
+    @Transactional(readOnly = true)
+    public Set<String> grantedKeys(Long userId) {
         List<Long> roleIds = userRoleAssignmentRepository.findByUserId(userId).stream()
                 .map(com.serp.domain.user.UserRoleAssignment::getRoleId)
                 .toList();
         Set<Long> grantedPermissionIds = rolePermissionRepository.findByRoleIdIn(roleIds).stream()
                 .map(com.serp.domain.user.RolePermission::getPermissionId)
                 .collect(Collectors.toCollection(HashSet::new));
-
         for (UserPermissionOverride override : userPermissionOverrideRepository.findByUserId(userId)) {
             if (Boolean.TRUE.equals(override.getGranted())) {
                 grantedPermissionIds.add(override.getPermissionId());
@@ -73,52 +127,40 @@ public class UserPermissionService {
                 grantedPermissionIds.remove(override.getPermissionId());
             }
         }
-
-        var byId = permissionNodeRepository.findAll().stream()
-                .collect(Collectors.toMap(com.serp.domain.user.PermissionNode::getId, p -> p));
-        return grantedPermissionIds.stream()
-                .map(byId::get)
-                .filter(java.util.Objects::nonNull)
-                .map(com.serp.domain.user.PermissionNode::getKey)
+        if (grantedPermissionIds.isEmpty()) {
+            return Set.of();
+        }
+        return permissionNodeRepository.findAllById(grantedPermissionIds).stream()
+                .map(PermissionNode::getKey)
                 .collect(Collectors.toSet());
     }
 
-    public boolean hasPermission(Long userId, String permissionKey) {
-        return effectivePermissionKeys(userId).contains(permissionKey);
-    }
-
-    /**
-     * bkz. PROGRESS madde 115 QA bulgusu (FINDING-9) - {@code RbacGuardInterceptor}'ın ESKİ
-     * {@code role_module_permissions} denetimine EK olarak bu YENİ dinamik izin ağacını da
-     * onurlandırması için (union / "herhangi biri izin veriyorsa geç"). Böylece yeni Rol
-     * Yönetimi ekranından yapılan granular atamalar GERÇEK API erişimini de etkiler.
-     *
-     * <p>{@code RbacGuardInterceptor} yalnızca MODÜL granülerliğinde çalıştığından (sayfa/buton
-     * değil), eşleme kaçınılmaz olarak yaklaşıktır. Kural:
-     * <ul>
-     *   <li><b>MODULE düğümü</b> grant'ı ({@code keys.contains(moduleKey)}) → TÜM seviyeler
-     *       (VIEW/EDIT/APPROVE) - kasıtlı verilebilecek en geniş yetki.</li>
-     *   <li>Yalnızca <b>alt düğüm</b> ({@code moduleKey + "."} önekli PAGE/BUTTON) grant'ı:
-     *       VIEW ve EDIT verilir (o modülü "yöneten" bir role sayfa anahtarı atamak yazma
-     *       anlamına gelir; ayrıca eski davranışta HR gibi guard'sız modüllerde herkes
-     *       yazabiliyordu - regresyon olmasın). APPROVE ise YALNIZCA modül düğümü veya
-     *       açık {@code .APPROVE}/{@code .POST} buton anahtarıyla verilir.</li>
-     * </ul>
-     * Bilinmeyen/eşleşmeyen → false.
-     */
-    public boolean grantsModuleAccess(Long userId, String moduleKey, com.serp.domain.user.PermissionLevel level) {
-        if (moduleKey == null) {
-            return false;
+    /** Ham anahtarları katalog hiyerarşisine göre genişletir (bkz. sınıf yorumu). Katalog dışı anahtarlar korunur. */
+    static Set<String> expand(Set<String> granted, List<PermissionCatalog.Node> catalog) {
+        Map<String, PermissionCatalog.Node> byKey = new HashMap<>();
+        for (PermissionCatalog.Node n : catalog) {
+            byKey.put(n.key(), n);
         }
-        Set<String> keys = effectivePermissionKeys(userId);
-        if (keys.contains(moduleKey)) {
-            return true;
+        Set<String> out = new HashSet<>(granted);
+        for (String key : granted) {
+            PermissionCatalog.Node node = byKey.get(key);
+            if (node == null) {
+                continue;
+            }
+            switch (node.level()) {
+                case "MODULE" -> catalog.stream()
+                        .filter(n -> n.module().equals(node.module()))
+                        .forEach(n -> out.add(n.key()));
+                case "BUTTON" -> {
+                    if (node.parentKey() != null) {
+                        out.add(node.parentKey());
+                    }
+                }
+                default -> {
+                    // PAGE: yalnızca görüntüleme
+                }
+            }
         }
-        String prefix = moduleKey + ".";
-        if (level == com.serp.domain.user.PermissionLevel.APPROVE) {
-            return keys.stream().anyMatch(k -> k.startsWith(prefix) && (k.endsWith(".APPROVE") || k.endsWith(".POST")));
-        }
-        // VIEW + EDIT: modüle ait herhangi bir alt anahtar yeterli.
-        return keys.stream().anyMatch(k -> k.startsWith(prefix));
+        return Set.copyOf(out);
     }
 }

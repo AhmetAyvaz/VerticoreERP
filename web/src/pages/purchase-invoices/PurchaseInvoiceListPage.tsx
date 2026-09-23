@@ -13,6 +13,7 @@ import { EInvoiceOfficialTemplate } from '../sales-invoices/EInvoiceOfficialTemp
 import { useMasterData } from '../../hooks/useMasterData'
 import { usePermissions } from '../../hooks/usePermissions'
 import { useNotification } from '../../layout/NotificationContext'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 /** bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP VE FİNANS MODÜLÜ SYSTEM REFACTORING" bölüm 2 -
  * EInvoiceOfficialTemplate.tsx (Satış Fatura Listesi'nin resmi e-Belge şablonu) burada da
@@ -439,9 +440,11 @@ export function PurchaseInvoiceListPage() {
           text: `${invoices.filter((i) => classify(i) === 'TASLAK').length} Taslak / ${invoices.filter((i) => classify(i) === 'GIB_ONAYLANDI').length} GİB Onayladı`,
         }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => navigate('/purchases/invoices/form')}>
-            + Fatura Olustur
-          </button>
+          <IfPageAction action="CREATE">
+            <button type="button" className="btn btn-primary" onClick={() => navigate('/purchases/invoices/form')}>
+              + Fatura Olustur
+            </button>
+          </IfPageAction>
         }
       />
       {invoiceNoFilter && (

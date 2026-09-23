@@ -7,6 +7,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { PortalMenu } from '../../components/PortalMenu'
 import { useNotification } from '../../layout/NotificationContext'
 import { UserFormDrawer } from './UserFormDrawer'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 const STATUS_LABELS: Record<string, string> = { ACTIVE: 'Aktif', INACTIVE: 'Pasif', INVITED: 'Davet Edildi', LOCKED: 'Kilitli' }
 const STATUS_BADGE: Record<string, string> = { ACTIVE: 'status-approved', INACTIVE: 'status-default', INVITED: 'status-pending', LOCKED: 'status-cancelled' }
@@ -186,9 +187,11 @@ export function UserListPage() {
                 </button>
               </PortalMenu>
             </div>
-            <button type="button" className="btn btn-primary" onClick={() => setDrawerUser('NEW')}>
-              <Plus size={16} /> Yeni Kullanıcı Ekle
-            </button>
+            <IfPageAction action="CREATE">
+              <button type="button" className="btn btn-primary" onClick={() => setDrawerUser('NEW')}>
+                <Plus size={16} /> Yeni Kullanıcı Ekle
+              </button>
+            </IfPageAction>
           </div>
         }
       />

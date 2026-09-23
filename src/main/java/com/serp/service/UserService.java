@@ -174,6 +174,7 @@ public class UserService {
         }
         if (req.getPermissionOverrides() != null) {
             userPermissionOverrideRepository.deleteByUserId(id);
+            userPermissionOverrideRepository.flush(); // bkz. assignRoles - silme, yeniden eklemeden önce yazılmalı
             for (Map.Entry<String, Boolean> entry : req.getPermissionOverrides().entrySet()) {
                 // bkz. UserController - anahtar burada permission KEY değil id'dir (frontend
                 // önce /api/permissions'tan key->id eşlemesini çözer, id string'e çevrilip yollar).
@@ -209,6 +210,9 @@ public class UserService {
 
     private void assignRoles(Long userId, List<Long> roleIds) {
         userRoleAssignmentRepository.deleteByUserId(userId);
+        // Hibernate flush'ta INSERT'ler DELETE'lerden önce çalışır; aynı rol yeniden atanınca (user_id, role_id) tekil
+        // kısıtı çakışıyor, kullanıcıyı rolünü değiştirmeden kaydetmek "Veri bütünlüğü ihlali" veriyordu.
+        userRoleAssignmentRepository.flush();
         if (roleIds == null) return;
         for (Long roleId : roleIds) {
             UserRoleAssignment assignment = new UserRoleAssignment();

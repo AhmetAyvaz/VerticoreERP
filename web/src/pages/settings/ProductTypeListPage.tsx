@@ -6,6 +6,7 @@ import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/D
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 /**
  * bkz. PROGRESS madde 123 bölüm 3 - "Ürün Tip Listesi" (Stok > Tanımlamalar). Düz (hiyerarşisiz)
@@ -102,9 +103,11 @@ export function ProductTypeListPage() {
         title="Ürün Tip Listesi"
         badge={{ icon: Boxes, text: `Toplam: ${rows.length} Tip` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={openNew}>
-            + Yeni Ürün Tipi Ekle
-          </button>
+          <IfPageAction action="CREATE">
+            <button type="button" className="btn btn-primary" onClick={openNew}>
+              + Yeni Ürün Tipi Ekle
+            </button>
+          </IfPageAction>
         }
       />
       <DataTable

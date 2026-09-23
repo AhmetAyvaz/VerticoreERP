@@ -10,6 +10,7 @@ import { SearchableSelect } from '../../components/SearchableSelect'
 import { LookupField } from '../../components/LookupField'
 import { productLookupColumns, productDisplayLabel, productSearchText } from '../../components/lookupColumns'
 import { useNotification } from '../../layout/NotificationContext'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 const DIMENSION_TYPE_LABEL: Record<string, string> = { URUN: 'Ürün', URUN_KATEGORISI: 'Ürün Kategorisi' }
 const BASE_CODE_LABEL: Record<string, string> = { '600': 'Satış Geliri (600)', '621': 'STMM/Gider (621)', '153': 'Stok (153)' }
@@ -110,9 +111,11 @@ export function ProductAccountMappingsPage() {
         title="Stok Hesap Bağlantısı"
         badge={{ icon: Link2, text: `Toplam: ${rows.length} Eşleştirme` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={openNew}>
-            + Yeni Eşleştirme
-          </button>
+          <IfPageAction action="CREATE">
+            <button type="button" className="btn btn-primary" onClick={openNew}>
+              + Yeni Eşleştirme
+            </button>
+          </IfPageAction>
         }
       />
       <p className="form-hint" style={{ marginTop: 0 }}>

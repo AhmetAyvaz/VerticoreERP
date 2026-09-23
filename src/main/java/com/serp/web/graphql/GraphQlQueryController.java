@@ -1,14 +1,12 @@
 package com.serp.web.graphql;
 
 import com.serp.domain.user.ErpModule;
-import com.serp.domain.user.PermissionLevel;
 import com.serp.repository.CustomerRepository;
 import com.serp.repository.InvoiceRepository;
 import com.serp.repository.ProductRepository;
 import com.serp.security.AuthenticatedPrincipal;
 import com.serp.service.ForbiddenOperationException;
 import com.serp.service.MenuService;
-import com.serp.service.PermissionService;
 import com.serp.service.UserPermissionService;
 import com.serp.web.dto.CustomerDto;
 import com.serp.web.dto.InvoiceDto;
@@ -37,7 +35,6 @@ public class GraphQlQueryController {
     private final InvoiceRepository invoiceRepository;
     private final InvoiceMapper invoiceMapper;
     private final MenuService menuService;
-    private final PermissionService permissionService;
     private final UserPermissionService userPermissionService;
 
     public GraphQlQueryController(
@@ -46,14 +43,12 @@ public class GraphQlQueryController {
             InvoiceRepository invoiceRepository,
             InvoiceMapper invoiceMapper,
             MenuService menuService,
-            PermissionService permissionService,
             UserPermissionService userPermissionService) {
         this.customerRepository = customerRepository;
         this.productRepository = productRepository;
         this.invoiceRepository = invoiceRepository;
         this.invoiceMapper = invoiceMapper;
         this.menuService = menuService;
-        this.permissionService = permissionService;
         this.userPermissionService = userPermissionService;
     }
 
@@ -61,12 +56,11 @@ public class GraphQlQueryController {
      * bkz. test.md SEC-06 - GraphQL sorguları eskiden yalnızca şirket izolasyonu uyguluyor,
      * modül RBAC'i uygulamıyordu ({@code RbacGuardInterceptor} yalnızca /api/** MVC yolunda).
      * Bir DEPO rolü GraphQL'den {@code customers}/{@code invoices} çekebiliyordu. Her sorgu
-     * karşılık gelen ErpModule için VIEW yetkisi ister (legacy VEYA granular - union).
+     * ilgili modülde en az bir ekranı görebilmeyi ister (madde 242 adım 4 - tek izin ağacı).
      */
     private void requireAnyModule(AuthenticatedPrincipal p, ErpModule... modules) {
         for (ErpModule m : modules) {
-            if (permissionService.hasPermission(p.companyId(), p.role(), m, PermissionLevel.VIEW)
-                    || userPermissionService.grantsModuleAccess(p.userId(), m.name(), PermissionLevel.VIEW)) {
+            if (userPermissionService.hasAnyInModule(p.userId(), m.name())) {
                 return;
             }
         }
@@ -76,7 +70,7 @@ public class GraphQlQueryController {
 
     @QueryMapping
     public List<CustomerDto> customers(@ContextValue(GraphQlEnabledInterceptor.PRINCIPAL_CONTEXT_KEY) AuthenticatedPrincipal principal) {
-        requireAnyModule(principal, ErpModule.SALES);
+        requireAnyModule(principal, ErpModule.SALES, ErpModule.PURCHASE, ErpModule.FINANCE, ErpModule.ACCOUNTING);
         // bkz. test.md REG-10 - şirket-kapsamlı repo sorgusu (findAll().filter YERİNE).
         return customerRepository.findByCompanyIdAndIsDeletedFalse(principal.companyId()).stream()
                 .map(c -> {
@@ -117,7 +111,9 @@ public class GraphQlQueryController {
     @QueryMapping
     @Transactional(readOnly = true)
     public List<InvoiceDto> invoices(@ContextValue(GraphQlEnabledInterceptor.PRINCIPAL_CONTEXT_KEY) AuthenticatedPrincipal principal) {
-        requireAnyModule(principal, ErpModule.SALES);
+        if (!userPermissionService.hasAny(principal.userId(), List.of("SALES.INVOICES"))) {
+            throw new ForbiddenOperationException("Bu GraphQL sorgusu için yetkiniz yok (gerekli izin: Giden Faturalar)");
+        }
         // bkz. test.md REG-10 - şirket-kapsamlı repo sorgusu.
         return invoiceRepository.findByCompanyIdAndIsDeletedFalseOrderByIdDesc(principal.companyId()).stream()
                 .map(invoiceMapper::toDto)

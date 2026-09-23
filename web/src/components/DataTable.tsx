@@ -1,7 +1,33 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { CalendarRange, Search, SlidersHorizontal } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { usePermissions } from '../hooks/usePermissions'
+import {
+  Children,
+  cloneElement,
+  isValidElement,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactElement,
+  type ReactNode,
+} from 'react'
+import { usePageAction, usePermissions, useTitleActionFilter } from '../hooks/usePermissions'
+
+/**
+ * madde 242 adım 4 - satır düğmelerini (renderRowActions) ekranın buton izinlerine göre süzer: `title` metni bir
+ * işleme (Onayla, İptal Et, GİB'e Gönder, Sil, Tahsilat Ekle...) karşılık gelen ve kullanıcının izni olmayan
+ * `<button>`lar çizilmez. Her ekranın kendi durum-makinesi düğmelerine tek tek dokunmadan buton-seviyesi yetki.
+ */
+function filterActionButtons(node: ReactNode, can: (title: string) => boolean): ReactNode {
+  return Children.map(node, (child) => {
+    if (!isValidElement(child)) return child
+    const el = child as ReactElement<{ title?: unknown; children?: ReactNode }>
+    if (el.type === 'button' && typeof el.props.title === 'string' && !can(el.props.title)) return null
+    if (el.props.children === undefined || typeof el.props.children === 'function' || el.type === 'button') return el
+    return cloneElement(el, undefined, filterActionButtons(el.props.children, can))
+  })
+}
 import { PortalMenu } from './PortalMenu'
 import { DateField } from './DateField'
 
@@ -340,12 +366,19 @@ export function DataTable<T>({
     })
   }
 
-  // bkz. PROGRESS madde 115 (Full RBAC) - editPermission/deletePermission verilmişse
-  // ilgili ikon yalnızca yetki varsa gösterilir.
+  // bkz. PROGRESS madde 115 (Full RBAC) - editPermission/deletePermission verilmişse ilgili ikon yalnızca yetki
+  // varsa gösterilir. Verilmemişse (madde 242 adım 4) içinde bulunulan ekranın UPDATE/DELETE buton izni kullanılır
+  // (PageGuard bağlamı). Düzenleme izni olmayan kullanıcıda satırı açmanın tek yolu kaybolmasın diye Düzenle yerine
+  // "Görüntüle" gösterilir - kaydetme zaten API'de engellenir.
   const { hasPermission } = usePermissions()
-  const canEdit = !!onEdit && (!editPermission || hasPermission(editPermission))
-  const canDelete = !!onDelete && (!deletePermission || hasPermission(deletePermission))
-  const hasActions = !!(canEdit || canDelete || renderRowActions)
+  const pageCanUpdate = usePageAction('UPDATE')
+  const pageCanDelete = usePageAction('DELETE')
+  const mayEdit = editPermission ? hasPermission(editPermission) : pageCanUpdate
+  const canEdit = !!onEdit && mayEdit
+  const canView = !!onEdit && !mayEdit
+  const canDelete = !!onDelete && (deletePermission ? hasPermission(deletePermission) : pageCanDelete)
+  const hasActions = !!(canEdit || canView || canDelete || renderRowActions)
+  const canByTitle = useTitleActionFilter()
   const resolvedActionsWidth = actionsWidth ?? (renderRowActions ? CUSTOM_ACTIONS_COLUMN_WIDTH : DEFAULT_ACTIONS_COLUMN_WIDTH)
   // bkz. yorum yukarida - aksiyon yoksa bile carh (gorunurluk) icin dar bir sutun.
   const showActionsColumn = hasActions || columns.length > 0
@@ -1016,10 +1049,15 @@ export function DataTable<T>({
                 })}
                 {showActionsColumn && (
                   <div role="cell" className="data-table-td data-table-actions data-table-td-pinned-right">
-                    {renderRowActions?.(row)}
+                    {renderRowActions ? filterActionButtons(renderRowActions(row), canByTitle) : null}
                     {canEdit && (
                       <button type="button" title="Duzenle" onClick={() => onEdit!(row)}>
                         &#9998;
+                      </button>
+                    )}
+                    {canView && (
+                      <button type="button" title="Görüntüle" onClick={() => onEdit!(row)}>
+                        &#128065;
                       </button>
                     )}
                     {canDelete && (

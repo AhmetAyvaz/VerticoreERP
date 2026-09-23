@@ -5,6 +5,7 @@ import { apiClient } from '../../api/client'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 interface Provider {
   id: number
@@ -74,9 +75,11 @@ export function MealTicketProvidersPage() {
         title="Yemek Çeki Firma Listesi"
         badge={{ icon: CreditCard, text: `${rows.filter((p) => p.isActive).length} Aktif Firma` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => navigate('/finance/meal-tickets/providers/new')}>
-            <Plus size={14} /> Firma Ekle
-          </button>
+          <IfPageAction action="CREATE">
+            <button type="button" className="btn btn-primary" onClick={() => navigate('/finance/meal-tickets/providers/new')}>
+              <Plus size={14} /> Firma Ekle
+            </button>
+          </IfPageAction>
         }
       />
       <DataTable

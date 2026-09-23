@@ -6,7 +6,6 @@ import com.serp.repository.AuditLogRepository;
 import com.serp.repository.UserRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.AuditLogService;
-import com.serp.service.PermissionService;
 import com.serp.web.dto.AuditLogDto;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
@@ -30,19 +29,16 @@ public class AuditLogController {
     private final AuditLogRepository auditLogRepository;
     private final AuditLogService auditLogService;
     private final UserRepository userRepository;
-    private final PermissionService permissionService;
 
     public AuditLogController(
-            AuditLogRepository auditLogRepository, AuditLogService auditLogService, UserRepository userRepository, PermissionService permissionService) {
+            AuditLogRepository auditLogRepository, AuditLogService auditLogService, UserRepository userRepository) {
         this.auditLogRepository = auditLogRepository;
         this.auditLogService = auditLogService;
         this.userRepository = userRepository;
-        this.permissionService = permissionService;
     }
 
     @GetMapping("/api/audit-logs")
     public List<AuditLogDto> list() {
-        permissionService.requireAdminOrManager(CurrentUser.get().role());
         Long companyId = CurrentUser.get().companyId();
         return auditLogRepository.findTop500ByCompanyIdOrderByCreatedAtDesc(companyId).stream().map(this::toDto).toList();
     }

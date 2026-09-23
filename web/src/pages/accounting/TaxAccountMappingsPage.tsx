@@ -8,6 +8,7 @@ import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { masterDataValue, useMasterData } from '../../hooks/useMasterData'
 import { useNotification } from '../../layout/NotificationContext'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 // bkz. sınıf yorumu - bilinçli olarak DİZİ (obje DEĞİL): '600'/'391' gibi sayı-benzeri string
 // key'ler bir objede JS'in kendi kuralı gereği insertion sırası GÖZ ARDI EDİLİP küçükten büyüğe
@@ -177,9 +178,11 @@ export function TaxAccountMappingsPage() {
         title="Vergi Hesap Bağlantısı"
         badge={{ icon: Receipt, text: `Toplam: ${rows.length} Eşleştirme` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={openNew}>
-            + Ekle
-          </button>
+          <IfPageAction action="CREATE">
+            <button type="button" className="btn btn-primary" onClick={openNew}>
+              + Ekle
+            </button>
+          </IfPageAction>
         }
       />
       <p className="form-hint" style={{ marginTop: 0 }}>

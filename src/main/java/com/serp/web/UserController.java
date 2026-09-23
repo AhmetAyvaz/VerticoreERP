@@ -8,7 +8,6 @@ import com.serp.security.CurrentUser;
 import com.serp.security.TotpService;
 import com.serp.service.AuditLogService;
 import com.serp.service.PasswordPolicyService;
-import com.serp.service.PermissionService;
 import com.serp.service.SessionService;
 import com.serp.service.UserPermissionService;
 import com.serp.service.UserService;
@@ -46,7 +45,6 @@ public class UserController {
     private final PasswordPolicyService passwordPolicyService;
     private final UserPermissionService userPermissionService;
     private final AuditLogService auditLogService;
-    private final PermissionService permissionService;
 
     public UserController(
             UserRepository userRepository,
@@ -56,8 +54,7 @@ public class UserController {
             TotpService totpService,
             PasswordPolicyService passwordPolicyService,
             UserPermissionService userPermissionService,
-            AuditLogService auditLogService,
-            PermissionService permissionService) {
+            AuditLogService auditLogService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.userService = userService;
@@ -66,7 +63,6 @@ public class UserController {
         this.passwordPolicyService = passwordPolicyService;
         this.userPermissionService = userPermissionService;
         this.auditLogService = auditLogService;
-        this.permissionService = permissionService;
     }
 
     @GetMapping("/api/users")
@@ -79,13 +75,11 @@ public class UserController {
      * Şifre Tanımla" - eski davranış zaten buydu). */
     @PostMapping("/api/users")
     public ResponseEntity<UserDto> create(@RequestBody UserDto request) {
-        permissionService.requireAdminOrManager(CurrentUser.get().role());
         return ResponseEntity.status(201).body(userService.createWithTempPassword(CurrentUser.get().companyId(), request));
     }
 
     @PostMapping("/api/users/invite")
     public ResponseEntity<Map<String, Object>> invite(@RequestBody UserDto request) {
-        permissionService.requireAdminOrManager(CurrentUser.get().role());
         UserDto created = userService.invite(CurrentUser.get().companyId(), request);
         User saved = userRepository.findById(created.getId()).orElseThrow();
         auditLogService.info(
@@ -96,19 +90,16 @@ public class UserController {
 
     @PutMapping("/api/users/{id}")
     public ResponseEntity<UserDto> update(@PathVariable Long id, @RequestBody UserDto request) {
-        permissionService.requireAdminOrManager(CurrentUser.get().role());
         return ResponseEntity.ok(userService.update(CurrentUser.get().companyId(), id, request));
     }
 
     @PatchMapping("/api/users/{id}/deactivate")
     public ResponseEntity<UserDto> deactivate(@PathVariable Long id) {
-        permissionService.requireAdminOrManager(CurrentUser.get().role());
         return setStatus(id, UserStatus.INACTIVE, false);
     }
 
     @PatchMapping("/api/users/{id}/activate")
     public ResponseEntity<UserDto> activate(@PathVariable Long id) {
-        permissionService.requireAdminOrManager(CurrentUser.get().role());
         return setStatus(id, UserStatus.ACTIVE, true);
     }
 
@@ -136,7 +127,6 @@ public class UserController {
      * tekrar gönderme". */
     @PostMapping("/api/users/bulk/deactivate")
     public Map<String, Object> bulkDeactivate(@RequestBody Map<String, List<Long>> body) {
-        permissionService.requireAdminOrManager(CurrentUser.get().role());
         int count = 0;
         for (Long id : body.getOrDefault("ids", List.of())) {
             if (setStatus(id, UserStatus.INACTIVE, false).getStatusCode().is2xxSuccessful()) count++;
@@ -146,7 +136,6 @@ public class UserController {
 
     @PostMapping("/api/users/bulk/reinvite")
     public Map<String, Object> bulkReinvite(@RequestBody Map<String, List<Long>> body) {
-        permissionService.requireAdminOrManager(CurrentUser.get().role());
         Long companyId = CurrentUser.get().companyId();
         int count = 0;
         for (Long id : body.getOrDefault("ids", List.of())) {
@@ -164,7 +153,6 @@ public class UserController {
 
     @PostMapping("/api/users/bulk/assign-role")
     public Map<String, Object> bulkAssignRole(@RequestBody Map<String, Object> body) {
-        permissionService.requireAdminOrManager(CurrentUser.get().role());
         @SuppressWarnings("unchecked")
         List<Integer> rawIds = (List<Integer>) body.get("ids");
         Long roleId = Long.valueOf(String.valueOf(body.get("roleId")));
@@ -182,7 +170,6 @@ public class UserController {
      * (gerçek e-posta gönderimi simüle edilmez, bağlantı admin'e gösterilir). */
     @PostMapping("/api/users/{id}/reset-password-link")
     public Map<String, Object> generateResetLink(@PathVariable Long id) {
-        permissionService.requireAdminOrManager(CurrentUser.get().role());
         Long companyId = CurrentUser.get().companyId();
         User user = userRepository.findById(id).filter(u -> companyId.equals(u.getCompanyId())).orElseThrow();
         user.setResetToken(java.util.UUID.randomUUID().toString());
@@ -193,7 +180,6 @@ public class UserController {
 
     @PostMapping("/api/users/{id}/force-logout")
     public Map<String, Object> forceLogout(@PathVariable Long id) {
-        permissionService.requireAdminOrManager(CurrentUser.get().role());
         Long companyId = CurrentUser.get().companyId();
         User user = userRepository.findById(id).filter(u -> companyId.equals(u.getCompanyId())).orElseThrow();
         int count = sessionService.revokeAllExcept(id, -1L);

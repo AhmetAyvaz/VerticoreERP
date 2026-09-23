@@ -5,6 +5,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { Modal } from '../../components/Modal'
 import { useNotification } from '../../layout/NotificationContext'
 import type { WorkflowDefinition, WorkflowTransition } from '../../api/types'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 /** bkz. ApprovalController#rules - bu ekrana özel, minimal alan seti (madde 160 devam). */
 interface ApprovalRuleLite {
@@ -87,9 +88,11 @@ export function WorkflowSettingsPage() {
         title="İş Akışı — Belge Durum Geçişleri"
         badge={{ icon: GitBranch, text: `${defs.length} belge tipi` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={openNew} disabled={!def}>
-            <Plus size={14} /> Yeni Geçiş
-          </button>
+          <IfPageAction action="CREATE">
+            <button type="button" className="btn btn-primary" onClick={openNew} disabled={!def}>
+              <Plus size={14} /> Yeni Geçiş
+            </button>
+          </IfPageAction>
         }
       />
       <p className="form-hint">

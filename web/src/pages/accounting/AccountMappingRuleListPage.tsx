@@ -12,6 +12,7 @@ import { partyLookupColumns, partyDisplayLabel, partySearchText } from '../../co
 import { usePartyGroups, partyGroupLabel } from '../../hooks/usePartyGroups'
 import { useSystemSettings } from '../../layout/SystemSettingsContext'
 import { useNotification } from '../../layout/NotificationContext'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 const PARTY_TYPE_LABEL: Record<string, string> = { CUSTOMER: 'Müşteri', SUPPLIER: 'Tedarikçi' }
 const DIMENSION_TYPE_LABEL: Record<string, string> = { CARI: 'Cari', CARI_GRUBU: 'Cari Grubu' }
@@ -114,9 +115,11 @@ export function AccountMappingRuleListPage() {
         title="Cari Hesap Bağlantısı"
         badge={{ icon: Link2, text: `Toplam: ${rows.length} Eşleştirme` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={openNew}>
-            + Yeni Eşleştirme
-          </button>
+          <IfPageAction action="CREATE">
+            <button type="button" className="btn btn-primary" onClick={openNew}>
+              + Yeni Eşleştirme
+            </button>
+          </IfPageAction>
         }
       />
       <p className="form-hint" style={{ marginTop: 0 }}>

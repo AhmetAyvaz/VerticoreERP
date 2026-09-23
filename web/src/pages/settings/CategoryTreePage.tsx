@@ -6,6 +6,7 @@ import { ExcelDataOperationsDropdown } from '../../components/ExcelDataOperation
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 const API_BASE = '/api/inventory/categories'
 
@@ -128,9 +129,11 @@ export function CategoryTreePage() {
         actions={
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
             <ExcelDataOperationsDropdown entityKey="CATEGORIES" entityLabel="Kategori" onImported={load} />
-            <button type="button" className="btn btn-primary" onClick={() => openCreate(null)}>
-              + Yeni Kok Kategori Ekle
-            </button>
+            <IfPageAction action="CREATE">
+              <button type="button" className="btn btn-primary" onClick={() => openCreate(null)}>
+                + Yeni Kok Kategori Ekle
+              </button>
+            </IfPageAction>
           </div>
         }
       />

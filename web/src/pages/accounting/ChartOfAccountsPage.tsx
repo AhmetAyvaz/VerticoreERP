@@ -5,6 +5,7 @@ import { useNotification } from '../../layout/NotificationContext'
 import type { ChartOfAccount, ChartOfAccountImportResult } from '../../api/types'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 const ACCOUNT_LEVEL_LABELS: Record<string, string> = {
   GRUP: 'Grup',
@@ -280,9 +281,11 @@ export function ChartOfAccountsPage() {
               <Upload size={14} style={{ marginRight: '0.35rem', verticalAlign: '-2px' }} />
               Excel Import
             </button>
-            <button type="button" className="btn btn-primary" onClick={openNew}>
-              + Ekle
-            </button>
+            <IfPageAction action="CREATE">
+              <button type="button" className="btn btn-primary" onClick={openNew}>
+                + Ekle
+              </button>
+            </IfPageAction>
           </>
         }
       />

@@ -7,6 +7,7 @@ import { useNotification } from '../../layout/NotificationContext'
 import { useSystemSettings } from '../../layout/SystemSettingsContext'
 import { DateField } from '../../components/DateField'
 import { todayLocalDate } from '../../utils/date'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 interface CurrencyRow {
   id: number
@@ -123,9 +124,11 @@ export function ExchangeRatesPage() {
         badge={{ icon: Coins, text: 'TCMB Otomasyonu · Günlük 15:30 & 00:01' }}
         actions={
           <div style={{ display: 'flex', gap: '0.5rem' }}>
-            <button type="button" className="btn btn-secondary" onClick={() => setAddOpen(true)}>
-              <Plus size={14} /> Takip Edilecek Para Birimi Ekle
-            </button>
+            <IfPageAction action="CREATE">
+              <button type="button" className="btn btn-secondary" onClick={() => setAddOpen(true)}>
+                <Plus size={14} /> Takip Edilecek Para Birimi Ekle
+              </button>
+            </IfPageAction>
             <button type="button" className="btn btn-primary" onClick={syncNow} disabled={syncing}>
               <RefreshCw size={14} /> {syncing ? 'Senkronize ediliyor…' : 'Kurları Şimdi Senkronize Et'}
             </button>

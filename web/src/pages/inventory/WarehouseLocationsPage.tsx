@@ -9,6 +9,7 @@ import { warehouseLookupColumns, warehouseDisplayLabel, warehouseSearchText } fr
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 /**
  * bkz. PROGRESS madde 140 - "Depo Lokasyon Listesi" artık `/inventory/settings/categories`
@@ -136,9 +137,11 @@ export function WarehouseLocationsPage() {
               onChange={(id) => setWhId(id)}
               placeholder="Depo Seçiniz..."
             />
-            <button type="button" className="btn btn-primary" onClick={() => openCreate(null)} disabled={!whId}>
-              + Yeni Lokasyon Ekle
-            </button>
+            <IfPageAction action="CREATE">
+              <button type="button" className="btn btn-primary" onClick={() => openCreate(null)} disabled={!whId}>
+                + Yeni Lokasyon Ekle
+              </button>
+            </IfPageAction>
             <button type="button" className="btn btn-secondary" onClick={() => setBulkModalOpen(true)} disabled={!whId}>
               ⚡ Toplu Lokasyon Sihirbazı
             </button>

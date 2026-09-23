@@ -5,6 +5,7 @@ import { DataTable, deleteWithConfirm, type ColumnDef } from '../../../component
 import { Modal } from '../../../components/Modal'
 import { PageHeader } from '../../../components/PageHeader'
 import { useNotification } from '../../../layout/NotificationContext'
+import { IfPageAction } from '../../../components/PermissionGuard'
 
 interface Rule {
   id?: number
@@ -89,9 +90,11 @@ export function LeaveTypeRulesPage() {
         title="İzin Türü Kuralları (Yasal Gün / Hak Ediş)"
         badge={{ icon: CalendarCheck, text: '4857 Ek 2 · yasal izinler' }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={openNew}>
-            + Yeni Kural
-          </button>
+          <IfPageAction action="CREATE">
+            <button type="button" className="btn btn-primary" onClick={openNew}>
+              + Yeni Kural
+            </button>
+          </IfPageAction>
         }
       />
       <DataTable

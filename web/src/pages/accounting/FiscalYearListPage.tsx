@@ -7,6 +7,7 @@ import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 import { DateField } from '../../components/DateField'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 const STATUS_LABELS: Record<string, string> = { OPEN: 'Açık', CLOSED: 'Kapalı', LOCKED: 'Kilitli' }
 const STATUS_BADGE_CLASS: Record<string, string> = { OPEN: 'status-approved', CLOSED: 'status-draft', LOCKED: 'status-cancelled' }
@@ -108,9 +109,11 @@ export function FiscalYearListPage() {
         title="Mali Yıl"
         badge={{ icon: CalendarRange, text: `${years.filter((y) => y.status === 'OPEN').length} Açık / ${years.length} Toplam` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => setModalOpen(true)}>
-            + Mali Yıl Oluştur
-          </button>
+          <IfPageAction action="CREATE">
+            <button type="button" className="btn btn-primary" onClick={() => setModalOpen(true)}>
+              + Mali Yıl Oluştur
+            </button>
+          </IfPageAction>
         }
       />
       <DataTable

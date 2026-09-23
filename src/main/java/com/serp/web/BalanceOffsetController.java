@@ -19,7 +19,6 @@ import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.InvoicePaymentStatusService;
 import com.serp.service.JournalPostingService;
 import com.serp.service.NumeratorService;
-import com.serp.service.PermissionService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -64,7 +63,6 @@ public class BalanceOffsetController {
     private final JournalPostingService journalPostingService;
     private final InvoicePaymentStatusService invoicePaymentStatusService;
     private final NumeratorService numeratorService;
-    private final PermissionService permissionService;
     private final AccountMappingResolverService accountMappingResolverService;
 
     public BalanceOffsetController(
@@ -76,7 +74,6 @@ public class BalanceOffsetController {
             JournalPostingService journalPostingService,
             InvoicePaymentStatusService invoicePaymentStatusService,
             NumeratorService numeratorService,
-            PermissionService permissionService,
             AccountMappingResolverService accountMappingResolverService) {
         this.invoiceRepository = invoiceRepository;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
@@ -86,7 +83,6 @@ public class BalanceOffsetController {
         this.journalPostingService = journalPostingService;
         this.invoicePaymentStatusService = invoicePaymentStatusService;
         this.numeratorService = numeratorService;
-        this.permissionService = permissionService;
         this.accountMappingResolverService = accountMappingResolverService;
     }
 
@@ -100,7 +96,6 @@ public class BalanceOffsetController {
     @Transactional
     public OffsetResponse offset(@RequestBody OffsetRequest request) {
         var user = CurrentUser.get();
-        permissionService.requireAdminOrManager(user.role());
         Long companyId = user.companyId();
 
         PartyType partyType = PartyType.valueOf(request.partyType());

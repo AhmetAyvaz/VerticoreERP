@@ -7,7 +7,6 @@ import com.serp.repository.PermissionNodeRepository;
 import com.serp.repository.RolePermissionRepository;
 import com.serp.repository.RoleRepository;
 import com.serp.security.CurrentUser;
-import com.serp.service.PermissionService;
 import com.serp.web.dto.PermissionNodeDto;
 import com.serp.web.dto.RoleDto;
 import java.time.LocalDateTime;
@@ -27,17 +26,14 @@ public class RoleController {
     private final RoleRepository roleRepository;
     private final PermissionNodeRepository permissionNodeRepository;
     private final RolePermissionRepository rolePermissionRepository;
-    private final PermissionService permissionService;
 
     public RoleController(
             RoleRepository roleRepository,
             PermissionNodeRepository permissionNodeRepository,
-            RolePermissionRepository rolePermissionRepository,
-            PermissionService permissionService) {
+            RolePermissionRepository rolePermissionRepository) {
         this.roleRepository = roleRepository;
         this.permissionNodeRepository = permissionNodeRepository;
         this.rolePermissionRepository = rolePermissionRepository;
-        this.permissionService = permissionService;
     }
 
     @GetMapping("/api/permissions")
@@ -49,7 +45,6 @@ public class RoleController {
      * düğümü ekleyebilir (kod seviyesindeki tohumlanmış ağaç dışında). */
     @PostMapping("/api/permissions")
     public ResponseEntity<PermissionNodeDto> createPermission(@RequestBody PermissionNodeDto req) {
-        permissionService.requireAdminOrManager(CurrentUser.get().role());
         if (req.getKey() == null || req.getKey().isBlank()) {
             throw new IllegalArgumentException("İzin anahtarı (key) boş olamaz");
         }
@@ -74,7 +69,6 @@ public class RoleController {
 
     @PostMapping("/api/roles")
     public ResponseEntity<RoleDto> create(@RequestBody RoleDto req) {
-        permissionService.requireAdminOrManager(CurrentUser.get().role());
         Long companyId = CurrentUser.get().companyId();
         if (req.getCode() == null || req.getCode().isBlank() || req.getName() == null || req.getName().isBlank()) {
             throw new IllegalArgumentException("Rol kodu ve adı zorunludur");
@@ -91,7 +85,6 @@ public class RoleController {
 
     @PutMapping("/api/roles/{id}")
     public ResponseEntity<RoleDto> update(@PathVariable Long id, @RequestBody RoleDto req) {
-        permissionService.requireAdminOrManager(CurrentUser.get().role());
         Long companyId = CurrentUser.get().companyId();
         java.util.Optional<Role> existing = roleRepository.findByIdAndCompanyId(id, companyId);
         if (existing.isEmpty()) {
@@ -104,8 +97,8 @@ public class RoleController {
     }
 
     @DeleteMapping("/api/roles/{id}")
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<Void> delete(@PathVariable Long id) {
-        permissionService.requireAdminOrManager(CurrentUser.get().role());
         Long companyId = CurrentUser.get().companyId();
         java.util.Optional<Role> existing = roleRepository.findByIdAndCompanyId(id, companyId);
         if (existing.isEmpty()) {
@@ -121,13 +114,18 @@ public class RoleController {
     }
 
     /** GÖREV bölüm 9.B "Ağaç Yapılı İzin Matrisi" - bir rolün TÜM izin kümesini TEK istekte
-     * değiştirir (checkbox ağacının "Kaydet" butonu). */
+     * değiştirir (checkbox ağacının "Kaydet" butonu). Transaction ŞART: türetilmiş deleteByRoleId transaction
+     * dışında "No EntityManager with actual transaction" ile patlıyordu - izni olan bir rolü yeniden kaydetmek
+     * (madde 111'den beri) hep 500 veriyordu; ayrıca sil + ekle atomik olmalı. */
     @PutMapping("/api/roles/{id}/permissions")
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<RoleDto> setPermissions(@PathVariable Long id, @RequestBody Map<String, List<Long>> body) {
-        permissionService.requireAdminOrManager(CurrentUser.get().role());
         Long companyId = CurrentUser.get().companyId();
         Role role = roleRepository.findByIdAndCompanyId(id, companyId).orElseThrow(() -> new IllegalArgumentException("Rol bulunamadı"));
         rolePermissionRepository.deleteByRoleId(id);
+        // Silmeler yeni satırlardan ÖNCE veritabanına yazılmalı - Hibernate flush sırasında INSERT'ler DELETE'lerden
+        // önce çalışır, aynı izin yeniden işaretlenince (role_id, permission_id) tekil kısıtı çakışıyordu.
+        rolePermissionRepository.flush();
         List<Long> permissionIds = body.getOrDefault("permissionIds", List.of());
         for (Long permissionId : permissionIds) {
             RolePermission rp = new RolePermission();

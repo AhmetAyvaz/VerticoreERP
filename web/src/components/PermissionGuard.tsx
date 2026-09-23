@@ -1,5 +1,5 @@
 import { cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react'
-import { usePermissions } from '../hooks/usePermissions'
+import { usePageAction, usePermissions } from '../hooks/usePermissions'
 
 /**
  * bkz. PROGRESS madde 115 (Full RBAC) - tekil UI yetki koruması. Ekleme/Silme/Düzenleme/
@@ -8,8 +8,7 @@ import { usePermissions } from '../hooks/usePermissions'
  *  - `mode="hide"` (varsayılan): children hiç render edilmez.
  *  - `mode="disable"`: children (tek bir element ise) `disabled` + açıklayıcı `title` ile pasif.
  *
- * `permissionCatalog.ts`'e eklenen her yeni anahtar, admin girişinde `POST /api/permissions/sync`
- * ile `permissions` tablosuna otomatik düşer (auto-registration) - manuel yetki kodlaması yok.
+ * İzin kataloğu backend'dedir (PermissionCatalog.java) - anahtarlar Rol ve İzin Yönetimi ağacında görünür.
  */
 export function PermissionGuard({
   permission,
@@ -39,4 +38,12 @@ export function PermissionGuard({
     })
   }
   return <>{fallback}</>
+}
+
+/**
+ * İçinde bulunulan ekranın bir buton iznine (CREATE, APPROVE...) göre çocukları gösterir (madde 242 adım 4 - ekran
+ * PageGuard bağlamından gelir; anahtar `<EKRAN>.<action>`). Ekran bu işlemi tanımlamıyorsa gösterir - karar API'de.
+ */
+export function IfPageAction({ action, children }: { action: string; children: ReactNode }) {
+  return usePageAction(action) ? <>{children}</> : null
 }

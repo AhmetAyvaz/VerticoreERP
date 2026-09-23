@@ -5,6 +5,7 @@ import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 /** Şu ana kadar tanımlı bilinen kural kodları (bkz. V85 seed'leri / `EdefterTechnicalRuleProvider`/
  * `EdefterDeadlineRuleProvider`) - serbest metin alanına yalnızca ÖNERİ olarak sunulur, yeni bir
@@ -68,9 +69,11 @@ export function EdefterRuleVersionsPage() {
         title="e-Defter Kural Parametreleri"
         badge={{ icon: ScrollText, text: `${rows.filter((r) => r.isActive).length} aktif versiyon` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => setModalOpen(true)}>
-            + Yeni Kural Versiyonu
-          </button>
+          <IfPageAction action="CREATE">
+            <button type="button" className="btn btn-primary" onClick={() => setModalOpen(true)}>
+              + Yeni Kural Versiyonu
+            </button>
+          </IfPageAction>
         }
       />
       <p className="form-hint" style={{ marginTop: 0 }}>

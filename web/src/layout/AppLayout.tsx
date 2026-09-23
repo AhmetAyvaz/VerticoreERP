@@ -78,7 +78,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { apiClient } from '../api/client'
 import type { MenuItem } from '../api/types'
-import { RequirePermission } from '../hooks/usePermissions'
+import { PageGuard } from '../hooks/usePermissions'
 import { AppSelectionProvider } from './AppSelectionContext'
 import { NotificationProvider } from './NotificationContext'
 import { SystemSettingsProvider } from './SystemSettingsContext'
@@ -571,33 +571,12 @@ function categorize(route: string, module?: string): SubCategory {
   return 'OPERATIONS'
 }
 
-/**
- * bkz. PROGRESS madde 115 QA bulgusu (FINDING-7) - rota öneki → izin kataloğu modül anahtarı.
- * İş modülü sayfalarını (Satış/Satın Alma/Stok/Finans/Muhasebe/İK) adres çubuğundan yetkisiz
- * erişime karşı korumak için. `null` → modül-seviyesi guard uygulanmaz (ör. /403-forbidden,
- * /soon, kimlik-doğrulanmış herkesin görebileceği sayfalar).
- */
-function moduleKeyForPath(pathname: string): string | null {
-  if (pathname.startsWith('/sales') || pathname.startsWith('/reports/b2b-sales') || pathname.startsWith('/reports/pos-sales')) return 'SALES'
-  if (pathname.startsWith('/purchases')) return 'PURCHASE'
-  if (pathname.startsWith('/inventory')) return 'INVENTORY'
-  if (pathname.startsWith('/finance')) return 'FINANCE'
-  if (pathname.startsWith('/accounting')) return 'ACCOUNTING'
-  if (pathname.startsWith('/hr')) return 'HR'
-  if (pathname.startsWith('/users') || pathname.startsWith('/roles')) return 'USERS'
-  if (pathname.startsWith('/system') || pathname.startsWith('/settings')) return 'SYSTEM'
-  return null
-}
-
-/** İçerik alanının modül-seviyesi RBAC sarmalayıcısı (bkz. {@link moduleKeyForPath}). */
+/** İçerik alanının EKRAN-seviyesi yetki sarmalayıcısı (menü ve API ile aynı izin - bkz. PageGuard). */
 function ModuleGuardedOutlet() {
-  const { pathname } = useLocation()
-  const moduleKey = moduleKeyForPath(pathname)
-  if (!moduleKey) return <Outlet />
   return (
-    <RequirePermission module={moduleKey}>
+    <PageGuard>
       <Outlet />
-    </RequirePermission>
+    </PageGuard>
   )
 }
 

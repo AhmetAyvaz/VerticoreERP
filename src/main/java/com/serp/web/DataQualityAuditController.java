@@ -2,7 +2,6 @@ package com.serp.web;
 
 import com.serp.security.CurrentUser;
 import com.serp.service.DataQualityAuditService;
-import com.serp.service.PermissionService;
 import com.serp.web.dto.TaxIdentityAuditRowDto;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,17 +19,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class DataQualityAuditController {
 
     private final DataQualityAuditService dataQualityAuditService;
-    private final PermissionService permissionService;
 
-    public DataQualityAuditController(DataQualityAuditService dataQualityAuditService, PermissionService permissionService) {
+    public DataQualityAuditController(DataQualityAuditService dataQualityAuditService) {
         this.dataQualityAuditService = dataQualityAuditService;
-        this.permissionService = permissionService;
     }
 
     @GetMapping("/tax-identities")
     public List<TaxIdentityAuditRowDto> auditTaxIdentities() {
         var user = CurrentUser.get();
-        permissionService.requireAdminOrManager(user.role());
         return dataQualityAuditService.auditTaxIdentities(user.companyId());
     }
 }

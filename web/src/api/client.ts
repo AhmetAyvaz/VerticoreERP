@@ -97,12 +97,17 @@ apiClient.interceptors.response.use(
         window.location.href = '/login'
       }
     } else if (status === 403) {
-      // Kullanıcıya gösterilecek mesaj bilinçli olarak jeneriktir - backend'in teknik RBAC
-      // dizesini ("role=..., module=..., level=...") toast'a sızdırmayız; ayrıntı yine
-      // Network sekmesinde/console'da görünür.
+      // Okuma (arka planda yüklenen veri) için genel mesaj; bir İŞLEM (kaydet/onayla/sil...) reddedildiğinde
+      // backend'in ekran + gerekli izin mesajı gösterilir (madde 242 adım 4 - "Bu işlem için yetkiniz yok (Giden
+      // Faturalar). Gerekli izin: SALES.INVOICES.CREATE") - yönetici hangi izni vermesi gerektiğini görür.
+      const method = String(error.config?.method ?? 'get').toLowerCase()
+      const backendMessage = error.response?.data?.message
       window.dispatchEvent(
         new CustomEvent(API_FORBIDDEN_EVENT, {
-          detail: 'Bu sayfadaki bazı bilgilere erişim yetkiniz yok. Lütfen sistem yöneticinizle görüşün.',
+          detail:
+            method !== 'get' && typeof backendMessage === 'string' && backendMessage
+              ? backendMessage
+              : 'Bu sayfadaki bazı bilgilere erişim yetkiniz yok. Lütfen sistem yöneticinizle görüşün.',
         }),
       )
     }

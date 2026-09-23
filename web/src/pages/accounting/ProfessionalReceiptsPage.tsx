@@ -9,6 +9,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { PortalMenu } from '../../components/PortalMenu'
 import { useNotification } from '../../layout/NotificationContext'
 import { exportRowsAsCsv, formatMoney } from '../../utils/reportExport'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 const STATUS_LABEL: Record<string, string> = { DRAFT: 'TASLAK', POSTED: 'ONAYLANDI', CANCELLED: 'İPTAL EDİLDİ' }
 
@@ -193,9 +194,11 @@ export function ProfessionalReceiptsPage() {
                 <Printer size={14} /> PDF Çıktısı Al
               </button>
             </PortalMenu>
-            <button type="button" className="btn btn-primary" onClick={() => navigate('/accounting/operations/professional-receipts/new')}>
-              + Yeni Makbuz
-            </button>
+            <IfPageAction action="CREATE">
+              <button type="button" className="btn btn-primary" onClick={() => navigate('/accounting/operations/professional-receipts/new')}>
+                + Yeni Makbuz
+              </button>
+            </IfPageAction>
           </div>
         }
       />

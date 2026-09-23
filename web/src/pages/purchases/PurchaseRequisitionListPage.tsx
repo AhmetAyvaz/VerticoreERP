@@ -8,6 +8,7 @@ import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useAuth } from '../../auth/AuthContext'
 import { useNotification } from '../../layout/NotificationContext'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 // bkz. kullanıcı talebi - tasarım Fatura/Sipariş Listesi ile TUTARLI hale getirildi
 // (paylaşılan `.status-badge` sınıf ailesi, inline stil renkleri DEĞİL). PENDING_APPROVAL
@@ -121,9 +122,11 @@ export function PurchaseRequisitionListPage() {
         subtitle="Departmanların ihtiyaç talepleri — tedarikçi/maliyet bilgisi olmadan girilir, onaylandıktan sonra siparişe dönüştürülür."
         badge={{ icon: ClipboardList, text: `${pending} onay bekliyor / ${rows.length} toplam` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => navigate('/purchases/requisitions/new')}>
-            + Yeni Talep
-          </button>
+          <IfPageAction action="CREATE">
+            <button type="button" className="btn btn-primary" onClick={() => navigate('/purchases/requisitions/new')}>
+              + Yeni Talep
+            </button>
+          </IfPageAction>
         }
       />
 

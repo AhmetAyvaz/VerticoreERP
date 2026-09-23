@@ -6,6 +6,7 @@ import { Modal } from '../../../components/Modal'
 import { PageHeader } from '../../../components/PageHeader'
 import { useNotification } from '../../../layout/NotificationContext'
 import { DateField } from '../../../components/DateField'
+import { IfPageAction } from '../../../components/PermissionGuard'
 
 interface ParamVersion {
   id?: number
@@ -67,9 +68,11 @@ export function PayrollParametersPage() {
         title="Yıl-Bazlı Bordro Parametreleri"
         badge={{ icon: SlidersHorizontal, text: 'Geçerlilik tarihine göre versiyonlanır' }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => setModalOpen(true)}>
-            + Yeni Versiyon
-          </button>
+          <IfPageAction action="CREATE">
+            <button type="button" className="btn btn-primary" onClick={() => setModalOpen(true)}>
+              + Yeni Versiyon
+            </button>
+          </IfPageAction>
         }
       />
       <p className="form-hint" style={{ marginTop: 0 }}>

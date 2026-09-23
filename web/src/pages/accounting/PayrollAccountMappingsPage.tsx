@@ -9,6 +9,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { useMasterData } from '../../hooks/useMasterData'
 import { useNotification } from '../../layout/NotificationContext'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 const DIMENSION_TYPE_LABEL: Record<string, string> = { PERSONEL: 'Personel', DEPARTMAN: 'Departman', SIRKET: 'Şirket Geneli' }
 
@@ -111,9 +112,11 @@ export function PayrollAccountMappingsPage() {
         title="Personel Hesap Bağlantısı"
         badge={{ icon: Link2, text: `Toplam: ${rows.length} Eşleştirme` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={openNew}>
-            + Yeni Eşleştirme
-          </button>
+          <IfPageAction action="CREATE">
+            <button type="button" className="btn btn-primary" onClick={openNew}>
+              + Yeni Eşleştirme
+            </button>
+          </IfPageAction>
         }
       />
       <p className="form-hint" style={{ marginTop: 0 }}>

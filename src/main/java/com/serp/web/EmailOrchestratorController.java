@@ -4,7 +4,6 @@ import com.serp.security.CurrentUser;
 import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.EmailService;
 import com.serp.service.EmailTemplateService;
-import com.serp.service.PermissionService;
 import com.serp.web.dto.EmailLogDto;
 import com.serp.web.dto.EmailOrchestratorStatsDto;
 import com.serp.web.dto.EmailTemplateDto;
@@ -22,13 +21,11 @@ public class EmailOrchestratorController {
 
     private final EmailTemplateService templateService;
     private final EmailService emailService;
-    private final PermissionService permissionService;
 
     public EmailOrchestratorController(
-            EmailTemplateService templateService, EmailService emailService, PermissionService permissionService) {
+            EmailTemplateService templateService, EmailService emailService) {
         this.templateService = templateService;
         this.emailService = emailService;
-        this.permissionService = permissionService;
     }
 
     @GetMapping("/stats")
@@ -48,7 +45,6 @@ public class EmailOrchestratorController {
 
     @PutMapping("/templates/{key}")
     public EmailTemplateDto saveTemplate(@PathVariable String key, @RequestBody EmailTemplateDto req) {
-        permissionService.requireAdminOrManager(CurrentUser.get().role());
         var u = CurrentUser.get();
         return templateService.upsert(u.companyId(), u.userId(), key, req);
     }
@@ -60,7 +56,6 @@ public class EmailOrchestratorController {
 
     @PostMapping("/test-connection")
     public Map<String, Object> testConnection() {
-        permissionService.requireAdminOrManager(CurrentUser.get().role());
         EmailService.SendResult result = emailService.testConnection(CurrentUser.get().companyId());
         if (!result.success()) {
             throw new BusinessRuleViolationException(result.errorMessage());

@@ -73,8 +73,8 @@ public class EdefterRuleVersionController {
      * kural koduna göre gruplu görülebilsin diye {@code ruleCode, effectiveFrom} sırasıyla döner. */
     @GetMapping
     public List<RuleVersionDto> list() {
+        // Okuma "e-Defter Kural Parametreleri" ekran izniyle (RbacGuardInterceptor); ekleme/pasife alma EDEFTER.ADMIN ister.
         var u = CurrentUser.get();
-        requireAdmin(u.userId());
         return repository.findAll().stream()
                 .filter(r -> r.getCompanyId() == null || r.getCompanyId().equals(u.companyId()))
                 .sorted(Comparator.comparing(EdefterRuleVersion::getRuleCode)

@@ -7,6 +7,7 @@ import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 import { formatMoney } from '../../utils/reportExport'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 interface Garnishment {
   id?: number
@@ -106,9 +107,11 @@ export function GarnishmentsPage() {
         title="İcra / Nafaka Dosyalari"
         badge={{ icon: Gavel, text: 'İİK 83' }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={openNew}>
-            + Yeni Dosya
-          </button>
+          <IfPageAction action="CREATE">
+            <button type="button" className="btn btn-primary" onClick={openNew}>
+              + Yeni Dosya
+            </button>
+          </IfPageAction>
         }
       />
       <p className="form-hint" style={{ marginTop: 0 }}>

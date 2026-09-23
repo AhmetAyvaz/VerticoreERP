@@ -16,6 +16,7 @@ import { BulkDeliveryNoteActionsBar } from './BulkDeliveryNoteActionsBar'
 import { EDespatchOfficialTemplate } from './EDespatchOfficialTemplate'
 import { EDocumentViewerModal } from '../../components/EDocumentViewerModal'
 import { PeriodEndBulkInvoiceDrawer } from '../sales/PeriodEndBulkInvoiceDrawer'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 /**
  * bkz. "e-İRSALİYE KESİN STATE MACHINE VE DURUM BAZLI İŞ AKIŞI REFACTORING" master prompt
@@ -518,9 +519,11 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
                   Toplu Faturalaştır ({selectedOpenNotes.length})
                 </button>
               )}
-              <button type="button" className="btn btn-primary" onClick={() => navigate(formRoute)}>
-                + Irsaliye Olustur
-              </button>
+              <IfPageAction action="CREATE">
+                <button type="button" className="btn btn-primary" onClick={() => navigate(formRoute)}>
+                  + Irsaliye Olustur
+                </button>
+              </IfPageAction>
             </div>
           )
         }

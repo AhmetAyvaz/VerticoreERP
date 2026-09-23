@@ -6962,7 +6962,7 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
           `[BUGHUNT]-DV-001` verisiyle çakıştığı için geçici kırıldı, veri temizlenince düzeldi
           (kod regresyonu değildi).
   - [ ] FAZ 6 — İK Bordro/Tazminat Motoru (IK-01→IK-05, sadece ileriye dönük)
-  - [ ] FAZ 7 — RBAC Tam Kapsam Refactor (SIS-02, SIS-03, SIS-04)
+  - [x] FAZ 7 — RBAC Tam Kapsam Refactor (SIS-02, SIS-03, SIS-04) — kapanış planı adım 3-4'te KAPANDI.
   - [x] FAZ 8 — Risk Limiti Çift Sayım (SIS-06) — FAZ 5 içinde kapandı (bkz. yukarısı).
   - **Kapanış planı (2026-09-23, kullanıcı onaylı sıra)** — her madde: kök neden → düzeltme → test +
     tam suite → Chrome'da kullanıcı akışı → kullanıcı onayı → PROGRESS/test.md + commit → sonraki.
@@ -7033,7 +7033,62 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
           Listesi" izinli özel rolle oluşturulan kullanıcı → rol/JWT STANDARD, Fiyat Listeleri API 403 (eskiden
           SATIS_PERSONELI matrisiyle 200), Ürünler 200; arayüzde fiyat listesi verisi gelmiyor. Sayfa/menü hâlâ
           görünüyor ve 403'ler yakalanmıyor - bunlar adım 4'ün (SIS-02/03) kapsamı.
-    - [ ] 4. SIS-02/SIS-03 buton bazlı tek RBAC sistemi
+    - [x] 4. SIS-02/SIS-03 buton bazlı tek RBAC sistemi — **KAPANDI** (kullanıcı kararları: buton bazlı + tek sisteme
+          birleştir). **Önceki durum:** iki paralel sistem vardı - eski `role_module_permissions` matrisi (şirket 1'de
+          yalnız EDEFTER/PRICING satırları) + izin ağacı (`permissions`/`role_permissions`); API kapısı yalnız MODÜL
+          düzeyindeydi ve `grantsModuleAccess` bir modüldeki HERHANGİ bir alt izinle modülün TÜM API'sini (okuma+yazma)
+          açıyordu (SIS-03); menü izinlere hiç bakmıyordu (SIS-02); /api/reports, /api/master-data, /api/numerators vb.
+          birçok önek hiç korunmuyordu; ~43 uç rol ADINA bağlı `requireAdminOrManager` ile korunuyordu; katalog frontend
+          dosyasıydı ve admin girişinde yükleniyordu (izin ağacında 28 ekran vardı, menüde 112).
+          **Yeni mimari:** tek kaynak `security/rbac/PermissionCatalog.java` - 11 modül, 117 ekran (her ekran: anahtar,
+          ad, frontend rotaları, API önekleri, butonlar), ~340 buton + 11 özel yetki (e-Defter işlemleri, fiyat override,
+          yeni `SYSTEM.SENSITIVE_PARAMETERS` - test.md SEC-02'nin şifre/sır/hesap kodu parametreleri için korunan üst
+          seviyesi). Kural: MODÜL = tümü, EKRAN = yalnız görüntüle, BUTON = o işlem + ekranı görüntüle; yönetici = tümü.
+          `ApiPermissionResolver` her isteği (metot + yol) izne çözer: en uzun API öneki → ekran; GET = görüntüle,
+          POST/PUT/DELETE = Ekle/Düzenle/Sil, son segment fiili (approve/cancel/send-to-gib/post/convert-to-.../bulk) →
+          ilgili buton; "referans veri okumaları" (müşteri/ürün/depo/kasa-banka/hesap planı/katalog/ayar - diğer
+          ekranların seçim kutuları) oturum açmış herkese; paylaşılan uçlar (irsaliye/iade: satış VEYA alış; e-belge
+          görüntüleme; katalog verisi yazımı; cari adres; Excel entity parametresi); ekran gezgini testiyle bulunan
+          "başka ekranın verisini okuyan ekranlar" (İzin/İcra/Puantaj/Kıdem → personel; hareket raporları → fatura/
+          irsaliye/iade/yevmiye; Kullanıcılar → roller) yalnız GET için. Katalogda olmayan uç yalnız yöneticiye (varsayılan
+          RET). `UserPermissionService` tek çözümleyici (istek başına önbellekli, genişletilmiş küme); `RbacGuardInterceptor`
+          yeniden yazıldı (403 mesajı ekran adı + gerekli izin); `MenuService` her girdiyi ekranın görüntüleme iznine bağlar
+          (`MenuItemDto.permissionKey`); GraphQL aynı modele taşındı; `PermissionService` yalnız platform yöneticisi kontrolüne
+          indi; 43 `requireAdminOrManager` çağrısı + `RoleModulePermission` entity/repo + şirket klonlamadaki kopyası kaldırıldı;
+          katalog açılışta `PermissionCatalogSync` ile tabloya yazılır. Ayrı yetki: Cari Mahsup (`FINANCE.BALANCE_OFFSET` -
+          eskiden yalnız Admin/Müdür, normal tahsilat izninden ayrıldı).
+          **Geçiş (erişim korunur, sızıntı taşınmaz):** V238 (Java) - katalog yazılır; BTN_* → yeni karşılıkları; mevcut
+          SAYFA atamaları o sayfanın onay dışı butonlarına açılır (eski "sayfa = görüntüle+düzenle"); eski matris satırları
+          aynı kodlu sistem rolüne; e-Defter/fiyat özel yetkilerinin bir kısmına sahip olmayan modül sahiplerinde (Muhasebeci:
+          e-Defter İmzala/Gönder/Yönetim YOK - görev ayrılığı) modül anahtarı ekran+buton listesine açılır; katalog dışı
+          düğümler silinir; `role_module_permissions` DROP. V239 - Depo Lokasyonları/Şoförler/Konsinye Sat-Al (eskiden
+          /api/inventory altında INVENTORY sayılıyordu) ve kullanıcı yönetimi (eskiden SYSTEM ile de açılıyordu) o modül
+          sahiplerine açıkça verilir. Bilinçli davranış değişikliği: Muhasebeci'nin ACCOUNTING modülü artık Mali Yıl
+          Kapat/Kilitle'yi de kapsar (eskiden rol adıyla Admin/Müdür'e kilitliydi).
+          **Frontend:** `usePermissions` backend'in genişletilmiş kümesi + `/api/config/route-permissions`; `PageGuard`
+          (ekran düzeyi rota koruması, eski modül düzeyi `moduleKeyForPath` kaldırıldı) ekran bağlamını verir; DataTable
+          Sil'i izne göre gizler, Düzenle yerine izin yoksa "Görüntüle"; `renderRowActions` düğmeleri `title`'ından
+          (Onayla/İptal Et/GİB'e Gönder/Sil/Tahsilat Ekle/İade Et...) izne eşlenip süzülür (30+ ekran tek noktadan);
+          33 ekranın başlıktaki "Yeni/Ekle/Oluştur" düğmesi `<IfPageAction action="CREATE">`; işlem 403'ünde backend'in
+          ekran+izin mesajı gösterilir; izin önbelleği giriş/çıkışta temizlenir (eskiden kullanıcı değişince önceki
+          kullanıcının izinleri kalıyordu); Rol ağacında modül/buton işaretinin getirdiği "(dolaylı)" izinler pasif
+          gösterilir + kural açıklaması; `permissionCatalog.ts` ve admin girişindeki senkron silindi.
+          **Doğrulama sırasında bulunan önceden var olan 2 hata:** (1) izni olan bir rolün izinlerini kaydetmek (madde
+          111'den beri) hep 500 veriyordu - `RoleController#setPermissions`/`delete` transaction'sızdı; (2) aynı izin/rol
+          yeniden kaydedilince Hibernate INSERT'leri DELETE'lerden önce çalıştırıyor, "Veri bütünlüğü ihlali" (400) dönüyordu -
+          **kullanıcıyı rolünü değiştirmeden kaydetmek bile başarısızdı** (`UserService#assignRoles`/override). İkisi de
+          düzeltildi (`@Transactional` + silmeden sonra flush), `RoleAndUserResaveRegressionTest` (2 - düzeltme olmadan aynı
+          hatayla kırıldığı doğrulandı).
+          **Testler:** `RbacCatalogCoverageTest` (679 REST ucunun tamamı mevcut bir izne çözülür, her menü girdisi bir
+          ekrana bağlı), `ApiPermissionResolverTest` (6), `RbacGuardInterceptorTest` yeniden yazıldı (8 - SIS-03 kanıtı,
+          buton izni, modül izni, SEC-02 hassas parametre, eski Admin/Müdür ekranları), SIS-04 testi yeni modele uyarlandı;
+          tam suite 912 test - yeni kırılan 0 (aynı 32 önceden var olan veri kirliliği hatası).
+          **Canlı (headless Chrome, otomatik ekran gezgini):** her ekran için test rolüne yalnız o ekranın görüntüleme izni
+          verilip ekran açıldı - 117/116 ekran 403'süz açıldı, her seferinde menüde yalnız o ekran göründü (tek istisna POS
+          terminali: satış izni olmadan "PERAKENDE MÜŞTERİ" carisini açamaz - beklenen). Senaryolar: yalnız Müşteri izni →
+          menüde tek girdi, satırlarda yalnız Görüntüle, faturaya URL ile gidince 403 sayfası; yalnız Fatura Onayla →
+          Oluştur/İptal/Tahsilat düğmeleri yok, izin eklenince görünüyor; yönetici Rol ekranında modül+buton işaretledi,
+          "(dolaylı)" gösterimi doğru, iki kez üst üste "İzinler Kaydedildi" (eskiden 500/400), yenilemede kalıcı.
     - [ ] 5. IK-05 Çalışma Türü katalog doğrulaması
     - [ ] 6. IK-02 eksik gün matrah orantılama
     - [ ] 7. IK-01 kıdem/ihbar giydirilmiş brüt

@@ -14,6 +14,7 @@ import { EDocumentViewerModal } from '../../components/EDocumentViewerModal'
 import { useMasterData } from '../../hooks/useMasterData'
 import { usePermissions } from '../../hooks/usePermissions'
 import { useNotification } from '../../layout/NotificationContext'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 /** bkz. "FATURA & İRSALİYE STATÜ SADELEŞTİRMESİ, TABLO SÜTUN REFACTORING, CARİ DETAY VE İADE
  * EKRANLARI TEMİZLİĞİ" master prompt bölüm 1 - Fatura/İrsaliye ORTAK 5 statüsüne sadeleşti.
@@ -552,9 +553,11 @@ export function InvoiceListPage() {
         actions={
           <div style={{ display: 'flex', gap: '0.5rem' }}>
             <BulkInvoiceActionsBar selectedIds={selectedIds} invoices={invoices} onDone={load} />
-            <button type="button" className="btn btn-primary" onClick={() => navigate('/sales/invoices/form')}>
-              + Fatura Olustur
-            </button>
+            <IfPageAction action="CREATE">
+              <button type="button" className="btn btn-primary" onClick={() => navigate('/sales/invoices/form')}>
+                + Fatura Olustur
+              </button>
+            </IfPageAction>
           </div>
         }
       />

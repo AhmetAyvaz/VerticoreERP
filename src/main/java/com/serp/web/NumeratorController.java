@@ -5,7 +5,6 @@ import com.serp.domain.parameter.NumeratorObjectType;
 import com.serp.repository.NumeratorRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.BusinessRuleViolationException;
-import com.serp.service.PermissionService;
 import com.serp.web.dto.NumeratorDto;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -33,17 +32,14 @@ import org.springframework.web.bind.annotation.*;
 public class NumeratorController {
 
     private final NumeratorRepository numeratorRepository;
-    private final PermissionService permissionService;
 
-    public NumeratorController(NumeratorRepository numeratorRepository, PermissionService permissionService) {
+    public NumeratorController(NumeratorRepository numeratorRepository) {
         this.numeratorRepository = numeratorRepository;
-        this.permissionService = permissionService;
     }
 
     @GetMapping
     public List<NumeratorDto> list() {
         var user = CurrentUser.get();
-        permissionService.requireAdminOrManager(user.role());
         return numeratorRepository.findByCompanyIdOrderByObjectTypeAsc(user.companyId()).stream()
                 .map(NumeratorController::toDto)
                 .toList();
@@ -52,7 +48,6 @@ public class NumeratorController {
     @PostMapping
     public ResponseEntity<NumeratorDto> create(@RequestBody NumeratorDto req) {
         var user = CurrentUser.get();
-        permissionService.requireAdminOrManager(user.role());
         Long companyId = user.companyId();
         NumeratorObjectType objectType = parseObjectType(req.getObjectType());
         numeratorRepository.findByCompanyIdAndObjectType(companyId, objectType).ifPresent(n -> {
@@ -71,7 +66,6 @@ public class NumeratorController {
     @PutMapping("/{id}")
     public ResponseEntity<NumeratorDto> update(@PathVariable Long id, @RequestBody NumeratorDto req) {
         var user = CurrentUser.get();
-        permissionService.requireAdminOrManager(user.role());
         Long companyId = user.companyId();
         return numeratorRepository
                 .findById(id)

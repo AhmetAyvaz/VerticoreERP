@@ -7,6 +7,7 @@ import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 /**
  * bkz. UI/UX Yeniden Tasarım Paketi madde 12 - "Özel Vergi Listesi" (Muhasebe > Tanımlamalar).
@@ -100,9 +101,11 @@ export function SpecialTaxDefinitionListPage() {
         title="Özel Vergi Listesi"
         badge={{ icon: Percent, text: `Toplam: ${rows.length} Tanım` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={openNew}>
-            + Yeni Özel Vergi Tanımı
-          </button>
+          <IfPageAction action="CREATE">
+            <button type="button" className="btn btn-primary" onClick={openNew}>
+              + Yeni Özel Vergi Tanımı
+            </button>
+          </IfPageAction>
         }
       />
       <DataTable

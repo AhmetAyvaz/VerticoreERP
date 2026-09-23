@@ -6,13 +6,18 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.serp.domain.user.ErpModule;
-import com.serp.domain.user.RoleModulePermission;
+import com.serp.domain.user.Role;
+import com.serp.domain.user.RolePermission;
 import com.serp.domain.user.User;
 import com.serp.domain.user.UserRole;
-import com.serp.repository.RoleModulePermissionRepository;
+import com.serp.domain.user.UserRoleAssignment;
+import com.serp.repository.PermissionNodeRepository;
+import com.serp.repository.RolePermissionRepository;
+import com.serp.repository.RoleRepository;
 import com.serp.repository.UserRepository;
+import com.serp.repository.UserRoleAssignmentRepository;
 import com.serp.security.JwtService;
+import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -21,10 +26,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * role_module_permissions guard'inin (bkz. SS15 ek gorev 11) ve JWT tabanli
- * kimlik dogrulamanin (bkz. SS15 ek gorev 12) HTTP katmaninda gercekten
- * devreye girdigini dogrular: token yoksa 401, izin yoksa 403, ADMIN/izinli
- * roller icin gecer.
+ * Tek izin ağacı + {@code ApiPermissionResolver} ile HTTP katmanındaki yetki kapısı (madde 242 adım 4 - test.md
+ * SIS-02/SIS-03): token yoksa 401, izin yoksa 403, yönetici/izinli rol geçer; bir alt izin artık modülün tüm
+ * API'sini açmaz, buton izinleri ayrı ayrı uygulanır.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -33,26 +37,51 @@ class RbacGuardInterceptorTest {
 
     private static final Long COMPANY_ID = 1L;
 
-    @Autowired
-    private MockMvc mockMvc;
+    @Autowired MockMvc mockMvc;
+    @Autowired UserRepository userRepository;
+    @Autowired RoleRepository roleRepository;
+    @Autowired RolePermissionRepository rolePermissionRepository;
+    @Autowired PermissionNodeRepository permissionNodeRepository;
+    @Autowired UserRoleAssignmentRepository userRoleAssignmentRepository;
+    @Autowired JwtService jwtService;
 
-    @Autowired
-    private RoleModulePermissionRepository roleModulePermissionRepository;
+    private final long seq = System.nanoTime() % 1_000_000;
 
-    @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
-    private JwtService jwtService;
-
-    private String tokenFor(String username, UserRole role) {
+    /** Yalnızca verilen izin anahtarlarına sahip özel rollü (STANDARD) bir kullanıcı için token. */
+    private String tokenWithPermissions(String name, String... keys) {
+        Role role = new Role();
+        role.setCompanyId(COMPANY_ID);
+        role.setCode("RBAC_" + name.toUpperCase() + "_" + seq);
+        role.setName("RBAC test " + name);
+        role.setIsSystem(false);
+        role.setCreatedAt(LocalDateTime.now());
+        role = roleRepository.save(role);
+        for (String key : keys) {
+            RolePermission rp = new RolePermission();
+            rp.setRoleId(role.getId());
+            rp.setPermissionId(permissionNodeRepository.findByKey(key).orElseThrow(() -> new IllegalStateException(key)).getId());
+            rolePermissionRepository.save(rp);
+        }
         User user = new User();
         user.setCompanyId(COMPANY_ID);
-        user.setUsername(username);
-        user.setFullName("Test " + role);
-        user.setRole(role);
-        User saved = userRepository.save(user);
-        return jwtService.generateToken(saved, null);
+        user.setUsername("rbac." + name + "." + seq);
+        user.setFullName("RBAC " + name);
+        user.setRole(UserRole.STANDARD);
+        user = userRepository.save(user);
+        UserRoleAssignment a = new UserRoleAssignment();
+        a.setUserId(user.getId());
+        a.setRoleId(role.getId());
+        userRoleAssignmentRepository.save(a);
+        return "Bearer " + jwtService.generateToken(user, null);
+    }
+
+    private String adminToken() {
+        User user = new User();
+        user.setCompanyId(COMPANY_ID);
+        user.setUsername("rbac.admin." + seq);
+        user.setFullName("RBAC admin");
+        user.setRole(UserRole.ADMIN);
+        return "Bearer " + jwtService.generateToken(userRepository.save(user), null);
     }
 
     @Test
@@ -61,82 +90,94 @@ class RbacGuardInterceptorTest {
     }
 
     @Test
-    void kasiyerWithoutConfiguredPurchasePermissionIsForbidden() throws Exception {
-        String token = tokenFor("rbac.kasiyer", UserRole.KASIYER);
-        mockMvc.perform(get("/api/purchases/suppliers").header("Authorization", "Bearer " + token))
+    void userWithoutAnyPermission_isForbiddenFromDocuments_butCanReadReferenceData() throws Exception {
+        String token = tokenWithPermissions("none");
+        mockMvc.perform(get("/api/purchases/invoices").header("Authorization", token)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/accounting/journal-entries").header("Authorization", token))
+                .andExpect(status().isForbidden());
+        // Diğer ekranların seçim kutularında kullanılan referans veri okunabilir.
+        mockMvc.perform(get("/api/purchases/suppliers").header("Authorization", token)).andExpect(status().isOk());
+    }
+
+    @Test
+    void adminAlwaysAllowed() throws Exception {
+        String token = adminToken();
+        mockMvc.perform(get("/api/purchases/invoices").header("Authorization", token)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/numerators").header("Authorization", token)).andExpect(status().isOk());
+    }
+
+    /** test.md SIS-03 kanıtı: yalnızca "Müşteri" izni olan kullanıcı eskiden tüm Satış belgelerini okuyup sipariş
+     * oluşturabiliyordu. */
+    @Test
+    void customerPageOnly_doesNotOpenTheWholeSalesModule() throws Exception {
+        String token = tokenWithPermissions("musteri", "SALES.CUSTOMERS");
+        mockMvc.perform(get("/api/sales/invoices").header("Authorization", token)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/sales/orders").header("Authorization", token)).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/sales/orders").header("Authorization", token)
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden());
+        // Sayfa anahtarı yalnızca görüntüleme verir - müşteri eklemek için ayrı buton izni gerekir.
+        mockMvc.perform(post("/api/sales/customers").header("Authorization", token)
+                        .contentType("application/json").content("{\"companyName\":\"Test\"}"))
                 .andExpect(status().isForbidden());
     }
 
     @Test
-    void adminAlwaysAllowedRegardlessOfConfiguredPermissions() throws Exception {
-        String token = tokenFor("rbac.admin", UserRole.ADMIN);
-        mockMvc.perform(get("/api/purchases/suppliers").header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk());
+    void buttonPermission_grantsOnlyThatAction_plusViewingThePage() throws Exception {
+        String token = tokenWithPermissions("onayci", "SALES.INVOICES.APPROVE");
+        // Buton izni ekranı görüntülemeyi de kapsar.
+        mockMvc.perform(get("/api/sales/invoices").header("Authorization", token)).andExpect(status().isOk());
+        // Onay izni geçer (404/409 olabilir - yeter ki yetki kapısı geçsin).
+        mockMvc.perform(post("/api/sales/invoices/999999999/approve").header("Authorization", token))
+                .andExpect(status().is(not(403)));
+        // Yeni fatura oluşturma ayrı izin.
+        mockMvc.perform(post("/api/sales/invoices").header("Authorization", token)
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/sales/invoices/999999999/cancel").header("Authorization", token))
+                .andExpect(status().isForbidden());
     }
 
-    /**
-     * bkz. test.md SEC-02 - SYSTEM.EDIT olan bir kullanıcı sıradan bir parametreyi
-     * güncelleyebilir ama güvenlik-kritik parametreyi (SEC_*, *_PASSWORD, *_SECRET) YALNIZCA
-     * SYSTEM.APPROVE ile değiştirebilir.
-     */
     @Test
-    void systemEditRole_canEditNormalParam_butNotSecurityParam() throws Exception {
-        RoleModulePermission permission = new RoleModulePermission();
-        permission.setCompanyId(COMPANY_ID);
-        permission.setRole(UserRole.MUHASEBECI);
-        permission.setModule(ErpModule.SYSTEM);
-        permission.setCanView(true);
-        permission.setCanEdit(true);
-        permission.setCanApprove(false);
-        roleModulePermissionRepository.save(permission);
+    void moduleKey_grantsTheWholeModule() throws Exception {
+        String token = tokenWithPermissions("satismodul", "SALES");
+        mockMvc.perform(get("/api/sales/invoices").header("Authorization", token)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/sales/orders").header("Authorization", token)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/purchases/invoices").header("Authorization", token)).andExpect(status().isForbidden());
+    }
 
-        String token = tokenFor("rbac.sysedit", UserRole.MUHASEBECI);
+    /** test.md SEC-02 - normal parametre düzenleme izni hassas parametreleri (şifre/sır/hesap kodu) açmaz. */
+    @Test
+    void controlPanelEdit_canEditNormalParam_butNotSensitiveOrSecurityParams() throws Exception {
+        String token = tokenWithPermissions("sysedit", "SYSTEM.CONTROL_PANEL.EDIT");
 
-        // sıradan parametre (EDIT yeterli) → 403 DEĞİL (200/404 olabilir, yeter ki yetki geçsin)
-        mockMvc.perform(put("/api/settings/parameters/SALES_INV_DEFAULT_DUE_DAYS")
-                        .header("Authorization", "Bearer " + token)
+        mockMvc.perform(put("/api/settings/parameters/SALES_INV_DEFAULT_DUE_DAYS").header("Authorization", token)
                         .contentType("application/json").content("{\"value\":\"30\"}"))
                 .andExpect(status().is(not(403)));
-
-        // güvenlik parametresi → APPROVE gerekli → 403
-        mockMvc.perform(put("/api/settings/parameters/SEC_MIN_PASSWORD_LENGTH")
-                        .header("Authorization", "Bearer " + token)
+        mockMvc.perform(put("/api/settings/parameters/SEC_MIN_PASSWORD_LENGTH").header("Authorization", token)
                         .contentType("application/json").content("{\"value\":\"8\"}"))
                 .andExpect(status().isForbidden());
-
-        // SMTP şifresi → APPROVE gerekli → 403
-        mockMvc.perform(put("/api/settings/parameters/SMTP_PASSWORD")
-                        .header("Authorization", "Bearer " + token)
+        mockMvc.perform(put("/api/settings/parameters/SMTP_PASSWORD").header("Authorization", token)
                         .contentType("application/json").content("{\"value\":\"x\"}"))
                 .andExpect(status().isForbidden());
-
-        // bkz. test.md SEC-02 - muhasebe hesap eşleşmesi de APPROVE ister → 403
-        mockMvc.perform(put("/api/settings/parameters/FX_REVAL_AR_ACCOUNT")
-                        .header("Authorization", "Bearer " + token)
+        mockMvc.perform(put("/api/settings/parameters/FX_REVAL_AR_ACCOUNT").header("Authorization", token)
                         .contentType("application/json").content("{\"value\":\"120.01\"}"))
                 .andExpect(status().isForbidden());
+
+        String sensitive = tokenWithPermissions("hassas", "SYSTEM.SENSITIVE_PARAMETERS");
+        mockMvc.perform(put("/api/settings/parameters/FX_REVAL_AR_ACCOUNT").header("Authorization", sensitive)
+                        .contentType("application/json").content("{\"value\":\"120.01\"}"))
+                .andExpect(status().is(not(403)));
     }
 
+    /** Eskiden rol ADI (ADMIN/MANAGER) ile korunan ekranlar artık izinle: numaratör yetkisi olan özel rol erişir. */
     @Test
-    void roleWithExplicitViewPermissionIsAllowedButEditIsForbidden() throws Exception {
-        RoleModulePermission permission = new RoleModulePermission();
-        permission.setCompanyId(COMPANY_ID);
-        permission.setRole(UserRole.SATIS_PERSONELI);
-        permission.setModule(ErpModule.SALES);
-        permission.setCanView(true);
-        permission.setCanEdit(false);
-        permission.setCanApprove(false);
-        roleModulePermissionRepository.save(permission);
-
-        String token = tokenFor("rbac.satispersoneli", UserRole.SATIS_PERSONELI);
-
-        mockMvc.perform(get("/api/sales/customers").header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk());
-
-        mockMvc.perform(post("/api/sales/customers")
-                        .header("Authorization", "Bearer " + token)
-                        .contentType("application/json")
-                        .content("{\"companyName\":\"Test\"}"))
+    void formerlyAdminManagerOnlyScreens_followPermissions() throws Exception {
+        String token = tokenWithPermissions("numarator", "SYSTEM.NUMERATORS");
+        mockMvc.perform(get("/api/numerators").header("Authorization", token)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/users").header("Authorization", token)).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/customer-groups").header("Authorization", token)
+                        .contentType("application/json").content("{}"))
                 .andExpect(status().isForbidden());
     }
 }

@@ -8,6 +8,7 @@ import { LookupField } from '../../components/LookupField'
 import { warehouseLookupColumns, warehouseDisplayLabel, warehouseSearchText } from '../../components/lookupColumns'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 const STATUS_LABELS: Record<StockCountingSummary['status'], string> = {
   SAYIMDA: 'Sayimda',
@@ -96,9 +97,11 @@ export function StockCountingListPage() {
         title="Stok Sayim Fisleri"
         badge={{ icon: ListOrdered, text: `${countings.length} Fis` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={openNew}>
-            + Yeni Sayim Baslat
-          </button>
+          <IfPageAction action="CREATE">
+            <button type="button" className="btn btn-primary" onClick={openNew}>
+              + Yeni Sayim Baslat
+            </button>
+          </IfPageAction>
         }
       />
 

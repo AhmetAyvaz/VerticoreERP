@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import { ExcelDataOperationsDropdown } from './ExcelDataOperationsDropdown'
 import { MasterDataSection, type MasterDataSectionHandle } from './MasterDataSection'
 import { PageHeader } from './PageHeader'
+import { IfPageAction } from './PermissionGuard'
 
 /**
  * bkz. "MUHASEBE KURULUM SEKMELERİ REFACTORING & SİSTEM TANIMLAMALARI MODÜLÜNÜN KALDIRILMASI"
@@ -67,9 +68,11 @@ export function MasterDataSetupPage({
                 onImported={() => setReloadKey((k) => k + 1)}
               />
             )}
-            <button type="button" className="btn btn-primary" onClick={() => sectionRef.current?.openNew()}>
-              + Yeni {itemLabel} Ekle
-            </button>
+            <IfPageAction action="CREATE">
+              <button type="button" className="btn btn-primary" onClick={() => sectionRef.current?.openNew()}>
+                + Yeni {itemLabel} Ekle
+              </button>
+            </IfPageAction>
           </div>
         }
       />

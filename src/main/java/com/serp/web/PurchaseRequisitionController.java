@@ -1,7 +1,6 @@
 package com.serp.web;
 
 import com.serp.security.CurrentUser;
-import com.serp.service.PermissionService;
 import com.serp.service.PurchaseRequisitionService;
 import com.serp.web.dto.PurchaseRequisitionDto;
 import java.util.List;
@@ -21,11 +20,9 @@ import org.springframework.web.bind.annotation.RestController;
 public class PurchaseRequisitionController {
 
     private final PurchaseRequisitionService service;
-    private final PermissionService permissionService;
 
-    public PurchaseRequisitionController(PurchaseRequisitionService service, PermissionService permissionService) {
+    public PurchaseRequisitionController(PurchaseRequisitionService service) {
         this.service = service;
-        this.permissionService = permissionService;
     }
 
     private static Long companyId() {
@@ -69,13 +66,11 @@ public class PurchaseRequisitionController {
 
     @PostMapping("/{id}/approve")
     public PurchaseRequisitionDto approve(@PathVariable Long id) {
-        permissionService.requireAdminOrManager(CurrentUser.get().role());
         return service.approve(companyId(), id);
     }
 
     @PostMapping("/{id}/reject")
     public PurchaseRequisitionDto reject(@PathVariable Long id, @RequestBody(required = false) Map<String, String> body) {
-        permissionService.requireAdminOrManager(CurrentUser.get().role());
         return service.reject(companyId(), id, body == null ? null : body.get("reason"));
     }
 

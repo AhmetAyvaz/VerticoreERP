@@ -8,6 +8,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { DateField } from '../../components/DateField'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 const STATUS_LABELS: Record<string, string> = { BEKLIYOR: 'Bekliyor', ONAYLANDI: 'Onaylandı', REDDEDILDI: 'Reddedildi' }
 const STATUS_BADGE: Record<string, string> = { BEKLIYOR: 'status-pending', ONAYLANDI: 'status-approved', REDDEDILDI: 'status-cancelled' }
@@ -114,9 +115,11 @@ export function LeaveRequestsPage() {
         title="Izin Talepleri Listesi"
         badge={{ icon: Palmtree, text: 'Izin Yonetimi' }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={openNew}>
-            + Yeni Ekle
-          </button>
+          <IfPageAction action="CREATE">
+            <button type="button" className="btn btn-primary" onClick={openNew}>
+              + Yeni Ekle
+            </button>
+          </IfPageAction>
         }
       />
 

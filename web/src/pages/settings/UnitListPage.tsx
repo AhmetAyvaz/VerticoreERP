@@ -8,6 +8,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { invalidateUnitCache } from '../../hooks/useUnitLabel'
 import { useNotification } from '../../layout/NotificationContext'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 /**
  * bkz. UI/UX Yeniden Tasarım Paketi madde 2 - "Birim Tanımlama" (Stok > Tanımlamalar). Ürün
@@ -102,9 +103,11 @@ export function UnitListPage() {
         title="Birim Tanımlama"
         badge={{ icon: Ruler, text: `Toplam: ${rows.length} Birim` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={openNew}>
-            + Yeni Birim Ekle
-          </button>
+          <IfPageAction action="CREATE">
+            <button type="button" className="btn btn-primary" onClick={openNew}>
+              + Yeni Birim Ekle
+            </button>
+          </IfPageAction>
         }
       />
       <DataTable

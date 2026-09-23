@@ -443,18 +443,37 @@ public class MenuService {
             // ilgili Fatura/İrsaliye Listesi ekranının KENDİSİNDE (in-place, yönlendirmesiz).
             );
 
-    public MenuService(SystemParameterService systemParameterService, UserRepository userRepository) {
+    private final UserPermissionService userPermissionService;
+
+    public MenuService(SystemParameterService systemParameterService, UserRepository userRepository,
+            UserPermissionService userPermissionService) {
         this.systemParameterService = systemParameterService;
         this.userRepository = userRepository;
+        this.userPermissionService = userPermissionService;
     }
 
-    /** bkz. GÖREV bölüm 2.A - `role` yalnizca adminManagerOnly=true isaretli girdilerin GORUNURLUGUNU etkiler (UX kolayligi - gercek yetkilendirme sunucuda PermissionService.requireAdminOrManager ile zorunlu).
-     * bkz. madde 160 devam (kullanıcı direktifi) - `userId`, `platformAdminOnly` girdilerin
-     * görünürlüğü için `users.is_platform_admin`i taze okur (JWT'de DEĞİL). */
+    /** madde 242 adım 4 (test.md SIS-02) - her girdi kullanıcının o ekranı GÖRÜNTÜLEME iznine göre gösterilir
+     * (API ile AYNI izin: {@code PermissionCatalog}). Eskiden yalnızca `adminManagerOnly` girdiler role göre
+     * gizleniyor, geri kalan ~100 girdi izinden bağımsız herkese görünüyordu. `userId`, `platformAdminOnly`
+     * girdilerin görünürlüğü için `users.is_platform_admin`i taze okur (JWT'de DEĞİL). */
     public List<MenuItemDto> getMenu(Long companyId, UserRole role, Long userId) {
         boolean isPlatformAdmin = userId != null
                 && userRepository.findById(userId).map(u -> Boolean.TRUE.equals(u.getIsPlatformAdmin())).orElse(false);
-        return ENTRIES.stream().map(entry -> entry.toDto(companyId, role, isPlatformAdmin, systemParameterService)).toList();
+        java.util.Set<String> keys = userId == null ? java.util.Set.of() : userPermissionService.effectivePermissionKeys(userId);
+        return ENTRIES.stream()
+                .map(entry -> entry.toDto(companyId, isPlatformAdmin, keys, systemParameterService))
+                .toList();
+    }
+
+    /** Menü girdisinin rotasına karşılık gelen izin anahtarı (katalogda yoksa null - MenuPermissionCoverageTest yakalar). */
+    public static String permissionKeyFor(String route) {
+        return com.serp.security.rbac.PermissionCatalog.pageForRoute(route)
+                .map(com.serp.security.rbac.PermissionCatalog.Page::key).orElse(null);
+    }
+
+    /** Tüm menü girdilerinin rotaları (kapsama testi için). */
+    public static List<String> allRoutes() {
+        return ENTRIES.stream().map(MenuEntryDefinition::route).toList();
     }
 
     private record MenuEntryDefinition(
@@ -491,7 +510,8 @@ public class MenuService {
             return new MenuEntryDefinition(route, label, module, null, enumParamKey, expectedEnumValue, false, false);
         }
 
-        MenuItemDto toDto(Long companyId, UserRole role, boolean isPlatformAdmin, SystemParameterService systemParameterService) {
+        MenuItemDto toDto(Long companyId, boolean isPlatformAdmin, java.util.Set<String> permissionKeys,
+                SystemParameterService systemParameterService) {
             boolean enabled = true;
             if (booleanParamKey != null) {
                 enabled = systemParameterService.getBoolean(companyId, booleanParamKey, false);
@@ -499,13 +519,14 @@ public class MenuService {
                 enabled = expectedEnumValue.equals(
                         systemParameterService.getString(companyId, enumParamKey, expectedEnumValue));
             }
-            if (adminManagerOnly && role != UserRole.ADMIN && role != UserRole.MANAGER) {
+            String permissionKey = permissionKeyFor(route);
+            if (platformAdminOnly) {
+                // Şirketler - normal izin ağacının dışında, yalnızca platform yöneticileri.
+                enabled = enabled && isPlatformAdmin;
+            } else if (permissionKey == null || !permissionKeys.contains(permissionKey)) {
                 enabled = false;
             }
-            if (platformAdminOnly && !isPlatformAdmin) {
-                enabled = false;
-            }
-            return new MenuItemDto(route, label, module, enabled);
+            return new MenuItemDto(route, label, module, enabled, permissionKey);
         }
     }
 }

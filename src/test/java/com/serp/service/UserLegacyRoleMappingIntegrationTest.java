@@ -2,8 +2,6 @@ package com.serp.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.serp.domain.user.ErpModule;
-import com.serp.domain.user.PermissionLevel;
 import com.serp.domain.user.Role;
 import com.serp.domain.user.UserRole;
 import com.serp.repository.RoleRepository;
@@ -30,7 +28,7 @@ class UserLegacyRoleMappingIntegrationTest {
     @Autowired UserService userService;
     @Autowired RoleRepository roleRepository;
     @Autowired UserRepository userRepository;
-    @Autowired PermissionService permissionService;
+    @Autowired UserPermissionService userPermissionService;
 
     private final long seq = System.nanoTime() % 1_000_000;
 
@@ -50,6 +48,8 @@ class UserLegacyRoleMappingIntegrationTest {
                 .findFirst().orElseThrow();
     }
 
+    private Long lastUserId;
+
     private UserRole createUserWithRoles(List<Long> roleIds) {
         UserDto req = new UserDto();
         req.setUsername("sis04_" + seq + "_" + roleIds.hashCode());
@@ -57,6 +57,7 @@ class UserLegacyRoleMappingIntegrationTest {
         req.setPassword(PASSWORD);
         req.setRoleIds(roleIds);
         UserDto created = userService.createWithTempPassword(COMPANY, req);
+        lastUserId = created.getId();
         return userRepository.findById(created.getId()).orElseThrow().getRole();
     }
 
@@ -65,10 +66,8 @@ class UserLegacyRoleMappingIntegrationTest {
         UserRole role = createUserWithRoles(List.of(customRole("DEPO_SAYIMCI").getId()));
 
         assertThat(role).isEqualTo(UserRole.STANDARD);
-        // Şirket 1'in eski matrisinde SATIS_PERSONELI -> PRICING:VIEW var; STANDARD'ın hiçbir satırı yok.
-        assertThat(permissionService.hasPermission(COMPANY, UserRole.SATIS_PERSONELI, ErpModule.PRICING, PermissionLevel.VIEW))
-                .isTrue();
-        assertThat(permissionService.hasPermission(COMPANY, role, ErpModule.PRICING, PermissionLevel.VIEW)).isFalse();
+        // Özel rolün izni yok -> kullanıcının hiçbir izni yok (eskiden SATIS_PERSONELI'nin PRICING yetkisi sızıyordu).
+        assertThat(userPermissionService.effectivePermissionKeys(lastUserId)).isEmpty();
     }
 
     @Test

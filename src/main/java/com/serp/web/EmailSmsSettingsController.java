@@ -2,7 +2,6 @@ package com.serp.web;
 
 import com.serp.security.CurrentUser;
 import com.serp.service.EmailService;
-import com.serp.service.PermissionService;
 import com.serp.service.SmsService;
 import java.util.Map;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,17 +22,14 @@ public class EmailSmsSettingsController {
 
     private final EmailService emailService;
     private final SmsService smsService;
-    private final PermissionService permissionService;
 
-    public EmailSmsSettingsController(EmailService emailService, SmsService smsService, PermissionService permissionService) {
+    public EmailSmsSettingsController(EmailService emailService, SmsService smsService) {
         this.emailService = emailService;
         this.smsService = smsService;
-        this.permissionService = permissionService;
     }
 
     @PostMapping("/api/system/email-settings/test")
     public Map<String, Object> testEmail(@RequestBody Map<String, String> body) {
-        permissionService.requireAdminOrManager(CurrentUser.get().role());
         String toEmail = body.get("toEmail");
         if (toEmail == null || toEmail.isBlank()) {
             throw new IllegalArgumentException("Test e-postasının gönderileceği adres zorunludur");
@@ -52,7 +48,6 @@ public class EmailSmsSettingsController {
 
     @PostMapping("/api/system/sms-settings/test")
     public Map<String, Object> testSms(@RequestBody Map<String, String> body) {
-        permissionService.requireAdminOrManager(CurrentUser.get().role());
         String toPhone = body.get("toPhone");
         if (toPhone == null || toPhone.isBlank()) {
             throw new IllegalArgumentException("Test SMS'inin gönderileceği telefon numarası zorunludur");

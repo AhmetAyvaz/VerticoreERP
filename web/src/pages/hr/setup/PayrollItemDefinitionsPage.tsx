@@ -7,6 +7,7 @@ import { DataTable, deleteWithConfirm, type ColumnDef } from '../../../component
 import { Modal } from '../../../components/Modal'
 import { PageHeader } from '../../../components/PageHeader'
 import { useNotification } from '../../../layout/NotificationContext'
+import { IfPageAction } from '../../../components/PermissionGuard'
 
 const ITEM_TYPE_LABEL: Record<string, string> = { EARNING: 'Kazanç', DEDUCTION: 'Kesinti' }
 const TAX_TREATMENT_LABEL: Record<string, string> = {
@@ -105,9 +106,11 @@ export function PayrollItemDefinitionsPage() {
         title="Bordro Kalem Tanımları"
         badge={{ icon: ListPlus, text: `Toplam: ${rows.length} Kalem` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={openNew}>
-            + Yeni Kalem Tanımı
-          </button>
+          <IfPageAction action="CREATE">
+            <button type="button" className="btn btn-primary" onClick={openNew}>
+              + Yeni Kalem Tanımı
+            </button>
+          </IfPageAction>
         }
       />
       <p className="form-hint" style={{ marginTop: 0 }}>

@@ -11,6 +11,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { PortalMenu } from '../../components/PortalMenu'
 import { usePermissions } from '../../hooks/usePermissions'
 import { useNotification } from '../../layout/NotificationContext'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
@@ -298,9 +299,11 @@ export function PaymentListPage() {
                 </button>
               </PortalMenu>
             </div>
-            <button type="button" className="btn btn-primary" onClick={() => navigate('/finance/transactions/form')}>
-              <Plus size={16} /> Yeni Tahsilat/Ödeme Ekle
-            </button>
+            <IfPageAction action="CREATE">
+              <button type="button" className="btn btn-primary" onClick={() => navigate('/finance/transactions/form')}>
+                <Plus size={16} /> Yeni Tahsilat/Ödeme Ekle
+              </button>
+            </IfPageAction>
           </div>
         }
       />

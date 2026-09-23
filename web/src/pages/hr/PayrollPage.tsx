@@ -8,6 +8,7 @@ import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 import { formatMoney } from '../../utils/reportExport'
+import { IfPageAction } from '../../components/PermissionGuard'
 
 const MONTH_LABELS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık']
 
@@ -176,9 +177,11 @@ export function PayrollPage() {
         title="Aylık Bordro & Maaş Tahakkuk Listesi"
         badge={{ icon: Wallet, text: 'Bordro Yönetimi' }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={openNew}>
-            + Yeni Dönem Oluştur
-          </button>
+          <IfPageAction action="CREATE">
+            <button type="button" className="btn btn-primary" onClick={openNew}>
+              + Yeni Dönem Oluştur
+            </button>
+          </IfPageAction>
         }
       />
       <DataTable

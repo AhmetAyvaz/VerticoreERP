@@ -7,6 +7,7 @@ import { Drawer } from '../../components/Drawer'
 import { XmlView } from '../../components/XmlView'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { useNotification } from '../../layout/NotificationContext'
+import { IfPageAction } from '../../components/PermissionGuard'
 import type {
   IntegrationConfig,
   IntegrationLogsResponse,
@@ -197,9 +198,11 @@ export function IntegrationsSettingsPage() {
         title="Entegrasyon Merkezi"
         badge={{ icon: Link2, text: `${realConfigs.length} yapılandırma` }}
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => setPickerOpen(true)} disabled={providers.length === 0}>
-            <Plus size={14} /> Yeni Entegrasyon
-          </button>
+          <IfPageAction action="CREATE">
+            <button type="button" className="btn btn-primary" onClick={() => setPickerOpen(true)} disabled={providers.length === 0}>
+              <Plus size={14} /> Yeni Entegrasyon
+            </button>
+          </IfPageAction>
         }
       />
 

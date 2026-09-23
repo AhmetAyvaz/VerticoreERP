@@ -4,7 +4,6 @@ import com.serp.domain.company.FiscalYear;
 import com.serp.security.CurrentUser;
 import com.serp.service.FiscalYearClosingService;
 import com.serp.service.FiscalYearService;
-import com.serp.service.PermissionService;
 import com.serp.web.dto.FiscalYearDto;
 import java.util.List;
 import org.springframework.web.bind.annotation.*;
@@ -26,13 +25,11 @@ public class FiscalYearController {
 
     private final FiscalYearService fiscalYearService;
     private final FiscalYearClosingService fiscalYearClosingService;
-    private final PermissionService permissionService;
 
     public FiscalYearController(
-            FiscalYearService fiscalYearService, FiscalYearClosingService fiscalYearClosingService, PermissionService permissionService) {
+            FiscalYearService fiscalYearService, FiscalYearClosingService fiscalYearClosingService) {
         this.fiscalYearService = fiscalYearService;
         this.fiscalYearClosingService = fiscalYearClosingService;
-        this.permissionService = permissionService;
     }
 
     @GetMapping
@@ -49,7 +46,6 @@ public class FiscalYearController {
 
     @PostMapping("/{id}/close")
     public FiscalYearDto close(@PathVariable Long id) {
-        permissionService.requireAdminOrManager(CurrentUser.get().role());
         Long companyId = CurrentUser.get().companyId();
         Long actingUserId = CurrentUser.get().userId();
         FiscalYearClosingService.FiscalYearClosingResult result = fiscalYearClosingService.closeWithEntry(id, companyId, actingUserId);
@@ -63,14 +59,12 @@ public class FiscalYearController {
 
     @PostMapping("/{id}/lock")
     public FiscalYearDto lock(@PathVariable Long id) {
-        permissionService.requireAdminOrManager(CurrentUser.get().role());
         Long companyId = CurrentUser.get().companyId();
         return toDto(fiscalYearService.lock(id, companyId));
     }
 
     @PostMapping("/{id}/reopen")
     public FiscalYearDto reopen(@PathVariable Long id) {
-        permissionService.requireAdminOrManager(CurrentUser.get().role());
         Long companyId = CurrentUser.get().companyId();
         return toDto(fiscalYearService.reopen(id, companyId));
     }

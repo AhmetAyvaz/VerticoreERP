@@ -14,15 +14,13 @@
 |---|---|---|---|
 | IK-01 | İK | Kıdem/İhbar Tazminatı, net sözleşmeli personelde net maaşı brüt gibi kullanıyor (~%20 eksik) | **Kritik** |
 | IK-02 | İK | "Eksik gün" SGK/vergi matrahını küçültmüyor, mükerrer kesinti yapılıyor | **Kritik** |
-| SIS-02 | Sistem | Özel rol izinleri sol menü görünürlüğünü etkilemiyor | **Kritik** |
-| SIS-03 | Sistem | Tek bir alt-izin, modülün TÜM API'sine (okuma+yazma) erişim veriyor | **Kritik** |
 | IK-03 | İK | İhbar/izin ücretinin gelir vergisi, personelin yıllık kümülatif matrahından bağımsız hesaplanıyor | Yüksek |
 | STK-05 | Stok/Depo | Konsinye fişlerdeki maliyet alanı hiçbir muhasebe etkisi olmayan "süs" | Orta |
 | IK-04 | İK | Asgari ücret istisnası kümülatif tabanı yaklaşık hesaplanıyor (gerçek değil) | Orta |
 | IK-05 | İK | Çalışma Türü alanı katalog doğrulaması olmadan yazılabiliyor | Orta |
 | SIS-07 | Sistem | Muhasebeleşmemiş bir Alış Faturası — seed veri şüphesiyle kanıtlanamadı | Düşük |
 
-**Toplam: 9 açık bulgu** (4 Kritik, 1 Yüksek, 3 Orta, 1 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1: SAT-01/SAT-02/SIS-05; FAZ 2: STK-01/02/03/04/06/07; FAZ 3: FIN-01/FIN-02; **FAZ 4 TAMAMEN KAPANDI**: ALS-01/02/03/04/05/06; FAZ 5: SAT-03/MUH-01/MUH-02/MUH-04/MUH-05/SIS-06; ayrıca SAT-04/SAT-05 kapandı — bkz. ilgili bölümler. MUH-03 kapanış planı adım 1'de KAPANDI; STK-05 (ayrı, daha büyük alt-görev) açık; SIS-01 kapanış planı adım 2'de KAPANDI. Kalan: IK-01→05 (FAZ 6) + SIS-02/03/04 (FAZ 7).)
+**Toplam: 7 açık bulgu** (2 Kritik, 1 Yüksek, 3 Orta, 1 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1: SAT-01/SAT-02/SIS-05; FAZ 2: STK-01/02/03/04/06/07; FAZ 3: FIN-01/FIN-02; **FAZ 4 TAMAMEN KAPANDI**: ALS-01/02/03/04/05/06; FAZ 5: SAT-03/MUH-01/MUH-02/MUH-04/MUH-05/SIS-06; ayrıca SAT-04/SAT-05 kapandı — bkz. ilgili bölümler. MUH-03 kapanış planı adım 1'de KAPANDI; STK-05 (ayrı, daha büyük alt-görev) açık; SIS-01 kapanış planı adım 2'de KAPANDI. Kalan: IK-01→05 (FAZ 6) + SIS-02/03/04 (FAZ 7).)
 
 ---
 
@@ -287,13 +285,14 @@ Brütten-nete temel motor (SGK/GV/damga/istisna/net — tek tek elle hesaplanıp
 > geçersiz/süresi dolmuş davet bağlantısında global 401 interceptor kullanıcıyı mesajsız login'e atıyordu -
 > `/api/auth/**` hataları artık formda gösteriliyor.
 
-### SIS-02 [KRİTİK] — Özel rol izinleri sol menü görünürlüğünü neredeyse hiç etkilemiyor
-
-**Canlı kanıt:** Sadece "Ürün Listesi görüntüleme" izni verilen bir kullanıcı, 110 menü öğesinden **98'ini** görüyor (Satış/Satınalma/Finans/Muhasebe modüllerinin neredeyse tamamı). Sol menü filtrelemesi Rol Yönetimi'nin ürettiği ayrıntılı izin ağacını hiç kullanmıyor, sadece eski/genel bir kontrol kullanıyor.
-
-### SIS-03 [KRİTİK] — Tek bir alt-izin, modülün TÜM API'sine (okuma+yazma) erişim veriyor
-
-**Canlı kanıt:** Sadece "Müşteri" izni verilen bir kullanıcı, Satış modülündeki TÜM belgeleri (fatura/sipariş/teklif/irsaliye) okuyabiliyor VE sipariş OLUŞTURABİLİYOR. Rol Yönetimi ekranındaki ayrı ayrı checkbox'lar ("bunlar bağımsız kontrol edilebilir" izlenimi veriyor) ile gerçek davranış (modül seviyesinde hepsi-ya-da-hiçbiri) çelişiyor — "en az yetki" ilkesi fiilen çalışmıyor.
+> **SIS-02 / SIS-03 (KAPANDI, madde 242 kapanış planı adım 4)** — İki paralel yetki sistemi (eski
+> `role_module_permissions` + izin ağacı) TEK ağaçta birleştirildi (V238/V239), tek kaynak `PermissionCatalog`
+> (117 ekran, ~340 buton): menü, frontend rota koruması, DataTable/başlık butonları ve API (`ApiPermissionResolver`,
+> 679 ucun tamamı kapsama testiyle) AYNI izne bakar. Modül = tümü, ekran = görüntüle, buton = o işlem. Canlı: her
+> ekran için "yalnız o ekranı görüntüle" izinli kullanıcıyla 117 ekranın 116'sı 403'süz açıldı ve menüde yalnız o
+> ekran göründü (116. POS terminali - satış izni olmadan cari açamaz, beklenen); yalnız "Müşteri" izinli kullanıcı
+> faturaya adres çubuğundan da giremiyor, satırlarda yalnız "Görüntüle"; yalnız "Onayla" izinli kullanıcıda Oluştur/
+> İptal/Tahsilat düğmeleri görünmüyor, izin verilince görünüyor.
 
 > **SIS-04 (KAPANDI, madde 242 kapanış planı adım 3)** — `UserService#primaryLegacyRole`: atanan SİSTEM rollerinin en
 > yetkilisi (ADMIN > MANAGER > ...), yalnızca özel rol varsa yeni `UserRole.STANDARD` (eski matriste hiçbir satırı
