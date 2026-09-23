@@ -2277,6 +2277,11 @@ export interface SeveranceCalc {
   serviceDays?: number
   grossWageBase?: number
   dailyWage?: number
+  /** test.md IK-01 - çıplak brüt (NET sözleşmede net'ten brüte çıkılmış) + düzenli yardımlar = giydirilmiş brüt. */
+  bareGrossWage?: number
+  regularBenefitsMonthly?: number
+  /** test.md IK-03 - ihbar/izin gelir vergisinin üstüne eklendiği yıl içi kümülatif GV matrahı. */
+  cumulativeTaxBaseBefore?: number
   severanceCeiling?: number
   severanceGross?: number
   severanceStampTax?: number

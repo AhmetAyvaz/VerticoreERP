@@ -12,13 +12,10 @@
 
 | # | Modül | Bulgu | Önem |
 |---|---|---|---|
-| IK-01 | İK | Kıdem/İhbar Tazminatı, net sözleşmeli personelde net maaşı brüt gibi kullanıyor (~%20 eksik) | **Kritik** |
-| IK-03 | İK | İhbar/izin ücretinin gelir vergisi, personelin yıllık kümülatif matrahından bağımsız hesaplanıyor | Yüksek |
 | STK-05 | Stok/Depo | Konsinye fişlerdeki maliyet alanı hiçbir muhasebe etkisi olmayan "süs" | Orta |
-| IK-04 | İK | Asgari ücret istisnası kümülatif tabanı yaklaşık hesaplanıyor (gerçek değil) | Orta |
 | SIS-07 | Sistem | Muhasebeleşmemiş bir Alış Faturası — seed veri şüphesiyle kanıtlanamadı | Düşük |
 
-**Toplam: 5 açık bulgu** (1 Kritik, 1 Yüksek, 2 Orta, 1 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1: SAT-01/SAT-02/SIS-05; FAZ 2: STK-01/02/03/04/06/07; FAZ 3: FIN-01/FIN-02; **FAZ 4 TAMAMEN KAPANDI**: ALS-01/02/03/04/05/06; FAZ 5: SAT-03/MUH-01/MUH-02/MUH-04/MUH-05/SIS-06; ayrıca SAT-04/SAT-05 kapandı — bkz. ilgili bölümler. MUH-03 kapanış planı adım 1'de KAPANDI; STK-05 (ayrı, daha büyük alt-görev) açık; SIS-01 kapanış planı adım 2'de KAPANDI. Kalan: IK-01→05 (FAZ 6) + SIS-02/03/04 (FAZ 7).)
+**Toplam: 2 açık bulgu** (0 Kritik, 0 Yüksek, 1 Orta, 1 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1: SAT-01/SAT-02/SIS-05; FAZ 2: STK-01/02/03/04/06/07; FAZ 3: FIN-01/FIN-02; **FAZ 4 TAMAMEN KAPANDI**: ALS-01/02/03/04/05/06; FAZ 5: SAT-03/MUH-01/MUH-02/MUH-04/MUH-05/SIS-06; ayrıca SAT-04/SAT-05 kapandı — bkz. ilgili bölümler. MUH-03 kapanış planı adım 1'de KAPANDI; STK-05 (ayrı, daha büyük alt-görev) açık; SIS-01 kapanış planı adım 2'de KAPANDI. IK-01→05 (FAZ 6) ve SIS-02/03/04 (FAZ 7) kapanış planında KAPANDI.)
 
 ---
 
@@ -243,11 +240,11 @@ Küçük bir gözlem: eski/legacy bir POS ödeme alanı yanlış davranabilir am
 
 # 6. İK (HR) MODÜLÜ
 
-### IK-01 [KRİTİK] — Kıdem/İhbar Tazminatı, net sözleşmeli personelde net maaşı brüt gibi kullanıyor
-
-**Canlı kanıt:** 45.000 TL net sözleşmeli bir personel için hesaplanan tazminat, sistemin kendi bordro motorunun ürettiği gerçek brüt karşılığı (56.484,99 TL) yerine doğrudan 45.000 TL üzerinden hesaplanmış — rakamlar (74.634,68 TL kıdem net) elle birebir doğrulandı. **Bu sistemde net sözleşmeli olmak İSTİSNA DEĞİL, tipik durum** — yani bu hata neredeyse her kıdem/ihbar hesabını etkiliyor, gerçek tutarın ~%20 eksiği ödeniyor. Hiçbir uyarı yok.
-
-**Etki:** Şirketi işçi alacağı davasına (kıdem/ihbar farkı) açık bırakan, parasal olarak ciddi bir hata.
+> **IK-01 (KAPANDI, madde 242 kapanış planı adım 7)** — Kıdem/ihbar tabanı GİYDİRİLMİŞ BRÜT: çıplak brüt (brüt
+> sözleşmede sözleşme brütü; NET sözleşmede `PayrollService#grossEquivalentOfNet` ile bordronun kendi parametre +
+> kümülatif matrahıyla net'ten brüte) + düzenli yemek/yol yardımı (günlük × 30). Kullanılmayan izin ücreti çıplak
+> brütten. Canlı: 45.000 net + 200/100 günlük yardım → çıplak brüt 56.484,99 (kanıttaki değerle birebir), giydirilmiş
+> 65.484,99; ihbar 8 hafta 122.238,48; ekranda taban dökümü gösteriliyor.
 
 > **IK-02 (KAPANDI, madde 242 kapanış planı adım 6)** — `PayrollService#recalculateLine`: ücret (brüt sözleşmede brüt,
 > net sözleşmede hedef net), SGK tavanı ve asgari ücret istisnası ÇALIŞILAN GÜN / 30 oranında; eksik gün tutarı net'ten
@@ -256,13 +253,14 @@ Küçük bir gözlem: eski/legacy bir POS ödeme alanı yanlış davranabilir am
 > 3 gün ücretsiz izin → brüt 54.000, SGK 7.560, net = brüt − yasal kesintiler (41.766,91); pusulada "Çalışılan Gün 27/30 -
 > ücrete etkisi −6.000" bilgi satırı, kesintilerde mükerrer satır yok.
 
-### IK-03 [YÜKSEK] — İhbar/izin ücretinin gelir vergisi, personelin yıllık kümülatif matrahından bağımsız, sıfırdan hesaplanıyor
+> **IK-03 (KAPANDI, madde 242 kapanış planı adım 8)** — İhbar ve izin ücretinin GV'si, personelin çıkış ayı dahil yıl
+> içi bordrolarının kümülatif GV matrahının ÜSTÜNE eklenerek hesaplanır (vergi = f(kümülatif + kalem) − f(kümülatif));
+> gelir vergisi dilimleri bordroyla AYNI kaynaktan (eskiden yıl bazlı parametre yoksa düz %15'e düşülüyordu). Hesapta
+> kullanılan kümülatif matrah kayda ve ekrana yazılır.
 
-Türk gelir vergisi aynı yıl içindeki TÜM ücret gelirlerinin (maaş+ihbar+izin) TEK kümülatif diliminde hesaplanır. Bu sistemde ihbar/izin tazminatı her zaman en düşük dilimden (%15) başlıyor — kod yorumunda bu açıkça "kümülatif taşınmıyor" diye itiraf edilmiş. Yıl sonuna doğru işten çıkarılan/yüksek maaşlı personelde ciddi bir gelir vergisi eksik kesintisi riski.
-
-### IK-04 [ORTA] — Asgari ücret istisnası kümülatif tabanı yaklaşık hesaplanıyor, gerçek değil
-
-Gerçek birikmiş taban yerine "ay sırası × güncel asgari ücret" formülü kullanılıyor. Yıl içi işe giren personelde istisna olması gerekenden fazla çıkıyor, yıl içinde asgari ücret değiştiyse (zam) geçmiş aylar hiç hesaba katılmıyor.
+> **IK-04 (KAPANDI, madde 242 kapanış planı adım 9)** — Asgari ücret istisnasının kümülatif tabanı artık personelin o
+> yıl gerçekten bordrosu olan önceki aylarından, her ayın kendi asgari ücret parametresi ve çalışılan gün oranıyla
+> toplanır. Canlı: Temmuz girişli personelin Aralık istisnası 2 aylık tabanla %15 diliminden (3.315,70 GV).
 
 > **IK-05 (KAPANDI, madde 242 kapanış planı adım 5)** — `EmployeeService#validateCatalogFields`: Çalışma Türü
 > (zorunlu, boşsa TAM_ZAMANLI), Departman ve Unvan İK Kurulum kataloğunun AKTİF öğesi olmalı; aksi 409 + yönlendirici

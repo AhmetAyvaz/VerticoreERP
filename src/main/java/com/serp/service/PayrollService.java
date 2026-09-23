@@ -284,11 +284,7 @@ public class PayrollService {
         List<PayrollLine> prior = payrollLineRepository.findPriorLinesInYear(employee.getId(), year, month);
         BigDecimal cumBaseBefore = prior.stream().map(PayrollLine::getIncomeTaxBase)
                 .filter(v -> v != null).reduce(BigDecimal.ZERO, BigDecimal::add);
-        // Asgari ücret istisnası kümülatif matrahı - ay sırası × cari asgari ücret matrahı (yaklaşık).
-        BigDecimal mwMonthlyBase = minWageGross.signum() > 0
-                ? minWageGross.subtract(pct(minWageGross, sgkEmployeeRate)).subtract(pct(minWageGross, unempEmployeeRate)).max(BigDecimal.ZERO)
-                : BigDecimal.ZERO;
-        BigDecimal cumMwBaseBefore = mwMonthlyBase.multiply(BigDecimal.valueOf(month - 1L));
+        BigDecimal cumMwBaseBefore = minWageCumulativeBaseBefore(companyId, employee.getId(), year, month);
 
         // Fazla mesai (%50 / %100) - saatlik ücret = aylık brüt / aylık normal çalışma saati.
         // bkz. test.md HC-14 - varsayılan 225 (30 gün × 7,5 saat / haftalık 45 saat); sözleşmesel
@@ -532,6 +528,73 @@ public class PayrollService {
 
     private static BigDecimal pct(BigDecimal amount, BigDecimal rate) {
         return nz(amount).multiply(nz(rate)).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+    }
+
+    /** Bordronun kullandığı gelir vergisi dilimleri (yıl bazlı parametre → sistem parametresi) - tazminat da AYNISINI
+     * kullanır ki kümülatif vergileme bordroyla tutarlı olsun. */
+    public String incomeTaxBrackets(Long companyId, LocalDate at) {
+        return paramStr(companyId, at, "HR_INCOME_TAX_BRACKETS", "");
+    }
+
+    /** Aynı yıl içinde {@code monthExclusive}'ten ÖNCEKİ dönem bordrolarının kümülatif gelir vergisi matrahı. */
+    public BigDecimal cumulativeIncomeTaxBase(Long employeeId, int year, int monthExclusive) {
+        return payrollLineRepository.findPriorLinesInYear(employeeId, year, monthExclusive).stream()
+                .map(PayrollLine::getIncomeTaxBase).filter(v -> v != null)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /**
+     * Asgari ücret GV istisnasının yıl içi kümülatif matrahı ({@code month} öncesi). test.md IK-04 - eskiden "(ay sırası
+     * − 1) × BUGÜNKÜ asgari ücret matrahı" yaklaşımı kullanılıyordu: yıl içinde işe girende çalışmadığı ayların
+     * istisnası da sayılıyor (istisna fazla), yıl içinde asgari ücret değiştiyse geçmiş aylar yeni tutarla
+     * hesaplanıyordu. Artık yalnızca personelin O YIL fiilen bordrosu olan her ay için, O AYIN asgari ücret/SGK
+     * parametreleriyle ve o ayın çalışılan günü oranında (IK-02 ile tutarlı) toplanır.
+     */
+    private BigDecimal minWageCumulativeBaseBefore(Long companyId, Long employeeId, int year, int month) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (Object[] row : payrollLineRepository.findPriorLineMonthsInYear(employeeId, year, month)) {
+            int m = ((Number) row[0]).intValue();
+            BigDecimal worked = row[1] == null ? new BigDecimal("30") : (BigDecimal) row[1];
+            LocalDate at = YearMonth.of(year, m).atEndOfMonth();
+            BigDecimal minWageGross = prorate(param(companyId, at, "HR_MIN_WAGE_GROSS", "0"), worked);
+            if (minWageGross.signum() <= 0) {
+                continue;
+            }
+            BigDecimal sgkEmployeeRate = param(companyId, at, "HR_SGK_EMPLOYEE_RATE", "14");
+            BigDecimal unempEmployeeRate = param(companyId, at, "HR_UNEMPLOYMENT_EMPLOYEE_RATE", "1");
+            total = total.add(minWageGross.subtract(pct(minWageGross, sgkEmployeeRate))
+                    .subtract(pct(minWageGross, unempEmployeeRate)).max(BigDecimal.ZERO));
+        }
+        return total;
+    }
+
+    /**
+     * test.md IK-01 - NET sözleşmeli personelin tam aylık (eksik gün, mesai, prim, yardım YOK) BRÜT karşılığı: bordro ile
+     * AYNI parametreler ve AYNI kümülatif GV matrahı (o ay öncesi bordrolar) ile net'ten brüte çıkılır. Kıdem/ihbar
+     * tazminatı tabanı içindir - eskiden net maaş doğrudan brüt gibi kullanılıyordu (~%20 eksik tazminat).
+     */
+    public BigDecimal grossEquivalentOfNet(Long companyId, Employee employee, LocalDate at) {
+        int year = at.getYear();
+        int month = at.getMonthValue();
+        LocalDate end = YearMonth.of(year, month).atEndOfMonth();
+        BigDecimal disability = BigDecimal.ZERO;
+        int degree = employee.getDisabilityDegree() == null ? 0 : employee.getDisabilityDegree();
+        if (degree >= 1 && degree <= 3) {
+            disability = param(companyId, end, "HR_DISABILITY_DEDUCTION_" + degree, "0");
+        }
+        LegalPayrollEngine.Params p = new LegalPayrollEngine.Params(
+                param(companyId, end, "HR_SGK_CEILING", "0"),
+                param(companyId, end, "HR_SGK_EMPLOYEE_RATE", "14"),
+                param(companyId, end, "HR_UNEMPLOYMENT_EMPLOYEE_RATE", "1"),
+                param(companyId, end, "HR_SGK_EMPLOYER_RATE", "20.75"),
+                param(companyId, end, "HR_UNEMPLOYMENT_EMPLOYER_RATE", "2"),
+                param(companyId, end, "HR_STAMP_TAX_RATE", "0.759"),
+                paramStr(companyId, end, "HR_INCOME_TAX_BRACKETS", ""),
+                param(companyId, end, "HR_MIN_WAGE_GROSS", "0"),
+                cumulativeIncomeTaxBase(employee.getId(), year, month),
+                minWageCumulativeBaseBefore(companyId, employee.getId(), year, month),
+                disability, BigDecimal.ZERO, BigDecimal.ONE);
+        return LegalPayrollEngine.grossUp(nz(employee.getBaseNetSalary()), BigDecimal.ZERO, BigDecimal.ZERO, p).gross();
     }
 
     /** Aylık tutarın çalışılan güne düşen kısmı (30 gün esası). */

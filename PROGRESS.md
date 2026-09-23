@@ -7116,9 +7116,37 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
           orantılı, net = brüt − yasal kesintiler; net sözleşme: 3 eksik günde ödenen net = 45.000×27/30 ±0,05).
           Canlı: brüt 60.000 personel + onaylı 3 gün ücretsiz izin → ekrandan Mart 2027 dönemi oluşturuldu: brüt
           54.000, SGK işçi 7.560, net 41.766,91 (= 54.000 − 12.233,09 toplam kesinti), pusulada bilgi satırı doğru.
-    - [ ] 7. IK-01 kıdem/ihbar giydirilmiş brüt
-    - [ ] 8. IK-03 ihbar/izin GV kümülatif matrah
-    - [ ] 9. IK-04 asgari ücret istisnası gerçek kümülatif taban
+    - [x] 7. IK-01 kıdem/ihbar giydirilmiş brüt — **KAPANDI** (kullanıcı kararı: giydirilmiş brüt). `SeveranceService`
+          brüt maaş tanımlı değilse NET maaşı olduğu gibi brüt kabul ediyordu (bu sistemde net sözleşme tipik - ~%20
+          eksik tazminat). Yeni taban: çıplak brüt (brüt sözleşmede sözleşme brütü; NET sözleşmede yeni
+          `PayrollService#grossEquivalentOfNet` - bordronun AYNI parametreleri ve çıkış ayı öncesi kümülatif GV matrahı
+          ile `LegalPayrollEngine.grossUp`) + düzenli yardımlar (yemek + yol günlük × 30, bordrodaki 30 gün esasıyla aynı)
+          = giydirilmiş brüt; kıdem (tavan kontrolüyle) ve ihbar bunun üzerinden, kullanılmayan yıllık izin ücreti ÇIPLAK
+          brütten (4857 m.59). Ekranda elle girilen "Giydirilmiş Brüt" yine önceliklidir. V240: `bare_gross_wage`,
+          `regular_benefits_monthly`, `cumulative_tax_base_before` kolonları; tazminat ekranında taban dökümü
+          ("giydirilmiş = çıplak + yardımlar, net sözleşme ise bordro motoruyla brüte çevrildi").
+    - [x] 8. IK-03 ihbar/izin GV kümülatif matrah — **KAPANDI**. İhbar/izin ücretinin GV'si her zaman sıfırdan (%15
+          diliminden) başlıyordu. Artık çıkış ayı dahil yıl içi bordroların kümülatif GV matrahının üstüne eklenir
+          (`PayrollService#cumulativeIncomeTaxBase`; vergi = f(kümülatif + ihbar) − f(kümülatif), izin ihbarın üstüne).
+          Ek tutarsızlık giderildi: tazminat GV dilimlerini yalnız yıl bazlı parametreden okuyup yoksa düz %15'e
+          düşüyordu, bordro ise sistem parametresine geri dönüyordu - artık ikisi de `PayrollService#incomeTaxBrackets`.
+          Test (7+8): `SeveranceDressedWageAndCumulativeTaxTest` (3 - net sözleşmede taban = bordro motorunun brüt karşılığı,
+          ihbar giydirilmiş günlükten; yemek/yol giydirilmiş brüte eklenir, izin çıplaktan; önceki bordro matrahı 900.000
+          olan personelde ihbar vergisi kümülatif dilimden ve sıfırdan hesaplanandan yüksek). Mevcut tazminat/bordro
+          testleri yeşil. Canlı (ekrandan hesap): 45.000 net + 200/100 günlük yardım, 2019-2026 → çıplak brüt 56.484,99
+          (test.md kanıtındaki "gerçek brüt karşılığı" ile birebir), giydirilmiş 65.484,99, ihbar 8 hafta 122.238,48
+          (=65.484,99/30×56), 10 gün izin 18.828,30 (=56.484,99/30×10), taban dökümü ekranda.
+          NOT (yeni bulgu, kapsam dışı bırakıldı): kullanılmayan yıllık izin ücreti SGK primine tabidir (5510 m.80) ama
+          tazminat hesabı izin ücretinden SGK kesmiyor - ayrıca ele alınmalı.
+    - [x] 9. IK-04 asgari ücret istisnası gerçek kümülatif taban — **KAPANDI**. İstisnanın kümülatif tabanı
+          "(ay sırası − 1) × güncel asgari ücret matrahı" ile yaklaşık hesaplanıyordu: yıl içi işe girende olmayan
+          aylar sayılıyor (istisna üst dilimden, fazla), yıl içi asgari ücret değişimi yok sayılıyordu. Artık
+          `PayrollService#minWageCumulativeBaseBefore`: personelin o yıl gerçekten bordrosu olan önceki ayları
+          (`PayrollLineRepository#findPriorLineMonthsInYear`) - her ay O AYIN asgari ücret parametresi, o satırın
+          çalışılan gün oranıyla, eksi SGK/işsizlik işçi payı. Test: `MinWageExemptionCumulativeTest` (Temmuz girişli
+          personelin Eylül bordrosunda yalnız 2 ay sayılır, eski formülle sonuç farklı). Canlı: 2027-07 girişli 200.000
+          brüt personel, Temmuz/Ağustos/Aralık bordroları → Aralık istisnası 3.315,70 GV (+197,38 damga = bordro
+          pusulasında 3.513,08) - 2 aylık tabanla %15 diliminde; eski formül 11 ay sayıp %20 dilimine taşıyordu (~4.420,94).
     - [ ] 10. STK-05 konsinye nazım hesap rolleri
     - [ ] 11. Temizlik: SIS-07 tekrar kontrol, madde 148/159 kalan alt maddeler
 - [x] **Müşteri/Tedarikçi Grup No + seed grup temizliği** — V17/V20'nin her yeni kurulumda geri getirdiği

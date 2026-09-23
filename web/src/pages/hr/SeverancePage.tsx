@@ -154,6 +154,18 @@ export function SeverancePage() {
               Hesap Sonucu - Hizmet Suresi: {result.serviceYears} yil {result.serviceMonths} ay {result.serviceDays} gun
               {result.severanceCeiling ? ` · Kidem Tavani: ${formatMoney(result.severanceCeiling)} TL` : ''}
             </h4>
+            <p className="form-hint" style={{ marginTop: 0 }}>
+              Tazminat tabanı (giydirilmiş brüt): <strong>{formatMoney(result.grossWageBase ?? 0)} TL</strong>
+              {(result.bareGrossWage ?? 0) > 0 && (
+                <>
+                  {' '}= çıplak brüt {formatMoney(result.bareGrossWage ?? 0)} TL
+                  {(result.regularBenefitsMonthly ?? 0) > 0 && <> + düzenli yardımlar (yemek/yol) {formatMoney(result.regularBenefitsMonthly ?? 0)} TL</>}
+                  {employee?.salaryType === 'NET' && <> (net sözleşme - bordro motoruyla net ücretten brüte çevrildi)</>}
+                </>
+              )}
+              . Kullanılmayan izin ücreti çıplak brütten; ihbar/izin gelir vergisi bu yılın bordro matrahı{' '}
+              {formatMoney(result.cumulativeTaxBaseBefore ?? 0)} TL'nin üstüne eklenerek hesaplandı.
+            </p>
             <div className="report-table-scroll">
               <table className="items-table">
                 <thead>

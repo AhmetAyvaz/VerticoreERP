@@ -49,6 +49,7 @@ public class SeveranceService {
     private final ResilientJournalNumberService resilientJournalNumberService;
     private final JournalVoucherTypeResolver journalVoucherTypeResolver;
     private final AccountingPeriodLockService accountingPeriodLockService;
+    private final PayrollService payrollService;
 
     public SeveranceService(
             SeveranceCalculationRepository severanceRepository,
@@ -59,7 +60,8 @@ public class SeveranceService {
             com.serp.repository.JournalEntryRepository journalEntryRepository,
             ResilientJournalNumberService resilientJournalNumberService,
             JournalVoucherTypeResolver journalVoucherTypeResolver,
-            AccountingPeriodLockService accountingPeriodLockService) {
+            AccountingPeriodLockService accountingPeriodLockService,
+            PayrollService payrollService) {
         this.severanceRepository = severanceRepository;
         this.employeeRepository = employeeRepository;
         this.parameterResolver = parameterResolver;
@@ -69,6 +71,7 @@ public class SeveranceService {
         this.resilientJournalNumberService = resilientJournalNumberService;
         this.journalVoucherTypeResolver = journalVoucherTypeResolver;
         this.accountingPeriodLockService = accountingPeriodLockService;
+        this.payrollService = payrollService;
     }
 
     /** bkz. test.md FP-01 FAZ 3 - eski {@code payroll_parameter_versions.effectiveValue} davranış-korumalı karşılığı. */
@@ -101,20 +104,37 @@ public class SeveranceService {
         Period svc = Period.between(hire, exit);
         long totalDays = ChronoUnit.DAYS.between(hire, exit);
 
+        // test.md IK-01 - kıdem/ihbar tabanı GİYDİRİLMİŞ BRÜT ücrettir (Yargıtay): çıplak brüt + düzenli yardımlar.
+        // Çıplak brüt: brüt sözleşmede sözleşme brütü; NET sözleşmede bordro motoruyla (aynı parametre + kümülatif
+        // matrah) net'ten brüte çıkılır. Eskiden net maaş doğrudan brüt gibi kullanılıyordu (~%20 eksik tazminat).
+        // Kullanıcı ekranda giydirilmiş brütü elle girdiyse o esas alınır.
+        BigDecimal bareGross = "GROSS".equalsIgnoreCase(emp.getSalaryType()) && nz(emp.getGrossSalary()).signum() > 0
+                ? emp.getGrossSalary()
+                : nz(emp.getBaseNetSalary()).signum() > 0
+                        ? payrollService.grossEquivalentOfNet(companyId, emp, exit)
+                        : nz(emp.getGrossSalary());
+        BigDecimal regularBenefits = nz(emp.getMealAllowanceDaily()).add(nz(emp.getTransportAllowanceDaily()))
+                .multiply(BigDecimal.valueOf(30)).setScale(2, RoundingMode.HALF_UP);
         BigDecimal monthlyGross = req.grossWageBase() != null && req.grossWageBase().signum() > 0
                 ? req.grossWageBase()
-                : (emp.getGrossSalary() != null && emp.getGrossSalary().signum() > 0
-                        ? emp.getGrossSalary() : emp.getBaseNetSalary());
+                : bareGross.add(regularBenefits);
         BigDecimal ceiling = effectiveParam(companyId, "HR_SEVERANCE_CEILING", exit)
                 .map(v -> PayrollTaxCalculator.safeDecimal(v, BigDecimal.ZERO))
                 .orElse(BigDecimal.ZERO);
         BigDecimal cappedGross = (ceiling.signum() > 0) ? monthlyGross.min(ceiling) : monthlyGross;
         BigDecimal dailyWage = monthlyGross.divide(BigDecimal.valueOf(30), 2, RoundingMode.HALF_UP);
+        // Kullanılmayan yıllık izin ücreti ÇIPLAK ücretten ödenir (4857 m.59).
+        BigDecimal bareDailyWage = bareGross.divide(BigDecimal.valueOf(30), 2, RoundingMode.HALF_UP);
+        // test.md IK-03 - ihbar/izin ücreti personelin O YILKI diğer ücretleriyle AYNI kümülatif dilimde vergilenir:
+        // çıkış ayı dahil yıl içi bordroların GV matrahının ÜSTÜNE eklenir. Eskiden sıfırdan (%15) başlıyordu.
+        BigDecimal cumulativeTaxBase = payrollService.cumulativeIncomeTaxBase(emp.getId(), exit.getYear(),
+                exit.getMonthValue() + 1);
 
         // bkz. test.md HC-15 - gelir vergisi artan oranlı (HR_INCOME_TAX_BRACKETS), damga oranı
         // parametrik (HR_STAMP_TAX_RATE %). Kıdem tavanı gibi effective-date'li okunur.
-        String incomeTaxBrackets = effectiveParam(companyId, "HR_INCOME_TAX_BRACKETS", exit)
-                .orElse(null);
+        // Bordro ile AYNI kaynak (yıl bazlı parametre, yoksa sistem parametresi) - eskiden yalnızca yıl bazlı
+        // parametre okunup yoksa düz %15'e düşülüyordu.
+        String incomeTaxBrackets = payrollService.incomeTaxBrackets(companyId, exit);
         BigDecimal stampRate = effectiveParam(companyId, "HR_STAMP_TAX_RATE", exit)
                 .map(v -> PayrollTaxCalculator.safeDecimal(v, DEFAULT_STAMP_RATE_PCT))
                 .orElse(DEFAULT_STAMP_RATE_PCT)
@@ -132,6 +152,9 @@ public class SeveranceService {
         s.setServiceDays(svc.getDays());
         s.setGrossWageBase(monthlyGross);
         s.setDailyWage(dailyWage);
+        s.setBareGrossWage(bareGross);
+        s.setRegularBenefitsMonthly(regularBenefits);
+        s.setCumulativeTaxBaseBefore(cumulativeTaxBase);
         s.setSeveranceCeiling(ceiling);
 
         // ── Kıdem tazminatı (yalnızca damga vergisi - GVK m.25 gelir vergisinden istisna) ──
@@ -146,14 +169,14 @@ public class SeveranceService {
         }
 
         // ── İhbar tazminatı + kullanılmayan yıllık izin: gelir + damga vergisi ──
-        // bkz. test.md HC-15 - gelir vergisi ARTAN ORANLI. Kümülatif yıllık matrah taşınmadığından
-        // ihbar ve izin kalemleri üst üste yığılır: izin vergisi = f(ihbar+izin) - f(ihbar).
+        // Gelir vergisi ARTAN ORANLI ve kümülatif: vergi = f(kümülatif + kalem) - f(kümülatif); ihbar ve izin
+        // kalemleri kümülatif matrahın üstüne sırayla yığılır.
         BigDecimal noticeGross = BigDecimal.ZERO;
         if (req.includeNotice()) {
             int weeks = noticeWeeks(totalDays);
             s.setNoticeWeeks(weeks);
             noticeGross = dailyWage.multiply(BigDecimal.valueOf(7L * weeks)).setScale(2, RoundingMode.HALF_UP);
-            BigDecimal incomeTax = LegalPayrollEngine.progressiveIncomeTax(noticeGross, incomeTaxBrackets);
+            BigDecimal incomeTax = incrementalTax(cumulativeTaxBase, noticeGross, incomeTaxBrackets);
             BigDecimal stamp = noticeGross.multiply(stampRate).setScale(2, RoundingMode.HALF_UP);
             s.setNoticeGross(noticeGross);
             s.setNoticeIncomeTax(incomeTax);
@@ -163,10 +186,8 @@ public class SeveranceService {
 
         int leaveDays = req.unusedLeaveDays() == null ? 0 : Math.max(0, req.unusedLeaveDays());
         if (leaveDays > 0) {
-            BigDecimal leaveGross = dailyWage.multiply(BigDecimal.valueOf(leaveDays)).setScale(2, RoundingMode.HALF_UP);
-            BigDecimal incomeTax = LegalPayrollEngine.progressiveIncomeTax(noticeGross.add(leaveGross), incomeTaxBrackets)
-                    .subtract(LegalPayrollEngine.progressiveIncomeTax(noticeGross, incomeTaxBrackets))
-                    .max(BigDecimal.ZERO);
+            BigDecimal leaveGross = bareDailyWage.multiply(BigDecimal.valueOf(leaveDays)).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal incomeTax = incrementalTax(cumulativeTaxBase.add(noticeGross), leaveGross, incomeTaxBrackets);
             BigDecimal stamp = leaveGross.multiply(stampRate).setScale(2, RoundingMode.HALF_UP);
             s.setUnusedLeaveDays(leaveDays);
             s.setUnusedLeaveGross(leaveGross);
@@ -178,6 +199,13 @@ public class SeveranceService {
         s.setCreatedAt(LocalDateTime.now());
         s.setCreatedBy(userId);
         return severanceRepository.save(s);
+    }
+
+    /** Artan oranlı GV'de {@code amount}'un {@code cumulativeBefore} üstüne eklenmesinin getirdiği vergi. */
+    private static BigDecimal incrementalTax(BigDecimal cumulativeBefore, BigDecimal amount, String brackets) {
+        return LegalPayrollEngine.progressiveIncomeTax(cumulativeBefore.add(amount), brackets)
+                .subtract(LegalPayrollEngine.progressiveIncomeTax(cumulativeBefore, brackets))
+                .max(BigDecimal.ZERO);
     }
 
     /** bkz. PROGRESS madde 239 FAZ 2 - DRAFT bir hesabı yevmiyeye aktarır (SEVERANCE_POSTED).

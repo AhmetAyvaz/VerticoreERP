@@ -58,6 +58,18 @@ public class SeveranceCalculation {
     @Column(name = "daily_wage", precision = 18, scale = 2, nullable = false)
     private BigDecimal dailyWage = BigDecimal.ZERO;
 
+    /** test.md IK-01 - çıplak brüt aylık ücret (NET sözleşmede bordro motoruyla net'ten brüte çıkılır). */
+    @Column(name = "bare_gross_wage", precision = 18, scale = 2, nullable = false)
+    private BigDecimal bareGrossWage = BigDecimal.ZERO;
+
+    /** Düzenli yardımlar (yemek + yol, aylık) - giydirilmiş brüt = çıplak brüt + bu tutar. */
+    @Column(name = "regular_benefits_monthly", precision = 18, scale = 2, nullable = false)
+    private BigDecimal regularBenefitsMonthly = BigDecimal.ZERO;
+
+    /** test.md IK-03 - ihbar/izin gelir vergisinin üstüne eklendiği yıl içi kümülatif GV matrahı. */
+    @Column(name = "cumulative_tax_base_before", precision = 18, scale = 2, nullable = false)
+    private BigDecimal cumulativeTaxBaseBefore = BigDecimal.ZERO;
+
     @Column(name = "severance_ceiling", precision = 18, scale = 2, nullable = false)
     private BigDecimal severanceCeiling = BigDecimal.ZERO;
 
