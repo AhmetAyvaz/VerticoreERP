@@ -425,6 +425,9 @@ public class ProductController {
             return; // alan gönderilmedi → mevcut birimler korunur
         }
         productUnitRepository.deleteByCompanyIdAndProductId(companyId, product.getId());
+        // Silmeler yeniden eklemeden önce yazılmalı - IDENTITY kimlikte INSERT hemen çalışır, türetilmiş silme ise flush'a
+        // kadar bekler; aynı anahtar yeniden kaydedilince tekil kısıt çakışıyordu (madde 242 kapanış planı adım 11).
+        productUnitRepository.flush();
         String base = product.getUnit() == null ? null : product.getUnit().trim().toUpperCase();
         boolean baseSeen = false;
         int order = 0;

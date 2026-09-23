@@ -28,6 +28,9 @@ public class ProductKitController {
     public List<ProductKitComponent> replace(@PathVariable Long kitProductId, @RequestBody List<ProductKitComponent> components) {
         Long companyId = CurrentUser.get().companyId();
         repository.deleteByCompanyIdAndKitProductId(companyId, kitProductId);
+        // Silmeler yeniden eklemeden önce yazılmalı - IDENTITY kimlikte INSERT hemen çalışır, türetilmiş silme ise flush'a
+        // kadar bekler; aynı anahtar yeniden kaydedilince tekil kısıt çakışıyordu (madde 242 kapanış planı adım 11).
+        repository.flush();
         for (ProductKitComponent c : components) {
             c.setId(null);
             c.setCompanyId(companyId);

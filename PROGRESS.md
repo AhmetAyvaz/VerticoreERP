@@ -2080,7 +2080,10 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     rapor sayfaları "İşlemler" + "Özeti Göster" (varsayılan kapalı) + camsı anlık filtre + DataTable ·
     ~15 sayfa konsol taraması sıfır hata.
 
-- [ ] 148. fix, sec: **Mimari denetim (`test.md`) bulgularının kök-neden düzeltmesi — Faz 0.**
+- [x] 148. fix, sec: **Mimari denetim (`test.md`) bulgularının kök-neden düzeltmesi — Faz 0.** (madde 242 kapanış
+  planı adım 11'de kapatıldı: "Faz 1+" kalanları başka maddelerde kapandı - SEC-01-R at-rest şifreleme madde 151'de,
+  Workflow Engine madde 150'de, SEC-02 tam alt-modül bölmesi buton bazlı RBAC ile (madde 242 SIS-02/03); çoklu-şirket
+  madde 160'ta ayrıca izleniyor, BOM/Reçete "Faz 3 kapsam dışı" listesinde.)
   Bkz. `test.md` §0 "Çözüm Günlüğü". Kullanıcı: "tüm hataları eksikleri sorunları çöz ve çözdüklerini
   test.md'den sil." Bu oturumda kapatılanlar:
   - **FP-02** — `SystemParameterController.create/update` HİÇBİR sunucu-taraflı validasyon yapmıyordu
@@ -3311,7 +3314,7 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         (`DataQualityAuditService` + `DataQualityAuditController`, ADMIN/MANAGER).
   - [x] Kozmetik: İrsaliye sorgulama ekranında gönderimden sonraki 90 sn içinde "az önce
         gönderildi, birkaç dakika sonra tekrar deneyin" yumuşak mesajı (`DeliveryNoteListPage.tsx`).
-  - [ ] BULGU-5 (kod dışı, operasyonel): Şirket profili (id=1) hâlâ "Demo Ticaret A.Ş."
+  - [ ] BULGU-5 (kod dışı, operasyonel - KULLANICIDA; madde 242 adım 11'de yeniden bakıldı, kod işi yok): Şirket profili (id=1) hâlâ "Demo Ticaret A.Ş."
         placeholder — canlı gönderim öncesi kullanıcı tarafından gerçek verilerle güncellenmeli
         (kod değişikliği gerektirmiyor, dağıtım checklist maddesi).
   - [x] Vade Tarihi otomatik doldurma (kullanıcı talimatı, canlı testte keşfedildi): Ödeme
@@ -3323,7 +3326,8 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         `DeliveryNoteToInvoiceService` + `SalesInvoiceFormPage`/`PurchaseInvoiceFormPage` +
         `utils/date.ts#addDaysIso`).
 - [ ] Çoklu döviz desteği
-- [ ] Tam ekran-bazlı RBAC
+- [x] Tam ekran-bazlı RBAC — madde 242 SIS-02/03 ile buton bazlı RBAC olarak tamamlandı (PermissionCatalog +
+      ApiPermissionResolver; menü, sayfa, buton ve API aynı izne bakar).
 - [~] Çoklu Şirket Mimarisi (madde 160; kullanıcı direktifi — bkz. madde 159 sonrası, mevcut
       kod tabanı incelenip pasted analiz eksikleri/uyumu değerlendirildi, plan onaylandı):
       Kullanıcı kararı — kullanıcı-şirket ilişkisi BASİT kalır (her şirkette ayrı kullanıcı
@@ -6840,7 +6844,7 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     Service` bağımlılığı nedeniyle motor zaten inert olduğundan ayrı, açıkça istenirse ele
     alınacak bir adım olarak bırakıldı).
 
-- [ ] **madde 242 — Bug Hunting Raporu (test.md) 37 Bulgunun Düzeltilmesi** — kullanıcının talimatıyla
+- [x] **madde 242 — Bug Hunting Raporu (test.md) 37 Bulgunun Düzeltilmesi** (kapanış planı 11/11 adım tamam) — kullanıcının talimatıyla
       7 paralel derin denetim ile sistem genelinde 37 bulgu bulundu (`test.md`, 13 Kritik/11
       Yüksek/8 Orta/5 Düşük), sonra kullanıcıyla ~12 karar noktası netleştirilip ayrıntılı bir
       düzeltme planı hazırlandı (plan dosyası: `.claude/plans/fluttering-bubbling-puddle.md`).
@@ -6961,7 +6965,7 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         - Tam regresyon suite'i çalıştırılırken 3 test (Madde133Depreciation/Madde239) canlı
           `[BUGHUNT]-DV-001` verisiyle çakıştığı için geçici kırıldı, veri temizlenince düzeldi
           (kod regresyonu değildi).
-  - [ ] FAZ 6 — İK Bordro/Tazminat Motoru (IK-01→IK-05, sadece ileriye dönük)
+  - [x] FAZ 6 — İK Bordro/Tazminat Motoru (IK-01→IK-05, sadece ileriye dönük) — kapanış planı adım 5-9'da KAPANDI.
   - [x] FAZ 7 — RBAC Tam Kapsam Refactor (SIS-02, SIS-03, SIS-04) — kapanış planı adım 3-4'te KAPANDI.
   - [x] FAZ 8 — Risk Limiti Çift Sayım (SIS-06) — FAZ 5 içinde kapandı (bkz. yukarısı).
   - **Kapanış planı (2026-09-23, kullanıcı onaylı sıra)** — her madde: kök neden → düzeltme → test +
@@ -7169,7 +7173,21 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
           NOT (yeni bulgu, kapsam dışı): konsinye GİRİŞ (tedarikçinin malı) `applyIn` ile bizim hareketli ortalama
           maliyetimize/maliyet katmanlarımıza giriyor - canlı testte 100 TL'lik ürünün ortalaması 80 TL'lik emanet mal
           yüzünden 95,79'a düştü. Mülkiyet devri (Konsinye Al) anına kadar maliyete girmemeli - ayrıca ele alınmalı.
-    - [ ] 11. Temizlik: SIS-07 tekrar kontrol, madde 148/159 kalan alt maddeler
+    - [x] 11. Temizlik: SIS-07 tekrar kontrol, madde 148/159 kalan alt maddeler — **KAPANDI**.
+          SIS-07: tüm şirketlerde GİB onaylı (CONFIRMED) iptal edilmemiş alış faturası ve onaylı satış faturası
+          içinde onay yevmiyesi (PURCHASE_/SALES_INVOICE_APPROVED) OLMAYAN kayıt kalmadı (0 satır) - uygulama hatası
+          olarak tekrar etmiyor, bulgu kapatıldı. Madde 148: "Faz 1+" kalanları başka maddelerde kapanmış
+          (SEC-01-R madde 151, Workflow madde 150, SEC-02 buton bazlı RBAC) → [x]. Madde 159: yalnız BULGU-5 kaldı
+          (şirket profilinin gerçek verilerle doldurulması - operasyonel, kullanıcıda). "Tam ekran-bazlı RBAC" [x].
+          Ek denetim (SIS-02/03'te bulunan "silip aynı anahtarla yeniden ekleme" hata sınıfı): türetilmiş
+          `deleteBy*` + IDENTITY kimlikli yeniden kayıt yapan yerler tarandı - 3 GERÇEK hata bulundu ve düzeltildi
+          (silmeden sonra flush): Puantaj kaydet (`PayrollAttendanceService#replaceForEmployee` - aynı günler yeniden
+          kaydedilince tekil kısıt), Set/Paket bileşenleri (`ProductKitController#replace`), Ürün birimleri
+          (`ProductController#upsertUnits` - birim tanımlı bir ürün DEĞİŞİKLİK YAPILMADAN ikinci kez kaydedilince
+          "Veri bütünlüğü ihlali ... tekil kısıt çatışması"). Bordro dönemi yeniden oluşturma etkilenmiyor (testle
+          doğrulandı). Test: `DeleteThenReinsertRegressionTest` (4; düzeltme öncesi 3'ü tekil kısıt hatası verdi).
+          Canlı: eski kodla Ürün Kartı (Test Urun A) ikinci kaydetmede hata mesajı ekranda görüldü; düzeltmeden sonra
+          art arda iki kaydetme "Ürün Kaydedildi".
 - [x] **Müşteri/Tedarikçi Grup No + seed grup temizliği** — V17/V20'nin her yeni kurulumda geri getirdiği
       8 örnek grup (KURUMSAL/BIREYSEL/BAYI/PERAKENDE, YERLI URETICI/ITHALATCI/DAGITICI/HIZMET SAGLAYICI)
       V216 ile soft-delete edildi (müşteri/tedarikçi/kampanya bağlantıları boşaltıldı). `party_groups.group_no`

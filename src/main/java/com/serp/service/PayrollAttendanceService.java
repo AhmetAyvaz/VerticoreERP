@@ -26,6 +26,9 @@ public class PayrollAttendanceService {
     @Transactional
     public List<PayrollAttendance> replaceForEmployee(Long companyId, Long periodId, Long employeeId, List<PayrollAttendance> days) {
         repository.deleteByCompanyIdAndPayrollPeriodIdAndEmployeeId(companyId, periodId, employeeId);
+        // Silmeler yeniden eklemeden önce yazılmalı - IDENTITY kimlikte INSERT hemen çalışır, türetilmiş silme ise flush'a
+        // kadar bekler; aynı anahtar yeniden kaydedilince tekil kısıt çakışıyordu (madde 242 kapanış planı adım 11).
+        repository.flush();
         for (PayrollAttendance d : days) {
             d.setId(null);
             d.setCompanyId(companyId);
