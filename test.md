@@ -17,13 +17,12 @@
 | SIS-02 | Sistem | Özel rol izinleri sol menü görünürlüğünü etkilemiyor | **Kritik** |
 | SIS-03 | Sistem | Tek bir alt-izin, modülün TÜM API'sine (okuma+yazma) erişim veriyor | **Kritik** |
 | IK-03 | İK | İhbar/izin ücretinin gelir vergisi, personelin yıllık kümülatif matrahından bağımsız hesaplanıyor | Yüksek |
-| SIS-04 | Sistem | Eşleşmeyen özel rol kodu sessizce "Satış Personeli"ne düşüyor | Yüksek |
 | STK-05 | Stok/Depo | Konsinye fişlerdeki maliyet alanı hiçbir muhasebe etkisi olmayan "süs" | Orta |
 | IK-04 | İK | Asgari ücret istisnası kümülatif tabanı yaklaşık hesaplanıyor (gerçek değil) | Orta |
 | IK-05 | İK | Çalışma Türü alanı katalog doğrulaması olmadan yazılabiliyor | Orta |
 | SIS-07 | Sistem | Muhasebeleşmemiş bir Alış Faturası — seed veri şüphesiyle kanıtlanamadı | Düşük |
 
-**Toplam: 10 açık bulgu** (4 Kritik, 2 Yüksek, 3 Orta, 1 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1: SAT-01/SAT-02/SIS-05; FAZ 2: STK-01/02/03/04/06/07; FAZ 3: FIN-01/FIN-02; **FAZ 4 TAMAMEN KAPANDI**: ALS-01/02/03/04/05/06; FAZ 5: SAT-03/MUH-01/MUH-02/MUH-04/MUH-05/SIS-06; ayrıca SAT-04/SAT-05 kapandı — bkz. ilgili bölümler. MUH-03 kapanış planı adım 1'de KAPANDI; STK-05 (ayrı, daha büyük alt-görev) açık; SIS-01 kapanış planı adım 2'de KAPANDI. Kalan: IK-01→05 (FAZ 6) + SIS-02/03/04 (FAZ 7).)
+**Toplam: 9 açık bulgu** (4 Kritik, 1 Yüksek, 3 Orta, 1 Düşük) + aşağıda "bilgi notu" olarak ayrıca işaretlenmiş 1 bilinen açık (RLS). (madde 242 FAZ 1: SAT-01/SAT-02/SIS-05; FAZ 2: STK-01/02/03/04/06/07; FAZ 3: FIN-01/FIN-02; **FAZ 4 TAMAMEN KAPANDI**: ALS-01/02/03/04/05/06; FAZ 5: SAT-03/MUH-01/MUH-02/MUH-04/MUH-05/SIS-06; ayrıca SAT-04/SAT-05 kapandı — bkz. ilgili bölümler. MUH-03 kapanış planı adım 1'de KAPANDI; STK-05 (ayrı, daha büyük alt-görev) açık; SIS-01 kapanış planı adım 2'de KAPANDI. Kalan: IK-01→05 (FAZ 6) + SIS-02/03/04 (FAZ 7).)
 
 ---
 
@@ -296,9 +295,11 @@ Brütten-nete temel motor (SGK/GV/damga/istisna/net — tek tek elle hesaplanıp
 
 **Canlı kanıt:** Sadece "Müşteri" izni verilen bir kullanıcı, Satış modülündeki TÜM belgeleri (fatura/sipariş/teklif/irsaliye) okuyabiliyor VE sipariş OLUŞTURABİLİYOR. Rol Yönetimi ekranındaki ayrı ayrı checkbox'lar ("bunlar bağımsız kontrol edilebilir" izlenimi veriyor) ile gerçek davranış (modül seviyesinde hepsi-ya-da-hiçbiri) çelişiyor — "en az yetki" ilkesi fiilen çalışmıyor.
 
-### SIS-04 [YÜKSEK] — Eşleşmeyen özel rol kodu sessizce "Satış Personeli"ne düşüyor
-
-Admin'in seçtiği özel rol adı eski sistemdeki hazır rollerden biriyle eşleşmiyorsa (ki normalde HİÇBİR özel rol eşleşmez), kullanıcı sessizce "Satış Personeli" rolünün ek (legacy) yetkilerini de kazanıyor — admin'in haberi/seçimi olmadan. Bu ortamda etkisi küçük ama üretimde bu role geniş yetki tanımlıysa sessiz bir yetki sızıntısı olur.
+> **SIS-04 (KAPANDI, madde 242 kapanış planı adım 3)** — `UserService#primaryLegacyRole`: atanan SİSTEM rollerinin en
+> yetkilisi (ADMIN > MANAGER > ...), yalnızca özel rol varsa yeni `UserRole.STANDARD` (eski matriste hiçbir satırı
+> yok). Eskiden yalnızca İLK rol denenip eşleşmezse SATIS_PERSONELI yazılıyordu; ayrıca özel rolün kodu enum'la aynı
+> olsa bile artık eşlenmez (yalnız is_system). V237 mevcut ADMIN olmayan kullanıcıları yeniden hesapladı. Canlı:
+> yalnız "Ürün Listesi" izinli özel rollü kullanıcı → STANDARD, Fiyat Listeleri 403 (eskiden 200), Ürünler 200.
 
 > **SIS-05 (KAPANDI, madde 242 FAZ 1)** — bkz. SAT-01/SAT-02 notu (Satış Modülü bölümü):
 > `DeliveryNoteToInvoiceService` artık `SalesOrderToInvoiceService` ile aynı şekilde

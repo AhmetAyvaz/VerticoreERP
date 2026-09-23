@@ -78,7 +78,7 @@ public class UserService {
         User user = new User();
         user.setCompanyId(companyId);
         applyProfileFields(user, req);
-        user.setRole(req.getRoleIds() == null || req.getRoleIds().isEmpty() ? UserRole.SATIS_PERSONELI : primaryLegacyRole(req.getRoleIds()));
+        user.setRole(primaryLegacyRole(req.getRoleIds()));
         user.setStatus(UserStatus.INVITED);
         user.setIsActive(true);
         user.setMustChangePassword(true);
@@ -148,7 +148,7 @@ public class UserService {
         User user = new User();
         user.setCompanyId(companyId);
         applyProfileFields(user, req);
-        user.setRole(req.getRoleIds() == null || req.getRoleIds().isEmpty() ? UserRole.SATIS_PERSONELI : primaryLegacyRole(req.getRoleIds()));
+        user.setRole(primaryLegacyRole(req.getRoleIds()));
         user.setPasswordHash(passwordEncoder.encode(req.getPassword()));
         user.setStatus(UserStatus.ACTIVE);
         user.setIsActive(true);
@@ -218,19 +218,23 @@ public class UserService {
         }
     }
 
-    /** bkz. UserDto sınıf yorumu - eski, tekil {@code UserRole} enum alanı (mevcut RBAC'ın
-     * kaynağı) hâlâ dolu tutulmalıdır; birden fazla dinamik rol seçildiyse İLK seçilenin
-     * `Role.code`u enum'a çevrilmeye çalışılır (eşleşmezse mevcut/varsayılan rol korunur). */
-    private UserRole primaryLegacyRole(List<Long> roleIds) {
-        String code = roleRepository.findById(roleIds.get(0)).map(Role::getCode).orElse(null);
-        if (code == null) {
-            return UserRole.SATIS_PERSONELI;
+    /** bkz. UserDto sınıf yorumu - eski, tekil {@code UserRole} enum alanı hâlâ dolu tutulur. Atanan roller
+     * arasında SİSTEM rolü (is_system, kodu enum'la aynı) varsa en yetkilisi (ADMIN &gt; MANAGER &gt; diğerleri, enum
+     * sırası) yazılır; yalnızca özel rol(ler) atanmışsa {@link UserRole#STANDARD}. Eskiden ilk rol eşleşmezse
+     * sessizce SATIS_PERSONELI yazılıyordu (test.md SIS-04 - admin'in seçmediği yetkiler). Özel rolün kodu enum'la
+     * çakışsa bile (kullanıcı adlandırması) eşlenmez - yalnızca sistem rolleri. */
+    UserRole primaryLegacyRole(List<Long> roleIds) {
+        if (roleIds == null || roleIds.isEmpty()) {
+            return UserRole.STANDARD;
         }
-        try {
-            return UserRole.valueOf(code);
-        } catch (IllegalArgumentException e) {
-            return UserRole.SATIS_PERSONELI;
-        }
+        return roleRepository.findAllById(roleIds).stream()
+                .filter(r -> Boolean.TRUE.equals(r.getIsSystem()))
+                .map(r -> java.util.Arrays.stream(UserRole.values())
+                        .filter(e -> e != UserRole.STANDARD && e.name().equals(r.getCode()))
+                        .findFirst().orElse(null))
+                .filter(java.util.Objects::nonNull)
+                .min(java.util.Comparator.naturalOrder())
+                .orElse(UserRole.STANDARD);
     }
 
     public UserDto toDto(User user) {

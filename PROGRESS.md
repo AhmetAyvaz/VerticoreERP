@@ -7022,7 +7022,17 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
           bağlantı; eski bağlantı → "Davet bağlantısı geçersiz veya süresi dolmuş." (sayfada kalır); yeni bağlantı →
           "Şifreniz oluşturuldu"; yeni yönetici gerçek girişle (şirket 71, ADMIN) oturum açtı; satır "KABUL EDİLDİ",
           ✉ ikonu gizlendi. (QA kullanıcısına test süresince verilen platform yöneticisi yetkisi geri alındı.)
-    - [ ] 3. SIS-04 özel rolde sessiz SATIS_PERSONELI düşüşü
+    - [x] 3. SIS-04 özel rolde sessiz SATIS_PERSONELI düşüşü — **KAPANDI**. `UserService#primaryLegacyRole`
+          yalnızca İLK atanan rolün kodunu enum'a çeviriyor, eşleşmezse (her özel rolde) sessizce SATIS_PERSONELI
+          yazıyordu → kullanıcı admin'in seçmediği eski `role_module_permissions` yetkilerini kazanıyordu. Artık:
+          atanan SİSTEM (is_system) rollerinin en yetkilisi (enum sırası ADMIN > MANAGER > ...), yalnız özel rol
+          varsa yeni `UserRole.STANDARD` (eski matriste satırı yok). Ek savunma: özel rolün kodu enum'la aynı olsa
+          bile eşlenmez (bugün `roles(company_id, code)` tekilliği zaten engelliyor). V237 mevcut ADMIN OLMAYAN,
+          rol ataması olan kullanıcıları aynı kurala göre yeniden hesaplar (ADMIN asla düşürülmez - şirketin
+          yöneticisiz kalma riski). Test: `UserLegacyRoleMappingIntegrationTest` (3). Canlı: yalnız "Ürün
+          Listesi" izinli özel rolle oluşturulan kullanıcı → rol/JWT STANDARD, Fiyat Listeleri API 403 (eskiden
+          SATIS_PERSONELI matrisiyle 200), Ürünler 200; arayüzde fiyat listesi verisi gelmiyor. Sayfa/menü hâlâ
+          görünüyor ve 403'ler yakalanmıyor - bunlar adım 4'ün (SIS-02/03) kapsamı.
     - [ ] 4. SIS-02/SIS-03 buton bazlı tek RBAC sistemi
     - [ ] 5. IK-05 Çalışma Türü katalog doğrulaması
     - [ ] 6. IK-02 eksik gün matrah orantılama
