@@ -25,7 +25,7 @@ Kurallar:
 
 ## Git Commit Kuralı
 
-- Bu depo `git@github.com:AhmetAyvaz/SERP.git` adresine bağlıdır (remote: `origin`).
+- Bu depo `https://github.com/AhmetAyvaz/VerticoreERP.git` adresine bağlıdır (remote: `origin`).
 - Her görev tamamlanıp `PROGRESS.md` güncellendikten sonra ve genel olarak her
   önemli aşamadan sonra (yeni migration, yeni modül/servis, önemli refactor vb.)
   bir git commit atılır. Commit mesajı yapılan işi ve varsa ilgili
