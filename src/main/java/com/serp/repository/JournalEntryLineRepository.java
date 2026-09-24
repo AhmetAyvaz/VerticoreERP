@@ -41,6 +41,7 @@ public interface JournalEntryLineRepository extends JpaRepository<JournalEntryLi
             + "and l.journalEntry.status = com.serp.domain.accounting.JournalStatus.POSTED "
             + "and l.journalEntry.entryType <> com.serp.domain.accounting.JournalEntryType.KAPANIS "
             + "and l.journalEntry.entryDate between :from and :to "
+            + "and (l.journalEntry.sourceEvent is null or l.journalEntry.sourceEvent <> com.serp.domain.accounting.PostingEventType.VAT_MONTH_END_SETTLED) "
             + "and l.accountCode like concat(:prefix, '%') "
             + "group by l.accountCode")
     java.util.List<Object[]> periodTotalsByPrefix(@Param("companyId") Long companyId,

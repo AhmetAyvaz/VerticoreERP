@@ -46,6 +46,9 @@ public enum PostingEventType {
      * fişinin BİREBİR tersi); {@code sourceDocumentId} ilgili {@code checks_notes.id}'dir. */
     CHECK_NOTE_REVERSED,
 
+    /** Ay sonu KDV mahsup fişi (391/191 kapanışı, 360.02/190.01); {@code sourceDocumentId} = yıl*100+ay. */
+    VAT_MONTH_END_SETTLED,
+
     /** bkz. PROGRESS madde 114 (System Refactoring) bölüm 3 - "Cari Bakiyeden Fatura Kapama /
      * Otomatik Mahsup Fişi". Firmanın önceden fazla tahsilat/ödeme aldığı (içeride bakiyesi
      * olan) bir carinin yeni faturası, nakit akışı OLMADAN, carinin fazla bakiyesinden mahsup

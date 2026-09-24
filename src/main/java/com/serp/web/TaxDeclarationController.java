@@ -10,9 +10,11 @@ import org.springframework.web.bind.annotation.*;
 public class TaxDeclarationController {
 
     private final TaxDeclarationService service;
+    private final com.serp.service.VatSettlementService vatSettlementService;
 
-    public TaxDeclarationController(TaxDeclarationService service) {
+    public TaxDeclarationController(TaxDeclarationService service, com.serp.service.VatSettlementService vatSettlementService) {
         this.service = service;
+        this.vatSettlementService = vatSettlementService;
     }
 
     @GetMapping("/ba-bs")
@@ -23,6 +25,13 @@ public class TaxDeclarationController {
     @GetMapping("/kdv1")
     public TaxDeclarationService.KdvResult kdv1(@RequestParam int year, @RequestParam int month) {
         return service.kdv1(CurrentUser.get().companyId(), year, month);
+    }
+
+    /** Ay sonu KDV mahsubu: 391/191 kapanır, fark 360.02 veya 190.01'e alınır. */
+    @PostMapping("/kdv1/settle")
+    public java.util.Map<String, Object> settleKdv(@RequestParam int year, @RequestParam int month) {
+        var entry = vatSettlementService.settle(CurrentUser.get().companyId(), year, month, CurrentUser.get().userId());
+        return java.util.Map.of("journalEntryNumber", String.valueOf(entry.getEntryNumber()));
     }
 
     @GetMapping("/muhtasar")

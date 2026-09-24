@@ -287,7 +287,8 @@ public final class PermissionCatalog {
                 r("/accounting/reports/sub-ledger-reconciliation"), a("/api/accounting/sub-ledger-reconciliation"),
                 REPORT));
         p.add(page("ACCOUNTING.TAX_DECLARATIONS", "Beyanname Hazırlık (Ba/Bs · KDV · Muhtasar)",
-                r("/accounting/reports/tax-declarations"), a("/api/accounting/tax-declarations"), REPORT));
+                r("/accounting/reports/tax-declarations"), a("/api/accounting/tax-declarations"),
+                List.of(Action.EXPORT, Action.POST)));
         p.add(page("ACCOUNTING.TRANSACTIONS_REPORT", "Muhasebe Hareketleri", r("/accounting/reports/transactions"), a(),
                 REPORT));
         p.add(page("ACCOUNTING.TRIAL_BALANCE", "Mizan", r("/accounting/reports/trial-balance"),

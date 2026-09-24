@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { FileSpreadsheet } from 'lucide-react'
 import { apiClient } from '../../api/client'
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 import { formatMoney, exportRowsAsCsv } from '../../utils/reportExport'
@@ -54,6 +55,17 @@ export function TaxDeclarationsPage() {
       <span>{formatMoney(value)} TL</span>
     </div>
   )
+
+  const settleKdv = async () => {
+    if (!await confirmDialog(`${month}/${year} dönemi için 391 Hesaplanan ve 191 İndirilecek KDV kapatılıp fark 360.02 (ödenecek) veya 190.01 (devreden) hesabına alınacak. Devam edilsin mi?`)) return
+    try {
+      const res = await apiClient.post<{ journalEntryNumber: string }>('/api/accounting/tax-declarations/kdv1/settle', null, { params: { year, month } })
+      showNotification({ type: 'success', title: 'Mahsup yapıldı', message: `Yevmiye fişi: ${res.data.journalEntryNumber}` })
+    } catch (err) {
+      const message = (err as { response?: { data?: { message?: string } } }).response?.data?.message ?? 'KDV mahsubu yapılamadı'
+      showNotification({ type: 'error', title: 'Hata', message })
+    }
+  }
 
   return (
     <div>
@@ -122,6 +134,9 @@ export function TaxDeclarationsPage() {
             {kv('Ödenecek ÖİV (360.07)', kdv.oiv)}
             {kv('ÖDENECEK KDV', kdv.odenecekKdv, true)}
             {kv('Sonraki Döneme Devreden KDV', kdv.sonrakiDoneneDevir, true)}
+            <button type="button" className="btn btn-secondary" style={{ marginTop: '0.75rem' }} onClick={settleKdv}>
+              Ay Sonu KDV Mahsubunu Yap (391/191 kapat)
+            </button>
           </div>
         )}
 
