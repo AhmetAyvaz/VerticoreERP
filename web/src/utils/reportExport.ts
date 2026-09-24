@@ -9,7 +9,9 @@
  */
 export function exportRowsAsCsv(filename: string, headers: string[], rows: (string | number | null | undefined)[][]) {
   const escape = (v: string | number | null | undefined) => {
-    const s = v === null || v === undefined ? '' : String(v)
+    let s = v === null || v === undefined ? '' : String(v)
+    // CSV/formül enjeksiyonu: metin hücre = + - @ ile başlıyorsa Excel formül sanmasın diye başına kesme işareti konur (sayılar etkilenmez).
+    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s) && !/^[+-]?[\d.,\s]+$/.test(s)) s = `'${s}`
     return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
   }
   const lines = [headers.map(escape).join(';'), ...rows.map((r) => r.map(escape).join(';'))]

@@ -1,3 +1,4 @@
+import { sanitizeHtml } from '../../utils/sanitizeHtml'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Bold,
@@ -557,7 +558,7 @@ function TemplateStudioTab({ onChanged }: { onChanged: () => void }) {
             </div>
             <div
               style={{ padding: '1rem', fontSize: '0.9rem', lineHeight: 1.55, background: '#fff', color: '#0f172a' }}
-              dangerouslySetInnerHTML={{ __html: applyMock(bodyHtml) }}
+              dangerouslySetInnerHTML={{ __html: sanitizeHtml(applyMock(bodyHtml)) }}
             />
           </div>
         )}
