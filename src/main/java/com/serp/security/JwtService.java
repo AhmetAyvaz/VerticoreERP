@@ -26,7 +26,12 @@ public class JwtService {
 
     public JwtService(
             @Value("${serp.security.jwt.secret:dev-only-secret-change-in-production-min-32-bytes-long!!}") String secret,
-            @Value("${serp.security.jwt.expiration-minutes:480}") long expirationMinutes) {
+            @Value("${serp.security.jwt.expiration-minutes:480}") long expirationMinutes,
+            @Value("${serp.env:dev}") String environment) {
+        // Üretimde (SERP_ENV=prod) koda gömülü geliştirme anahtarıyla açılış engellenir; anahtar en az 32 bayt olmalıdır.
+        if ("prod".equalsIgnoreCase(environment) && secret.startsWith("dev-only-secret")) {
+            throw new IllegalStateException("Üretimde SERP_JWT_SECRET (serp.security.jwt.secret) ortam değişkeni tanımlanmalıdır; varsayılan geliştirme anahtarı kullanılamaz.");
+        }
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.expirationMillis = expirationMinutes * 60_000;
     }

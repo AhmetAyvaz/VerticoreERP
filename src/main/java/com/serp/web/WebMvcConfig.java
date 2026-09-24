@@ -13,11 +13,18 @@ public class WebMvcConfig implements WebMvcConfigurer {
     private final UserPermissionService userPermissionService;
     private final JwtService jwtService;
 
+    private final com.serp.repository.UserSessionRepository userSessionRepository;
+    private final com.serp.repository.UserRepository userRepository;
+
     public WebMvcConfig(
             UserPermissionService userPermissionService,
-            JwtService jwtService) {
+            JwtService jwtService,
+            com.serp.repository.UserSessionRepository userSessionRepository,
+            com.serp.repository.UserRepository userRepository) {
         this.userPermissionService = userPermissionService;
         this.jwtService = jwtService;
+        this.userSessionRepository = userSessionRepository;
+        this.userRepository = userRepository;
     }
 
     @Override
@@ -30,6 +37,6 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 // SYSTEM yetkisi olmayan her kullanıcı ilk girişte şifre değiştiremeyip
                 // tamamen kilitlenir.
                 .excludePathPatterns("/api/users/me", "/api/users/me/**");
-        registry.addInterceptor(new GraphQlAuthInterceptor(jwtService)).addPathPatterns("/graphql");
+        registry.addInterceptor(new GraphQlAuthInterceptor(jwtService, userSessionRepository, userRepository)).addPathPatterns("/graphql");
     }
 }

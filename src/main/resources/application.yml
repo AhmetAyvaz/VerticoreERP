@@ -19,3 +19,10 @@ spring:
     password: ${SERP_RABBITMQ_PASSWORD:guest}
     # Broker bulunamazsa yayin denemesi (bkz. RabbitMqEventPublisher) hizli basarisiz olsun diye kisa tutulur.
     connection-timeout: 2000ms
+
+serp:
+  # SERP_ENV=prod iken varsayılan JWT anahtarıyla açılış engellenir (SERP_JWT_SECRET zorunlu).
+  env: ${SERP_ENV:dev}
+  security:
+    jwt:
+      secret: ${SERP_JWT_SECRET:dev-only-secret-change-in-production-min-32-bytes-long!!}

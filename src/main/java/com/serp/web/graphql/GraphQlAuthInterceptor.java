@@ -25,8 +25,14 @@ public class GraphQlAuthInterceptor implements HandlerInterceptor {
 
     private final JwtService jwtService;
 
-    public GraphQlAuthInterceptor(JwtService jwtService) {
+    private final com.serp.repository.UserSessionRepository userSessionRepository;
+    private final com.serp.repository.UserRepository userRepository;
+
+    public GraphQlAuthInterceptor(JwtService jwtService, com.serp.repository.UserSessionRepository userSessionRepository,
+            com.serp.repository.UserRepository userRepository) {
         this.jwtService = jwtService;
+        this.userSessionRepository = userSessionRepository;
+        this.userRepository = userRepository;
     }
 
     @Override
@@ -49,6 +55,17 @@ public class GraphQlAuthInterceptor implements HandlerInterceptor {
                     claims.getSubject(),
                     UserRole.valueOf(claims.get("role", String.class)),
                     claims.get("sid", Long.class));
+            // REST filtresiyle aynı garanti: iptal edilmiş oturum ve pasif/kilitli kullanıcı GraphQL'den de erişemez.
+            Long sid = claims.get("sid", Long.class);
+            if (sid != null && userSessionRepository.findByIdAndRevokedAtIsNull(sid).isEmpty()) {
+                return reject(response);
+            }
+            var user = userRepository.findById(principal.userId()).orElse(null);
+            if (user == null || !Boolean.TRUE.equals(user.getIsActive())
+                    || user.getStatus() == com.serp.domain.user.UserStatus.INACTIVE
+                    || user.getStatus() == com.serp.domain.user.UserStatus.LOCKED) {
+                return reject(response);
+            }
             request.setAttribute(PRINCIPAL_ATTRIBUTE, principal);
             return true;
         } catch (JwtException | IllegalArgumentException e) {
