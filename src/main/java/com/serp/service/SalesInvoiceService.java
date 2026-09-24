@@ -876,7 +876,17 @@ public class SalesInvoiceService {
                     "Sadece Onay Bekliyor (PENDING) durumundaki fatura reddedilebilir: id=" + invoiceId);
         }
 
+        // GİB reddi de onay yevmiyesinin tersini gerektirir: onay anında (SALES_INV_JOURNAL_MOMENT=
+        // ON_APPROVE, varsayılan) fiş zaten kesilmişse stok/cari geri alınırken defter kayıtları
+        // orada kalırsa mizan ile yardımcı defter (cari) ayrışır - cancelBeforeGibSend ile AYNI storno.
+        boolean hasApprovalEntry = journalEntryRepository
+                .findFirstByCompanyIdAndSourceEventAndSourceDocumentIdOrderByIdDesc(
+                        invoice.getCompanyId(), PostingEventType.SALES_INVOICE_APPROVED, invoice.getId())
+                .isPresent();
         reverseBusinessEffects(invoice);
+        if (hasApprovalEntry) {
+            postApprovalReversal(invoice, rejectedByUserId);
+        }
         // bkz. canlı bulgu (kullanıcı) - GİB REDDETTİ bir faturaya bağlı Sipariş, #cancelApproved/
         // #cancelBeforeGibSend'in AKSİNE burada HİÇ serbest bırakılmıyordu: invoicedQuantity/
         // dispatchedQuantity #approve()'da zaten artırılmıştı (reject, approve()'dan SONRA gelen

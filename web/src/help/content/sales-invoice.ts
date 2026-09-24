@@ -84,7 +84,7 @@ export const SALES_INVOICE_PAGES: HelpEntry[] = [
           ['Onayla (peşin fatura)', 'Aynı', 'Onayda artar, aynı anda tahsilat girildiği için tekrar düşer (net 0)', 'Aynı + kasa/banka hareketi', 'Otomatik tahsilat kaydı oluşur, kasa/banka bakiyesi ARTAR, fatura "Kapalı" olur'],
           ['GİB\'e Gönder', '—', '—', '—', 'e-Fatura XML\'i entegratöre gider; durum Cevap Bekleniyor'],
           ['GİB Onayladı (Sorgula sonucu)', '—', '—', '—', 'Sadece durum değişir; ETTN ve resmi belge saklanır'],
-          ['GİB Reddetti (Sorgula sonucu)', 'Stok geri ARTAR', 'Bakiye geri AZALIR', 'Bu adımda otomatik ters yevmiye atılmaz', 'Fatura düzenlenemez; düzeltme için Kopyala / Yenile'],
+          ['GİB Reddetti (Sorgula sonucu)', 'Stok geri ARTAR', 'Bakiye geri AZALIR', 'Onay yevmiyesinin TERSİ atılır (gelir, KDV, cari ve maliyet)', 'Fatura düzenlenemez; düzeltme için Kopyala / Yenile'],
           ['İptal Et / GİB İptal', 'Stok geri ARTAR', 'Bakiye AZALIR', 'Onay yevmiyesinin TERSİ atılır (gelir, KDV, cari ve maliyet)', 'Kampanya sayısı -1; bağlı siparişin faturalanan miktarı geri alınır; peşin ise kasa çıkışı ve tahsilat iptali'],
           ['Tahsilat Ekle', '—', 'Ödenen tutar kadar AZALIR', 'Tahsilat fişi oluşur (kasa/banka ↔ 120)', 'Ödeme statüsü Kapalı olabilir'],
         ],
@@ -133,7 +133,6 @@ export const SALES_INVOICE_PAGES: HelpEntry[] = [
     warnings: [
       'GİB\'e gönderilmiş bir fatura elle değiştirilemez; hata varsa iptal/iade veya "Kopyala / Yenile" yolu izlenir.',
       'Onay sırasında müşterinin risk limiti aşılıyorsa veya vadesi geçmiş borcu varsa (şirket ayarınıza göre) onay engellenebilir.',
-      '"GİB Reddetti" durumunda stok ve bakiye geri alınır ama otomatik ters yevmiye atılmaz; bu faturanın muhasebe kaydını mali müşavirinizle kontrol edin.',
     ],
   },
   {
