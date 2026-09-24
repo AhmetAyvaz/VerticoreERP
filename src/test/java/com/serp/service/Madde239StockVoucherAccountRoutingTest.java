@@ -89,9 +89,9 @@ class Madde239StockVoucherAccountRoutingTest {
 
         stockVoucherService.approve(COMPANY, saved.getId(), 1L);
 
-        JournalEntry entry = journalEntryFor(saved.getId(), PostingEventType.STOCK_VOUCHER_SURPLUS_APPROVED);
+        JournalEntry entry = journalEntryFor(saved.getId(), PostingEventType.STOCK_COUNT_OVERAGE_APPROVED);
         assertLine(entry.getLines(), "153.78", "200.00", null);
-        assertLine(entry.getLines(), "679.02", null, "200.00");
+        assertLine(entry.getLines(), "397.01", null, "200.00");
         assertThat(entry.getLines()).noneMatch(l -> "153.01".equals(l.getAccountCode()));
     }
 

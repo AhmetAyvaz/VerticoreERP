@@ -259,6 +259,10 @@ public class StockVoucherService {
                 case COUNT_DIFF -> {
                     if (isOut(v)) {
                         sealedCost = applyOut(companyId, it, product, v.getWarehouseId(), StockMovementType.SAYIM, v.getId(), fallbackCost);
+                        // Noksan malın indirilen KDV'si iptal edilir (197 borç / 191 alacak).
+                        BigDecimal countRate = nz(product.getPurchaseVatRate());
+                        BigDecimal countCost = it.getQuantity().multiply(sealedCost).setScale(2, RoundingMode.HALF_UP);
+                        totalVat = totalVat.add(countCost.multiply(countRate).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP));
                     } else {
                         sealedCost = it.getUnitCost() != null && it.getUnitCost().signum() > 0 ? it.getUnitCost() : fallbackCost;
                         applyIn(companyId, it, product, v.getWarehouseId(), StockMovementType.SAYIM, v.getId(), sealedCost);
@@ -843,8 +847,8 @@ public class StockVoucherService {
     private PostingEventType approvalEvent(StockVoucher v) {
         return switch (v.getVoucherType()) {
             case SCRAP -> PostingEventType.STOCK_VOUCHER_SCRAP_APPROVED;
-            case COUNT_DIFF -> isOut(v) ? PostingEventType.STOCK_VOUCHER_SCRAP_APPROVED
-                    : PostingEventType.STOCK_VOUCHER_SURPLUS_APPROVED;
+            case COUNT_DIFF -> isOut(v) ? PostingEventType.STOCK_COUNT_SHORTAGE_APPROVED
+                    : PostingEventType.STOCK_COUNT_OVERAGE_APPROVED;
             case OPENING -> isOut(v) ? PostingEventType.STOCK_VOUCHER_SCRAP_APPROVED
                     : PostingEventType.STOCK_VOUCHER_OPENING_APPROVED;
             case TRANSFER, CONSIGNMENT, LOCATION_TRANSFER -> null;
@@ -854,8 +858,8 @@ public class StockVoucherService {
     private PostingEventType cancellationEvent(StockVoucher v) {
         return switch (v.getVoucherType()) {
             case SCRAP -> PostingEventType.STOCK_VOUCHER_SCRAP_CANCELLED;
-            case COUNT_DIFF -> isOut(v) ? PostingEventType.STOCK_VOUCHER_SCRAP_CANCELLED
-                    : PostingEventType.STOCK_VOUCHER_SURPLUS_CANCELLED;
+            case COUNT_DIFF -> isOut(v) ? PostingEventType.STOCK_COUNT_SHORTAGE_CANCELLED
+                    : PostingEventType.STOCK_COUNT_OVERAGE_CANCELLED;
             case OPENING -> isOut(v) ? PostingEventType.STOCK_VOUCHER_SCRAP_CANCELLED
                     : PostingEventType.STOCK_VOUCHER_OPENING_CANCELLED;
             case TRANSFER, CONSIGNMENT, LOCATION_TRANSFER -> null;

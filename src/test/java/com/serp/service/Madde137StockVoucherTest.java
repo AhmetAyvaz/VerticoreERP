@@ -254,7 +254,10 @@ class Madde137StockVoucherTest {
         assertThat(approvedSurplus.getJournalEntryId()).isNotNull();
 
         JournalEntry surplusJournal = journalEntryRepository.findById(approvedSurplus.getJournalEntryId()).orElseThrow();
-        assertThat(surplusJournal.getLines()).anyMatch(l -> "679.02".equals(l.getAccountCode()) && l.getCredit().signum() > 0);
+        assertThat(surplusJournal.getLines()).anyMatch(l -> "397.01".equals(l.getAccountCode()) && l.getCredit().signum() > 0);
+        JournalEntry deficitJournal = journalEntryRepository.findById(approvedDeficit.getJournalEntryId()).orElseThrow();
+        assertThat(deficitJournal.getLines()).anyMatch(l -> "197.01".equals(l.getAccountCode()) && l.getDebit().signum() > 0);
+        assertThat(deficitJournal.getLines()).noneMatch(l -> "689.05".equals(l.getAccountCode()));
     }
 
     @Test
