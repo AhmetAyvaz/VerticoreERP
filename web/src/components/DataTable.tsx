@@ -855,7 +855,7 @@ export function DataTable<T>({
                 className={`data-table-pin-btn${pinned.includes(col.key) ? ' data-table-pin-btn-active' : ''}`}
                 title={
                   pinned.includes(col.key)
-                    ? 'Sabitlemeyi kaldir'
+                    ? 'Sabitlemeyi kaldır'
                     : pinned.length >= MAX_PINNED_COLUMNS
                       ? `En fazla ${MAX_PINNED_COLUMNS} kolon sabitlenebilir`
                       : 'Sola sabitle'
@@ -954,13 +954,13 @@ export function DataTable<T>({
                 e.stopPropagation()
                 autoFitColumn(col)
               }}
-              title="Suruklyerek boyutlandir, cift tiklayarak sigdir"
+              title="Sürükleyerek boyutlandır, çift tıklayarak sığdır"
             />
           </div>
         ))}
         {showActionsColumn && (
           <div role="columnheader" className="data-table-th data-table-th-actions data-table-th-pinned-right">
-            <span className="data-table-actions-label">Islemler</span>
+            <span className="data-table-actions-label">İşlemler</span>
             <div style={{ position: 'relative', display: 'flex', justifyContent: 'flex-end' }}>
               <button
                 ref={gearBtnRef}
@@ -1051,7 +1051,7 @@ export function DataTable<T>({
                   <div role="cell" className="data-table-td data-table-actions data-table-td-pinned-right">
                     {renderRowActions ? filterActionButtons(renderRowActions(row), canByTitle) : null}
                     {canEdit && (
-                      <button type="button" title="Duzenle" onClick={() => onEdit!(row)}>
+                      <button type="button" title="Düzenle" onClick={() => onEdit!(row)}>
                         &#9998;
                       </button>
                     )}
@@ -1147,17 +1147,17 @@ export async function deleteWithConfirm(deleteFn: (force: boolean) => Promise<vo
   } catch (err: any) {
     const data = err?.response?.data
     if (err?.response?.status === 409 && data?.needsConfirmation) {
-      const confirmed = window.confirm(data.message ?? 'Bu kayitla iliskili hareketler var. Yine de silmek istiyor musunuz?')
+      const confirmed = window.confirm(data.message ?? 'Bu kayıtla ilişkili hareketler var. Yine de silmek istiyor musunuz?')
       if (!confirmed) return false
       try {
         await deleteFn(true)
         return true
       } catch (err2: any) {
-        window.alert(err2?.response?.data?.message ?? 'Silme islemi basarisiz.')
+        window.alert(err2?.response?.data?.message ?? 'Silme işlemi başarısız.')
         return false
       }
     }
-    window.alert(data?.message ?? 'Silme islemi basarisiz.')
+    window.alert(data?.message ?? 'Silme işlemi başarısız.')
     return false
   }
 }

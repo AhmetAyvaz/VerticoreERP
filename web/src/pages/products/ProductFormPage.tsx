@@ -259,7 +259,7 @@ export function ProductFormPage() {
       }
     }
     setBarcodeGenerationStatus('error')
-    setBarcodeGenerationMessage('Sistem barkodu uretilemedi. Lutfen tekrar deneyin veya manuel barkod ekleyin.')
+    setBarcodeGenerationMessage('Sistem barkodu üretilemedi. Lütfen tekrar deneyin veya manuel barkod ekleyin.')
   }
 
   useEffect(() => {
@@ -285,19 +285,19 @@ export function ProductFormPage() {
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (productNameActive && productNameRequired && !productName.trim()) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Urun Adi alani zorunludur' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Ürün Adı alanı zorunludur' })
       scrollToAndFocus(productNameRef.current)
       return
     }
     // bkz. GÖREV bölüm 3.1 (madde 45) - asenkron Sistem Barkodu uretimi surerken ya da mevcut
     // manuel barkod satirlarindan biri cakisma icindeyken Kaydet ENGELLENIR.
     if (barcodeGenerationStatus === 'loading' || barcodeGenerationStatus === 'retrying') {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Sistem Barkodu uretimi tamamlanmadan kaydedilemez, lutfen bekleyin.' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Sistem Barkodu üretimi tamamlanmadan kaydedilemez, lütfen bekleyin.' })
       scrollToAndFocus(barcodeCardRef.current)
       return
     }
     if (Object.keys(barcodeConflicts).length > 0) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Mukerrer barkod hatasi cozulmeden kaydedilemez.' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Mükerrer barkod hatası cozulmeden kaydedilemez.' })
       scrollToAndFocus(barcodeCardRef.current)
       return
     }
@@ -394,14 +394,14 @@ export function ProductFormPage() {
       showNotification({ type: 'success', title: 'Ürün Kaydedildi', message: `${productName} başarıyla kaydedildi.` })
       navigate('/inventory/products')
     } catch (err: any) {
-      showNotification({ type: 'error', title: 'Ürün Kaydedilemedi', message: err.response?.data?.message ?? 'Urun kaydedilemedi' })
+      showNotification({ type: 'error', title: 'Ürün Kaydedilemedi', message: err.response?.data?.message ?? 'Ürün kaydedilemedi' })
     } finally {
       setSaving(false)
     }
   }
 
   if (!loaded) {
-    return <p className="form-hint">Yukleniyor...</p>
+    return <p className="form-hint">Yükleniyor...</p>
   }
 
   return (
@@ -409,7 +409,7 @@ export function ProductFormPage() {
       <form id="product-form" onSubmit={onSubmit}>
         <FormPageHeader
           backRoute="/inventory/products"
-          title={id ? 'Urun Duzenle' : 'Yeni Urun Olustur'}
+          title={id ? 'Ürün Düzenle' : 'Yeni Ürün Oluştur'}
           formId="product-form"
           saving={saving || barcodeGenerationStatus === 'loading' || barcodeGenerationStatus === 'retrying'}
           savingLabel={barcodeGenerationStatus === 'loading' || barcodeGenerationStatus === 'retrying' ? 'Barkod Bekleniyor...' : undefined}
@@ -419,7 +419,7 @@ export function ProductFormPage() {
             <div className="form-grid-flow">
               <label>
                 Stok Kodu
-                <input value={stockCode} onChange={(e) => setStockCode(e.target.value)} placeholder="Bos birakilirsa otomatik olusturulur" />
+                <input value={stockCode} onChange={(e) => setStockCode(e.target.value)} placeholder="Boş bırakılırsa otomatik oluşturulur" />
               </label>
               {productNameActive && (
                 <label>
@@ -435,7 +435,7 @@ export function ProductFormPage() {
                   getLabel={(c) => c.pathLabel || c.name}
                   value={categoryId}
                   onChange={(cId) => setCategoryId(cId)}
-                  placeholder="Kategori ara... (orn. Istiridye)"
+                  placeholder="Kategori ara... (örn. Istiridye)"
                 />
               </label>
               {productTypeActive && (
@@ -465,7 +465,7 @@ export function ProductFormPage() {
             </div>
           </FormSectionCard>
 
-          <FormSectionCard flat ref={barcodeCardRef} icon={Barcode} title="Barkod Yonetimi">
+          <FormSectionCard flat ref={barcodeCardRef} icon={Barcode} title="Barkod Yönetimi">
             <ProductBarcodeManager
               value={barcodes}
               onChange={setBarcodes}
@@ -510,7 +510,7 @@ export function ProductFormPage() {
                   <input type="number" value={maxStockLevel} onChange={(e) => setMaxStockLevel(e.target.value)} />
                 </label>
                 <label>
-                  Varsayilan Depo
+                  Varsayılan Depo
                   <LookupField
                     options={warehouses}
                     getId={(w) => w.id!}
@@ -524,15 +524,15 @@ export function ProductFormPage() {
                 </label>
                 <label>
                   Fiili Stok
-                  <input value={currentStock} disabled title="Stok yalniz Satin Alma Irsaliyesi/Faturasi veya Stok Acilis Fisi ile artar/azalir" />
+                  <input value={currentStock} disabled title="Stok yalnız Satın Alma İrsaliyesi/Faturası veya Stok Açılış Fişi ile artar/azalir" />
                 </label>
                 <label>
-                  Taahhut Edilen Stok
+                  Taahhüt Edilen Stok
                   <input value={qtyReserved} disabled title="Onaylı satış siparişleri nedeniyle rezerve edilen miktar (sistemce hesaplanır)" />
                 </label>
                 <label>
-                  Kullanilabilir Stok
-                  <input value={currentStock - qtyReserved} disabled title="Fiili Stok - Taahhut Edilen" />
+                  Kullanılabilir Stok
+                  <input value={currentStock - qtyReserved} disabled title="Fiili Stok - Taahhüt Edilen" />
                 </label>
                 <label>
                   Beklenen Tedarik
@@ -588,7 +588,7 @@ export function ProductFormPage() {
             </FormSectionCard>
           )}
 
-          <FormSectionCard flat icon={DollarSign} title="Fiyatlandirma">
+          <FormSectionCard flat icon={DollarSign} title="Fiyatlandırma">
             <div className="form-grid-flow">
               <label className="field-checkbox">
                 <input type="checkbox" checked={vatIncludedEntry} onChange={(e) => setVatIncludedEntry(e.target.checked)} />
@@ -596,19 +596,19 @@ export function ProductFormPage() {
               </label>
               {purchasePriceActive && (
                 <label>
-                  Alis Fiyati {vatIncludedEntry ? '(KDV Dahil)' : '(KDV Haric)'}
+                  Alis Fiyati {vatIncludedEntry ? '(KDV Dahil)' : '(KDV Hariç)'}
                   <input type="number" value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} />
                 </label>
               )}
               {salesPriceActive && (
                 <label>
-                  Satis Fiyati {vatIncludedEntry ? '(KDV Dahil)' : '(KDV Haric)'}
+                  Satis Fiyati {vatIncludedEntry ? '(KDV Dahil)' : '(KDV Hariç)'}
                   <input type="number" value={salesPrice} onChange={(e) => setSalesPrice(e.target.value)} />
                 </label>
               )}
               {purchaseVatRateActive && (
                 <label>
-                  Alis KDV %
+                  Alış KDV %
                   <select value={purchaseVatRate} onChange={(e) => setPurchaseVatRate(e.target.value)}>
                     {withPreservedValue(vatRateItems, purchaseVatRate).map((it) => (
                       <option key={masterDataValue(it)} value={masterDataValue(it)}>
@@ -620,7 +620,7 @@ export function ProductFormPage() {
               )}
               {salesVatRateActive && (
                 <label>
-                  Satis KDV %
+                  Satış KDV %
                   <select value={salesVatRate} onChange={(e) => setSalesVatRate(e.target.value)}>
                     {withPreservedValue(vatRateItems, salesVatRate).map((it) => (
                       <option key={masterDataValue(it)} value={masterDataValue(it)}>
@@ -631,7 +631,7 @@ export function ProductFormPage() {
                 </label>
               )}
               <label>
-                Varsayilan Iskonto Orani (%)
+                Varsayılan İskonto Oranı (%)
                 <input
                   type="number"
                   min={0}
@@ -640,24 +640,24 @@ export function ProductFormPage() {
                   value={defaultDiscountRate}
                   onChange={(e) => setDefaultDiscountRate(e.target.value)}
                 />
-                <span className="form-hint">Fatura kalemine bu urun secildiginde iskonto orani otomatik doldurulur.</span>
+                <span className="form-hint">Fatura kalemine bu ürün seçildiğinde iskonto oranı otomatik doldurulur.</span>
               </label>
               {/* bkz. PROGRESS madde 131 (test.md GAP-01 / LOGIC-02) - fiyat motoru min fiyat / marj kontrolu. */}
               <label>
-                Minimum Satis Fiyati (KDV Haric)
+                Minimum Satış Fiyatı (KDV Hariç)
                 <input type="number" min={0} step="0.01" value={minimumSalePrice}
-                  onChange={(e) => setMinimumSalePrice(e.target.value)} placeholder="Sinir yok" />
+                  onChange={(e) => setMinimumSalePrice(e.target.value)} placeholder="Sınır yok" />
                 <span className="form-hint">Bu fiyatin altina satis, PRICING_MIN_PRICE_ACTION parametresine gore uyarilir/engellenir.</span>
               </label>
               <label>
-                Minimum Alis Fiyati (KDV Haric)
+                Minimum Alış Fiyatı (KDV Hariç)
                 <input type="number" min={0} step="0.01" value={minimumPurchasePrice}
-                  onChange={(e) => setMinimumPurchasePrice(e.target.value)} placeholder="Sinir yok" />
+                  onChange={(e) => setMinimumPurchasePrice(e.target.value)} placeholder="Sınır yok" />
               </label>
               <label>
                 Minimum Kar Marji (%)
                 <input type="number" min={0} max={100} step="0.01" value={minimumMarginPercent}
-                  onChange={(e) => setMinimumMarginPercent(e.target.value)} placeholder="Sinir yok" />
+                  onChange={(e) => setMinimumMarginPercent(e.target.value)} placeholder="Sınır yok" />
                 <span className="form-hint">Satis fiyati - maliyet marji bu yuzdenin altindaysa PRICING_MARGIN_ACTION uygulanir.</span>
               </label>
               <label>
@@ -784,7 +784,7 @@ export function ProductFormPage() {
                   value={secondaryUnitMultiplier}
                   onChange={(e) => setSecondaryUnitMultiplier(e.target.value)}
                   required={!!secondaryUnit}
-                  placeholder="orn. 1 KOLI = 12 ADET icin 12"
+                  placeholder="örn. 1 KOLI = 12 ADET için 12"
                   title={`1 ${secondaryUnit ? unitLabel(secondaryUnit) : 'Ikincil Birim'} = kac Ana Birim (${unitLabel(unit)})?`}
                 />
               </label>
@@ -803,8 +803,8 @@ export function ProductFormPage() {
                     <th>Birim Kodu</th>
                     <th style={{ textAlign: 'right' }}>1 birim = kac {unit ? unitLabel(unit) : "ana"}</th>
                     <th style={{ textAlign: 'center' }}>Stok Birimi</th>
-                    <th style={{ textAlign: 'center' }}>Varsayilan Satis</th>
-                    <th style={{ textAlign: 'center' }}>Alis Birimi</th>
+                    <th style={{ textAlign: 'center' }}>Varsayılan Satış</th>
+                    <th style={{ textAlign: 'center' }}>Alış Birimi</th>
                     <th>Barkod</th>
                     <th></th>
                   </tr>
@@ -813,7 +813,7 @@ export function ProductFormPage() {
                   {altUnits.length === 0 && (
                     <tr>
                       <td colSpan={7} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
-                        Alternatif birim yok. "+ Birim Ekle" ile KOLI / PALET / TON vb. tanimlayin.
+                        Alternatif birim yok. "+ Birim Ekle" ile KOLI / PALET / TON vb. tanımlayın.
                       </td>
                     </tr>
                   )}

@@ -48,7 +48,7 @@ export function SupplierListPage() {
       // bölüm 3 - tıklanabilir yönlendirme "Unvan" DEĞİL, "Tedarikci Kodu" (bir "kod/numara"
       // alanı) üzerinde standart `.table-link` stiliyle.
       key: 'supplierCode',
-      header: 'Tedarikci Kodu',
+      header: 'Tedarikçi Kodu',
       accessor: (s) => s.supplierCode ?? '-',
       filterType: 'text',
       width: '140px',
@@ -77,7 +77,7 @@ export function SupplierListPage() {
     { key: 'taxOffice', header: 'Vergi Dairesi', accessor: (s) => s.taxOffice ?? '-', filterType: 'text', width: '180px' },
     { key: 'taxNumber', header: 'VKN/TCKN', accessor: (s) => s.taxNumber ?? '-', filterType: 'text', width: '130px' },
     { key: 'defaultCity', header: 'Il', accessor: (s) => s.defaultCity ?? '-', filterType: 'text', width: '120px' },
-    { key: 'defaultDistrict', header: 'Ilce', accessor: (s) => s.defaultDistrict ?? '-', filterType: 'text', width: '120px' },
+    { key: 'defaultDistrict', header: 'İlçe', accessor: (s) => s.defaultDistrict ?? '-', filterType: 'text', width: '120px' },
     { key: 'email', header: 'E-Posta', accessor: (s) => s.email ?? '-', filterType: 'text', width: '200px' },
     { key: 'phone', header: 'Telefon', accessor: (s) => s.phone ?? '-', filterType: 'text', width: '140px' },
     {
@@ -109,23 +109,23 @@ export function SupplierListPage() {
     { key: 'iban', header: 'Banka IBAN', accessor: (s) => s.iban ?? '-', filterType: 'text', width: '220px' },
     {
       key: 'paymentTermDays',
-      header: 'Odeme Vadesi',
+      header: 'Ödeme Vadesi',
       width: '130px',
       accessor: (s) => s.paymentTermDays ?? undefined,
       filterType: 'numberRange',
-      render: (s) => (s.paymentTermDays != null ? `${s.paymentTermDays} gun` : '-'),
+      render: (s) => (s.paymentTermDays != null ? `${s.paymentTermDays} gün` : '-'),
     },
-    { key: 'supplierGroupName', header: 'Tedarikci Grubu', accessor: (s) => s.supplierGroupName ?? '-', filterType: 'text', width: '160px' },
-    { key: 'abcClass', header: 'ABC Sinifi', accessor: (s) => s.abcClass ?? '-', filterType: 'enum', enumOptions: ['A', 'B', 'C'], width: '110px' },
+    { key: 'supplierGroupName', header: 'Tedarikçi Grubu', accessor: (s) => s.supplierGroupName ?? '-', filterType: 'text', width: '160px' },
+    { key: 'abcClass', header: 'ABC Sınıfı', accessor: (s) => s.abcClass ?? '-', filterType: 'enum', enumOptions: ['A', 'B', 'C'], width: '110px' },
     {
       key: 'leadTimeDays',
-      header: 'Teslimat Suresi',
+      header: 'Teslimat Süresi',
       width: '140px',
       accessor: (s) => s.leadTimeDays ?? undefined,
       filterType: 'numberRange',
-      render: (s) => (s.leadTimeDays != null ? `${s.leadTimeDays} gun` : '-'),
+      render: (s) => (s.leadTimeDays != null ? `${s.leadTimeDays} gün` : '-'),
     },
-    { key: 'purchasingOwner', header: 'Satin Alma Sorumlusu', accessor: (s) => s.purchasingOwner ?? '-', filterType: 'text', width: '170px' },
+    { key: 'purchasingOwner', header: 'Satın Alma Sorumlusu', accessor: (s) => s.purchasingOwner ?? '-', filterType: 'text', width: '170px' },
     {
       key: 'isActive',
       header: 'Durum',
@@ -137,7 +137,7 @@ export function SupplierListPage() {
     },
     {
       key: 'lastTransactionDate',
-      header: 'Son Islem Tarihi',
+      header: 'Son İşlem Tarihi',
       width: '150px',
       accessor: (s) => (s.lastTransactionDate ? new Date(s.lastTransactionDate).toLocaleDateString('tr-TR') : '-'),
     },
@@ -148,7 +148,7 @@ export function SupplierListPage() {
       <PageHeader
         breadcrumb={['Satın Alma Yönetimi', 'İşlemler', 'Tedarikçi Listesi']}
         title="Tedarikçiler"
-        badge={{ icon: Factory, text: `Toplam: ${suppliers.length} Kayit` }}
+        badge={{ icon: Factory, text: `Toplam: ${suppliers.length} Kayıt` }}
         actions={
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
             <ExcelDataOperationsDropdown entityKey="SUPPLIERS" entityLabel="Tedarikçi" onImported={load} />
@@ -184,7 +184,7 @@ export function SupplierListPage() {
           'purchasingOwner',
           'lastTransactionDate',
         ]}
-        searchPlaceholder="Tedarikci ara..."
+        searchPlaceholder="Tedarikçi ara..."
       />
     </div>
   )

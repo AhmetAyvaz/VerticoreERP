@@ -263,7 +263,7 @@ function LocationTreeRow({
           transition: 'background 0.4s',
         }}
       >
-        <button type="button" className="category-tree-toggle" onClick={() => onToggle(id)} disabled={!hasChildren} aria-label={isOpen ? 'Daralt' : 'Genislet'}>
+        <button type="button" className="category-tree-toggle" onClick={() => onToggle(id)} disabled={!hasChildren} aria-label={isOpen ? 'Daralt' : 'Genişlet'}>
           {hasChildren && <ChevronRight size={14} className={isOpen ? 'category-tree-chevron-open' : ''} />}
         </button>
         <span className="category-tree-name">{location.code}</span>

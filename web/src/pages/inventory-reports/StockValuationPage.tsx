@@ -17,9 +17,9 @@ interface ValRow {
 }
 
 const METHOD_LABEL: Record<string, string> = {
-  FIFO: 'FIFO (Ilk Giren Ilk Cikar)',
-  WEIGHTED_AVERAGE: 'Hareketli Agirlikli Ortalama',
-  LAST_PURCHASE_PRICE: 'Son Alis Fiyati',
+  FIFO: 'FIFO (İlk Giren İlk Çıkar)',
+  WEIGHTED_AVERAGE: 'Hareketli Ağırlıklı Ortalama',
+  LAST_PURCHASE_PRICE: 'Son Alış Fiyatı',
 }
 
 /**
@@ -50,7 +50,7 @@ export function StockValuationPage() {
   const exportCsv = () =>
     exportRowsAsCsv(
       'stok_degerleme_raporu.csv',
-      ['Stok Kodu', 'Urun', 'Miktar', 'Birim Maliyet', 'Toplam Deger'],
+      ['Stok Kodu', 'Urun', 'Miktar', 'Birim Maliyet', 'Toplam Değer'],
       rows.map((r) => [r.stockCode, r.productName, r.quantity, r.unitCost, r.totalValue]),
     )
 
@@ -65,8 +65,8 @@ export function StockValuationPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Stok Yönetimi', 'Raporlar', 'Stok Degerleme Raporu']}
-        title="Stok Degerleme Raporu"
+        breadcrumb={['Stok Yönetimi', 'Raporlar', 'Stok Değerleme Raporu']}
+        title="Stok Değerleme Raporu"
         badge={{ icon: Layers, text: METHOD_LABEL[method] ?? method ?? '—' }}
         actions={
           <div className="no-print" style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>

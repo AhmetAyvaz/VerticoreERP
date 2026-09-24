@@ -29,7 +29,7 @@ export function PartyBankAccountManager({ value, onChange }: { value: PartyBankA
 
   return (
     <div>
-      {value.length === 0 && <div className="dynamic-row-empty">Henuz banka hesabi eklenmedi.</div>}
+      {value.length === 0 && <div className="dynamic-row-empty">Henüz banka hesabı eklenmedi.</div>}
       <div className="dynamic-row-list">
         {value.map((account, index) => {
           const ibanWarning = ibanValidationMessage(account.iban ?? '')

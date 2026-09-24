@@ -289,11 +289,11 @@ export function PurchaseInvoiceFormPage() {
     e.preventDefault()
     if (isReadOnly) return
     if (invoiceProfileActive && invoiceProfileRequired && !invoiceProfile) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Fatura Senaryosu alani zorunludur' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Fatura Senaryosu alanı zorunludur' })
       return
     }
     if (invoiceTypeActive && invoiceTypeRequired && !invoiceType) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Fatura Tipi alani zorunludur' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Fatura Tipi alanı zorunludur' })
       return
     }
     // bkz. PROGRESS madde 115 QA bulgusu (FINDING-25) - en az bir ürün satırı + pozitif miktar/fiyat.
@@ -361,7 +361,7 @@ export function PurchaseInvoiceFormPage() {
       navigate('/purchases/invoices')
       return
     } catch (err: any) {
-      showNotification({ type: 'error', title: 'Fatura Oluşturulamadı', message: err.response?.data?.message ?? 'Fatura olusturulamadi' })
+      showNotification({ type: 'error', title: 'Fatura Oluşturulamadı', message: err.response?.data?.message ?? 'Fatura oluşturulamadı' })
     }
   }
 
@@ -370,9 +370,9 @@ export function PurchaseInvoiceFormPage() {
       {/* bkz. GÖREV bölüm 3 (madde 46) - belirgin "Listeye Dön" yönlendirmesi. */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', marginBottom: 'var(--space-3)' }}>
         <button type="button" className="form-page-back" onClick={() => navigate('/purchases/invoices')}>
-          <ArrowLeft size={16} /> Listeye Don
+          <ArrowLeft size={16} /> Listeye Dön
         </button>
-        <h2 style={{ margin: 0 }}>{editId ? `Satin Alma Faturasi ${isReadOnly ? 'Incele (Salt Okunur)' : 'Duzenle'}` : 'Satin Alma Faturasi'}</h2>
+        <h2 style={{ margin: 0 }}>{editId ? `Satın Alma Faturası ${isReadOnly ? 'Incele (Salt Okunur)' : 'Duzenle'}` : 'Satın Alma Faturası'}</h2>
         {/* bkz. PROGRESS madde 161 FAZ 2 - SalesInvoiceFormPage/DeliveryNoteFormPage ile AYNI
             "Belge Çağır" (SourceDocumentService/BelgeCagirModal) paritesi. */}
         {!isReadOnly && (
@@ -455,7 +455,7 @@ export function PurchaseInvoiceFormPage() {
                     dueDateTouchedRef.current = false
                   }}
                   required={supplierIdRequired}
-                  placeholder="Tedarikci ara..."
+                  placeholder="Tedarikçi ara..."
                 />
               </label>
             )}
@@ -503,7 +503,7 @@ export function PurchaseInvoiceFormPage() {
               <label>
                 Fatura Senaryosu{invoiceProfileRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
                 <select value={invoiceProfile} onChange={(e) => setInvoiceProfile(e.target.value)} required={invoiceProfileRequired}>
-                  <option value="">Seciniz</option>
+                  <option value="">Seçiniz</option>
                   {withPreservedValue(invoiceProfileItems, invoiceProfile).map((it) => (
                     <option key={masterDataValue(it)} value={masterDataValue(it)}>
                       {it.name}
@@ -516,7 +516,7 @@ export function PurchaseInvoiceFormPage() {
               <label>
                 Fatura Tipi{invoiceTypeRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
                 <select value={invoiceType} onChange={(e) => setInvoiceType(e.target.value)} required={invoiceTypeRequired}>
-                  <option value="">Seciniz</option>
+                  <option value="">Seçiniz</option>
                   {withPreservedValue(invoiceTypeItems, invoiceType).map((it) => (
                     <option key={masterDataValue(it)} value={masterDataValue(it)}>
                       {it.name}
@@ -553,13 +553,13 @@ export function PurchaseInvoiceFormPage() {
             )}
             {orderNumberActive && (
               <label>
-                Siparis No
+                Sipariş No
                 <input value={orderNumber} onChange={(e) => setOrderNumber(e.target.value)} />
               </label>
             )}
             {contractNumberActive && (
               <label>
-                Sozlesme No
+                Sözleşme No
                 <input value={contractNumber} onChange={(e) => setContractNumber(e.target.value)} />
               </label>
             )}
@@ -621,7 +621,7 @@ export function PurchaseInvoiceFormPage() {
                           value={item.productId || ''}
                           onChange={(productId) => onProductChange(index, productId)}
                           required={productIdRequired}
-                          placeholder="Urun ara..."
+                          placeholder="Ürün ara..."
                           tableCell
                           disabled={locked}
                         />
@@ -809,7 +809,7 @@ export function PurchaseInvoiceFormPage() {
 
           {notesActive && (
             <label style={{ display: 'block', marginTop: '1rem' }}>
-              Not / Aciklama
+              Not / Açıklama
               <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} style={{ width: '100%' }} />
             </label>
           )}
@@ -831,7 +831,7 @@ export function PurchaseInvoiceFormPage() {
               </>
             ) : (
               <button type="submit" className="btn btn-primary">
-                {editId ? 'Degisiklikleri Kaydet' : 'Fatura Olustur (DRAFT)'}
+                {editId ? 'Değişiklikleri Kaydet' : 'Fatura Oluştur (DRAFT)'}
               </button>
             )}
           </div>

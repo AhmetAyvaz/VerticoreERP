@@ -10,7 +10,7 @@ import { PermissionGuard } from '../../components/PermissionGuard'
 
 const WAREHOUSE_TYPE_LABELS: Record<string, string> = {
   FIXED: 'Ana Depo / Merkez Depo',
-  VEHICLE: 'Saha / Arac Deposu',
+  VEHICLE: 'Saha / Araç Deposu',
   TRANSIT: 'Transit / Sevk Deposu',
   SCRAP: 'Hurda / Zayi Deposu',
   CONSIGNMENT: 'Konsinye Deposu',
@@ -49,7 +49,7 @@ export function WarehouseListPage() {
         </button>
       ),
     },
-    { key: 'warehouseName', header: 'Depo Adi', accessor: (w) => w.warehouseName, filterType: 'text' },
+    { key: 'warehouseName', header: 'Depo Adı', accessor: (w) => w.warehouseName, filterType: 'text' },
     {
       key: 'warehouseType',
       header: 'Tip',
@@ -62,11 +62,11 @@ export function WarehouseListPage() {
     { key: 'responsiblePhone', header: 'Telefon', accessor: (w) => w.responsiblePhone, filterType: 'text' },
     {
       key: 'isDefault',
-      header: 'Varsayilan',
+      header: 'Varsayılan',
       accessor: (w) => (w.isDefault ? 'Evet' : 'Hayir'),
       filterType: 'enum',
       enumOptions: ['Evet', 'Hayir'],
-      render: (w) => (w.isDefault ? <span className="status-badge status-approved">Varsayilan</span> : '-'),
+      render: (w) => (w.isDefault ? <span className="status-badge status-approved">Varsayılan</span> : '-'),
     },
     {
       key: 'isActive',

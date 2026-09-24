@@ -12,12 +12,12 @@ export function LeaveTypesPage() {
   return (
     <MasterDataSetupPage
       category="HR_LEAVE_TYPE" excelEntityKey="MD_HR_LEAVE_TYPE"
-      title="Izin Turu Listesi"
-      itemLabel="Izin Turu"
+      title="İzin Türü Listesi"
+      itemLabel="İzin Türü"
       icon={Palmtree}
       showCode
-      codeLabel="Izin Turu Kodu"
-      extraLabel="Ucret Durumu"
+      codeLabel="İzin Türü Kodu"
+      extraLabel="Ücret Durumu"
       extraOptions={['Ucretli', 'Ucretsiz']}
       breadcrumbModule="İnsan Kaynakları"
     />

@@ -201,7 +201,7 @@ export function InvoiceListPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const customerName = (id?: number) => customers.find((c) => c.id === id)?.companyName ?? (id ? `#${id}` : 'Nihai Tuketici')
+  const customerName = (id?: number) => customers.find((c) => c.id === id)?.companyName ?? (id ? `#${id}` : 'Nihai Tüketici')
 
   const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
@@ -288,7 +288,7 @@ export function InvoiceListPage() {
   }
 
   const onCancel = (invoice: Invoice) => {
-    if (!window.confirm(`${invoice.invoiceNumber} numarali fatura iptal edilsin mi? Stok ve cari bakiye otomatik ters kayitla duzeltilecek.`)) return
+    if (!window.confirm(`${invoice.invoiceNumber} numaralı fatura iptal edilsin mi? Stok ve cari bakiye otomatik ters kayıtla düzeltilecek.`)) return
     withError(async () => {
       await apiClient.post(`/api/sales/invoices/${invoice.id}/cancel`)
     }, 'Fatura iptal edilemedi', `${invoice.invoiceNumber} numaralı fatura iptal edildi.`)
@@ -304,7 +304,7 @@ export function InvoiceListPage() {
   const onMailSend = () => window.alert('E-posta gönderimi bu sürümde simüle edilmemiştir (gerçek e-posta entegrasyonu Faz 2 kapsamındadır).')
 
   const onDelete = (invoice: Invoice) => {
-    if (!window.confirm(`${invoice.invoiceNumber} numarali taslak fatura silinsin mi?`)) return
+    if (!window.confirm(`${invoice.invoiceNumber} numaralı taslak fatura silinsin mi?`)) return
     withError(async () => {
       await apiClient.delete(`/api/sales/invoices/${invoice.id}`)
     }, 'Fatura silinemedi', `${invoice.invoiceNumber} numaralı fatura silindi.`)
@@ -555,7 +555,7 @@ export function InvoiceListPage() {
             <BulkInvoiceActionsBar selectedIds={selectedIds} invoices={invoices} onDone={load} />
             <IfPageAction action="CREATE">
               <button type="button" className="btn btn-primary" onClick={() => navigate('/sales/invoices/form')}>
-                + Fatura Olustur
+                + Fatura Oluştur
               </button>
             </IfPageAction>
           </div>
@@ -743,7 +743,7 @@ export function InvoiceListPage() {
         <RelatedDocumentsDrawer type={chainDrawer.type} id={chainDrawer.id} onClose={() => setChainDrawer(null)} />
       )}
       {detail && (
-        <Modal title={`Fatura Detayi - ${detail.invoiceNumber}`} onClose={() => setDetail(null)} wide>
+        <Modal title={`Fatura Detayı - ${detail.invoiceNumber}`} onClose={() => setDetail(null)} wide>
           <div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.5rem' }}>
               <button
@@ -877,7 +877,7 @@ export function InvoiceListPage() {
             </div>
             {detail.notes && (
               <div style={{ marginTop: '0.75rem' }}>
-                <strong>Not / Aciklama:</strong> {detail.notes}
+                <strong>Not / Açıklama:</strong> {detail.notes}
               </div>
             )}
           </div>

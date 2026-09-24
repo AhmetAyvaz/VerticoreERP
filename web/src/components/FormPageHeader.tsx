@@ -12,7 +12,7 @@ import { useNavigate } from 'react-router-dom'
  */
 export function FormPageHeader({
   backRoute,
-  backLabel = 'Listeye Don',
+  backLabel = 'Listeye Dön',
   title,
   formId,
   saving,

@@ -6,12 +6,12 @@ import type { Employee, PayrollAttendanceDay, PayrollPeriod } from '../../api/ty
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 
-const MONTH_LABELS = ['Ocak', 'Subat', 'Mart', 'Nisan', 'Mayis', 'Haziran', 'Temmuz', 'Agustos', 'Eylul', 'Ekim', 'Kasim', 'Aralik']
+const MONTH_LABELS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık']
 
 const STATUS_OPTIONS: { code: string; label: string }[] = [
   { code: 'N', label: 'Normal' },
-  { code: 'I', label: 'Ucretli Izin' },
-  { code: 'U', label: 'Ucretsiz Izin' },
+  { code: 'I', label: 'Ücretli İzin' },
+  { code: 'U', label: 'Ucretsiz İzin' },
   { code: 'R', label: 'Raporlu' },
   { code: 'T', label: 'Tatil' },
   { code: 'X', label: 'Devamsiz' },
@@ -115,17 +115,17 @@ export function PayrollAttendancePage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['İnsan Kaynakları', 'İşlemler', 'Aylik Puantaj (Devam Cetveli)']}
-        title="Aylik Puantaj (Devam Cetveli)"
+        breadcrumb={['İnsan Kaynakları', 'İşlemler', 'Aylık Puantaj (Devam Cetveli)']}
+        title="Aylık Puantaj (Devam Cetveli)"
         badge={{ icon: CalendarClock, text: 'Puantaj' }}
       />
 
       <div className="card">
         <div className="report-toolbar">
           <label>
-            Donem
+            Dönem
             <select value={periodId} onChange={(e) => setPeriodId(e.target.value ? Number(e.target.value) : '')}>
-              <option value="">Secin</option>
+              <option value="">Seçin</option>
               {periods
                 .slice()
                 .sort((a, b) => b.periodYear - a.periodYear || b.periodMonth - a.periodMonth)
@@ -139,7 +139,7 @@ export function PayrollAttendancePage() {
           <label>
             Personel
             <select value={employeeId} onChange={(e) => setEmployeeId(e.target.value ? Number(e.target.value) : '')}>
-              <option value="">Secin</option>
+              <option value="">Seçin</option>
               {employees.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.fullName}
@@ -148,24 +148,24 @@ export function PayrollAttendancePage() {
             </select>
           </label>
           <button type="button" className="btn btn-primary" onClick={save} disabled={saving || locked || !periodId || !employeeId}>
-            <Save size={14} /> {saving ? 'Kaydediliyor…' : 'Puantaji Kaydet'}
+            <Save size={14} /> {saving ? 'Kaydediliyor…' : 'Puantajı Kaydet'}
           </button>
         </div>
 
         {locked && (
           <p className="cell-danger" style={{ marginBottom: 'var(--space-3)' }}>
-            Bu donem Finansa tahakkuk ettirildi - puantaj salt-okunur.
+            Bu dönem Finansa tahakkuk ettirildi - puantaj salt-okunur.
           </p>
         )}
 
         {periodId && employeeId && (
           <div className="kpi-grid" style={{ marginBottom: 'var(--space-4)' }}>
             <div className="kpi-card">
-              <div className="kpi-card-label">Calisilan Gun</div>
+              <div className="kpi-card-label">Çalışılan Gün</div>
               <div className="kpi-card-value">{summary.worked}</div>
             </div>
             <div className="kpi-card kpi-card-warning">
-              <div className="kpi-card-label">Eksik Gun</div>
+              <div className="kpi-card-label">Eksik Gün</div>
               <div className="kpi-card-value">{summary.missing}</div>
             </div>
             <div className="kpi-card">
@@ -183,9 +183,9 @@ export function PayrollAttendancePage() {
           <table className="items-table">
             <thead>
               <tr>
-                <th>Gun</th>
+                <th>Gün</th>
                 <th>Durum</th>
-                <th>SGK Eksik Gun Nedeni</th>
+                <th>SGK Eksik Gün Nedeni</th>
                 <th style={{ textAlign: 'right' }}>Normal Saat</th>
                 <th style={{ textAlign: 'right' }}>FM %50</th>
                 <th style={{ textAlign: 'right' }}>FM %100</th>
@@ -197,14 +197,14 @@ export function PayrollAttendancePage() {
               {(!periodId || !employeeId) && (
                 <tr>
                   <td colSpan={8} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
-                    Bir donem ve personel secin.
+                    Bir dönem ve personel seçin.
                   </td>
                 </tr>
               )}
               {loading && (
                 <tr>
                   <td colSpan={8} style={{ textAlign: 'center' }}>
-                    Yukleniyor…
+                    Yükleniyor…
                   </td>
                 </tr>
               )}

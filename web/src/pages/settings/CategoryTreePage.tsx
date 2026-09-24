@@ -114,7 +114,7 @@ export function CategoryTreePage() {
       await apiClient.put(`${API_BASE}/${dragged}/reparent`, { parentId: targetParentId })
       load()
     } catch (err: any) {
-      window.alert(err?.response?.data?.message ?? 'Kategori tasinamadi.')
+      window.alert(err?.response?.data?.message ?? 'Kategori taşınamadı.')
     }
   }
 
@@ -123,15 +123,15 @@ export function CategoryTreePage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Stok Yönetimi', 'Kurulum', 'Kategori Iliski Listesi']}
-        title="Kategori Iliski Listesi"
+        breadcrumb={['Stok Yönetimi', 'Kurulum', 'Kategori İlişki Listesi']}
+        title="Kategori İlişki Listesi"
         badge={{ icon: ListTree, text: `Toplam: ${categories.length} Kategori` }}
         actions={
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
             <ExcelDataOperationsDropdown entityKey="CATEGORIES" entityLabel="Kategori" onImported={load} />
             <IfPageAction action="CREATE">
               <button type="button" className="btn btn-primary" onClick={() => openCreate(null)}>
-                + Yeni Kok Kategori Ekle
+                + Yeni Kök Kategori Ekle
               </button>
             </IfPageAction>
           </div>
@@ -142,9 +142,9 @@ export function CategoryTreePage() {
           className="category-tree-root-drop"
           onDragOver={(e) => e.preventDefault()}
           onDrop={() => onDrop(null)}
-          title="Kok seviyeye tasimak icin buraya birakin"
+          title="Kök seviyeye taşımak için buraya bırakın"
         >
-          {roots.length === 0 && <p className="form-hint">Henuz kategori tanimlanmadi.</p>}
+          {roots.length === 0 && <p className="form-hint">Henüz kategori tanımlanmadı.</p>}
           {roots.map((c) => (
             <CategoryTreeNode
               key={c.id}
@@ -168,7 +168,7 @@ export function CategoryTreePage() {
       </div>
       {modalState && (
         <Modal
-          title={modalState.mode === 'create' ? 'Yeni Kategori' : 'Kategori Duzenle'}
+          title={modalState.mode === 'create' ? 'Yeni Kategori' : 'Kategori Düzenle'}
           onClose={() => setModalState(null)}
         >
           <CategoryForm
@@ -239,7 +239,7 @@ function CategoryTreeNode({
           className="category-tree-toggle"
           onClick={() => onToggle(id)}
           disabled={!hasChildren}
-          aria-label={isOpen ? 'Daralt' : 'Genislet'}
+          aria-label={isOpen ? 'Daralt' : 'Genişlet'}
         >
           {hasChildren && <ChevronRight size={14} className={isOpen ? 'category-tree-chevron-open' : ''} />}
         </button>
@@ -256,13 +256,13 @@ function CategoryTreeNode({
           </span>
         )}
         <span className="category-tree-actions">
-          <button type="button" className="btn btn-secondary btn-sm" title="Stok Ozeti (Recursive CTE)" onClick={() => onLoadRollup(id)}>
+          <button type="button" className="btn btn-secondary btn-sm" title="Stok Özeti (Recursive CTE)" onClick={() => onLoadRollup(id)}>
             Σ
           </button>
           <button type="button" className="btn btn-secondary btn-sm" title="Alt Kategori Ekle" onClick={() => onAddChild(id)}>
             <Plus size={13} />
           </button>
-          <button type="button" className="btn btn-secondary btn-sm" title="Duzenle" onClick={() => onEdit(category)}>
+          <button type="button" className="btn btn-secondary btn-sm" title="Düzenle" onClick={() => onEdit(category)}>
             &#9998;
           </button>
           <button type="button" className="btn btn-secondary btn-sm" title={category.status === false ? 'Aktife Al' : 'Pasife Al'} onClick={() => onToggleStatus(category)}>
@@ -323,7 +323,7 @@ function CategoryForm({
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!name.trim()) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Kategori Adi zorunludur' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Kategori Adı zorunludur' })
       return
     }
     setSaving(true)
@@ -351,7 +351,7 @@ function CategoryForm({
     <form onSubmit={onSubmit}>
       <div className="form-grid-2">
         <label>
-          Kategori Adi <span style={{ color: 'var(--color-danger)' }}>*</span>
+          Kategori Adı <span style={{ color: 'var(--color-danger)' }}>*</span>
           <input value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
         </label>
         <label>
@@ -359,15 +359,15 @@ function CategoryForm({
           <input
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase())}
-            placeholder="orn. GID"
+            placeholder="örn. GID"
             maxLength={20}
             title="Numaratör önek tokeni {CATEGORY_CODE} bu değeri kullanır (orn. Barkod üretiminde)."
           />
         </label>
         <label className="form-col-span-2">
-          Ust Kategori
+          Üst Kategori
           <select value={selectedParentId} onChange={(e) => setSelectedParentId(e.target.value)}>
-            <option value="">(Kok seviye - ust kategori yok)</option>
+            <option value="">(Kök seviye - üst kategori yok)</option>
             {parentOptions.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.pathLabel || c.name}

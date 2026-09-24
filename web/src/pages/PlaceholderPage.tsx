@@ -8,8 +8,8 @@ export function PlaceholderPage() {
     <div className="placeholder-page">
       <h2>Yakinda</h2>
       <p>
-        <code>{route}</code> ekrani backend uzerinde tam calisir durumda (bkz. ilgili REST/GraphQL uc noktalari),
-        ancak bu web arayuzu iskeletinde henuz olusturulmadi.
+        <code>{route}</code> ekranı backend üzerinde tam çalışır durumda (bkz. ilgili REST/GraphQL uc noktalari),
+        ancak bu web arayuzu iskeletinde henüz oluşturulmadı.
       </p>
     </div>
   )

@@ -80,6 +80,6 @@ export function AppSelectionProvider({ children }: { children: ReactNode }) {
 
 export function useAppSelection(): AppSelectionValue {
   const ctx = useContext(AppSelectionContext)
-  if (!ctx) throw new Error('useAppSelection AppSelectionProvider disinda cagrildi')
+  if (!ctx) throw new Error('useAppSelection AppSelectionProvider dışında çağrıldı')
   return ctx
 }

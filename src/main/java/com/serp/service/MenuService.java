@@ -161,21 +161,21 @@ public class MenuService {
             // Devir Hızı/Ölü Stok) TAMAMEN kaldırıldı; yerine 3 AYRI, "/reports/" içeren rota
             // (categorize() otomatik "Raporlar" alt kategorisine yerleştirir - diğer modüllerdeki
             // AYNI desen).
-            MenuEntryDefinition.always("/inventory/reports/current-status", "Anlik Stok Durumu", "INVENTORY"),
-            MenuEntryDefinition.always("/inventory/reports/reorder-alerts", "Kritik Stok Alarmi", "INVENTORY"),
+            MenuEntryDefinition.always("/inventory/reports/current-status", "Anlık Stok Durumu", "INVENTORY"),
+            MenuEntryDefinition.always("/inventory/reports/reorder-alerts", "Kritik Stok Alarmı", "INVENTORY"),
             // bkz. UI/UX yeniden tasarım paketi madde 1 - konsinye bakiyelerinin (Konsinye Sat/Al)
             // parti-bazlı, tüm carileri kapsayan tek bir salt-okunur döküm raporu.
             MenuEntryDefinition.always("/inventory/reports/consignment-stock", "Konsinye Stok Durumu", "INVENTORY"),
             // bkz. PROGRESS madde 139 - "Stok Hareket Logu" sidebar kaydı KALDIRILDI; "Bakiye"
             // kolonu "Stok Hareketleri"ne taşındı, tekil takip ekranı olarak o kaldı.
             // bkz. PROGRESS madde 132 FAZ A ([TC-DEPO-002/003]).
-            MenuEntryDefinition.always("/inventory/reports/expiring-lots", "SKT Yaklasan / Gecen Stok", "INVENTORY"),
-            MenuEntryDefinition.always("/inventory/reports/stock-valuation", "Stok Degerleme Raporu", "INVENTORY"),
+            MenuEntryDefinition.always("/inventory/reports/expiring-lots", "SKT Yaklaşan / Geçen Stok", "INVENTORY"),
+            MenuEntryDefinition.always("/inventory/reports/stock-valuation", "Stok Değerleme Raporu", "INVENTORY"),
             // bkz. PROGRESS madde 134 FAZ C ([TC-DEPO-002 / TC-MIZAN-009]) - lot izlenebilirlik matrisi.
             MenuEntryDefinition.always("/inventory/reports/traceability", "Seri/Lot İzlenebilirlik Matrisi", "INVENTORY"),
             // bkz. GÖREV bölüm 3 - Kategori Iliski Listesi (sinirsiz hiyerarsi) - normal
             // INVENTORY RBAC'ine tabidir (adminManagerOnly DEGIL, bkz. CategoryController).
-            MenuEntryDefinition.always("/inventory/settings/categories", "Kategori Iliski Listesi", "INVENTORY"),
+            MenuEntryDefinition.always("/inventory/settings/categories", "Kategori İlişki Listesi", "INVENTORY"),
             // bkz. PROGRESS madde 123 bölüm 3 - "Ürün Tip Listesi" (dinamik ürün tipi tanımı).
             // Route "/settings/" içerdiğinden categorize() otomatik "Tanımlamalar" alt kategorisine koyar.
             MenuEntryDefinition.always("/inventory/settings/product-types", "Ürün Tip Listesi", "INVENTORY"),
@@ -242,7 +242,7 @@ public class MenuService {
             // bkz. SATIS'taki AYNI yorum - "Finans Kurulumu" menü kaydı KALDIRILDI.
 
             // MUHASEBE (SS9)
-            MenuEntryDefinition.always("/accounting/chart-of-accounts", "Tek Duzen Hesap Plani", "ACCOUNTING"),
+            MenuEntryDefinition.always("/accounting/chart-of-accounts", "Tek Düzen Hesap Planı", "ACCOUNTING"),
             // bkz. GÖREV bölüm 2 (madde 47) - bagimsiz "/form" olusturma sayfasi kaldirildi,
             // yerine Yevmiye Fiş Listesi + "+ Yeni Yevmiye Fişi" Drawer'i geldi (bkz.
             // JournalEntryListPage.tsx). Manuel olusturulanlarin YANI SIRA e-Fatura GİB
@@ -321,7 +321,7 @@ public class MenuService {
             MenuEntryDefinition.always("/accounting/setup/tax-offices", "Vergi Daireleri", "ACCOUNTING"),
             MenuEntryDefinition.always("/accounting/setup/currencies", "Para Birimleri", "ACCOUNTING"),
             MenuEntryDefinition.always("/accounting/setup/vat-rates", "KDV Oranları", "ACCOUNTING"),
-            MenuEntryDefinition.always("/accounting/setup/invoice-scenarios", "Fatura Senaryolari", "ACCOUNTING"),
+            MenuEntryDefinition.always("/accounting/setup/invoice-scenarios", "Fatura Senaryoları", "ACCOUNTING"),
             MenuEntryDefinition.always("/accounting/setup/invoice-types", "Fatura Tipleri", "ACCOUNTING"),
             MenuEntryDefinition.always("/accounting/setup/payment-types", "Ödeme Tipleri", "ACCOUNTING"),
             // bkz. UI/UX Yeniden Tasarım Paketi madde 12 - "Özel Vergi Listesi": ürün formundaki
@@ -369,10 +369,10 @@ public class MenuService {
             // otomatik olarak buraya yerleştirir - Muhasebe > Kurulum ile AYNI mekanizma.
             MenuEntryDefinition.always("/hr/setup/departments", "Departman Listesi", "HR"),
             MenuEntryDefinition.always("/hr/setup/titles", "Unvan Listesi", "HR"),
-            MenuEntryDefinition.always("/hr/setup/employment-types", "Calisma Turu Listesi", "HR"),
-            MenuEntryDefinition.always("/hr/setup/leave-types", "Izin Turu Listesi", "HR"),
-            MenuEntryDefinition.always("/hr/setup/leave-type-rules", "Izin Hak Edis Kurallari", "HR"),
-            MenuEntryDefinition.always("/hr/setup/payroll-parameters", "Yil-Bazli Bordro Parametreleri", "HR"),
+            MenuEntryDefinition.always("/hr/setup/employment-types", "Çalışma Türü Listesi", "HR"),
+            MenuEntryDefinition.always("/hr/setup/leave-types", "İzin Türü Listesi", "HR"),
+            MenuEntryDefinition.always("/hr/setup/leave-type-rules", "İzin Hak Ediş Kuralları", "HR"),
+            MenuEntryDefinition.always("/hr/setup/payroll-parameters", "Yıl Bazlı Bordro Parametreleri", "HR"),
             // bkz. PROGRESS madde 237 FAZ 3 - Genelleştirilmiş Kazanç/Kesinti Kalemi sistemi:
             // yeni bir yardım/ikramiye/kesinti TİPİ artık koda dokunmadan buradan tanımlanır.
             MenuEntryDefinition.always("/hr/setup/payroll-item-definitions", "Bordro Kalem Tanımları", "HR"),
@@ -403,7 +403,7 @@ public class MenuService {
             // bkz. kullanicinin E-Donusum master promptu bolum 2 - "Sistem Modulu Altinda...
             // Entegrasyonlar" - E_INTEGRATION_* system_parameters (V66) icin dedike sayfa.
             MenuEntryDefinition.always("/system/integrations", "Entegrasyonlar", "SYSTEM"),
-            MenuEntryDefinition.always("/settings/preset-wizard", "Sektorel Profil Sihirbazi", "SYSTEM"),
+            MenuEntryDefinition.always("/settings/preset-wizard", "Sektörel Profil Sihirbazı", "SYSTEM"),
             // bkz. GÖREV bölüm 1 (madde 45) - Numaratör Yönetimi; NumeratorController sabit
             // ADMIN/MANAGER tabanı gerektirir (bkz. o sınıfın yorumu) - adminManagerOnly=true
             // burada da CustomerGroupListPage ile AYNI UX-kolaylığı gerekçesiyle kullanılır.

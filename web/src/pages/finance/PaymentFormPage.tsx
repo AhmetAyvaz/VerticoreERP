@@ -250,7 +250,7 @@ export function PaymentFormPage() {
         showNotification({ type: 'success', title: 'Çek/Senet Kaydedildi', message: 'Çek/Senet başarıyla kaydedildi.' })
         navigate(BACK_ROUTE)
       } catch (err: any) {
-        showNotification({ type: 'error', title: 'Çek/Senet Kaydedilemedi', message: err.response?.data?.message ?? 'Cek/Senet kaydedilemedi' })
+        showNotification({ type: 'error', title: 'Çek/Senet Kaydedilemedi', message: err.response?.data?.message ?? 'Çek/Senet kaydedilemedi' })
         setSaving(false)
       }
       return

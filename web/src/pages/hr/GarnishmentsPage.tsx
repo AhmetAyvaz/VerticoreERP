@@ -104,7 +104,7 @@ export function GarnishmentsPage() {
     <div>
       <PageHeader
         breadcrumb={['İnsan Kaynakları', 'İşlemler', 'İcra / Nafaka Dosyaları']}
-        title="İcra / Nafaka Dosyalari"
+        title="İcra / Nafaka Dosyaları"
         badge={{ icon: Gavel, text: 'İİK 83' }}
         actions={
           <IfPageAction action="CREATE">

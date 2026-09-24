@@ -8,7 +8,7 @@ export function CustomerGroupListPage() {
       apiBase="/api/customer-groups"
       breadcrumbModule="Satış Yönetimi"
       title="Müşteri Grup Listesi"
-      itemLabel="Musteri Grubu"
+      itemLabel="Müşteri Grubu"
       icon={Users}
       excelEntityKey="CUSTOMER_GROUPS"
     />

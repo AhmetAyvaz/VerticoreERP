@@ -39,7 +39,7 @@ export function PartyCommunicationChannelManager({
 
   return (
     <div>
-      {value.length === 0 && <div className="dynamic-row-empty">Henuz iletisim bilgisi eklenmedi.</div>}
+      {value.length === 0 && <div className="dynamic-row-empty">Henüz iletişim bilgisi eklenmedi.</div>}
       <div className="dynamic-row-list">
         {value.map((channel, index) => (
           <div key={channel.id ?? `new-${index}`} className="dynamic-row-card">

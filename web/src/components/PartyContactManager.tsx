@@ -1,7 +1,7 @@
 import { Trash2 } from 'lucide-react'
 import type { PartyContact } from '../api/types'
 
-const JOB_TITLE_SUGGESTIONS = ['Finans Sorumlusu', 'Satin Alma', 'Depo Sorumlusu', 'Genel Mudur', 'Muhasebe', 'Lojistik']
+const JOB_TITLE_SUGGESTIONS = ['Finans Sorumlusu', 'Satın Alma', 'Depo Sorumlusu', 'Genel Müdür', 'Muhasebe', 'Lojistik']
 
 /**
  * bkz. GÖREV bölüm 4.A (madde 44) - Müşteri/Tedarikçi Tanımlama'nın yeni
@@ -37,7 +37,7 @@ export function PartyContactManager({ value, onChange }: { value: PartyContact[]
 
   return (
     <div>
-      {value.length === 0 && <div className="dynamic-row-empty">Henuz iletisim kisisi eklenmedi.</div>}
+      {value.length === 0 && <div className="dynamic-row-empty">Henüz iletişim kişisi eklenmedi.</div>}
       <div className="dynamic-row-list">
         {value.map((contact, index) => (
           <div key={contact.id ?? `new-${index}`} className="dynamic-row-card">
@@ -58,7 +58,7 @@ export function PartyContactManager({ value, onChange }: { value: PartyContact[]
                   value={contact.jobTitle ?? ''}
                   onChange={(e) => update(index, { jobTitle: e.target.value })}
                   list={`job-title-suggestions-${index}`}
-                  placeholder="orn. Finans Sorumlusu"
+                  placeholder="örn. Finans Sorumlusu"
                 />
                 <datalist id={`job-title-suggestions-${index}`}>
                   {JOB_TITLE_SUGGESTIONS.map((s) => (
@@ -76,18 +76,18 @@ export function PartyContactManager({ value, onChange }: { value: PartyContact[]
               </label>
               <label>
                 Dahili No
-                <input value={contact.phoneExtension ?? ''} onChange={(e) => update(index, { phoneExtension: e.target.value })} maxLength={10} placeholder="orn. 105" />
+                <input value={contact.phoneExtension ?? ''} onChange={(e) => update(index, { phoneExtension: e.target.value })} maxLength={10} placeholder="örn. 105" />
               </label>
               <label className="field-checkbox form-col-span-2">
                 <input type="checkbox" checked={contact.isPrimary ?? false} onChange={() => setPrimary(index)} />
-                Birincil Iletisim Kisisi Mi?
+                Birincil İletişim Kişisi Mi?
               </label>
             </div>
           </div>
         ))}
       </div>
       <button type="button" className="btn-add-row" onClick={add}>
-        + Yeni Iletisim Kisisi Ekle
+        + Yeni İletişim Kişisi Ekle
       </button>
     </div>
   )

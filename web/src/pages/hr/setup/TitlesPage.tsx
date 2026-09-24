@@ -12,7 +12,7 @@ export function TitlesPage() {
       icon={IdCard}
       showCode
       codeLabel="Unvan Kodu"
-      extraLabel="Yabanci Dil Karsiligi"
+      extraLabel="Yabancı Dil Karşılığı"
       breadcrumbModule="İnsan Kaynakları"
     />
   )

@@ -64,7 +64,7 @@ export function LoginPage() {
         navigate('/')
       }
     } catch {
-      setError(requiresTotp ? 'Doğrulama kodu hatalı' : 'Kullanici adi veya parola hatali')
+      setError(requiresTotp ? 'Doğrulama kodu hatalı' : 'Kullanıcı adı veya parola hatalı')
     } finally {
       setLoading(false)
     }
@@ -124,7 +124,7 @@ export function LoginPage() {
           {!forgotMessage ? (
             <>
               <label>
-                Kullanici adi
+                Kullanıcı adı
                 <input value={forgotUsername} onChange={(e) => setForgotUsername(e.target.value)} autoFocus />
               </label>
               <button type="submit" disabled={forgotSubmitting || !forgotUsername.trim()}>
@@ -156,11 +156,11 @@ export function LoginPage() {
     <div className="login-page">
       <form className="login-form" onSubmit={onSubmit}>
         <h1>VertiCore</h1>
-        <p className="login-subtitle">Parametrik KOBI ERP</p>
+        <p className="login-subtitle">Parametrik KOBİ ERP</p>
         {!requiresTotp ? (
           <>
             <label>
-              Kullanici adi
+              Kullanıcı adı
               <input value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
             </label>
             <label>
@@ -206,7 +206,7 @@ export function LoginPage() {
         )}
         {error && <p className="login-error">{error}</p>}
         <button type="submit" disabled={loading}>
-          {loading ? 'Giris yapiliyor...' : requiresTotp ? 'Doğrula' : 'Giris Yap'}
+          {loading ? 'Giriş yapılıyor...' : requiresTotp ? 'Doğrula' : 'Giriş Yap'}
         </button>
         {requiresTotp && (
           <button

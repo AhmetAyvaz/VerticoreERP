@@ -68,19 +68,19 @@ export function FieldDefinitionForm({
       showNotification({ type: 'success', title: 'Alan Tanımı Kaydedildi', message: `${fieldLabel} başarıyla kaydedildi.` })
       onSaved()
     } catch (err: any) {
-      showNotification({ type: 'error', title: 'Alan Tanımı Kaydedilemedi', message: err.response?.data?.message ?? 'Alan tanimi kaydedilemedi' })
+      showNotification({ type: 'error', title: 'Alan Tanımı Kaydedilemedi', message: err.response?.data?.message ?? 'Alan tanımı kaydedilemedi' })
     }
   }
 
   return (
     <form className="invoice-form-header" onSubmit={onSubmit} style={{ flexDirection: 'column' }}>
       <label>
-        Alan Adi
+        Alan Adı
         <input value={fieldLabel} onChange={(e) => setFieldLabel(e.target.value)} disabled={!!existing} required />
       </label>
       <label>
-        Aciklama
-        <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Bu alanin ne icin kullanildigi" />
+        Açıklama
+        <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Bu alanin ne için kullanıldığı" />
       </label>
       <label>
         Ekran
@@ -114,7 +114,7 @@ export function FieldDefinitionForm({
       </label>
       {fieldType === 'DROPDOWN' && (
         <label>
-          Secenekler (virgulle ayrilmis)
+          Secenekler (virgülle ayrilmis)
           <input
             value={dropdownOptions}
             onChange={(e) => setDropdownOptions(e.target.value)}
@@ -125,11 +125,11 @@ export function FieldDefinitionForm({
       {fieldType === 'NUMBER' && (
         <div className="card-field-grid">
           <label>
-            Min Deger
+            Min Değer
             <input type="number" value={minValue} onChange={(e) => setMinValue(e.target.value)} />
           </label>
           <label>
-            Max Deger
+            Max Değer
             <input type="number" value={maxValue} onChange={(e) => setMaxValue(e.target.value)} />
           </label>
         </div>
@@ -156,7 +156,7 @@ export function FieldDefinitionForm({
         Aktif mi
         {existing?.isLocked && (
           <span style={{ color: '#666', fontSize: '0.85em' }}>
-            (sistem tarafindan kilitlendi, degistirilemez)
+            (sistem tarafından kilitlendi, değiştirilemez)
           </span>
         )}
       </label>

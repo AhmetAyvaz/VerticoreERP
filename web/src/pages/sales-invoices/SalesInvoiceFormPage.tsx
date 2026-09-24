@@ -791,15 +791,15 @@ export function SalesInvoiceFormPage() {
     e.preventDefault()
     if (isReadOnly) return
     if (invoiceProfileActive && invoiceProfileRequired && !invoiceProfile) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Fatura Senaryosu alani zorunludur' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Fatura Senaryosu alanı zorunludur' })
       return
     }
     if (invoiceTypeActive && invoiceTypeRequired && !invoiceType) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Fatura Tipi alani zorunludur' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Fatura Tipi alanı zorunludur' })
       return
     }
     if (invoiceDate < minInvoiceDate) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Fatura Tarihi yasal olarak bugunden en fazla 7 gun geriye secilebilir' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Fatura Tarihi yasal olarak bugünden en fazla 7 gün geriye seçilebilir' })
       return
     }
     // bkz. PROGRESS madde 115 QA bulgusu (FINDING-25) - en az bir ürün satırı + pozitif
@@ -896,7 +896,7 @@ export function SalesInvoiceFormPage() {
       navigate('/sales/invoices')
       return
     } catch (err: any) {
-      showNotification({ type: 'error', title: 'Fatura Oluşturulamadı', message: err.response?.data?.message ?? 'Fatura olusturulamadi' })
+      showNotification({ type: 'error', title: 'Fatura Oluşturulamadı', message: err.response?.data?.message ?? 'Fatura oluşturulamadı' })
     }
   }
 
@@ -1025,7 +1025,7 @@ export function SalesInvoiceFormPage() {
                         dueDateTouchedRef.current = false
                       }}
                       required={customerIdRequired}
-                      placeholder="Musteri ara..."
+                      placeholder="Müşteri ara..."
                     />
                   </label>
                 )}
@@ -1049,7 +1049,7 @@ export function SalesInvoiceFormPage() {
                   <label>
                     Fatura Adresi
                     <select value={billingAddressId} onChange={(e) => setBillingAddressId(e.target.value ? Number(e.target.value) : '')}>
-                      <option value="">Seciniz</option>
+                      <option value="">Seçiniz</option>
                       {billingAddresses.map((a) => (
                         <option key={a.id} value={a.id}>
                           {a.title || a.fullAddress} ({a.city ?? '-'})
@@ -1060,7 +1060,7 @@ export function SalesInvoiceFormPage() {
                 )}
                 {paymentTypeActive && (
                   <label>
-                    Odeme Tipi
+                    Ödeme Tipi
                     <select
                       value={paymentType}
                       onChange={(e) => {
@@ -1069,7 +1069,7 @@ export function SalesInvoiceFormPage() {
                       }}
                     >
                       <option value="CREDIT">Vadeli</option>
-                      <option value="CASH">Pesin</option>
+                      <option value="CASH">Peşin</option>
                     </select>
                   </label>
                 )}
@@ -1134,9 +1134,9 @@ export function SalesInvoiceFormPage() {
                   onChange={(e) => setInvoiceProfile(e.target.value)}
                   required={invoiceProfileRequired}
                   disabled={profileLocked}
-                  title={profileLocked ? 'Musteri e-Fatura mukellefi degil - E-Arsiv Fatura zorunlu' : undefined}
+                  title={profileLocked ? 'Müşteri e-Fatura mukellefi değil - E-Arşiv Fatura zorunlu' : undefined}
                 >
-                  <option value="">Seciniz</option>
+                  <option value="">Seçiniz</option>
                   {withPreservedValue(invoiceProfileItems, invoiceProfile).map((it) => (
                     <option key={masterDataValue(it)} value={masterDataValue(it)}>
                       {it.name}
@@ -1149,7 +1149,7 @@ export function SalesInvoiceFormPage() {
               <label>
                 Fatura Tipi{invoiceTypeRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
                 <select value={invoiceType} onChange={(e) => setInvoiceType(e.target.value)} required={invoiceTypeRequired}>
-                  <option value="">Seciniz</option>
+                  <option value="">Seçiniz</option>
                   {withPreservedValue(invoiceTypeItems, invoiceType).map((it) => (
                     <option key={masterDataValue(it)} value={masterDataValue(it)}>
                       {it.name}
@@ -1245,7 +1245,7 @@ export function SalesInvoiceFormPage() {
                           value={item.productId || ''}
                           onChange={(productId) => onProductChange(index, productId)}
                           required={productIdRequired}
-                          placeholder="Urun ara..."
+                          placeholder="Ürün ara..."
                           tableCell
                           disabled={locked}
                         />

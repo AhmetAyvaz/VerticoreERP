@@ -5,5 +5,5 @@ import { MasterDataSetupPage } from '../../../components/MasterDataSetupPage'
  * eskiden "Sistem Tanimlamalari &gt; Fatura &amp; Satis Tanimlari" sekmesiydi. Tahsilat/Odeme
  * formundaki "Odeme Tipi" dropdown'unu besler. */
 export function PaymentTypesPage() {
-  return <MasterDataSetupPage category="PAYMENT_TYPE" excelEntityKey="MD_PAYMENT_TYPE" title="Odeme Tipleri" itemLabel="Odeme Tipi" icon={CreditCard} showCode codeLabel="Kod" />
+  return <MasterDataSetupPage category="PAYMENT_TYPE" excelEntityKey="MD_PAYMENT_TYPE" title="Ödeme Tipleri" itemLabel="Ödeme Tipi" icon={CreditCard} showCode codeLabel="Kod" />
 }

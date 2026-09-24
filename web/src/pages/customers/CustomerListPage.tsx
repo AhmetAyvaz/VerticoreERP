@@ -80,8 +80,8 @@ export function CustomerListPage() {
     { key: 'taxOffice', header: 'Vergi Dairesi', accessor: (c) => c.taxOffice ?? '-', filterType: 'text', width: '180px' },
     { key: 'taxNumber', header: 'VKN/TCKN', accessor: (c) => c.taxNumber ?? '-', filterType: 'text', width: '130px' },
     { key: 'defaultCity', header: 'Il', accessor: (c) => c.defaultCity ?? '-', filterType: 'text', width: '120px' },
-    { key: 'defaultDistrict', header: 'Ilce', accessor: (c) => c.defaultDistrict ?? '-', filterType: 'text', width: '120px' },
-    { key: 'defaultCountry', header: 'Ulke', accessor: (c) => c.defaultCountry ?? '-', filterType: 'text', width: '110px' },
+    { key: 'defaultDistrict', header: 'İlçe', accessor: (c) => c.defaultDistrict ?? '-', filterType: 'text', width: '120px' },
+    { key: 'defaultCountry', header: 'Ülke', accessor: (c) => c.defaultCountry ?? '-', filterType: 'text', width: '110px' },
     { key: 'email', header: 'E-Posta', accessor: (c) => c.email ?? '-', filterType: 'text', width: '200px' },
     { key: 'phone', header: 'Telefon', accessor: (c) => c.phone ?? '-', filterType: 'text', width: '140px' },
     {
@@ -113,7 +113,7 @@ export function CustomerListPage() {
     { key: 'riskLimit', header: 'Kredi Limiti', accessor: (c) => c.riskLimit ?? 0, filterType: 'numberRange', width: '140px', render: (c) => money(c.riskLimit) },
     {
       key: 'availableLimit',
-      header: 'Kullanilabilir Limit',
+      header: 'Kullanılabilir Limit',
       accessor: (c) => c.availableLimit ?? 0,
       filterType: 'numberRange',
       width: '160px',
@@ -121,15 +121,15 @@ export function CustomerListPage() {
     },
     {
       key: 'paymentTermDays',
-      header: 'Odeme Vadesi',
+      header: 'Ödeme Vadesi',
       width: '130px',
       accessor: (c) => c.paymentTermDays ?? undefined,
       filterType: 'numberRange',
-      render: (c) => (c.paymentTermDays != null ? `${c.paymentTermDays} gun` : '-'),
+      render: (c) => (c.paymentTermDays != null ? `${c.paymentTermDays} gün` : '-'),
     },
-    { key: 'customerGroupName', header: 'Musteri Grubu', accessor: (c) => c.customerGroupName ?? '-', filterType: 'text', width: '150px' },
-    { key: 'salesmanCode', header: 'Satis Temsilcisi', accessor: (c) => c.salesmanCode ?? '-', filterType: 'text', width: '150px' },
-    { key: 'specialCode', header: 'Ozel Kod', accessor: (c) => c.specialCode ?? '-', filterType: 'text', width: '120px' },
+    { key: 'customerGroupName', header: 'Müşteri Grubu', accessor: (c) => c.customerGroupName ?? '-', filterType: 'text', width: '150px' },
+    { key: 'salesmanCode', header: 'Satış Temsilcisi', accessor: (c) => c.salesmanCode ?? '-', filterType: 'text', width: '150px' },
+    { key: 'specialCode', header: 'Özel Kod', accessor: (c) => c.specialCode ?? '-', filterType: 'text', width: '120px' },
     {
       key: 'isActive',
       header: 'Durum',
@@ -141,7 +141,7 @@ export function CustomerListPage() {
     },
     {
       key: 'lastTransactionDate',
-      header: 'Son Islem Tarihi',
+      header: 'Son İşlem Tarihi',
       width: '150px',
       accessor: (c) => (c.lastTransactionDate ? new Date(c.lastTransactionDate).toLocaleDateString('tr-TR') : '-'),
     },
@@ -152,7 +152,7 @@ export function CustomerListPage() {
       <PageHeader
         breadcrumb={['Satış Yönetimi', 'İşlemler', 'Müşteri Listesi']}
         title="Müşteriler"
-        badge={{ icon: Users, text: `Toplam: ${customers.length} Kayit` }}
+        badge={{ icon: Users, text: `Toplam: ${customers.length} Kayıt` }}
         actions={
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
             <ExcelDataOperationsDropdown entityKey="CUSTOMERS" entityLabel="Müşteri" onImported={load} />
@@ -189,7 +189,7 @@ export function CustomerListPage() {
           'specialCode',
           'lastTransactionDate',
         ]}
-        searchPlaceholder="Musteri ara..."
+        searchPlaceholder="Müşteri ara..."
       />
     </div>
   )

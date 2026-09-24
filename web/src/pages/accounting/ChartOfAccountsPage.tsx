@@ -158,7 +158,7 @@ export function ChartOfAccountsPage() {
       setModalOpen(false)
       load()
     } catch (err: any) {
-      showNotification({ type: 'error', title: 'Hesap Oluşturulamadı', message: err.response?.data?.message ?? 'Hesap olusturulamadi' })
+      showNotification({ type: 'error', title: 'Hesap Oluşturulamadı', message: err.response?.data?.message ?? 'Hesap oluşturulamadı' })
     }
   }
 
@@ -229,7 +229,7 @@ export function ChartOfAccountsPage() {
       setWizardResult(res.data)
       setWizardStep('preview')
     } catch (err: any) {
-      setWizardResult({ importedCount: 0, errors: [{ row: 0, message: err.response?.data?.message ?? 'Excel dosyasi okunamadi' }] })
+      setWizardResult({ importedCount: 0, errors: [{ row: 0, message: err.response?.data?.message ?? 'Excel dosyası okunamadı' }] })
       setWizardStep('preview')
     } finally {
       setWizardBusy(false)
@@ -256,7 +256,7 @@ export function ChartOfAccountsPage() {
         showNotification({ type: 'warning', title: 'İçe Aktarım Kısmen Başarısız', message: `${res.data.errors.length} satırda hata var - detaylar aşağıda listelendi.` })
       }
     } catch (err: any) {
-      const message = err.response?.data?.message ?? 'Excel dosyasi ice aktarilamadi'
+      const message = err.response?.data?.message ?? 'Excel dosyası içe aktarılamadı'
       setWizardResult({ importedCount: 0, errors: [{ row: 0, message }] })
       setWizardStep('done')
       showNotification({ type: 'error', title: 'İçe Aktarım Başarısız', message })
@@ -406,7 +406,7 @@ export function ChartOfAccountsPage() {
               <label>
                 Üst Hesap (Ana Hesap) <span style={{ color: 'var(--color-danger)' }}>*</span>
                 <select value={parentCode} onChange={(e) => setParentCode(e.target.value)} required>
-                  <option value="">Seciniz</option>
+                  <option value="">Seçiniz</option>
                   {anaHesapOptions.map((a) => (
                     <option key={a.accountCode} value={a.accountCode}>
                       {a.accountCode} - {a.accountName}
@@ -416,7 +416,7 @@ export function ChartOfAccountsPage() {
               </label>
               <label>
                 Hesap Kodu <span style={{ color: 'var(--color-danger)' }}>*</span>
-                <input value={accountCode} onChange={(e) => setAccountCode(e.target.value)} placeholder="orn. 100.02" required />
+                <input value={accountCode} onChange={(e) => setAccountCode(e.target.value)} placeholder="örn. 100.02" required />
               </label>
               <label className="form-col-span-2">
                 Hesap Adı <span style={{ color: 'var(--color-danger)' }}>*</span>

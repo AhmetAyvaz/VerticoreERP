@@ -1,19 +1,19 @@
 const LABELS: Record<string, string> = {
   DRAFT: 'Taslak',
   APPROVED: 'Onaylandi',
-  CANCELLED: 'Iptal Edildi',
+  CANCELLED: 'İptal Edildi',
   OPEN: 'Acik',
   INVOICED: 'Faturalandi',
   PENDING: 'Beklemede',
   RECONCILED: 'Mutabik',
   DISCREPANCY_FLAGGED: 'Fark Tespit Edildi',
-  DISCREPANCY_CORRECTED: 'Fark Duzeltildi',
+  DISCREPANCY_CORRECTED: 'Fark Düzeltildi',
   PORTFOYDE: 'Portfoyde',
   TAHSILDE: 'Tahsilde',
   TAHSIL_EDILDI: 'Tahsil Edildi',
   CIRO_EDILDI: 'Ciro Edildi',
-  KARSILIKSIZ: 'Karsiliksiz',
-  IADE_EDILDI: 'Iade Edildi',
+  KARSILIKSIZ: 'Karşılıksız',
+  IADE_EDILDI: 'İade Edildi',
 }
 
 // bkz. index.css - her key icin ozel bir .status-xxx renk kurali var;

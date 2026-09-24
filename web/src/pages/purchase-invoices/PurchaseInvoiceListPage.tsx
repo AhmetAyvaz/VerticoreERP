@@ -178,7 +178,7 @@ export function PurchaseInvoiceListPage() {
   const onApprove = (invoice: PurchaseInvoice) =>
     withError(async () => {
       await apiClient.post(`/api/purchases/invoices/${invoice.id}/approve`)
-    }, 'Fatura onaylanamadi', `${invoice.invoiceNumber} numaralı fatura onaylandı.`)
+    }, 'Fatura onaylanamadı', `${invoice.invoiceNumber} numaralı fatura onaylandı.`)
 
   const onRejectApproval = (invoice: PurchaseInvoice) => {
     const reason = window.prompt(`${invoice.invoiceNumber} numaralı fatura reddediliyor. Gerekçe giriniz:`)
@@ -231,7 +231,7 @@ export function PurchaseInvoiceListPage() {
   }
 
   const onCancel = (invoice: PurchaseInvoice) => {
-    if (!window.confirm(`${invoice.invoiceNumber} numarali fatura iptal edilsin mi? Stok ve cari bakiye otomatik ters kayitla duzeltilecek.`)) return
+    if (!window.confirm(`${invoice.invoiceNumber} numaralı fatura iptal edilsin mi? Stok ve cari bakiye otomatik ters kayıtla düzeltilecek.`)) return
     withError(async () => {
       await apiClient.post(`/api/purchases/invoices/${invoice.id}/cancel`)
     }, 'Fatura iptal edilemedi', `${invoice.invoiceNumber} numaralı fatura iptal edildi.`)
@@ -247,7 +247,7 @@ export function PurchaseInvoiceListPage() {
   const onMailSend = () => window.alert('E-posta gönderimi bu sürümde simüle edilmemiştir (gerçek e-posta entegrasyonu Faz 2 kapsamındadır).')
 
   const onDelete = (invoice: PurchaseInvoice) => {
-    if (!window.confirm(`${invoice.invoiceNumber} numarali taslak fatura silinsin mi?`)) return
+    if (!window.confirm(`${invoice.invoiceNumber} numaralı taslak fatura silinsin mi?`)) return
     withError(async () => {
       await apiClient.delete(`/api/purchases/invoices/${invoice.id}`)
     }, 'Fatura silinemedi', `${invoice.invoiceNumber} numaralı fatura silindi.`)
@@ -442,7 +442,7 @@ export function PurchaseInvoiceListPage() {
         actions={
           <IfPageAction action="CREATE">
             <button type="button" className="btn btn-primary" onClick={() => navigate('/purchases/invoices/form')}>
-              + Fatura Olustur
+              + Fatura Oluştur
             </button>
           </IfPageAction>
         }
@@ -615,7 +615,7 @@ export function PurchaseInvoiceListPage() {
         <RelatedDocumentsDrawer type={chainDrawer.type} id={chainDrawer.id} onClose={() => setChainDrawer(null)} />
       )}
       {detail && (
-        <Modal title={`Fatura Detayi - ${detail.invoiceNumber}`} onClose={() => setDetail(null)} wide>
+        <Modal title={`Fatura Detayı - ${detail.invoiceNumber}`} onClose={() => setDetail(null)} wide>
           <div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.5rem' }}>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => onPrint(detail)}>
@@ -732,7 +732,7 @@ export function PurchaseInvoiceListPage() {
             </div>
             {detail.notes && (
               <div style={{ marginTop: '0.75rem' }}>
-                <strong>Not / Aciklama:</strong> {detail.notes}
+                <strong>Not / Açıklama:</strong> {detail.notes}
               </div>
             )}
           </div>

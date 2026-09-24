@@ -163,7 +163,7 @@ export function PaymentListPage() {
       setCollectingCheck(null)
       load()
     } catch (err: any) {
-      showNotification({ type: 'error', title: 'Tahsilat İşlenemedi', message: err.response?.data?.message ?? 'Tahsilat islenemedi' })
+      showNotification({ type: 'error', title: 'Tahsilat İşlenemedi', message: err.response?.data?.message ?? 'Tahsilat işlenemedi' })
     }
   }
 
@@ -373,7 +373,7 @@ export function PaymentListPage() {
         // bkz. AUDIT_REPORT.md v5 bulgu 3.2 - VERILEN yönünde (kendi verdiğimiz çek/senedin
         // bankaca tahsil edilmesi) para hesaptan ÇIKAR, ALINAN'da GİRER - metin yöne göre değişir.
         <Modal
-          title={`${collectingCheck.paymentType === 'ODEME' ? 'Odeme' : 'Tahsilat'} Bankasi Sec - #${Math.abs(collectingCheck.id ?? 0)}`}
+          title={`${collectingCheck.paymentType === 'ODEME' ? 'Odeme' : 'Tahsilat'} Bankası Seç - #${Math.abs(collectingCheck.id ?? 0)}`}
           onClose={() => setCollectingCheck(null)}
         >
           <p className="form-hint">
@@ -381,7 +381,7 @@ export function PaymentListPage() {
             hesabi secildiginde otomatik olarak {collectingCheck.paymentType === 'ODEME' ? 'odenecek' : 'tahsil edilecek'} ve ilgili yevmiye fisi kesilecektir.
           </p>
           <label>
-            {collectingCheck.paymentType === 'ODEME' ? 'Odeme Bankasi' : 'Tahsilat Bankasi'}
+            {collectingCheck.paymentType === 'ODEME' ? 'Ödeme Bankası' : 'Tahsilat Bankası'}
             <LookupField
               options={checkAccounts}
               getId={(a) => a.id!}
@@ -396,10 +396,10 @@ export function PaymentListPage() {
           </label>
           <div className="card-actions" style={{ marginTop: '1rem' }}>
             <button type="button" className="btn btn-primary" disabled={!collectionAccountId} onClick={confirmCollection}>
-              Tahsilati Onayla
+              Tahsilatı Onayla
             </button>
             <button type="button" className="btn btn-secondary" onClick={() => setCollectingCheck(null)}>
-              Vazgec
+              Vazgeç
             </button>
           </div>
         </Modal>

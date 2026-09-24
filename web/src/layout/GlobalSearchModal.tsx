@@ -52,7 +52,7 @@ export function GlobalSearchModal({ onClose }: { onClose: () => void }) {
     const out: SearchResult[] = []
     for (const c of customers) {
       if (c.companyName?.toLowerCase().includes(q) || c.customerCode?.toLowerCase().includes(q)) {
-        out.push({ key: `c-${c.id}`, category: 'Musteriler', icon: Users, label: c.companyName, sublabel: c.customerCode, route: '/sales/customers' })
+        out.push({ key: `c-${c.id}`, category: 'Müşteriler', icon: Users, label: c.companyName, sublabel: c.customerCode, route: '/sales/customers' })
       }
     }
     for (const s of suppliers) {
@@ -93,7 +93,7 @@ export function GlobalSearchModal({ onClose }: { onClose: () => void }) {
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Musteri, tedarikci, urun veya fatura ara..."
+            placeholder="Müşteri, tedarikçi, ürün veya fatura ara..."
             className="global-search-input"
           />
           <button type="button" className="global-search-close" onClick={onClose} aria-label="Kapat">
@@ -101,8 +101,8 @@ export function GlobalSearchModal({ onClose }: { onClose: () => void }) {
           </button>
         </div>
         <div className="global-search-results">
-          {query.trim() === '' && <div className="global-search-hint">Aramaya baslamak icin yazin. Kapatmak icin Esc.</div>}
-          {query.trim() !== '' && results.length === 0 && <div className="global-search-hint">Sonuc bulunamadi.</div>}
+          {query.trim() === '' && <div className="global-search-hint">Aramaya başlamak için yazın. Kapatmak için Esc.</div>}
+          {query.trim() !== '' && results.length === 0 && <div className="global-search-hint">Sonuç bulunamadı.</div>}
           {Object.entries(grouped).map(([category, items]) => (
             <div key={category} className="global-search-group">
               <div className="global-search-group-title">{category}</div>

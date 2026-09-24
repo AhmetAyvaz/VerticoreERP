@@ -8,7 +8,7 @@ export function SupplierGroupListPage() {
       apiBase="/api/supplier-groups"
       breadcrumbModule="Satın Alma Yönetimi"
       title="Tedarikçi Grup Listesi"
-      itemLabel="Tedarikci Grubu"
+      itemLabel="Tedarikçi Grubu"
       icon={Building2}
       excelEntityKey="SUPPLIER_GROUPS"
     />

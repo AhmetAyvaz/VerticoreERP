@@ -76,7 +76,7 @@ export function ProductListPage() {
     },
     {
       key: 'productName',
-      header: 'Urun Adi',
+      header: 'Ürün Adı',
       accessor: (p) => p.productName,
       filterType: 'text',
       // bkz. UI/UX yeniden tasarım paketi madde 1 - konsinye takipli ürünlerde küçük bir rozet;
@@ -131,14 +131,14 @@ export function ProductListPage() {
     { key: 'barcode', header: 'Barkod', accessor: (p) => p.primaryBarcode ?? '-', filterType: 'text' },
     { key: 'categoryPathLabel', header: 'Kategori', accessor: (p) => p.categoryPathLabel ?? '-', filterType: 'text' },
     { key: 'unit', header: 'Birim', accessor: (p) => p.unitSymbol ?? p.unit ?? '', filterType: 'text' },
-    { key: 'salesPrice', header: 'Satis Fiyati', accessor: (p) => p.salesPrice ?? 0, filterType: 'numberRange' },
+    { key: 'salesPrice', header: 'Satış Fiyatı', accessor: (p) => p.salesPrice ?? 0, filterType: 'numberRange' },
     // bkz. PROGRESS madde 116 bölüm 33 - "Mevcut Stok" dört göstergeye ayrıştırıldı.
     // bkz. PROGRESS madde 125 bölüm 1 - Hizmet ürünlerde sayı yerine "Hizmet (Stoksuz)" badge.
     { key: 'currentStock', header: 'Fiili Stok', accessor: (p) => p.currentStock ?? 0, filterType: 'numberRange', width: '130px', render: (p) => stockCell(p, p.currentStock ?? 0) },
-    { key: 'qtyReserved', header: 'Taahhut Edilen', accessor: (p) => p.qtyReserved ?? 0, filterType: 'numberRange', width: '130px', render: (p) => stockCell(p, p.qtyReserved ?? 0) },
+    { key: 'qtyReserved', header: 'Taahhüt Edilen', accessor: (p) => p.qtyReserved ?? 0, filterType: 'numberRange', width: '130px', render: (p) => stockCell(p, p.qtyReserved ?? 0) },
     {
       key: 'availableStock',
-      header: 'Kullanilabilir Stok',
+      header: 'Kullanılabilir Stok',
       accessor: (p) => (p.currentStock ?? 0) - (p.qtyReserved ?? 0),
       filterType: 'numberRange',
       width: '150px',
@@ -160,8 +160,8 @@ export function ProductListPage() {
     <div>
       <PageHeader
         breadcrumb={['Stok Yönetimi', 'İşlemler', 'Stok/Ürün Listesi']}
-        title="Urunler"
-        badge={{ icon: Package, text: `${products.filter((p) => p.isActive !== false).length} Aktif Urun` }}
+        title="Ürünler"
+        badge={{ icon: Package, text: `${products.filter((p) => p.isActive !== false).length} Aktif Ürün` }}
         actions={
           // bkz. PROGRESS madde 137/138 - "Fiş İşlemleri ▾" droplist tamamen kaldırıldı; tek
           // "Yeni Fiş Ekle" butonu Merkezi Stok Fişleri Konsolunun tam-sayfa formuna gider.
@@ -189,7 +189,7 @@ export function ProductListPage() {
         onDelete={onDelete}
         deletePermission="INVENTORY.PRODUCTS.DELETE"
         selectable
-        searchPlaceholder="Urun ara..."
+        searchPlaceholder="Ürün ara..."
         storageKey="table_product_v1"
       />
     </div>

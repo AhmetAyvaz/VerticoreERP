@@ -137,6 +137,6 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
 export function useNotification() {
   const ctx = useContext(NotificationContext)
-  if (!ctx) throw new Error('useNotification, NotificationProvider disinda cagrildi')
+  if (!ctx) throw new Error('useNotification, NotificationProvider dışında çağrıldı')
   return ctx
 }

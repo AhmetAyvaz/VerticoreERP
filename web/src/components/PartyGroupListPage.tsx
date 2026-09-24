@@ -71,7 +71,7 @@ export function PartyGroupListPage({
 
   const columns: ColumnDef<PartyGroup>[] = [
     { key: 'groupNo', header: 'Grup No', accessor: (g) => g.groupNo ?? '', filterType: 'text' },
-    { key: 'name', header: 'Grup Adi', accessor: (g) => g.name, filterType: 'text' },
+    { key: 'name', header: 'Grup Adı', accessor: (g) => g.name, filterType: 'text' },
     {
       key: 'isMainGroup',
       header: 'Tip',
@@ -84,7 +84,7 @@ export function PartyGroupListPage({
         </span>
       ),
     },
-    { key: 'parentName', header: 'Ust Grup', accessor: (g) => g.parentName ?? '-', filterType: 'text' },
+    { key: 'parentName', header: 'Üst Grup', accessor: (g) => g.parentName ?? '-', filterType: 'text' },
   ]
 
   return (
@@ -114,7 +114,7 @@ export function PartyGroupListPage({
         storageKey={`table_${apiBase.replace(/\W+/g, '_')}_v1`}
       />
       {modalOpen && (
-        <Modal title={editing ? `${itemLabel} Duzenle` : `Yeni ${itemLabel}`} onClose={() => setModalOpen(false)}>
+        <Modal title={editing ? `${itemLabel} Düzenle` : `Yeni ${itemLabel}`} onClose={() => setModalOpen(false)}>
           <PartyGroupForm apiBase={apiBase} group={editing} allGroups={groups} onSaved={onSaved} />
         </Modal>
       )}
@@ -146,11 +146,11 @@ function PartyGroupForm({
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!name.trim()) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Grup Adi zorunludur' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Grup Adı zorunludur' })
       return
     }
     if (!isMainGroup && !parentId) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Alt Grup icin Ana Grup Secimi zorunludur' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Alt Grup için Ana Grup Seçimi zorunludur' })
       return
     }
     setSaving(true)
@@ -182,7 +182,7 @@ function PartyGroupForm({
           <input value={group?.groupNo ?? 'Kaydedilince otomatik verilir'} disabled readOnly />
         </label>
         <label className="form-col-span-2">
-          Grup Adi <span style={{ color: 'var(--color-danger)' }}>*</span>
+          Grup Adı <span style={{ color: 'var(--color-danger)' }}>*</span>
           <input value={name} onChange={(e) => setName(e.target.value)} required />
         </label>
         <label className="field-checkbox form-col-span-2">
@@ -198,9 +198,9 @@ function PartyGroupForm({
         </label>
         {!isMainGroup && (
           <label className="form-col-span-2">
-            Ana Grup Secimi <span style={{ color: 'var(--color-danger)' }}>*</span>
+            Ana Grup Seçimi <span style={{ color: 'var(--color-danger)' }}>*</span>
             <select value={parentId} onChange={(e) => setParentId(e.target.value)} required>
-              <option value="">Seciniz</option>
+              <option value="">Seçiniz</option>
               {mainGroupOptions.map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.name}

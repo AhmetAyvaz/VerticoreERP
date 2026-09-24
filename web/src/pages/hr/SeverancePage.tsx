@@ -53,7 +53,7 @@ export function SeverancePage() {
       load()
     } catch (err) {
       const e = err as { response?: { data?: { message?: string } } }
-      showNotification({ type: 'error', title: 'Hesaplanamadi', message: e.response?.data?.message ?? 'Tazminat hesaplanamadi' })
+      showNotification({ type: 'error', title: 'Hesaplanamadı', message: e.response?.data?.message ?? 'Tazminat hesaplanamadi' })
     } finally {
       setBusy(false)
     }
@@ -61,15 +61,15 @@ export function SeverancePage() {
 
   const postToFinance = async (id?: number) => {
     if (!id) return
-    if (!window.confirm('Bu tazminat hesabi Finansa (yevmiye) aktarilsin mi? Bu islem GERI ALINAMAZ.')) return
+    if (!window.confirm('Bu tazminat hesabı Finansa (yevmiye) aktarılsın mi? Bu işlem GERI ALINAMAZ.')) return
     try {
       const res = await apiClient.post<SeveranceCalc>(`/api/hr/severance/${id}/post`)
       if (result?.id === id) setResult(res.data)
       load()
-      showNotification({ type: 'success', title: 'Finansa Aktarildi', message: `Yevmiye fisi #${res.data.postedJournalEntryId} olusturuldu.` })
+      showNotification({ type: 'success', title: 'Finansa Aktarıldı', message: `Yevmiye fişi #${res.data.postedJournalEntryId} oluşturuldu.` })
     } catch (err) {
       const e = err as { response?: { data?: { message?: string } } }
-      showNotification({ type: 'error', title: 'Aktarilamadi', message: e.response?.data?.message ?? 'Finansa aktarilamadi' })
+      showNotification({ type: 'error', title: 'Aktarılamadı', message: e.response?.data?.message ?? 'Finansa aktarılamadı' })
     }
   }
 
@@ -88,7 +88,7 @@ export function SeverancePage() {
     <div>
       <PageHeader
         breadcrumb={['İnsan Kaynakları', 'İşlemler', 'Kıdem & İhbar Tazminatı Hesaplama']}
-        title="Kidem & Ihbar Tazminati Hesaplama"
+        title="Kıdem & İhbar Tazminatı Hesaplama"
         badge={{ icon: Landmark, text: 'Tazminat' }}
       />
 
@@ -97,28 +97,28 @@ export function SeverancePage() {
           <label>
             Personel *
             <select value={employeeId} onChange={(e) => setEmployeeId(e.target.value ? Number(e.target.value) : '')}>
-              <option value="">Secin</option>
+              <option value="">Seçin</option>
               {employees.map((e) => (
                 <option key={e.id} value={e.id}>
-                  {e.fullName} {e.status === 'TERMINATED' ? '(Cikis yapmis)' : ''}
+                  {e.fullName} {e.status === 'TERMINATED' ? '(Çıkış yapmis)' : ''}
                 </option>
               ))}
             </select>
           </label>
           <label>
-            Cikis Tarihi *
+            Çıkış Tarihi *
             <DateField value={exitDate} onChange={(e) => setExitDate(e.target.value)} />
           </label>
           <label>
-            Cikis Nedeni
+            Çıkış Nedeni
             <select value={exitReason} onChange={(e) => setExitReason(e.target.value)}>
-              <option value="ISVEREN_FESHI">Isveren Feshi (bildirimsiz)</option>
+              <option value="ISVEREN_FESHI">İşveren Feshi (bildirimsiz)</option>
               <option value="EMEKLILIK">Emeklilik</option>
               <option value="ASKERLIK">Askerlik</option>
-              <option value="EVLILIK">Evlilik (kadin, 1 yil icinde)</option>
+              <option value="EVLILIK">Evlilik (kadın, 1 yıl içinde)</option>
               <option value="VEFAT">Vefat</option>
-              <option value="ISCI_HAKLI_FESIH">Isci Hakli Fesih</option>
-              <option value="ISTIFA">Istifa (kidem YOK)</option>
+              <option value="ISCI_HAKLI_FESIH">İşçi Hakli Fesih</option>
+              <option value="ISTIFA">İstifa (kidem YOK)</option>
             </select>
           </label>
           <label>
@@ -132,19 +132,19 @@ export function SeverancePage() {
             />
           </label>
           <label>
-            <input type="checkbox" checked={includeSeverance} onChange={(e) => setIncludeSeverance(e.target.checked)} /> Kidem Tazminati Dahil
+            <input type="checkbox" checked={includeSeverance} onChange={(e) => setIncludeSeverance(e.target.checked)} /> Kıdem Tazminatı Dahil
           </label>
           <label>
-            <input type="checkbox" checked={includeNotice} onChange={(e) => setIncludeNotice(e.target.checked)} /> Ihbar Tazminati Dahil
+            <input type="checkbox" checked={includeNotice} onChange={(e) => setIncludeNotice(e.target.checked)} /> İhbar Tazminatı Dahil
           </label>
           <label>
-            Kullanilmayan Yillik Izin (gun)
+            Kullanılmayan Yıllık İzin (gün)
             <input type="number" min={0} value={unusedLeaveDays} onChange={(e) => setUnusedLeaveDays(Number(e.target.value))} />
           </label>
         </div>
         <div style={{ marginTop: 'var(--space-3)' }}>
           <button type="button" className="btn btn-primary" onClick={calculate} disabled={busy || !employeeId}>
-            <Calculator size={14} /> {busy ? 'Hesaplaniyor…' : 'Hesapla'}
+            <Calculator size={14} /> {busy ? 'Hesaplanıyor…' : 'Hesapla'}
           </button>
         </div>
 
@@ -152,7 +152,7 @@ export function SeverancePage() {
           <div style={{ marginTop: 'var(--space-4)' }}>
             <h4>
               Hesap Sonucu - Hizmet Suresi: {result.serviceYears} yil {result.serviceMonths} ay {result.serviceDays} gun
-              {result.severanceCeiling ? ` · Kidem Tavani: ${formatMoney(result.severanceCeiling)} TL` : ''}
+              {result.severanceCeiling ? ` · Kıdem Tavanı: ${formatMoney(result.severanceCeiling)} TL` : ''}
             </h4>
             <p className="form-hint" style={{ marginTop: 0 }}>
               Tazminat tabanı (giydirilmiş brüt): <strong>{formatMoney(result.grossWageBase ?? 0)} TL</strong>
@@ -171,21 +171,21 @@ export function SeverancePage() {
                 <thead>
                   <tr>
                     <th>Kalem</th>
-                    <th style={{ textAlign: 'right' }}>Brut</th>
+                    <th style={{ textAlign: 'right' }}>Brüt</th>
                     <th style={{ textAlign: 'right' }}>Kesinti (SGK+Gelir+Damga)</th>
                     <th style={{ textAlign: 'right' }}>Net</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {row('Kidem Tazminati (yalnizca damga vergisi)', result.severanceGross, result.severanceStampTax, result.severanceNet)}
+                  {row('Kıdem Tazminatı (yalnızca damga vergisi)', result.severanceGross, result.severanceStampTax, result.severanceNet)}
                   {row(
-                    `Ihbar Tazminati (${result.noticeWeeks ?? 0} hafta)`,
+                    `İhbar Tazminatı (${result.noticeWeeks ?? 0} hafta)`,
                     result.noticeGross,
                     (result.noticeIncomeTax ?? 0) + (result.noticeStampTax ?? 0),
                     result.noticeNet,
                   )}
                   {row(
-                    `Kullanilmayan Yillik Izin (${result.unusedLeaveDays ?? 0} gun)`,
+                    `Kullanılmayan Yıllık İzin (${result.unusedLeaveDays ?? 0} gün)`,
                     result.unusedLeaveGross,
                     (result.unusedLeaveGross ?? 0) - (result.unusedLeaveNet ?? 0),
                     result.unusedLeaveNet,
@@ -225,20 +225,20 @@ export function SeverancePage() {
           </div>
         )}
 
-        <h4 style={{ marginTop: 'var(--space-5)' }}>Gecmis Hesaplamalar</h4>
+        <h4 style={{ marginTop: 'var(--space-5)' }}>Geçmiş Hesaplamalar</h4>
         <div className="report-table-scroll">
           <table className="items-table">
             <thead>
               <tr>
                 <th>Personel</th>
                 <th>Hesap Tarihi</th>
-                <th>Cikis Tarihi</th>
-                <th style={{ textAlign: 'right' }}>Kidem Net</th>
-                <th style={{ textAlign: 'right' }}>Ihbar Net</th>
+                <th>Çıkış Tarihi</th>
+                <th style={{ textAlign: 'right' }}>Kıdem Net</th>
+                <th style={{ textAlign: 'right' }}>İhbar Net</th>
                 <th style={{ textAlign: 'right' }}>Toplam Net</th>
                 <th style={{ textAlign: 'center' }}>Durum</th>
                 <th className="no-print" style={{ textAlign: 'center' }}>
-                  Islem
+                  İşlem
                 </th>
               </tr>
             </thead>
@@ -246,7 +246,7 @@ export function SeverancePage() {
               {history.length === 0 && (
                 <tr>
                   <td colSpan={8} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
-                    Henuz hesaplama yapilmadi.
+                    Henüz hesaplama yapılmadı.
                   </td>
                 </tr>
               )}

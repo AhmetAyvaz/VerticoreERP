@@ -58,41 +58,41 @@ export function FxRevaluationPage() {
       .then((r) => setPreview(r.data))
       .catch((err) => {
         const e = err as { response?: { data?: { message?: string } } }
-        showNotification({ type: 'error', title: 'Onizleme Basarisiz', message: e.response?.data?.message ?? 'Kur onizlemesi alinamadi' })
+        showNotification({ type: 'error', title: 'Önizleme Başarısız', message: e.response?.data?.message ?? 'Kur önizlemesi alınamadı' })
       })
       .finally(() => setBusy(false))
   }
 
   const createAndPost = async () => {
-    if (!window.confirm(`${valuationDate} degerleme fisi olusturulup finansa aktarilsin mi?`)) return
+    if (!window.confirm(`${valuationDate} degerleme fişi oluşturulup finansa aktarılsın mi?`)) return
     setBusy(true)
     try {
       const created = await apiClient.post<FxRun>('/api/accounting/fx-revaluation/runs', { valuationDate })
       const posted = await apiClient.post<FxRun>(`/api/accounting/fx-revaluation/runs/${created.data.id}/post`)
       showNotification({
         type: 'success',
-        title: 'Degerleme Fisi Olusturuldu',
+        title: 'Değerleme Fişi Oluşturuldu',
         message: `Kambiyo Kari ${formatMoney(posted.data.totalGain)} / Zarar ${formatMoney(posted.data.totalLoss)} TL`,
       })
       setPreview(null)
       loadRuns()
     } catch (err) {
       const e = err as { response?: { data?: { message?: string } } }
-      showNotification({ type: 'error', title: 'Aktarilamadi', message: e.response?.data?.message ?? 'Degerleme fisi olusturulamadi' })
+      showNotification({ type: 'error', title: 'Aktarılamadı', message: e.response?.data?.message ?? 'Değerleme fişi oluşturulamadı' })
     } finally {
       setBusy(false)
     }
   }
 
   const reverse = async (runId: number) => {
-    if (!window.confirm('Bu degerleme kosusu ters kayitla geri alinsin mi?')) return
+    if (!window.confirm('Bu degerleme koşusu ters kayıtla geri alınsın mi?')) return
     try {
       await apiClient.post(`/api/accounting/fx-revaluation/runs/${runId}/reverse`)
-      showNotification({ type: 'success', title: 'Geri Alindi', message: 'Ters degerleme fisi olusturuldu.' })
+      showNotification({ type: 'success', title: 'Geri Alındı', message: 'Ters degerleme fişi oluşturuldu.' })
       loadRuns()
     } catch (err) {
       const e = err as { response?: { data?: { message?: string } } }
-      showNotification({ type: 'error', title: 'Geri Alinamadi', message: e.response?.data?.message ?? 'Geri alinamadi' })
+      showNotification({ type: 'error', title: 'Geri Alınamadı', message: e.response?.data?.message ?? 'Geri alınamadı' })
     }
   }
 
@@ -105,22 +105,22 @@ export function FxRevaluationPage() {
     <div>
       <PageHeader
         breadcrumb={['Genel Muhasebe', 'İşlemler', 'Dönem Sonu Kur Değerleme']}
-        title="Donem Sonu Kur Degerleme (VUK 280)"
+        title="Dönem Sonu Kur Değerleme (VUK 280)"
         badge={{ icon: Coins, text: 'Kambiyo 646 / 656' }}
       />
 
       <div className="card">
         <div className="report-toolbar">
           <label>
-            Degerleme Tarihi
+            Değerleme Tarihi
             <DateField value={valuationDate} onChange={(e) => setValuationDate(e.target.value)} />
           </label>
           <button type="button" className="btn btn-primary" onClick={runPreview} disabled={busy}>
-            {busy ? 'Hesaplaniyor…' : 'Acik Dovizli Bakiyeleri Getir'}
+            {busy ? 'Hesaplanıyor…' : 'Açık Dövizli Bakiyeleri Getir'}
           </button>
           {preview && preview.lines.length > 0 && (
             <button type="button" className="btn btn-primary" onClick={createAndPost} disabled={busy}>
-              <Zap size={14} /> Degerleme Fisi Olustur
+              <Zap size={14} /> Değerleme Fişi Oluştur
             </button>
           )}
         </div>
@@ -133,7 +133,7 @@ export function FxRevaluationPage() {
                 <div className="kpi-card-value">{formatMoney(totals.gain)} TL</div>
               </div>
               <div className="kpi-card kpi-card-warning">
-                <div className="kpi-card-label">Kambiyo Zarari (656)</div>
+                <div className="kpi-card-label">Kambiyo Zararı (656)</div>
                 <div className="kpi-card-value">{formatMoney(totals.loss)} TL</div>
               </div>
               <div className="kpi-card">
@@ -149,12 +149,12 @@ export function FxRevaluationPage() {
                     <th>Kapsam</th>
                     <th>Belge</th>
                     <th>Hesap</th>
-                    <th>Doviz</th>
-                    <th style={{ textAlign: 'right' }}>Doviz Tutari</th>
+                    <th>Döviz</th>
+                    <th style={{ textAlign: 'right' }}>Döviz Tutarı</th>
                     <th style={{ textAlign: 'right' }}>Defter Kuru</th>
-                    <th style={{ textAlign: 'right' }}>Degerleme Kuru</th>
+                    <th style={{ textAlign: 'right' }}>Değerleme Kuru</th>
                     <th style={{ textAlign: 'right' }}>Defter TL</th>
-                    <th style={{ textAlign: 'right' }}>Degerleme TL</th>
+                    <th style={{ textAlign: 'right' }}>Değerleme TL</th>
                     <th style={{ textAlign: 'right' }}>Fark</th>
                   </tr>
                 </thead>
@@ -162,7 +162,7 @@ export function FxRevaluationPage() {
                   {preview.lines.length === 0 && (
                     <tr>
                       <td colSpan={10} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
-                        Bu tarihte degerlenecek acik dovizli bakiye yok.
+                        Bu tarihte degerlenecek açık dövizli bakiye yok.
                       </td>
                     </tr>
                   )}
@@ -172,7 +172,7 @@ export function FxRevaluationPage() {
                         {l.scope === 'AR'
                           ? 'Alacak (120)'
                           : l.scope === 'AP'
-                            ? 'Borc (320)'
+                            ? 'Borç (320)'
                             : l.scope === 'CASH_BANK'
                               ? 'Kasa/Banka'
                               : l.scope === 'CHECK_NOTE'
@@ -198,17 +198,17 @@ export function FxRevaluationPage() {
           </>
         )}
 
-        <h4 style={{ marginTop: 'var(--space-5)' }}>Gecmis Degerleme Kosulari</h4>
+        <h4 style={{ marginTop: 'var(--space-5)' }}>Geçmiş Değerleme Koşuları</h4>
         <div className="report-table-scroll">
           <table className="items-table">
             <thead>
               <tr>
                 <th>Tarih</th>
                 <th style={{ textAlign: 'right' }}>Kambiyo Kari</th>
-                <th style={{ textAlign: 'right' }}>Kambiyo Zarari</th>
+                <th style={{ textAlign: 'right' }}>Kambiyo Zararı</th>
                 <th style={{ textAlign: 'center' }}>Durum</th>
                 <th className="no-print" style={{ textAlign: 'center' }}>
-                  Islem
+                  İşlem
                 </th>
               </tr>
             </thead>
@@ -216,7 +216,7 @@ export function FxRevaluationPage() {
               {runs.length === 0 && (
                 <tr>
                   <td colSpan={5} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
-                    Henuz degerleme yapilmadi.
+                    Henüz degerleme yapılmadı.
                   </td>
                 </tr>
               )}

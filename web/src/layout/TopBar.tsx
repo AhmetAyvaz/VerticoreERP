@@ -9,29 +9,29 @@ import { useNotification, type NotificationType } from './NotificationContext'
 import { ProfileModal } from './ProfileModal'
 
 const TITLE_OVERRIDES: Record<string, string> = {
-  '/sales/customers/form': 'Yeni Musteri',
-  '/inventory/products/form': 'Yeni Urun',
-  '/purchases/suppliers/form': 'Yeni Tedarikci',
+  '/sales/customers/form': 'Yeni Müşteri',
+  '/inventory/products/form': 'Yeni Ürün',
+  '/purchases/suppliers/form': 'Yeni Tedarikçi',
   '/sales/invoices/form': 'Fatura Formu',
-  '/purchases/invoices/form': 'Satin Alma Fatura Formu',
-  '/sales/delivery-notes/form': 'Irsaliye Olusturma (Satis)',
-  '/purchases/delivery-notes/form': 'Irsaliye Olusturma (Satin Alma)',
-  '/sales/returns/form': 'Iade Olusturma (Satis)',
-  '/purchases/returns/form': 'Iade Olusturma (Satin Alma)',
-  '/finance/accounts/form': 'Kasa/Banka Kart Tanimlama',
-  '/finance/transactions/form': 'Tahsilat/Odeme Girisi',
-  '/sales/customers/new': 'Yeni Musteri',
-  '/purchases/suppliers/new': 'Yeni Tedarikci',
-  '/inventory/products/new': 'Yeni Urun',
+  '/purchases/invoices/form': 'Satın Alma Fatura Formu',
+  '/sales/delivery-notes/form': 'İrsaliye Oluşturma (Satış)',
+  '/purchases/delivery-notes/form': 'İrsaliye Oluşturma (Satın Alma)',
+  '/sales/returns/form': 'İade Oluşturma (Satış)',
+  '/purchases/returns/form': 'İade Oluşturma (Satın Alma)',
+  '/finance/accounts/form': 'Kasa/Banka Kart Tanımlama',
+  '/finance/transactions/form': 'Tahsilat/Ödeme Girişi',
+  '/sales/customers/new': 'Yeni Müşteri',
+  '/purchases/suppliers/new': 'Yeni Tedarikçi',
+  '/inventory/products/new': 'Yeni Ürün',
 }
 
 // bkz. GÖREV bölüm 1-2 (madde 44) - `/sales/customers/:id/edit` gibi ID
 // iceren dinamik rotalar TITLE_OVERRIDES'in duz esitlik eslesmesine
 // uymaz; bu 3 Duzenle rotasi icin ayri bir desen-bazli fallback.
 const EDIT_ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
-  { pattern: /^\/sales\/customers\/\d+\/edit$/, title: 'Musteri Duzenle' },
-  { pattern: /^\/purchases\/suppliers\/\d+\/edit$/, title: 'Tedarikci Duzenle' },
-  { pattern: /^\/inventory\/products\/\d+\/edit$/, title: 'Urun Duzenle' },
+  { pattern: /^\/sales\/customers\/\d+\/edit$/, title: 'Müşteri Düzenle' },
+  { pattern: /^\/purchases\/suppliers\/\d+\/edit$/, title: 'Tedarikçi Düzenle' },
+  { pattern: /^\/inventory\/products\/\d+\/edit$/, title: 'Ürün Düzenle' },
 ]
 
 // bkz. GÖREV bölüm 1-2 (madde 44) - Musteri/Tedarikci artik Modal ACAN bir
@@ -40,10 +40,10 @@ const EDIT_ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
 // modal-ac sorunundan kaynaklaniyordu, bkz. git gecmisi) artik GEREKSIZ,
 // dogrudan hedef rotaya gidilir.
 const QUICK_CREATE_ITEMS = [
-  { key: 'customer', label: 'Musteri', icon: Users, route: '/sales/customers/new' },
-  { key: 'supplier', label: 'Tedarikci', icon: Building2, route: '/purchases/suppliers/new' },
+  { key: 'customer', label: 'Müşteri', icon: Users, route: '/sales/customers/new' },
+  { key: 'supplier', label: 'Tedarikçi', icon: Building2, route: '/purchases/suppliers/new' },
   { key: 'invoice', label: 'Fatura', icon: FileText, route: '/sales/invoices/form' },
-  { key: 'delivery-note', label: 'Irsaliye', icon: Truck, route: '/sales/delivery-notes/form' },
+  { key: 'delivery-note', label: 'İrsaliye', icon: Truck, route: '/sales/delivery-notes/form' },
 ]
 
 /**
@@ -147,7 +147,7 @@ export function TopBar({ menuTitleByRoute, onToggleSidebar }: { menuTitleByRoute
   return (
     <header className="topbar">
       <div className="topbar-left">
-        <button type="button" className="topbar-sidebar-toggle" title="Menu" onClick={onToggleSidebar}>
+        <button type="button" className="topbar-sidebar-toggle" title="Menü" onClick={onToggleSidebar}>
           <span />
           <span />
           <span />
@@ -164,7 +164,7 @@ export function TopBar({ menuTitleByRoute, onToggleSidebar }: { menuTitleByRoute
         <div className="topbar-dropdown-wrap" ref={createRef}>
           <button type="button" className="btn btn-primary btn-sm topbar-quick-create" onClick={() => setCreateOpen((v) => !v)}>
             <Plus size={15} />
-            Hizli Olustur
+            Hızlı Oluştur
           </button>
           {createOpen && (
             <div className="topbar-menu">
@@ -235,7 +235,7 @@ export function TopBar({ menuTitleByRoute, onToggleSidebar }: { menuTitleByRoute
                 )}
               </div>
               {notifications.length === 0 ? (
-                <div className="topbar-menu-empty">Henuz bildirim yok.</div>
+                <div className="topbar-menu-empty">Henüz bildirim yok.</div>
               ) : (
                 notifications.map((n) => <NotificationRow key={n.id} notification={n} onRead={() => markAsRead(n.id)} />)
               )}
@@ -274,7 +274,7 @@ export function TopBar({ menuTitleByRoute, onToggleSidebar }: { menuTitleByRoute
                 <Smartphone size={15} /> Aktif Oturumlarım
               </button>
               <button type="button" className="topbar-menu-item topbar-menu-item-danger" onClick={onLogout}>
-                <LogOut size={15} /> Cikis Yap
+                <LogOut size={15} /> Çıkış Yap
               </button>
             </div>
           )}

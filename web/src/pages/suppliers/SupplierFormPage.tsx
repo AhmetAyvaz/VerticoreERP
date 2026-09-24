@@ -194,40 +194,40 @@ export function SupplierFormPage() {
     e.preventDefault()
     if (readOnly) return
     if (companyNameActive && companyNameRequired && !companyName.trim()) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Ticaret Unvani alani zorunludur' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Ticaret Unvanı alanı zorunludur' })
       scrollToAndFocus(companyNameRef.current)
       return
     }
     if (taxNumberActive && taxNumberRequired && !taxNumber.trim()) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'VKN/TCKN alani zorunludur' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'VKN/TCKN alanı zorunludur' })
       scrollToAndFocus(taxNumberRef.current)
       return
     }
     if (taxOfficeActive && taxOfficeRequired && !taxOffice.trim()) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Vergi Dairesi alani zorunludur' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Vergi Dairesi alanı zorunludur' })
       scrollToAndFocus(taxOfficeRef.current)
       return
     }
     if (ibanRequired && bankAccounts.length === 0) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'En az bir Banka Hesabi/IBAN girilmelidir' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'En az bir Banka Hesabı/IBAN girilmelidir' })
       scrollToAndFocus(bankAccountsCardRef.current)
       return
     }
     if (!accountCode.trim()) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Muhasebe Hesap Kodu alani zorunludur' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Muhasebe Hesap Kodu alanı zorunludur' })
       scrollToAndFocus(accountCodeCardRef.current)
       return
     }
     for (const c of contacts) {
       if (!c.fullName.trim()) {
-        showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Iletisim Kisileri bolumunde Ad Soyad alani zorunludur' })
+        showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'İletişim Kisileri bolumunde Ad Soyad alanı zorunludur' })
         scrollToAndFocus(contactsCardRef.current)
         return
       }
     }
     for (const a of addresses) {
       if (!a.title?.trim() || !a.fullAddress?.trim()) {
-        showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Adres Bilgileri bolumunde Adres Basligi ve Acik Adres alanlari zorunludur' })
+        showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Adres Bilgileri bolumunde Adres Basligi ve Açık Adres alanları zorunludur' })
         scrollToAndFocus(addressesCardRef.current)
         return
       }
@@ -265,14 +265,14 @@ export function SupplierFormPage() {
       showNotification({ type: 'success', title: 'Tedarikçi Kaydedildi', message: `${companyName} başarıyla kaydedildi.` })
       navigate('/purchases/suppliers')
     } catch (err: any) {
-      showNotification({ type: 'error', title: 'Tedarikçi Kaydedilemedi', message: err.response?.data?.message ?? 'Tedarikci kaydedilemedi' })
+      showNotification({ type: 'error', title: 'Tedarikçi Kaydedilemedi', message: err.response?.data?.message ?? 'Tedarikçi kaydedilemedi' })
     } finally {
       setSaving(false)
     }
   }
 
   if (!loaded) {
-    return <p className="form-hint">Yukleniyor...</p>
+    return <p className="form-hint">Yükleniyor...</p>
   }
 
   return (
@@ -280,7 +280,7 @@ export function SupplierFormPage() {
       <form id="supplier-form" onSubmit={onSubmit}>
         <FormPageHeader
           backRoute="/purchases/suppliers"
-          title={readOnly ? 'Tedarikci Incele (Salt Okunur)' : id ? 'Tedarikci Duzenle' : 'Yeni Tedarikci Olustur'}
+          title={readOnly ? 'Tedarikçi İncele (Salt Okunur)' : id ? 'Tedarikçi Düzenle' : 'Yeni Tedarikçi Oluştur'}
           formId="supplier-form"
           saving={saving}
           hideSave={readOnly}
@@ -312,7 +312,7 @@ export function SupplierFormPage() {
                 <label>
                   Vergi Dairesi{taxOfficeRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
                   <select ref={taxOfficeRef} value={taxOffice} onChange={(e) => setTaxOffice(e.target.value)} required={taxOfficeRequired}>
-                    <option value="">Seciniz</option>
+                    <option value="">Seçiniz</option>
                     {withPreservedValue(taxOfficeItems, taxOffice).map((it) => (
                       <option key={masterDataValue(it)} value={masterDataValue(it)}>
                         {it.name}
@@ -324,9 +324,9 @@ export function SupplierFormPage() {
               {isEfaturaUserActive && efaturaStatus !== 'idle' && (
                 <label className="form-col-span-2">
                   e-Fatura Mukellefi mi?
-                  {efaturaStatus === 'loading' && <span className="status-badge status-default">Sorgulaniyor...</span>}
-                  {efaturaStatus === 'efatura' && <span className="status-badge status-approved">e-Fatura Mukellefi</span>}
-                  {efaturaStatus === 'earsiv' && <span className="status-badge status-open">e-Arsiv Mukellefi</span>}
+                  {efaturaStatus === 'loading' && <span className="status-badge status-default">Sorgulanıyor...</span>}
+                  {efaturaStatus === 'efatura' && <span className="status-badge status-approved">e-Fatura Mükellefi</span>}
+                  {efaturaStatus === 'earsiv' && <span className="status-badge status-open">e-Arşiv Mükellefi</span>}
                 </label>
               )}
               {id && (
@@ -368,8 +368,8 @@ export function SupplierFormPage() {
           <FormSectionCard
             flat
             icon={Mail}
-            title="Iletisim"
-            description="Bu cariyle iletisim kurulacak, amaca gore siniflandirilmis (Genel/Fatura/Muhasebe/Lojistik) e-posta/telefon kanallari."
+            title="İletişim"
+            description="Bu cariyle iletişim kurulacak, amaca göre siniflandirilmis (Genel/Fatura/Muhasebe/Lojistik) e-posta/telefon kanallari."
           >
             <PartyCommunicationChannelManager value={communicationChannels} onChange={setCommunicationChannels} />
           </FormSectionCard>
@@ -379,7 +379,7 @@ export function SupplierFormPage() {
             ref={addressesCardRef}
             icon={MapPin}
             title="Adres Bilgileri"
-            description="Bir cari icin birden fazla adres tanimlanabilir. Fatura ve Sevkiyat icin ayri ayri varsayilan adres secilebilir."
+            description="Bir cari için birden fazla adres tanımlanabilir. Fatura ve Sevkiyat için ayrı ayrı varsayılan adres seçilebilir."
           >
             <PartyAddressManager value={addresses} onChange={setAddresses} />
           </FormSectionCard>
@@ -388,8 +388,8 @@ export function SupplierFormPage() {
             flat
             ref={contactsCardRef}
             icon={Users}
-            title="Iletisim Kisileri"
-            description="Bu cariyle iletisimde olan kisiler (Finans Sorumlusu, Satin Alma, Depo, Genel Mudur vb.)."
+            title="İletişim Kisileri"
+            description="Bu cariyle iletisimde olan kisiler (Finans Sorumlusu, Satın Alma, Depo, Genel Müdür vb.)."
           >
             <PartyContactManager value={contacts} onChange={setContacts} />
           </FormSectionCard>
@@ -399,7 +399,7 @@ export function SupplierFormPage() {
             ref={bankAccountsCardRef}
             icon={CreditCard}
             title="Finans & Banka"
-            description="Bir cari icin birden fazla banka hesabi/IBAN tanimlanabilir; biri Varsayilan Hesap olarak isaretlenir."
+            description="Bir cari için birden fazla banka hesabı/IBAN tanımlanabilir; biri Varsayılan Hesap olarak işaretlenir."
           >
             <PartyBankAccountManager value={bankAccounts} onChange={setBankAccounts} />
             <div className="form-grid-flow" style={{ marginTop: 'var(--space-4)' }}>
@@ -417,26 +417,26 @@ export function SupplierFormPage() {
               )}
               {paymentTermDaysActive && (
                 <label>
-                  Odeme Vadesi (Gun)
+                  Ödeme Vadesi (Gün)
                   <input type="number" value={paymentTermDays} onChange={(e) => setPaymentTermDays(e.target.value)} min={0} />
                 </label>
               )}
               {specialCodeActive && (
                 <label>
-                  Ozel Kod
+                  Özel Kod
                   <input value={specialCode} onChange={(e) => setSpecialCode(e.target.value)} />
                 </label>
               )}
             </div>
           </FormSectionCard>
 
-          <FormSectionCard flat icon={Briefcase} title="Satin Alma">
+          <FormSectionCard flat icon={Briefcase} title="Satın Alma">
             <div className="form-grid-flow">
               {supplierGroupActive && (
                 <label>
-                  Tedarikci Grubu
+                  Tedarikçi Grubu
                   <select value={supplierGroupId} onChange={(e) => setSupplierGroupId(e.target.value)}>
-                    <option value="">Seciniz</option>
+                    <option value="">Seçiniz</option>
                     {supplierGroupItems.map((g) => (
                       <option key={g.id} value={g.id}>
                         {partyGroupLabel(g)}
@@ -450,7 +450,7 @@ export function SupplierFormPage() {
                   ABC Sinifi
                   {abcClassConstraints.dropdownOptions ? (
                     <select value={abcClass} onChange={(e) => setAbcClass(e.target.value)}>
-                      <option value="">Seciniz</option>
+                      <option value="">Seçiniz</option>
                       {abcClassConstraints.dropdownOptions.map((o) => (
                         <option key={o} value={o}>
                           {o}
@@ -464,13 +464,13 @@ export function SupplierFormPage() {
               )}
               {leadTimeDaysActive && (
                 <label>
-                  Teslimat Suresi (Gun)
+                  Teslimat Süresi (Gün)
                   <input type="number" value={leadTimeDays} onChange={(e) => setLeadTimeDays(e.target.value)} min={0} />
                 </label>
               )}
               {purchasingOwnerActive && (
                 <label>
-                  Satin Alma Sorumlusu
+                  Satın Alma Sorumlusu
                   <input value={purchasingOwner} onChange={(e) => setPurchasingOwner(e.target.value)} />
                 </label>
               )}

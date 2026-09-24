@@ -152,8 +152,8 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
 
   const partyEndpoint = direction === 'SALES' ? '/api/sales/customers' : '/api/purchases/suppliers'
   const partyType = direction === 'SALES' ? 'CUSTOMER' : 'SUPPLIER'
-  const title = direction === 'SALES' ? 'Irsaliye Olustur (Satis)' : 'Gelen Irsaliye Kaydi (Satin Alma)'
-  const partyLabel = direction === 'SALES' ? 'Musteri' : 'Tedarikci'
+  const title = direction === 'SALES' ? 'İrsaliye Oluştur (Satış)' : 'Gelen İrsaliye Kaydı (Satın Alma)'
+  const partyLabel = direction === 'SALES' ? 'Müşteri' : 'Tedarikçi'
   const listRoute = direction === 'SALES' ? '/sales/delivery-notes' : '/purchases/delivery-notes'
   // bkz. sınıf yorumu - TASLAK dışındaki her `state` Salt Okunur'dur (yükleniyorken - henüz
   // `noteState` gelmediyse - varsayılan olarak DÜZENLENEBİLİR gösterilir, kısa an sonra
@@ -577,7 +577,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
       showNotification({ type: 'success', title: 'İrsaliye Kaydedildi', message: 'İrsaliye kaydedildi.' })
       navigate(listRoute)
     } catch (err: any) {
-      showNotification({ type: 'error', title: 'İrsaliye Kaydedilemedi', message: err.response?.data?.message ?? 'Irsaliye kaydedilemedi' })
+      showNotification({ type: 'error', title: 'İrsaliye Kaydedilemedi', message: err.response?.data?.message ?? 'İrsaliye kaydedilemedi' })
     }
   }
 
@@ -728,7 +728,7 @@ export function DeliveryNoteFormPage({ direction }: { direction: 'SALES' | 'PURC
               <label>
                 Sevkiyat Adresi
                 <select value={shippingAddressId} onChange={(e) => setShippingAddressId(e.target.value)} disabled={isReadOnly}>
-                  <option value="">Seciniz</option>
+                  <option value="">Seçiniz</option>
                   {shippingAddresses.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.title || a.fullAddress} ({a.city ?? '-'})

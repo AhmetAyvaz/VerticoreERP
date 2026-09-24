@@ -68,7 +68,7 @@ export function EmployeeAddressManager({ value, onChange }: { value: EmployeeAdd
 
   return (
     <div>
-      {value.length === 0 && <div className="dynamic-row-empty">Henuz tanimli adres/iletisim kaydi yok.</div>}
+      {value.length === 0 && <div className="dynamic-row-empty">Henüz tanımlı adres/iletişim kaydı yok.</div>}
       <div className="dynamic-row-list">
         {value.map((address, index) => {
           const province = provinces.find((p) => p.name === address.city)
@@ -105,7 +105,7 @@ export function EmployeeAddressManager({ value, onChange }: { value: EmployeeAdd
                       if (id) ensureDistricts(id)
                     }}
                   >
-                    <option value="">Seciniz</option>
+                    <option value="">Seçiniz</option>
                     {provinces.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
@@ -114,7 +114,7 @@ export function EmployeeAddressManager({ value, onChange }: { value: EmployeeAdd
                   </select>
                 </label>
                 <label>
-                  Ilce
+                  İlçe
                   <select
                     value={districts.find((d) => d.name === address.district)?.id ?? ''}
                     onChange={(e) => {
@@ -124,7 +124,7 @@ export function EmployeeAddressManager({ value, onChange }: { value: EmployeeAdd
                     }}
                     disabled={!province}
                   >
-                    <option value="">Seciniz</option>
+                    <option value="">Seçiniz</option>
                     {districts.map((d) => (
                       <option key={d.id} value={d.id}>
                         {d.name}
@@ -133,12 +133,12 @@ export function EmployeeAddressManager({ value, onChange }: { value: EmployeeAdd
                   </select>
                 </label>
                 <label className="form-col-span-2">
-                  Acik Adres
+                  Açık Adres
                   <textarea value={address.fullAddress ?? ''} onChange={(e) => update(index, { fullAddress: e.target.value })} rows={2} />
                 </label>
                 <label className="field-checkbox">
                   <input type="checkbox" checked={address.isDefault ?? false} onChange={() => toggleDefault(index)} />
-                  Varsayilan Adres
+                  Varsayılan Adres
                 </label>
               </div>
             </div>
@@ -146,7 +146,7 @@ export function EmployeeAddressManager({ value, onChange }: { value: EmployeeAdd
         })}
       </div>
       <button type="button" className="btn-add-row" onClick={add}>
-        + Yeni Adres/Iletisim Ekle
+        + Yeni Adres/İletişim Ekle
       </button>
     </div>
   )

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { apiClient } from '../api/client'
 import type { ProductBarcode } from '../api/types'
 
-const DESCRIPTION_SUGGESTIONS = ['Tedarikci Koli Barkodu', 'Kutu Barkodu', 'Eski Urun Barkodu', 'Palet Barkodu']
+const DESCRIPTION_SUGGESTIONS = ['Tedarikçi Koli Barkodu', 'Kutu Barkodu', 'Eski Ürün Barkodu', 'Palet Barkodu']
 
 export type GenerationStatus = 'idle' | 'loading' | 'success' | 'retrying' | 'error'
 
@@ -128,12 +128,12 @@ export function ProductBarcodeManager({
                     {conflict && <span className="form-error">❌ {conflict}</span>}
                   </label>
                   <label>
-                    Barkod Tipi / Aciklama
+                    Barkod Tipi / Açıklama
                     <input
                       value={row.description ?? ''}
                       onChange={(e) => update(index, { description: e.target.value })}
                       list={`barcode-desc-suggestions-${index}`}
-                      placeholder="orn. Tedarikci Koli Barkodu"
+                      placeholder="örn. Tedarikçi Koli Barkodu"
                     />
                     <datalist id={`barcode-desc-suggestions-${index}`}>
                       {DESCRIPTION_SUGGESTIONS.map((s) => (
@@ -153,7 +153,7 @@ export function ProductBarcodeManager({
       )}
 
       <button type="button" className="btn btn-secondary" style={{ marginTop: 'var(--space-4)' }} onClick={add}>
-        + Disaridan / Tedarikci Barkodu Eslestir
+        + Disaridan / Tedarikçi Barkodu Eslestir
       </button>
     </div>
   )

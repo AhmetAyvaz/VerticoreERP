@@ -92,12 +92,12 @@ export function EmployeeFormPage() {
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!form.fullName.trim()) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Ad Soyad alani zorunludur' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Ad Soyad alanı zorunludur' })
       scrollToAndFocus(fullNameRef.current)
       return
     }
     if (!form.hireDate) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Ise Giris Tarihi alani zorunludur' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'İşe Giriş Tarihi alanı zorunludur' })
       scrollToAndFocus(hireDateRef.current)
       return
     }
@@ -153,7 +153,7 @@ export function EmployeeFormPage() {
   }
 
   if (!loaded) {
-    return <p className="form-hint">Yukleniyor...</p>
+    return <p className="form-hint">Yükleniyor...</p>
   }
 
   return (
@@ -161,7 +161,7 @@ export function EmployeeFormPage() {
       <form id="employee-form" onSubmit={onSubmit}>
         <FormPageHeader
           backRoute="/hr/operations/employees"
-          title={id ? `Personel Duzenle - ${form.fullName}` : 'Yeni Personel'}
+          title={id ? `Personel Düzenle - ${form.fullName}` : 'Yeni Personel'}
           formId="employee-form"
           saving={saving}
         />
@@ -177,7 +177,7 @@ export function EmployeeFormPage() {
                 Sicil No
                 <input
                   type="text"
-                  placeholder="Bos birakilirsa otomatik atanir"
+                  placeholder="Boş bırakılırsa otomatik atanır"
                   value={form.employeeNo ?? ''}
                   onChange={(e) => setForm({ ...form, employeeNo: e.target.value })}
                 />
@@ -206,7 +206,7 @@ export function EmployeeFormPage() {
               <label>
                 Departman
                 <select value={form.department ?? ''} onChange={(e) => setForm({ ...form, department: e.target.value || undefined })}>
-                  <option value="">Seciniz</option>
+                  <option value="">Seçiniz</option>
                   {withPreservedValue(departmentItems, form.department).map((it) => (
                     <option key={masterDataValue(it)} value={masterDataValue(it)}>
                       {it.name}
@@ -217,7 +217,7 @@ export function EmployeeFormPage() {
               <label>
                 Unvan
                 <select value={form.jobTitle ?? ''} onChange={(e) => setForm({ ...form, jobTitle: e.target.value || undefined })}>
-                  <option value="">Seciniz</option>
+                  <option value="">Seçiniz</option>
                   {withPreservedValue(titleItems, form.jobTitle).map((it) => (
                     <option key={masterDataValue(it)} value={masterDataValue(it)}>
                       {it.name}
@@ -226,7 +226,7 @@ export function EmployeeFormPage() {
                 </select>
               </label>
               <label>
-                Calisma Turu
+                Çalışma Türü
                 <select value={form.employmentType} onChange={(e) => setForm({ ...form, employmentType: e.target.value })}>
                   {withPreservedValue(employmentTypeItems, form.employmentType).map((it) => (
                     <option key={masterDataValue(it)} value={masterDataValue(it)}>
@@ -236,11 +236,11 @@ export function EmployeeFormPage() {
                 </select>
               </label>
               <label>
-                Ise Giris Tarihi *
+                İşe Giriş Tarihi *
                 <DateField ref={hireDateRef} value={form.hireDate} onChange={(e) => setForm({ ...form, hireDate: e.target.value })} />
               </label>
               <label>
-                Net Maas (net-sozlesme)
+                Net Maaş (net-sözleşme)
                 <input
                   type="number"
                   step="0.01"
@@ -263,18 +263,18 @@ export function EmployeeFormPage() {
             flat
             icon={Wallet}
             title="Bordro Bilgileri (Yasal)"
-            description="Brutten hesap motoru icin: maas tipi, brut maas, engellilik derecesi, BES durumu, medeni hal ve cocuk sayisi. bkz. PROGRESS madde 132."
+            description="Brutten hesap motoru için: maas tipi, brüt maas, engellilik derecesi, BES durumu, medeni hal ve cocuk sayısı. bkz. PROGRESS madde 132."
           >
             <div className="form-grid-flow">
               <label>
-                Maas Tipi
+                Maaş Tipi
                 <select value={form.salaryType ?? 'NET'} onChange={(e) => setForm({ ...form, salaryType: e.target.value as 'GROSS' | 'NET' })}>
-                  <option value="NET">Net Sozlesme (gross-up)</option>
-                  <option value="GROSS">Brut Sozlesme</option>
+                  <option value="NET">Net Sözleşme (gross-up)</option>
+                  <option value="GROSS">Brüt Sözleşme</option>
                 </select>
               </label>
               <label>
-                Brut Maas (brut-sozlesme)
+                Brüt Maaş (brüt-sözleşme)
                 <input type="number" step="0.01" value={form.grossSalary ?? 0}
                   onChange={(e) => setForm({ ...form, grossSalary: Number(e.target.value) })} />
               </label>
@@ -290,7 +290,7 @@ export function EmployeeFormPage() {
               <label>
                 BES Otomatik Katilim
                 <select value={form.besStatus ?? 'HARIC'} onChange={(e) => setForm({ ...form, besStatus: e.target.value as 'DAHIL' | 'CAYDI' | 'HARIC' })}>
-                  <option value="HARIC">Kapsam Disi</option>
+                  <option value="HARIC">Kapsam Dışı</option>
                   <option value="DAHIL">Dahil (%3 kesinti)</option>
                   <option value="CAYDI">Caydi</option>
                 </select>
@@ -304,14 +304,14 @@ export function EmployeeFormPage() {
                 </select>
               </label>
               <label>
-                Cocuk Sayisi
+                Cocuk Sayısı
                 <input type="number" min={0} value={form.childCount ?? 0}
                   onChange={(e) => setForm({ ...form, childCount: Number(e.target.value) })} />
               </label>
               <label>
                 Es Calisiyor mu?
                 <select value={form.spouseWorking ? '1' : '0'} onChange={(e) => setForm({ ...form, spouseWorking: e.target.value === '1' })}>
-                  <option value="0">Hayir</option>
+                  <option value="0">Hayır</option>
                   <option value="1">Evet</option>
                 </select>
               </label>
@@ -320,7 +320,7 @@ export function EmployeeFormPage() {
                 <select value={form.gender ?? ''} onChange={(e) => setForm({ ...form, gender: (e.target.value || undefined) as 'E' | 'K' | undefined })}>
                   <option value="">-</option>
                   <option value="E">Erkek</option>
-                  <option value="K">Kadin</option>
+                  <option value="K">Kadın</option>
                 </select>
               </label>
               <label>
@@ -338,35 +338,35 @@ export function EmployeeFormPage() {
               <label>
                 Masraf Merkezi (Gider Yeri)
                 <input type="text" value={form.costCenterCode ?? ''} onChange={(e) => setForm({ ...form, costCenterCode: e.target.value })}
-                  placeholder="770 / 720 / 730 ayrimi" />
+                  placeholder="770 / 720 / 730 ayrımı" />
               </label>
               <label>
-                SGK Tesvik Kodu
+                SGK Teşvik Kodu
                 <select value={form.sgkIncentiveCode ?? ''} onChange={(e) => setForm({ ...form, sgkIncentiveCode: e.target.value || undefined })}>
                   <option value="">Yok</option>
                   <option value="5510">5510/81-i (5 puan)</option>
                   <option value="6111">6111 (ilave istihdam)</option>
                   <option value="7103">7103 (ilave istihdam)</option>
-                  <option value="7166">7166 (asgari ucret destegi)</option>
+                  <option value="7166">7166 (asgari ücret destegi)</option>
                 </select>
               </label>
               <label>
-                Gunluk Yemek Yardimi (nakit)
+                Günlük Yemek Yardımı (nakit)
                 <input type="number" step="0.01" min={0} value={form.mealAllowanceDaily ?? 0}
                   onChange={(e) => setForm({ ...form, mealAllowanceDaily: Number(e.target.value) })} />
               </label>
               <label>
-                Gunluk Yol Yardimi
+                Günlük Yol Yardımı
                 <input type="number" step="0.01" min={0} value={form.transportAllowanceDaily ?? 0}
                   onChange={(e) => setForm({ ...form, transportAllowanceDaily: Number(e.target.value) })} />
               </label>
               <label>
-                BES Katilim Orani % (opsiyonel ozel)
+                BES Katilim Oranı % (opsiyonel özel)
                 <input type="number" step="0.01" min={0} value={form.privatePensionRate ?? 0}
                   onChange={(e) => setForm({ ...form, privatePensionRate: Number(e.target.value) })} />
               </label>
               <label>
-                SGK Isten Ayrilis Kodu
+                SGK İşten Ayrilis Kodu
                 <input type="text" value={form.sgkExitCode ?? ''} onChange={(e) => setForm({ ...form, sgkExitCode: e.target.value || undefined })} />
               </label>
             </div>
@@ -375,7 +375,7 @@ export function EmployeeFormPage() {
           <FormSectionCard
             flat
             icon={MapPin}
-            title="Iletisim & Adres Bilgileri"
+            title="İletişim & Adres Bilgileri"
             description="Personelin ikametgah, is veya acil durum adresleri - birden fazla adres eklenebilir."
           >
             <EmployeeAddressManager value={addresses} onChange={setAddresses} />
@@ -385,11 +385,11 @@ export function EmployeeFormPage() {
             flat
             icon={Paperclip}
             title="Ekli Dosyalar"
-            description="Ehliyet, Kimlik Fotokopisi, Is Sozlesmesi, Adli Sicil Kaydi vb. - hem yeni ekleme hem duzenleme sirasinda yuklenebilir."
+            description="Ehliyet, Kimlik Fotokopisi, Is Sözleşmesi, Adli Sicil Kaydı vb. - hem yeni ekleme hem duzenleme sırasında yuklenebilir."
           >
             <div style={{ display: 'flex', gap: '0.5rem', marginBottom: 'var(--space-3)', alignItems: 'flex-end' }}>
               <label>
-                Belge Turu
+                Belge Türü
                 <select value={uploadDocType} onChange={(e) => setUploadDocType(e.target.value)}>
                   {Object.entries(DOC_TYPE_LABELS).map(([k, label]) => (
                     <option key={k} value={k}>
@@ -399,7 +399,7 @@ export function EmployeeFormPage() {
                 </select>
               </label>
               <label className="btn btn-secondary" style={{ cursor: 'pointer' }}>
-                <Upload size={14} /> Dosya Sec
+                <Upload size={14} /> Dosya Seç
                 <input
                   type="file"
                   style={{ display: 'none' }}
@@ -414,17 +414,17 @@ export function EmployeeFormPage() {
             <table className="items-table">
               <thead>
                 <tr>
-                  <th>Belge Turu</th>
-                  <th>Dosya Adi</th>
+                  <th>Belge Türü</th>
+                  <th>Dosya Adı</th>
                   <th style={{ textAlign: 'center' }}>Durum</th>
-                  <th style={{ textAlign: 'center' }}>Islemler</th>
+                  <th style={{ textAlign: 'center' }}>İşlemler</th>
                 </tr>
               </thead>
               <tbody>
                 {documents.length === 0 && stagedDocs.length === 0 && (
                   <tr>
                     <td colSpan={4} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
-                      Henuz dosya eklenmedi.
+                      Henüz dosya eklenmedi.
                     </td>
                   </tr>
                 )}
@@ -436,10 +436,10 @@ export function EmployeeFormPage() {
                       <span className="status-badge status-approved">Yuklendi</span>
                     </td>
                     <td style={{ textAlign: 'center' }}>
-                      <a className="icon-btn" href={`/api/hr/documents/${d.id}/download?inline=true`} target="_blank" rel="noreferrer" title="Onizle">
+                      <a className="icon-btn" href={`/api/hr/documents/${d.id}/download?inline=true`} target="_blank" rel="noreferrer" title="Önizle">
                         <Eye size={14} />
                       </a>{' '}
-                      <a className="icon-btn" href={`/api/hr/documents/${d.id}/download`} title="Indir">
+                      <a className="icon-btn" href={`/api/hr/documents/${d.id}/download`} title="İndir">
                         <Download size={14} />
                       </a>{' '}
                       <button type="button" className="icon-btn" onClick={() => deleteDocument(d.id)} title="Sil">
@@ -453,12 +453,12 @@ export function EmployeeFormPage() {
                     <td>{DOC_TYPE_LABELS[s.docType] ?? s.docType}</td>
                     <td>{s.file.name}</td>
                     <td style={{ textAlign: 'center' }}>
-                      <span className="status-badge status-pending" title="Kaydet'e basilinca yuklenecek">
+                      <span className="status-badge status-pending" title="Kaydet'e basılınca yüklenecek">
                         Bekliyor
                       </span>
                     </td>
                     <td style={{ textAlign: 'center' }}>
-                      <button type="button" className="icon-btn" onClick={() => removeStagedDoc(index)} title="Kaldir">
+                      <button type="button" className="icon-btn" onClick={() => removeStagedDoc(index)} title="Kaldır">
                         <Trash2 size={14} />
                       </button>
                     </td>

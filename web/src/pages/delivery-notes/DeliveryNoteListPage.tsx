@@ -164,17 +164,17 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
   }
 
   const cancel = (note: DeliveryNote) => {
-    if (!window.confirm(`${note.deliveryNoteNumber} numarali irsaliye iptal edilsin mi? Stok otomatik olarak geri alinacak.`)) return
+    if (!window.confirm(`${note.deliveryNoteNumber} numaralı irsaliye iptal edilsin mi? Stok otomatik olarak geri alınacak.`)) return
     withError(async () => {
       await apiClient.post(`/api/delivery-notes/${note.id}/cancel`)
-    }, 'Irsaliye iptal edilemedi', `${note.deliveryNoteNumber} numaralı irsaliye iptal edildi.`)
+    }, 'İrsaliye iptal edilemedi', `${note.deliveryNoteNumber} numaralı irsaliye iptal edildi.`)
   }
 
   const onDelete = (note: DeliveryNote) => {
-    if (!window.confirm(`${note.deliveryNoteNumber} numarali irsaliye silinsin mi?`)) return
+    if (!window.confirm(`${note.deliveryNoteNumber} numaralı irsaliye silinsin mi?`)) return
     withError(async () => {
       await apiClient.delete(`/api/delivery-notes/${note.id}`)
-    }, 'Irsaliye silinemedi', `${note.deliveryNoteNumber} numaralı irsaliye silindi.`)
+    }, 'İrsaliye silinemedi', `${note.deliveryNoteNumber} numaralı irsaliye silindi.`)
   }
 
   /** bkz. kullanıcının E-Dönüşüm master promptu bölüm 3 - "TASLAK: [Kaydet]": stoğa DOKUNMAZ,
@@ -355,7 +355,7 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
       setSelectedIds(new Set())
       setInvoicingModalOpen(false)
       navigate(invoiceListRoute)
-    }, 'Secilen irsaliyeler birlestirilemedi')
+    }, 'Seçilen irsaliyeler birleştirilemedi')
 
   // "Her Birini Ayrı Faturalandır" - her seçili irsaliye için convertEndpoint'i AYRI AYRI,
   // tek elemanlı bir dizi ile çağırır (mevcut backend endpoint'i zaten bunu destekliyor -
@@ -368,13 +368,13 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
       setSelectedIds(new Set())
       setInvoicingModalOpen(false)
       navigate(invoiceListRoute)
-    }, 'Secilen irsaliyeler ayri ayri faturalandirilamadi')
+    }, 'Seçilen irsaliyeler ayrı ayrı faturalandirilamadi')
 
   const columns: ColumnDef<DeliveryNote>[] = useMemo(
     () => [
       {
         key: 'deliveryNoteNumber',
-        header: 'Irsaliye No',
+        header: 'İrsaliye No',
         accessor: (n) => n.deliveryNoteNumber,
         filterType: 'text',
         // bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1 -
@@ -399,7 +399,7 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
       },
       { key: 'deliveryDate', header: 'Tarih', accessor: (n) => n.deliveryDate, filterType: 'text' },
       { key: 'actualShipDate', header: 'Fiili Sevk', accessor: (n) => n.actualShipDate ?? '-', filterType: 'text' },
-      { key: 'vehiclePlate', header: 'Arac Plakasi', accessor: (n) => n.vehiclePlate ?? '-', filterType: 'text' },
+      { key: 'vehiclePlate', header: 'Araç Plakası', accessor: (n) => n.vehiclePlate ?? '-', filterType: 'text' },
       {
         key: 'status',
         header: 'Durum',
@@ -487,7 +487,7 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
                 icon: Truck,
                 text: `${sentNotes.filter((n) => n.items.some((it) => (it.rejectedQuantity ?? 0) > 0)).length} Kısmi Kabul / ${sentNotes.length} Toplam`,
               }
-            : { icon: Truck, text: `${notes.filter((n) => n.status === 'OPEN').length} Acik / ${notes.length} Toplam` }
+            : { icon: Truck, text: `${notes.filter((n) => n.status === 'OPEN').length} Açık / ${notes.length} Toplam` }
         }
         actions={
           mode === 'sent' ? undefined : (
@@ -521,7 +521,7 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
               )}
               <IfPageAction action="CREATE">
                 <button type="button" className="btn btn-primary" onClick={() => navigate(formRoute)}>
-                  + Irsaliye Olustur
+                  + İrsaliye Oluştur
                 </button>
               </IfPageAction>
             </div>
@@ -547,7 +547,7 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
         rows={despatchNoFilter ? baseRows.filter((n) => n.deliveryNoteNumber === despatchNoFilter) : baseRows}
         columns={columns}
         getRowId={(n) => n.id!}
-        searchPlaceholder="Irsaliye ara..."
+        searchPlaceholder="İrsaliye ara..."
         actionsWidth="230px"
         // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP VE FİNANS MODÜLÜ SYSTEM REFACTORING" bölüm 2 -
         // "İrsaliye Seçim Kutucukları: TÜM satırların en soluna (statüye bakılmaksızın) checkbox

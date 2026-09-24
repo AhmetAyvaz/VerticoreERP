@@ -92,7 +92,7 @@ export function PayrollPeriodDetailPage() {
   const exportBankEft = () =>
     exportRowsAsCsv(
       `banka_eft_listesi_${period?.periodYear}_${String(period?.periodMonth).padStart(2, '0')}.csv`,
-      ['Ad Soyad', 'IBAN', 'Net Odeme Tutari'],
+      ['Ad Soyad', 'IBAN', 'Net Ödeme Tutarı'],
       lines.map((l) => [l.employeeName ?? '', l.iban ?? '', l.netPayable]),
     )
 
@@ -115,10 +115,10 @@ export function PayrollPeriodDetailPage() {
     exportRowsAsCsv(
       `bordro_${period?.periodYear}_${String(period?.periodMonth).padStart(2, '0')}.csv`,
       [
-        'Personel', 'Departman', 'Brut', 'FM %50 Saat', 'FM %100 Saat', 'FM Tutari', 'Prim/Ikramiye',
-        'Yemek Yardimi', 'Yol Yardimi', 'SGK Isci', 'Issizlik Isci', 'GV Matrahi', 'Kumulatif GV Matrahi',
-        'Gelir V.', 'Asg. Ucret GV Ist.', 'Damga V.', 'Asg. Ucret DV Ist.', 'Engellilik Ind.', 'BES',
-        'SGK Tesvik Tutari', 'Icra', 'Avans', 'Eksik Gun', 'Toplam SGK (isci+isveren)', 'Odenecek Net', 'Isveren Maliyeti',
+        'Personel', 'Departman', 'Brut', 'FM %50 Saat', 'FM %100 Saat', 'FM Tutarı', 'Prim/Ikramiye',
+        'Yemek Yardımı', 'Yol Yardımı', 'SGK İşçi', 'İşsizlik İşçi', 'GV Matrahı', 'Kümülatif GV Matrahı',
+        'Gelir V.', 'Asg. Ücret GV Ist.', 'Damga V.', 'Asg. Ücret DV Ist.', 'Engellilik Ind.', 'BES',
+        'SGK Teşvik Tutarı', 'Icra', 'Avans', 'Eksik Gün', 'Toplam SGK (işçi+işveren)', 'Ödenecek Net', 'İşveren Maliyeti',
       ],
       lines.map((l) => [
         l.employeeName ?? '', l.department ?? '', l.grossSalary ?? 0, l.overtime50Hours ?? 0, l.overtime100Hours ?? 0,

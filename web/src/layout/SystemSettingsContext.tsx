@@ -76,7 +76,7 @@ export function SystemSettingsProvider({ children }: { children: ReactNode }) {
 export function useSystemSettings(): SystemSettingsContextValue {
   const ctx = useContext(SystemSettingsContext)
   if (!ctx) {
-    throw new Error('useSystemSettings, SystemSettingsProvider disinda cagrildi')
+    throw new Error('useSystemSettings, SystemSettingsProvider dışında çağrıldı')
   }
   return ctx
 }

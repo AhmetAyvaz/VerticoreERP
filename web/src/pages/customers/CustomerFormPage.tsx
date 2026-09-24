@@ -233,22 +233,22 @@ export function CustomerFormPage() {
     e.preventDefault()
     if (readOnly) return
     if (companyNameActive && companyNameRequired && !companyName.trim()) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Ticaret Unvani / Musteri Adi Soyadi alani zorunludur' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Ticaret Unvanı / Müşteri Adı Soyadı alanı zorunludur' })
       scrollToAndFocus(companyNameRef.current)
       return
     }
     if (taxNumberActive && taxNumberRequired && !taxNumber.trim()) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'VKN/TCKN alani zorunludur' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'VKN/TCKN alanı zorunludur' })
       scrollToAndFocus(taxNumberRef.current)
       return
     }
     if (taxOfficeActive && taxOfficeRequired && !taxOffice.trim()) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Vergi Dairesi alani zorunludur' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Vergi Dairesi alanı zorunludur' })
       scrollToAndFocus(taxOfficeRef.current)
       return
     }
     if (salesmanActive && salesmanRequired && !salesmanCode.trim()) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Plasiyer Kodu alani zorunludur' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Plasiyer Kodu alanı zorunludur' })
       scrollToAndFocus(salesmanCodeRef.current)
       return
     }
@@ -258,20 +258,20 @@ export function CustomerFormPage() {
       return
     }
     if (!accountCode.trim()) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Muhasebe Hesap Kodu alani zorunludur' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Muhasebe Hesap Kodu alanı zorunludur' })
       scrollToAndFocus(accountCodeCardRef.current)
       return
     }
     for (const c of contacts) {
       if (!c.fullName.trim()) {
-        showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Iletisim Kisileri bolumunde Ad Soyad alani zorunludur' })
+        showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'İletişim Kisileri bolumunde Ad Soyad alanı zorunludur' })
         scrollToAndFocus(contactsCardRef.current)
         return
       }
     }
     for (const a of addresses) {
       if (!a.title?.trim() || !a.fullAddress?.trim()) {
-        showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Adres Bilgileri bolumunde Adres Basligi ve Acik Adres alanlari zorunludur' })
+        showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Adres Bilgileri bolumunde Adres Basligi ve Açık Adres alanları zorunludur' })
         scrollToAndFocus(addressesCardRef.current)
         return
       }
@@ -317,14 +317,14 @@ export function CustomerFormPage() {
       showNotification({ type: 'success', title: 'Müşteri Kaydedildi', message: `${companyName} başarıyla kaydedildi.` })
       navigate('/sales/customers')
     } catch (err: any) {
-      showNotification({ type: 'error', title: 'Müşteri Kaydedilemedi', message: err.response?.data?.message ?? 'Musteri kaydedilemedi' })
+      showNotification({ type: 'error', title: 'Müşteri Kaydedilemedi', message: err.response?.data?.message ?? 'Müşteri kaydedilemedi' })
     } finally {
       setSaving(false)
     }
   }
 
   if (!loaded) {
-    return <p className="form-hint">Yukleniyor...</p>
+    return <p className="form-hint">Yükleniyor...</p>
   }
 
   return (
@@ -332,7 +332,7 @@ export function CustomerFormPage() {
       <form id="customer-form" onSubmit={onSubmit}>
         <FormPageHeader
           backRoute="/sales/customers"
-          title={readOnly ? 'Musteri Incele (Salt Okunur)' : id ? 'Musteri Duzenle' : 'Yeni Musteri Olustur'}
+          title={readOnly ? 'Müşteri İncele (Salt Okunur)' : id ? 'Müşteri Düzenle' : 'Yeni Müşteri Oluştur'}
           formId="customer-form"
           saving={saving}
           hideSave={readOnly}
@@ -363,7 +363,7 @@ export function CustomerFormPage() {
                 <label>
                   Vergi Dairesi{taxOfficeRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
                   <select ref={taxOfficeRef} value={taxOffice} onChange={(e) => setTaxOffice(e.target.value)} required={taxOfficeRequired}>
-                    <option value="">Seciniz</option>
+                    <option value="">Seçiniz</option>
                     {withPreservedValue(taxOfficeItems, taxOffice).map((it) => (
                       <option key={masterDataValue(it)} value={masterDataValue(it)}>
                         {it.name}
@@ -375,9 +375,9 @@ export function CustomerFormPage() {
               {isEfaturaUserActive && efaturaStatus !== 'idle' && (
                 <label className="form-col-span-2">
                   e-Fatura Mukellefi mi?
-                  {efaturaStatus === 'loading' && <span className="status-badge status-default">Sorgulaniyor...</span>}
-                  {efaturaStatus === 'efatura' && <span className="status-badge status-approved">e-Fatura Mukellefi</span>}
-                  {efaturaStatus === 'earsiv' && <span className="status-badge status-open">e-Arsiv Mukellefi</span>}
+                  {efaturaStatus === 'loading' && <span className="status-badge status-default">Sorgulanıyor...</span>}
+                  {efaturaStatus === 'efatura' && <span className="status-badge status-approved">e-Fatura Mükellefi</span>}
+                  {efaturaStatus === 'earsiv' && <span className="status-badge status-open">e-Arşiv Mükellefi</span>}
                 </label>
               )}
               {salesmanActive && (
@@ -388,9 +388,9 @@ export function CustomerFormPage() {
               )}
               {customerGroupActive && (
                 <label>
-                  Musteri Grubu
+                  Müşteri Grubu
                   <select value={customerGroupId} onChange={(e) => setCustomerGroupId(e.target.value)}>
-                    <option value="">Seciniz</option>
+                    <option value="">Seçiniz</option>
                     {customerGroupItems.map((g) => (
                       <option key={g.id} value={g.id}>
                         {partyGroupLabel(g)}
@@ -401,7 +401,7 @@ export function CustomerFormPage() {
               )}
               {specialCodeActive && (
                 <label>
-                  Ozel Kod
+                  Özel Kod
                   <input value={specialCode} onChange={(e) => setSpecialCode(e.target.value)} />
                 </label>
               )}
@@ -455,8 +455,8 @@ export function CustomerFormPage() {
           <FormSectionCard
             flat
             icon={Mail}
-            title="Iletisim"
-            description="Bu cariyle iletisim kurulacak, amaca gore siniflandirilmis (Genel/Fatura/Muhasebe/Lojistik) e-posta/telefon kanallari."
+            title="İletişim"
+            description="Bu cariyle iletişim kurulacak, amaca göre siniflandirilmis (Genel/Fatura/Muhasebe/Lojistik) e-posta/telefon kanallari."
           >
             <PartyCommunicationChannelManager value={communicationChannels} onChange={setCommunicationChannels} />
           </FormSectionCard>
@@ -466,7 +466,7 @@ export function CustomerFormPage() {
             ref={addressesCardRef}
             icon={MapPin}
             title="Adres Bilgileri"
-            description="Bir cari icin birden fazla adres tanimlanabilir. Fatura ve Sevkiyat icin ayri ayri varsayilan adres secilebilir."
+            description="Bir cari için birden fazla adres tanımlanabilir. Fatura ve Sevkiyat için ayrı ayrı varsayılan adres seçilebilir."
           >
             <PartyAddressManager value={addresses} onChange={setAddresses} />
           </FormSectionCard>
@@ -475,8 +475,8 @@ export function CustomerFormPage() {
             flat
             ref={contactsCardRef}
             icon={Users}
-            title="Iletisim Kisileri"
-            description="Bu cariyle iletisimde olan kisiler (Finans Sorumlusu, Satin Alma, Depo, Genel Mudur vb.)."
+            title="İletişim Kisileri"
+            description="Bu cariyle iletisimde olan kisiler (Finans Sorumlusu, Satın Alma, Depo, Genel Müdür vb.)."
           >
             <PartyContactManager value={contacts} onChange={setContacts} />
           </FormSectionCard>
@@ -485,7 +485,7 @@ export function CustomerFormPage() {
             flat
             icon={CreditCard}
             title="Finans & Banka"
-            description="Bir cari icin birden fazla banka hesabi/IBAN tanimlanabilir; biri Varsayilan Hesap olarak isaretlenir."
+            description="Bir cari için birden fazla banka hesabı/IBAN tanımlanabilir; biri Varsayılan Hesap olarak işaretlenir."
           >
             <PartyBankAccountManager value={bankAccounts} onChange={setBankAccounts} />
             <div className="form-grid-flow" style={{ marginTop: 'var(--space-4)' }}>
@@ -516,7 +516,7 @@ export function CustomerFormPage() {
               )}
               {paymentTermDaysActive && (
                 <label>
-                  Odeme Vadesi (Gun)
+                  Ödeme Vadesi (Gün)
                   <input type="number" value={paymentTermDays} onChange={(e) => setPaymentTermDays(e.target.value)} min={0} />
                 </label>
               )}

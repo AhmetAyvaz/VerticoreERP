@@ -6848,6 +6848,7 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
 - [ ] **madde 245 — Kullanıcı gözüyle iyileştirme turu + her sayfaya (i) bilgi sistemi** (plan: `.claude/plans/wobbly-mapping-giraffe.md`; kullanıcı kararları: yardım metinleri kodda modül bazlı dosyalarda, statik yazılar kalkar dinamik mesajlar kalır, menü grupları değişmez)
   - [x] Faz 0 — Açılış yönlendirmesi (`HomeRedirect`: menüdeki ilk erişilebilir ekran; Muhasebeci/Depo artık "Erişim Reddedildi" görmüyor), POS perakende müşteri hatası artık bildirimle gösteriliyor + "Açılış Kasası" etiketi görünür, B2B analiz React key uyarısı. Konsinye Sat/Al'da buton olmaması bilinçli (önce cari seçilir).
   - [ ] Faz 1 — Türkçe karakter (47 dosya), durum etiketi haritası, tarih biçimi, ConfirmDialog/EmptyState
+    - [x] 1a Türkçe karakter: ekrandaki ~700 ASCII metin (web 67 dosya + MenuService menü etiketleri) sözlük tabanlı taramayla düzeltildi; mantık değeri olan tek-kelime sabitler (ör. transactions sayfalarındaki tip kodları) bilinçli DOKUNULMADI.
   - [ ] Faz 2 — (i) altyapısı (`web/src/help/`, HelpButton/Drawer/HelpFlow, kapsam denetimi, statik yazıların kaldırılması)
   - [ ] Faz 3 — Yardım içerikleri (modül modül: Satış → Satın Alma → Stok/WMS → Fiyat → Finans → Muhasebe+e-Defter → Sistem → İK → Kullanıcı)
   - [ ] Faz 4 — e-Defter adım çubuğu/boş dönem uyarısı, Kontrol Paneli sadeleştirme, kural ekranı yetkisi, rol yetki önerileri

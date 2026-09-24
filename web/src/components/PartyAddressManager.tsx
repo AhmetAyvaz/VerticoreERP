@@ -116,7 +116,7 @@ export function PartyAddressManager({
 
   return (
     <div>
-      {value.length === 0 && <div className="dynamic-row-empty">Henuz tanimli adres yok.</div>}
+      {value.length === 0 && <div className="dynamic-row-empty">Henüz tanımlı adres yok.</div>}
       <div className="dynamic-row-list">
         {value.map((address, index) => {
           const province = provinces.find((p) => p.name === address.city)
@@ -132,7 +132,7 @@ export function PartyAddressManager({
               <div className="form-grid-2">
                 <label>
                   Adres Basligi <span style={{ color: 'var(--color-danger)' }}>*</span>
-                  <input value={address.title ?? ''} onChange={(e) => update(index, { title: e.target.value })} placeholder="orn. Merkez Ofis" required />
+                  <input value={address.title ?? ''} onChange={(e) => update(index, { title: e.target.value })} placeholder="örn. Merkez Ofis" required />
                 </label>
                 <label>
                   Adres Tipi
@@ -144,7 +144,7 @@ export function PartyAddressManager({
                   </select>
                 </label>
                 <label>
-                  Ulke
+                  Ülke
                   <select value={address.country ?? 'Turkiye'} onChange={(e) => update(index, { country: e.target.value })}>
                     {COUNTRIES.map((c) => (
                       <option key={c} value={c}>
@@ -164,7 +164,7 @@ export function PartyAddressManager({
                       if (id) ensureDistricts(id)
                     }}
                   >
-                    <option value="">Seciniz</option>
+                    <option value="">Seçiniz</option>
                     {provinces.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
@@ -173,7 +173,7 @@ export function PartyAddressManager({
                   </select>
                 </label>
                 <label>
-                  Ilce
+                  İlçe
                   <select
                     value={districts.find((d) => d.name === address.district)?.id ?? ''}
                     onChange={(e) => {
@@ -183,7 +183,7 @@ export function PartyAddressManager({
                     }}
                     disabled={!province}
                   >
-                    <option value="">Seciniz</option>
+                    <option value="">Seçiniz</option>
                     {districts.map((d) => (
                       <option key={d.id} value={d.id}>
                         {d.name}
@@ -196,7 +196,7 @@ export function PartyAddressManager({
                   <input value={address.neighborhood ?? ''} onChange={(e) => update(index, { neighborhood: e.target.value })} />
                 </label>
                 <label className="form-col-span-2">
-                  Acik Adres <span style={{ color: 'var(--color-danger)' }}>*</span>
+                  Açık Adres <span style={{ color: 'var(--color-danger)' }}>*</span>
                   <textarea value={address.fullAddress ?? ''} onChange={(e) => update(index, { fullAddress: e.target.value })} rows={2} required />
                 </label>
                 <label>
@@ -205,11 +205,11 @@ export function PartyAddressManager({
                 </label>
                 <label className="field-checkbox">
                   <input type="checkbox" checked={address.isDefaultBilling ?? false} onChange={() => toggleDefaultBilling(index)} />
-                  Varsayilan Fatura Adresi
+                  Varsayılan Fatura Adresi
                 </label>
                 <label className="field-checkbox">
                   <input type="checkbox" checked={address.isDefaultShipping ?? false} onChange={() => toggleDefaultShipping(index)} />
-                  Varsayilan Sevkiyat Adresi
+                  Varsayılan Sevkiyat Adresi
                 </label>
               </div>
             </div>

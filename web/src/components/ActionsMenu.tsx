@@ -77,7 +77,7 @@ export function ActionsMenu({
       )}
       {visibleItems.length > 0 && (
         <div ref={wrapperRef} style={{ position: 'relative' }}>
-          <button ref={triggerRef} type="button" className="actions-menu-trigger" onClick={toggleOpen} title="Diger islemler">
+          <button ref={triggerRef} type="button" className="actions-menu-trigger" onClick={toggleOpen} title="Diğer işlemler">
             &#8230;
           </button>
           {open &&

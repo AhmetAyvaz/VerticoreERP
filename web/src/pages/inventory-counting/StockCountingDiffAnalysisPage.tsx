@@ -21,7 +21,7 @@ function statusOf(diff: number): LineStatus {
   return 'ESIT'
 }
 
-const STATUS_LABELS: Record<LineStatus, string> = { EKSIK: '🚨 Eksik', FAZLA: '🟢 Fazla', ESIT: '✅ Esit' }
+const STATUS_LABELS: Record<LineStatus, string> = { EKSIK: '🚨 Eksik', FAZLA: '🟢 Fazla', ESIT: '✅ Eşit' }
 const STATUS_BADGE: Record<LineStatus, string> = { EKSIK: 'status-cancelled', FAZLA: 'status-approved', ESIT: 'status-default' }
 
 /**
@@ -64,7 +64,7 @@ export function StockCountingDiffAnalysisPage() {
       navigate('/inventory/vouchers')
     } catch (err) {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
-      showNotification({ type: 'error', title: 'Sayım Onaylanamadı', message: message ?? 'Sayim onaylanamadi' })
+      showNotification({ type: 'error', title: 'Sayım Onaylanamadı', message: message ?? 'Sayım onaylanamadı' })
       setShowApproveModal(false)
     } finally {
       setSaving(false)
@@ -73,7 +73,7 @@ export function StockCountingDiffAnalysisPage() {
 
   const cancel = async () => {
     if (!counting) return
-    if (!window.confirm('Bu sayim iptal edilsin mi?')) return
+    if (!window.confirm('Bu sayım iptal edilsin mi?')) return
     await apiClient.post(`/api/inventory/counting/${counting.id}/cancel`)
     navigate('/inventory/counting/list')
   }
@@ -88,7 +88,7 @@ export function StockCountingDiffAnalysisPage() {
   }
 
   if (!counting) {
-    return <p className="form-hint">Yukleniyor...</p>
+    return <p className="form-hint">Yükleniyor...</p>
   }
 
   const lines = counting.lines
@@ -109,8 +109,8 @@ export function StockCountingDiffAnalysisPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Stok Yönetimi', 'İşlemler', 'Sayim Fark ve Onay']}
-        title={`Sayim Fark ve Onay Ekrani (${counting.countingNumber})`}
+        breadcrumb={['Stok Yönetimi', 'İşlemler', 'Sayım Fark ve Onay']}
+        title={`Sayım Fark ve Onay Ekrani (${counting.countingNumber})`}
         badge={{ icon: ClipboardCheck, text: `${counting.warehouseName ?? ''} - ${counting.status}` }}
       />
 
@@ -120,7 +120,7 @@ export function StockCountingDiffAnalysisPage() {
             <span className="kpi-card-icon kpi-card-icon-blue">
               <Hourglass size={18} />
             </span>
-            Toplam Sayilan Kalem
+            Toplam Sayılan Kalem
           </div>
           <div className="kpi-card-value">{totalCounted}</div>
         </div>
@@ -129,7 +129,7 @@ export function StockCountingDiffAnalysisPage() {
             <span className="kpi-card-icon kpi-card-icon-green">
               <CheckCircle2 size={18} />
             </span>
-            Eslesen Kalem
+            Eşleşen Kalem
           </div>
           <div className="kpi-card-value">{matchedCount}</div>
         </div>
@@ -138,7 +138,7 @@ export function StockCountingDiffAnalysisPage() {
             <span className="kpi-card-icon kpi-card-icon-red">
               <TrendingDown size={18} />
             </span>
-            Eksik Tutari
+            Eksik Tutarı
           </div>
           <div className="kpi-card-value">{formatMoney(deficitAmount)} TRY</div>
         </div>
@@ -147,7 +147,7 @@ export function StockCountingDiffAnalysisPage() {
             <span className="kpi-card-icon kpi-card-icon-orange">
               <TrendingUp size={18} />
             </span>
-            Fazla Tutari
+            Fazla Tutarı
           </div>
           <div className="kpi-card-value">{formatMoney(excessAmount)} TRY</div>
         </div>
@@ -158,9 +158,9 @@ export function StockCountingDiffAnalysisPage() {
           <thead>
             <tr>
               <th>Stok Kodu</th>
-              <th>Urun Adi</th>
+              <th>Ürün Adı</th>
               <th style={{ textAlign: 'right' }}>Sistem</th>
-              <th style={{ textAlign: 'right' }}>Sayilan</th>
+              <th style={{ textAlign: 'right' }}>Sayılan</th>
               <th style={{ textAlign: 'right' }}>Fark</th>
               <th style={{ textAlign: 'right' }}>Birim Fiyat</th>
               <th style={{ textAlign: 'right' }}>Toplam Fark</th>
@@ -171,7 +171,7 @@ export function StockCountingDiffAnalysisPage() {
             {lines.length === 0 && (
               <tr>
                 <td colSpan={8} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
-                  Kayit bulunamadi.
+                  Kayıt bulunamadı.
                 </td>
               </tr>
             )}
@@ -205,10 +205,10 @@ export function StockCountingDiffAnalysisPage() {
       {/* bkz. GÖREV bölüm 3 "Personel Detayı" - hangi personelin hangi üründen kaç adet
           saydığı, kullanıcı bazlı akordiyon. */}
       <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: 'var(--space-5)' }}>
-        <Users size={18} /> Personel Detayi
+        <Users size={18} /> Personel Detayı
       </h3>
       <div className="card">
-        {breakdownByUser.size === 0 && <p className="form-hint">Personel bazli kirim bulunamadi.</p>}
+        {breakdownByUser.size === 0 && <p className="form-hint">Personel bazlı kirim bulunamadı.</p>}
         {[...breakdownByUser.entries()].map(([userName, items]) => {
           const isOpen = expandedUsers.has(userName)
           const userTotal = items.reduce((sum, it) => sum + it.quantity, 0)
@@ -238,9 +238,9 @@ export function StockCountingDiffAnalysisPage() {
                   <thead>
                     <tr>
                       <th>Stok Kodu</th>
-                      <th>Urun Adi</th>
+                      <th>Ürün Adı</th>
                       <th style={{ textAlign: 'center' }}>Birim</th>
-                      <th style={{ textAlign: 'right' }}>Sayilan Miktar</th>
+                      <th style={{ textAlign: 'right' }}>Sayılan Miktar</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -273,7 +273,7 @@ export function StockCountingDiffAnalysisPage() {
       {canApprove && (
         <div className="card-actions" style={{ marginTop: 'var(--space-4)' }}>
           <button type="button" className="btn btn-secondary" onClick={cancel}>
-            ❌ Sayimi Iptal Et
+            ❌ Sayımı İptal Et
           </button>
           <button type="button" className="btn btn-primary" onClick={() => setShowApproveModal(true)}>
             <Zap size={14} /> Sayımı Bitir ve Fişe Aktar
@@ -282,15 +282,15 @@ export function StockCountingDiffAnalysisPage() {
       )}
 
       {showApproveModal && (
-        <Modal title="Sayimi Bitir ve Fise Aktar" onClose={() => setShowApproveModal(false)}>
-          <p>Sayim TAMAMLANDI olarak isaretlenecek ve farklar icin TASLAK stok fisleri
-            olusturulacak. Stok seviyeleri yalnizca Stok Fisleri Konsolundan onaylandiginda degisir.</p>
+        <Modal title="Sayımı Bitir ve Fişe Aktar" onClose={() => setShowApproveModal(false)}>
+          <p>Sayım TAMAMLANDI olarak isaretlenecek ve farklar için TASLAK stok fişleri
+            oluşturulacak. Stok seviyeleri yalnızca Stok Fişleri Konsolundan onaylandiginda degisir.</p>
           <div className="card-actions">
             <button type="button" className="btn btn-secondary" onClick={() => setShowApproveModal(false)}>
-              Vazgec
+              Vazgeç
             </button>
             <button type="button" className="btn btn-primary" onClick={approve} disabled={saving}>
-              Evet, Fise Aktar
+              Evet, Fişe Aktar
             </button>
           </div>
         </Modal>

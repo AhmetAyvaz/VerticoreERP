@@ -112,8 +112,8 @@ export function LeaveRequestsPage() {
     <div>
       <PageHeader
         breadcrumb={['İnsan Kaynakları', 'İşlemler', 'İzin Talepleri Listesi']}
-        title="Izin Talepleri Listesi"
-        badge={{ icon: Palmtree, text: 'Izin Yonetimi' }}
+        title="İzin Talepleri Listesi"
+        badge={{ icon: Palmtree, text: 'İzin Yönetimi' }}
         actions={
           <IfPageAction action="CREATE">
             <button type="button" className="btn btn-primary" onClick={openNew}>
@@ -144,25 +144,25 @@ export function LeaveRequestsPage() {
       />
 
       {showModal && (
-        <Modal title="Yeni Izin Talebi" onClose={closeModal}>
+        <Modal title="Yeni İzin Talebi" onClose={closeModal}>
           <div className="card-field-grid">
             <label>
               Personel *
               <select value={form.employeeId} onChange={(e) => setForm({ ...form, employeeId: Number(e.target.value) })}>
-                <option value={0}>Seciniz</option>
+                <option value={0}>Seçiniz</option>
                 {employees
                   .filter((e) => e.status === 'ACTIVE')
                   .map((e) => (
                     <option key={e.id} value={e.id}>
-                      {e.fullName} {e.remainingAnnualLeaveDays != null ? `(Kalan Yillik: ${e.remainingAnnualLeaveDays} gun)` : ''}
+                      {e.fullName} {e.remainingAnnualLeaveDays != null ? `(Kalan Yıllık: ${e.remainingAnnualLeaveDays} gün)` : ''}
                     </option>
                   ))}
               </select>
             </label>
             <label>
-              Izin Turu *
+              İzin Türü *
               <select value={form.leaveType} onChange={(e) => setForm({ ...form, leaveType: e.target.value })} required>
-                <option value="">Seciniz</option>
+                <option value="">Seçiniz</option>
                 {withPreservedValue(leaveTypeItems, form.leaveType).map((it) => (
                   <option key={masterDataValue(it)} value={masterDataValue(it)}>
                     {it.name}
@@ -171,21 +171,21 @@ export function LeaveRequestsPage() {
               </select>
             </label>
             <label>
-              Baslangic Tarihi *
+              Başlangıç Tarihi *
               <DateField value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
             </label>
             <label>
-              Bitis Tarihi *
+              Bitiş Tarihi *
               <DateField value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
             </label>
             <label className="form-col-span-2">
-              Aciklama
+              Açıklama
               <input type="text" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} />
             </label>
           </div>
           <div className="card-actions">
             <button type="button" className="btn btn-secondary" onClick={closeModal}>
-              Vazgec
+              Vazgeç
             </button>
             <button type="button" className="btn btn-primary" onClick={save}>
               Kaydet

@@ -10,11 +10,11 @@ export function EmploymentTypesPage() {
   return (
     <MasterDataSetupPage
       category="HR_EMPLOYMENT_TYPE" excelEntityKey="MD_HR_EMPLOYMENT_TYPE"
-      title="Calisma Turu Listesi"
-      itemLabel="Calisma Turu"
+      title="Çalışma Türü Listesi"
+      itemLabel="Çalışma Türü"
       icon={Clock}
       showCode
-      codeLabel="Calisma Turu Kodu"
+      codeLabel="Çalışma Türü Kodu"
       breadcrumbModule="İnsan Kaynakları"
     />
   )

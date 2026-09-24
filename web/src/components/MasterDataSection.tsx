@@ -103,7 +103,7 @@ export const MasterDataSection = forwardRef<MasterDataSectionHandle, {
               <th>Ad</th>
               {extraLabel && <th>{extraLabel}</th>}
               <th>Durum</th>
-              <th>Islemler</th>
+              <th>İşlemler</th>
             </tr>
           </thead>
           <tbody>
@@ -125,7 +125,7 @@ export const MasterDataSection = forwardRef<MasterDataSectionHandle, {
                   </span>
                 </td>
                 <td>
-                  <button type="button" className="grid-action-btn" title="Duzenle" onClick={() => openEdit(item)}>
+                  <button type="button" className="grid-action-btn" title="Düzenle" onClick={() => openEdit(item)}>
                     &#9998;
                   </button>
                   <button
@@ -148,14 +148,14 @@ export const MasterDataSection = forwardRef<MasterDataSectionHandle, {
             ))}
             {items.length === 0 && (
               <tr>
-                <td colSpan={(showCode ? 1 : 0) + (extraLabel ? 1 : 0) + 3}>Kayit bulunamadi.</td>
+                <td colSpan={(showCode ? 1 : 0) + (extraLabel ? 1 : 0) + 3}>Kayıt bulunamadı.</td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
       {modalOpen && (
-        <Modal title={editing ? `${itemLabel} Duzenle` : `Yeni ${itemLabel} Ekle`} onClose={() => setModalOpen(false)}>
+        <Modal title={editing ? `${itemLabel} Düzenle` : `Yeni ${itemLabel} Ekle`} onClose={() => setModalOpen(false)}>
           <MasterDataItemForm
             category={category}
             item={editing}
@@ -231,7 +231,7 @@ function MasterDataItemForm({
       showNotification({ type: 'success', title: 'Kayıt Kaydedildi', message: `${name} başarıyla kaydedildi.` })
       onSaved()
     } catch (err: any) {
-      showNotification({ type: 'error', title: 'Kayıt Başarısız', message: err.response?.data?.message ?? 'Kayit basarisiz oldu' })
+      showNotification({ type: 'error', title: 'Kayıt Başarısız', message: err.response?.data?.message ?? 'Kayıt başarısız oldu' })
     } finally {
       setSaving(false)
     }

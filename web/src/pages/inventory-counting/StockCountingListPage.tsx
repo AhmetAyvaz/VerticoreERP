@@ -15,7 +15,7 @@ const STATUS_LABELS: Record<StockCountingSummary['status'], string> = {
   DURDURULDU: 'Durduruldu',
   ONAY_BEKLIYOR: 'Onay Bekliyor',
   TAMAMLANDI: 'Tamamlandi',
-  CANCELLED: 'Iptal Edildi',
+  CANCELLED: 'İptal Edildi',
 }
 const STATUS_BADGE: Record<StockCountingSummary['status'], string> = {
   SAYIMDA: 'status-open',
@@ -62,7 +62,7 @@ export function StockCountingListPage() {
 
   const startCounting = async () => {
     if (!warehouseId) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Depo seciniz' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Depo seçiniz' })
       return
     }
     setSaving(true)
@@ -79,7 +79,7 @@ export function StockCountingListPage() {
       navigate(`/inventory/counting/scanner/${res.data.id}`)
     } catch (err) {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
-      showNotification({ type: 'error', title: 'Sayım Başlatılamadı', message: message ?? 'Sayim baslatilamadi' })
+      showNotification({ type: 'error', title: 'Sayım Başlatılamadı', message: message ?? 'Sayım başlatılamadı' })
     } finally {
       setSaving(false)
     }
@@ -93,13 +93,13 @@ export function StockCountingListPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Stok Yönetimi', 'İşlemler', 'Stok Sayim Fisleri']}
-        title="Stok Sayim Fisleri"
-        badge={{ icon: ListOrdered, text: `${countings.length} Fis` }}
+        breadcrumb={['Stok Yönetimi', 'İşlemler', 'Stok Sayım Fişleri']}
+        title="Stok Sayım Fişleri"
+        badge={{ icon: ListOrdered, text: `${countings.length} Fiş` }}
         actions={
           <IfPageAction action="CREATE">
             <button type="button" className="btn btn-primary" onClick={openNew}>
-              + Yeni Sayim Baslat
+              + Yeni Sayım Başlat
             </button>
           </IfPageAction>
         }
@@ -109,10 +109,10 @@ export function StockCountingListPage() {
         <table className="items-table">
           <thead>
             <tr>
-              <th>Fis No</th>
-              <th>Depo Adi</th>
-              <th style={{ textAlign: 'center' }}>Sayim Tipi</th>
-              <th>Katilan Personeller</th>
+              <th>Fiş No</th>
+              <th>Depo Adı</th>
+              <th style={{ textAlign: 'center' }}>Sayım Tipi</th>
+              <th>Katılan Personeller</th>
               <th style={{ textAlign: 'center' }}>Tarih</th>
               <th style={{ textAlign: 'center' }}>Durum</th>
               <th style={{ textAlign: 'right' }}>Toplam Miktar</th>
@@ -123,7 +123,7 @@ export function StockCountingListPage() {
             {countings.length === 0 && (
               <tr>
                 <td colSpan={8} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
-                  Kayit bulunamadi.
+                  Kayıt bulunamadı.
                 </td>
               </tr>
             )}
@@ -133,7 +133,7 @@ export function StockCountingListPage() {
                 <td>{c.warehouseName}</td>
                 <td style={{ textAlign: 'center' }}>
                   <span className={`status-badge ${c.isBlindCounting ? 'status-default' : 'status-open'}`}>
-                    {c.isBlindCounting ? 'Kor Sayim' : 'Acik Sayim'}
+                    {c.isBlindCounting ? 'Kör Sayım' : 'Açık Sayım'}
                   </span>
                 </td>
                 <td>
@@ -174,7 +174,7 @@ export function StockCountingListPage() {
       </div>
 
       {showModal && (
-        <Modal title="Yeni Sayim Baslat" onClose={() => setShowModal(false)}>
+        <Modal title="Yeni Sayım Başlat" onClose={() => setShowModal(false)}>
           <div className="form-grid-2">
             <label>
               Depo *
@@ -191,29 +191,29 @@ export function StockCountingListPage() {
             </label>
             <label>
               Ana Sorumlu
-              <input type="text" value={responsibleName} onChange={(e) => setResponsibleName(e.target.value)} placeholder="Sayimi baslatan personel" />
+              <input type="text" value={responsibleName} onChange={(e) => setResponsibleName(e.target.value)} placeholder="Sayımı baslatan personel" />
             </label>
             <label className="form-col-span-2">
-              Aciklama
+              Açıklama
               <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} />
             </label>
             <label className="form-col-span-2">
-              Sayim Modu
+              Sayım Modu
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.4rem' }}>
                 <label className="field-checkbox" style={{ alignItems: 'flex-start' }}>
                   <input type="radio" name="blindMode" checked={isBlindCounting} onChange={() => setIsBlindCounting(true)} />
                   <span>
-                    <strong>Kor Sayim (Varsayilan)</strong>
+                    <strong>Kör Sayım (Varsayılan)</strong>
                     <br />
-                    <span className="form-hint">Sistem stogunu gizle (personel mevcut stok miktarini gormeden sayim yapar).</span>
+                    <span className="form-hint">Sistem stogunu gizle (personel mevcut stok miktarını gormeden sayım yapar).</span>
                   </span>
                 </label>
                 <label className="field-checkbox" style={{ alignItems: 'flex-start' }}>
                   <input type="radio" name="blindMode" checked={!isBlindCounting} onChange={() => setIsBlindCounting(false)} />
                   <span>
-                    <strong>Acik Sayim</strong>
+                    <strong>Açık Sayım</strong>
                     <br />
-                    <span className="form-hint">Sistem stogunu goster (personel sistemdeki beklenen stok miktarini gorerek sayim yapar).</span>
+                    <span className="form-hint">Sistem stogunu göster (personel sistemdeki beklenen stok miktarını gorerek sayım yapar).</span>
                   </span>
                 </label>
               </div>
@@ -221,10 +221,10 @@ export function StockCountingListPage() {
           </div>
           <div className="card-actions">
             <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)}>
-              Vazgec
+              Vazgeç
             </button>
             <button type="button" className="btn btn-primary" onClick={startCounting} disabled={saving}>
-              Sayimi Baslat
+              Sayımı Başlat
             </button>
           </div>
         </Modal>

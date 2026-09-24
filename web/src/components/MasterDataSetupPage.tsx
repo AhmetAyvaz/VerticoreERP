@@ -56,7 +56,7 @@ export function MasterDataSetupPage({
   return (
     <div>
       <PageHeader
-        breadcrumb={[breadcrumbModule ?? 'Muhasebe Yonetimi', 'Kurulum', title]}
+        breadcrumb={[breadcrumbModule ?? 'Muhasebe Yönetimi', 'Kurulum', title]}
         title={title}
         badge={{ icon: Icon, text: 'Kurulum' }}
         actions={

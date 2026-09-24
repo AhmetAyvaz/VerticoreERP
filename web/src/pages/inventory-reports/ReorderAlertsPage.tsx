@@ -125,8 +125,8 @@ export function ReorderAlertsPage() {
       {/* bkz. PROGRESS madde 125 bölüm 2 - Fatura Listesi header deseni: sol başlık, sağ üstte
           "İşlemler" dropdown + primary "Özeti Göster/Gizle" butonu. */}
       <PageHeader
-        breadcrumb={['Stok Yönetimi', 'Raporlar', 'Kritik Stok Alarmi']}
-        title="Kritik Stok Alarmi Raporu"
+        breadcrumb={['Stok Yönetimi', 'Raporlar', 'Kritik Stok Alarmı']}
+        title="Kritik Stok Alarmı Raporu"
         badge={{ icon: AlertOctagon, text: 'Rapor' }}
         actions={
           <div className="no-print" style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
@@ -185,13 +185,13 @@ export function ReorderAlertsPage() {
         <div className="kpi-grid">
           <div className="kpi-card kpi-card-danger">
             <div className="kpi-card-label">
-              <AlertOctagon size={12} /> Kritik Seviyedeki Urunler
+              <AlertOctagon size={12} /> Kritik Seviyedeki Ürünler
             </div>
             <div className="kpi-card-value">{kpi.criticalCount}</div>
           </div>
           <div className="kpi-card kpi-card-warning">
             <div className="kpi-card-label">
-              <ShoppingCart size={12} /> Acil Siparis Edilmeli
+              <ShoppingCart size={12} /> Acil Sipariş Edilmeli
             </div>
             <div className="kpi-card-value">{qty(kpi.totalShortage)}</div>
           </div>
@@ -200,7 +200,7 @@ export function ReorderAlertsPage() {
               <span className="kpi-card-icon kpi-card-icon-blue">
                 <Truck size={13} />
               </span>
-              Yolda Olan Siparisler
+              Yolda Olan Siparişler
             </div>
             <div className="kpi-card-value">{qty(kpi.totalOnWay)}</div>
           </div>

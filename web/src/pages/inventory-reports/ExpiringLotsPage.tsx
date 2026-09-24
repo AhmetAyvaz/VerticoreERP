@@ -61,7 +61,7 @@ export function ExpiringLotsPage() {
   const exportCsv = () =>
     exportRowsAsCsv(
       'skt_yaklasan_gecen_stok.csv',
-      ['Urun', 'Depo', 'Lot No', 'Seri No', 'Uretim Tarihi', 'SKT', 'Kalan Gun', 'Miktar', 'Tedarikci Parti', 'Durum'],
+      ['Urun', 'Depo', 'Lot No', 'Seri No', 'Üretim Tarihi', 'SKT', 'Kalan Gün', 'Miktar', 'Tedarikçi Parti', 'Durum'],
       rows.map((r) => [
         r.productName, r.warehouseName ?? '', r.lotNo ?? '', r.serialNo ?? '',
         r.productionDate ?? '', r.expiryDate ?? '', r.daysToExpiry ?? '', r.qtyOnHand,
@@ -91,7 +91,7 @@ export function ExpiringLotsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Stok Yönetimi', 'Raporlar', 'SKT Yaklasan / Gecen Stok']}
+        breadcrumb={['Stok Yönetimi', 'Raporlar', 'SKT Yaklaşan / Geçen Stok']}
         title="SKT Yaklaşan / Geçen Stok"
         badge={{ icon: CalendarX2, text: 'FEFO / Geri Çağırma' }}
         actions={

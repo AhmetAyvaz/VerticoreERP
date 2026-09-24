@@ -103,7 +103,7 @@ export function StockCountingScannerPage() {
       if (soundEnabled) playTone(880, 0.12)
     } catch (err) {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
-      setErrorToast(message ?? 'Barkod okutulamadi')
+      setErrorToast(message ?? 'Barkod okutulamadı')
       if (soundEnabled) playTone(220, 0.35)
       setTimeout(() => setErrorToast(null), 3000)
     } finally {
@@ -133,7 +133,7 @@ export function StockCountingScannerPage() {
       navigate(`/inventory/counting/diff-analysis/${id}`)
     } catch (err) {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
-      showNotification({ type: 'error', title: 'Sayım Tamamlanamadı', message: message ?? 'Sayim tamamlanamadi' })
+      showNotification({ type: 'error', title: 'Sayım Tamamlanamadı', message: message ?? 'Sayım tamamlanamadı' })
       setShowCompleteModal(false)
     } finally {
       setSaving(false)
@@ -141,17 +141,17 @@ export function StockCountingScannerPage() {
   }
 
   if (!counting) {
-    return <p className="form-hint">Yukleniyor...</p>
+    return <p className="form-hint">Yükleniyor...</p>
   }
 
   if (counting.status !== 'SAYIMDA') {
     return (
       <div>
-        <PageHeader breadcrumb={['Stok Yönetimi', 'İşlemler', 'Barkodlu Stok Sayim']} title={`Barkodlu Sayim Ekrani (${counting.countingNumber})`} badge={{ icon: ScanLine, text: counting.status }} />
+        <PageHeader breadcrumb={['Stok Yönetimi', 'İşlemler', 'Barkodlu Stok Sayım']} title={`Barkodlu Sayım Ekrani (${counting.countingNumber})`} badge={{ icon: ScanLine, text: counting.status }} />
         <div className="card">
           <p className="form-hint">Bu sayim su anda okutmaya kapali (durum: {counting.status}). Sayim Fisleri listesine donun.</p>
           <button type="button" className="btn btn-secondary" onClick={() => navigate('/inventory/counting/list')}>
-            Listeye Don
+            Listeye Dön
           </button>
         </div>
       </div>
@@ -164,16 +164,16 @@ export function StockCountingScannerPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Stok Yönetimi', 'İşlemler', 'Barkodlu Stok Sayim']}
-        title={`Barkodlu Sayim Ekrani (${counting.countingNumber})`}
-        badge={{ icon: counting.isBlindCounting ? EyeOff : Eye, text: counting.isBlindCounting ? 'Kor Sayim' : 'Acik Sayim' }}
+        breadcrumb={['Stok Yönetimi', 'İşlemler', 'Barkodlu Stok Sayım']}
+        title={`Barkodlu Sayım Ekrani (${counting.countingNumber})`}
+        badge={{ icon: counting.isBlindCounting ? EyeOff : Eye, text: counting.isBlindCounting ? 'Kör Sayım' : 'Açık Sayım' }}
         actions={
           <div style={{ display: 'flex', gap: '0.5rem' }}>
             <button type="button" className="btn btn-secondary" onClick={() => setSoundEnabled((s) => !s)} title="Ses ac/kapa">
               {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />} Ses: {soundEnabled ? 'Acik' : 'Kapali'}
             </button>
             <button type="button" className="btn btn-secondary" onClick={pauseCounting}>
-              <Pause size={16} /> Sayimi Duraklat
+              <Pause size={16} /> Sayımı Duraklat
             </button>
           </div>
         }
@@ -212,7 +212,7 @@ export function StockCountingScannerPage() {
       </div>
 
       <div className="card" style={{ marginBottom: 'var(--space-4)' }}>
-        <h3 style={{ marginTop: 0 }}>🔍 Barkod veya Hizli Miktar Okutun</h3>
+        <h3 style={{ marginTop: 0 }}>🔍 Barkod veya Hızlı Miktar Okutun</h3>
         <form onSubmit={handleScan}>
           <input
             ref={inputRef}
@@ -221,16 +221,16 @@ export function StockCountingScannerPage() {
             onChange={(e) => setInputValue(e.target.value)}
             onBlur={onInputBlur}
             autoFocus
-            placeholder="Barkod okutun veya yazip Enter'a basin..."
+            placeholder="Barkod okutun veya yazıp Enter'a basın..."
             style={{ fontSize: '1.1rem', padding: '0.75rem' }}
           />
         </form>
-        <p className="form-hint">💡 Ipucu: Koli ici coklu sayim icin &quot;50*BARKOD&quot; veya &quot;50xBARKOD&quot; yazip okutabilirsiniz.</p>
+        <p className="form-hint">💡 İpucu: Koli içi çoklu sayım için &quot;50*BARKOD&quot; veya &quot;50xBARKOD&quot; yazıp okutabilirsiniz.</p>
       </div>
 
       {lastScanned && (
         <div className="card" style={{ marginBottom: 'var(--space-4)', borderColor: '#10b981' }}>
-          <h4 style={{ margin: 0, color: '#059669' }}>🟢 Son Okutulan Urun</h4>
+          <h4 style={{ margin: 0, color: '#059669' }}>🟢 Son Okutulan Ürün</h4>
           <p style={{ margin: '0.4rem 0 0' }}>
             [{lastScanned.line.barcode}] - {lastScanned.line.productName ?? lastScanned.line.stockCode} (Eklenen: +{lastScanned.addedQty}{' '}
             <UnitText code={lastScanned.line.unit} fallback="ADET" /> | Toplam: {lastScanned.line.countedQuantity} <UnitText code={lastScanned.line.unit} fallback="ADET" />)
@@ -246,10 +246,10 @@ export function StockCountingScannerPage() {
           <thead>
             <tr>
               <th>Stok Kodu</th>
-              <th>Urun Adi</th>
+              <th>Ürün Adı</th>
               <th style={{ textAlign: 'center' }}>Birim</th>
-              <th style={{ textAlign: 'center' }}>Sayilan Miktar</th>
-              {!counting.isBlindCounting && <th style={{ textAlign: 'center' }}>Sistem Stogu</th>}
+              <th style={{ textAlign: 'center' }}>Sayılan Miktar</th>
+              {!counting.isBlindCounting && <th style={{ textAlign: 'center' }}>Sistem Stoğu</th>}
               <th style={{ textAlign: 'center' }}>Aksiyon</th>
             </tr>
           </thead>
@@ -257,7 +257,7 @@ export function StockCountingScannerPage() {
             {counting.lines.length === 0 && (
               <tr>
                 <td colSpan={counting.isBlindCounting ? 5 : 6} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
-                  Henuz urun okutulmadi.
+                  Henüz ürün okutulmadi.
                 </td>
               </tr>
             )}
@@ -293,19 +293,19 @@ export function StockCountingScannerPage() {
 
       <div className="card-actions" style={{ marginTop: 'var(--space-4)' }}>
         <button type="button" className="btn btn-primary" onClick={() => setShowCompleteModal(true)}>
-          <Zap size={14} /> Sayimi Tamamla
+          <Zap size={14} /> Sayımı Tamamla
         </button>
       </div>
 
       {showCompleteModal && (
-        <Modal title="Sayimi Tamamla" onClose={() => setShowCompleteModal(false)}>
+        <Modal title="Sayımı Tamamla" onClose={() => setShowCompleteModal(false)}>
           <p>
             Sayimi tamamlamak istediginize emin misiniz? Deponun anlik stok durumu bu anda kilitlenecek ve fatura durumu &quot;Onay Bekliyor&quot;a
             gececektir. Tamamlandiktan sonra bu sayimda degisiklik yapilamaz.
           </p>
           <div className="card-actions">
             <button type="button" className="btn btn-secondary" onClick={() => setShowCompleteModal(false)}>
-              Vazgec
+              Vazgeç
             </button>
             <button type="button" className="btn btn-primary" onClick={completeCounting} disabled={saving}>
               Evet, Tamamla

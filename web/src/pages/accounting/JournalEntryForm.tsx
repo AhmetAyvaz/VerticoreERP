@@ -142,7 +142,7 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
       showNotification({
         type: 'error',
         title: 'Doğrulama Hatası',
-        message: 'Fis dengelenmeden, en az 2 gecerli satir olmadan, toplam sifirken veya Hesap Kodu eksik bir satir varken kaydedilemez.',
+        message: 'Fiş dengelenmeden, en az 2 geçerli satır olmadan, toplam sıfırken veya Hesap Kodu eksik bir satır varken kaydedilemez.',
       })
       return
     }
@@ -165,7 +165,7 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
       showNotification({ type: 'success', title: 'Yevmiye Fişi Kaydedildi', message: 'Yevmiye fişi başarıyla kaydedildi.' })
       onSaved()
     } catch (err: any) {
-      showNotification({ type: 'error', title: 'Yevmiye Fişi Kaydedilemedi', message: err.response?.data?.message ?? 'Yevmiye fisi kaydedilemedi' })
+      showNotification({ type: 'error', title: 'Yevmiye Fişi Kaydedilemedi', message: err.response?.data?.message ?? 'Yevmiye fişi kaydedilemedi' })
     } finally {
       setSaving(false)
     }
@@ -192,7 +192,7 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
           <input
             value={entryNumber}
             onChange={(e) => setEntryNumber(e.target.value)}
-            placeholder="Bos birakilirsa otomatik atanir (orn. YEV-2026-000001)"
+            placeholder="Boş bırakılırsa otomatik atanır (örn. YEV-2026-000001)"
           />
         </label>
         <label>
@@ -239,7 +239,7 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
                         const account = accounts.find((a) => a.id === id)
                         if (account) onAccountChange(line._key, account)
                       }}
-                      placeholder="Hesap ara... (orn. 100)"
+                      placeholder="Hesap ara... (örn. 100)"
                       tableCell
                     />
                     {orphanLineKeys.has(line._key) && (
@@ -249,7 +249,7 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
                     )}
                   </td>
                   <td>
-                    <input value={line.accountName ?? ''} disabled title="Hesap kodu secilince otomatik dolar" />
+                    <input value={line.accountName ?? ''} disabled title="Hesap kodu seçilince otomatik dolar" />
                   </td>
                   <td>
                     <input value={line.description ?? ''} onChange={(e) => updateLine(line._key, { description: e.target.value })} />
@@ -259,7 +259,7 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
                       value={line.documentType ?? ''}
                       onChange={(e) => updateLine(line._key, { documentType: e.target.value || undefined })}
                     >
-                      <option value="">Seciniz</option>
+                      <option value="">Seçiniz</option>
                       {Object.entries(DOCUMENT_TYPE_LABELS).map(([code, label]) => (
                         <option key={code} value={code}>
                           {label}
@@ -292,7 +292,7 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
                         searchText={partySearchText}
                         value={line.partyId ?? ''}
                         onChange={(id) => updateLine(line._key, { partyId: id, partyType: 'CUSTOMER' })}
-                        placeholder="Musteri ara..."
+                        placeholder="Müşteri ara..."
                         tableCell
                       />
                     ) : kind === 'SUPPLIER' ? (
@@ -304,11 +304,11 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
                         searchText={partySearchText}
                         value={line.partyId ?? ''}
                         onChange={(id) => updateLine(line._key, { partyId: id, partyType: 'SUPPLIER' })}
-                        placeholder="Tedarikci ara..."
+                        placeholder="Tedarikçi ara..."
                         tableCell
                       />
                     ) : (
-                      <input disabled title="Cari yalnizca 120 (Alicilar) veya 320 (Saticilar) hesaplarinda secilebilir" />
+                      <input disabled title="Cari yalnızca 120 (Alıcılar) veya 320 (Satıcılar) hesaplarinda seçilebilir" />
                     )}
                   </td>
                   <td>
@@ -318,7 +318,7 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
                       value={line.debit || ''}
                       onChange={(e) => updateLine(line._key, { debit: Number(e.target.value) || 0, credit: 0 })}
                       onKeyDown={(e) => onBalanceShortcut(e, line._key, 'debit')}
-                      title="Bos hucrede CTRL+Space veya F9 ile farki otomatik doldurabilirsiniz"
+                      title="Boş hücrede CTRL+Space veya F9 ile farkı otomatik doldurabilirsiniz"
                     />
                   </td>
                   <td>
@@ -328,7 +328,7 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
                       value={line.credit || ''}
                       onChange={(e) => updateLine(line._key, { credit: Number(e.target.value) || 0, debit: 0 })}
                       onKeyDown={(e) => onBalanceShortcut(e, line._key, 'credit')}
-                      title="Bos hucrede CTRL+Space veya F9 ile farki otomatik doldurabilirsiniz"
+                      title="Boş hücrede CTRL+Space veya F9 ile farkı otomatik doldurabilirsiniz"
                     />
                   </td>
                   <td>

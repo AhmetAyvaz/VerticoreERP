@@ -296,7 +296,7 @@ function NumeratorForm({
           <input
             value={prefix}
             onChange={(e) => setPrefix(e.target.value)}
-            placeholder="orn. URN-{YYYY}"
+            placeholder="örn. URN-{YYYY}"
             title={`Desteklenen tokenlar: ${SUPPORTED_TOKENS.join(', ')}`}
           />
         </label>
@@ -306,7 +306,7 @@ function NumeratorForm({
             value={separator}
             onChange={(e) => setSeparator(e.target.value)}
             disabled={isEan13}
-            title={isEan13 ? 'EAN-13 acikken ayrac kullanilamaz (12 hane rakam zorunlu)' : undefined}
+            title={isEan13 ? 'EAN-13 açıkken ayraç kullanılamaz (12 hane rakam zorunlu)' : undefined}
             maxLength={5}
           />
         </label>
@@ -316,7 +316,7 @@ function NumeratorForm({
         </label>
         <label>
           Güncel Sayaç
-          <input value={numerator?.currentCounter ?? 0} disabled title="Salt-okunur - yalnizca uretim sirasinda atomik olarak artar" />
+          <input value={numerator?.currentCounter ?? 0} disabled title="Salt-okunur - yalnızca üretim sırasında atomik olarak artar" />
         </label>
         <label className="field-checkbox">
           <input type="checkbox" checked={yearlyReset} onChange={(e) => setYearlyReset(e.target.checked)} />

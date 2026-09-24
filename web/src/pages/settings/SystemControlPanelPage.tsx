@@ -85,8 +85,8 @@ export function SystemControlPanelPage() {
   }, [activeTab])
 
   const fieldColumns: ColumnDef<FieldDefinition>[] = [
-    { key: 'fieldLabel', header: 'Alan Adi', accessor: (f) => f.fieldLabel, filterType: 'text' },
-    { key: 'description', header: 'Aciklama', accessor: (f) => f.description || '-', filterType: 'text' },
+    { key: 'fieldLabel', header: 'Alan Adı', accessor: (f) => f.fieldLabel, filterType: 'text' },
+    { key: 'description', header: 'Açıklama', accessor: (f) => f.description || '-', filterType: 'text' },
     { key: 'fieldType', header: 'Tip', accessor: (f) => f.fieldType, filterType: 'enum', enumOptions: ['TEXT', 'NUMBER', 'DATE', 'DROPDOWN'], width: '110px' },
     { key: 'isActive', header: 'Aktif mi', accessor: (f) => (f.isActive ? 'Evet' : 'Hayir'), filterType: 'text', width: '90px' },
     { key: 'isRequired', header: 'Zorunlu mu', accessor: (f) => (f.isRequired ? 'Evet' : 'Hayir'), filterType: 'text', width: '100px' },
@@ -162,7 +162,7 @@ export function SystemControlPanelPage() {
           </button>
         </div>
         {screens.length === 0 ? (
-          <p style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem' }}>Bu modulde tanimli ekran yok.</p>
+          <p style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem' }}>Bu modülde tanımlı ekran yok.</p>
         ) : (
           <>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)', maxWidth: '360px', marginBottom: 'var(--space-3)' }}>
@@ -189,7 +189,7 @@ export function SystemControlPanelPage() {
       )}
 
       {fieldModalOpen && (
-        <Modal title={editingField ? `Duzenle: ${editingField.fieldLabel}` : 'Yeni Alan Tanimi'} onClose={() => setFieldModalOpen(false)}>
+        <Modal title={editingField ? `Düzenle: ${editingField.fieldLabel}` : 'Yeni Alan Tanımı'} onClose={() => setFieldModalOpen(false)}>
           <FieldDefinitionForm
             module={activeTab}
             existing={editingField}

@@ -123,7 +123,7 @@ export function AccountOrTokenPicker({
         menuPos &&
         createPortal(
           <div ref={menuRef} className="account-picker-menu" style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, width: menuPos.width }}>
-            {filteredAccounts.length === 0 && filteredTokens.length === 0 && <div className="searchable-select-empty">Sonuc bulunamadi</div>}
+            {filteredAccounts.length === 0 && filteredTokens.length === 0 && <div className="searchable-select-empty">Sonuç bulunamadı</div>}
             {filteredAccounts.length > 0 && (
               <>
                 <div className="account-picker-optgroup">Tek Düzen Hesap Kodu</div>

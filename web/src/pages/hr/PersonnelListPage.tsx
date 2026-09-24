@@ -78,7 +78,7 @@ export function PersonnelListPage() {
       load()
     } catch (err) {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
-      showNotification({ type: 'error', title: 'İşlem Başarısız', message: message ?? 'Personel isten cikarilamadi' })
+      showNotification({ type: 'error', title: 'İşlem Başarısız', message: message ?? 'Personel işten cikarilamadi' })
     }
   }
 
@@ -123,7 +123,7 @@ export function PersonnelListPage() {
       <PageHeader
         breadcrumb={['İnsan Kaynakları', 'İşlemler', 'Personel Listesi']}
         title="Personel Listesi"
-        badge={{ icon: Users, text: 'Ozluk Yonetimi' }}
+        badge={{ icon: Users, text: 'Özlük Yönetimi' }}
         actions={
           <PermissionGuard permission="HR.EMPLOYEES.CREATE">
             <button type="button" className="btn btn-primary" onClick={() => navigate('/hr/operations/employees/create')}>
@@ -158,23 +158,23 @@ export function PersonnelListPage() {
       />
 
       {terminatingEmployee && (
-        <Modal title={`Isten Cikar - ${terminatingEmployee.fullName}`} onClose={closeTerminate}>
+        <Modal title={`İşten Çıkar - ${terminatingEmployee.fullName}`} onClose={closeTerminate}>
           <div className="form-grid-2">
             <label>
-              Isten Cikis Tarihi
+              İşten Çıkış Tarihi
               <DateField value={terminationDate} onChange={(e) => setTerminationDate(e.target.value)} />
             </label>
             <label className="form-col-span-2">
               Neden
-              <textarea value={terminationReason} onChange={(e) => setTerminationReason(e.target.value)} rows={3} placeholder="Istifa, fesih, emeklilik vb." />
+              <textarea value={terminationReason} onChange={(e) => setTerminationReason(e.target.value)} rows={3} placeholder="İstifa, fesih, emeklilik vb." />
             </label>
           </div>
           <div className="card-actions">
             <button type="button" className="btn btn-secondary" onClick={closeTerminate}>
-              Vazgec
+              Vazgeç
             </button>
             <button type="button" className="btn btn-danger" onClick={confirmTerminate}>
-              Isten Cikar
+              İşten Çıkar
             </button>
           </div>
         </Modal>

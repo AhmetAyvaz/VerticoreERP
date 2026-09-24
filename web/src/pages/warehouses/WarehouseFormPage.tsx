@@ -20,7 +20,7 @@ const COUNTRIES = ['Turkiye', 'Almanya', 'ABD', 'Ingiltere', 'Fransa', 'Hollanda
 
 const WAREHOUSE_TYPE_LABELS: Record<string, string> = {
   FIXED: 'Ana Depo / Merkez Depo',
-  VEHICLE: 'Saha / Arac Deposu',
+  VEHICLE: 'Saha / Araç Deposu',
   TRANSIT: 'Transit / Sevk Deposu',
   SCRAP: 'Hurda / Zayi Deposu',
   CONSIGNMENT: 'Konsinye Deposu',
@@ -142,7 +142,7 @@ export function WarehouseFormPage() {
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (codeStatus === 'loading') {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Depo Kodu uretimi tamamlanmadan kaydedilemez, lutfen bekleyin.' })
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Depo Kodu üretimi tamamlanmadan kaydedilemez, lütfen bekleyin.' })
       return
     }
     const payload = {
@@ -185,7 +185,7 @@ export function WarehouseFormPage() {
   }
 
   if (!loaded) {
-    return <p className="form-hint">Yukleniyor...</p>
+    return <p className="form-hint">Yükleniyor...</p>
   }
 
   return (
@@ -193,7 +193,7 @@ export function WarehouseFormPage() {
       <form id="warehouse-form" onSubmit={onSubmit}>
         <FormPageHeader
           backRoute="/inventory/warehouses"
-          title={id ? 'Depo Duzenle' : 'Yeni Depo Olustur'}
+          title={id ? 'Depo Düzenle' : 'Yeni Depo Oluştur'}
           formId="warehouse-form"
           saving={saving || codeStatus === 'loading'}
           savingLabel={codeStatus === 'loading' ? 'Depo Kodu Bekleniyor...' : undefined}
@@ -205,18 +205,18 @@ export function WarehouseFormPage() {
               <label>
                 Depo Kodu
                 {codeStatus === 'loading' && (
-                  <div className="barcode-status-pill barcode-status-loading">⏳ Depo Kodu Uretiliyor...</div>
+                  <div className="barcode-status-pill barcode-status-loading">⏳ Depo Kodu Üretiliyor...</div>
                 )}
                 {codeStatus === 'success' && (
                   <div className="barcode-status-pill barcode-status-success">✓ Depo Kodu Uretildi: {warehouseCode}</div>
                 )}
                 {codeStatus === 'error' && (
-                  <div className="barcode-status-pill barcode-status-error">❌ Depo Kodu uretilemedi</div>
+                  <div className="barcode-status-pill barcode-status-error">❌ Depo Kodu üretilemedi</div>
                 )}
                 <input value={warehouseCode} disabled title="Numaratör Yönetimi şablonundan otomatik üretilir" />
               </label>
               <label>
-                Depo Adi <span style={{ color: 'var(--color-danger)' }}> *</span>
+                Depo Adı <span style={{ color: 'var(--color-danger)' }}> *</span>
                 <input ref={nameRef} value={warehouseName} onChange={(e) => setWarehouseName(e.target.value)} required />
               </label>
               <label>
@@ -231,7 +231,7 @@ export function WarehouseFormPage() {
               </label>
               <label className="field-checkbox">
                 <input type="checkbox" checked={isDefault} onChange={(e) => setIsDefault(e.target.checked)} />
-                Varsayilan Depo
+                Varsayılan Depo
               </label>
               {id && (
                 <label className="field-checkbox">
@@ -248,7 +248,7 @@ export function WarehouseFormPage() {
           <FormSectionCard flat icon={MapPin} title="Adres Bilgileri">
             <div className="form-grid-flow">
               <label>
-                Ulke
+                Ülke
                 <select value={addressCountry} onChange={(e) => setAddressCountry(e.target.value)}>
                   {COUNTRIES.map((c) => (
                     <option key={c} value={c}>
@@ -273,7 +273,7 @@ export function WarehouseFormPage() {
                     }
                   }}
                 >
-                  <option value="">Seciniz</option>
+                  <option value="">Seçiniz</option>
                   {provinces.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
@@ -282,7 +282,7 @@ export function WarehouseFormPage() {
                 </select>
               </label>
               <label>
-                Ilce
+                İlçe
                 <select
                   value={districts.find((d) => d.name === addressDistrict)?.id ?? ''}
                   onChange={(e) => {
@@ -291,7 +291,7 @@ export function WarehouseFormPage() {
                   }}
                   disabled={!addressCity}
                 >
-                  <option value="">Seciniz</option>
+                  <option value="">Seçiniz</option>
                   {districts.map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.name}
@@ -304,7 +304,7 @@ export function WarehouseFormPage() {
                 <input value={addressNeighborhood} onChange={(e) => setAddressNeighborhood(e.target.value)} />
               </label>
               <label className="form-col-span-2">
-                Acik Adres
+                Açık Adres
                 <textarea value={addressFull} onChange={(e) => setAddressFull(e.target.value)} rows={2} />
               </label>
               <label>
@@ -319,7 +319,7 @@ export function WarehouseFormPage() {
               <label>
                 Sorumlu Ad Soyad
                 <select value={responsibleName} onChange={(e) => setResponsibleName(e.target.value)}>
-                  <option value="">Seciniz</option>
+                  <option value="">Seçiniz</option>
                   {users.map((u) => (
                     <option key={u.id} value={u.fullName ?? u.username ?? ''}>
                       {u.fullName ?? u.username}

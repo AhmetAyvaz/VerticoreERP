@@ -91,7 +91,7 @@ export function HrCostAnalysisPage() {
     if (!data) return
     exportRowsAsCsv(
       `personel_maliyet_departman_analizi_${from}_${to}.csv`,
-      ['Departman', 'Personel Sayisi', 'Toplam Net Maas', 'Toplam Mesai/Prim', 'SGK & Vergi', 'Toplam Isveren Maliyeti', 'Butce Payi %'],
+      ['Departman', 'Personel Sayısı', 'Toplam Net Maaş', 'Toplam Mesai/Prim', 'SGK & Vergi', 'Toplam İşveren Maliyeti', 'Bütçe Payı %'],
       data.departments.map((d) => [
         d.department,
         d.employeeCount,
@@ -120,16 +120,16 @@ export function HrCostAnalysisPage() {
       <div className="card">
         <div className="report-toolbar">
           <label>
-            Donem
+            Dönem
             <select value={preset} onChange={(e) => onPresetChange(e.target.value as Preset)}>
               <option value="THIS_MONTH">Bu Ay</option>
               <option value="LAST_3_MONTHS">Son 3 Ay</option>
-              <option value="THIS_YEAR">Bu Yil</option>
-              <option value="CUSTOM">Ozel Tarih Araligi</option>
+              <option value="THIS_YEAR">Bu Yıl</option>
+              <option value="CUSTOM">Özel Tarih Aralığı</option>
             </select>
           </label>
           <label>
-            Baslangic
+            Başlangıç
             <DateField value={from}
               onChange={(e) => {
                 setFrom(e.target.value)
@@ -137,7 +137,7 @@ export function HrCostAnalysisPage() {
               }} />
           </label>
           <label>
-            Bitis
+            Bitiş
             <DateField value={to}
               onChange={(e) => {
                 setTo(e.target.value)
@@ -145,10 +145,10 @@ export function HrCostAnalysisPage() {
               }} />
           </label>
           <label>
-            Karsilastirma
+            Karşılaştırma
             <select value={comparison} onChange={(e) => setComparison(e.target.value as typeof comparison)}>
               <option value="NONE">Yok</option>
-              <option value="PREVIOUS_PERIOD">Onceki Donem ile</option>
+              <option value="PREVIOUS_PERIOD">Önceki Dönem ile</option>
             </select>
           </label>
           <button type="button" className="btn btn-primary" onClick={() => load()} disabled={loading}>
@@ -165,7 +165,7 @@ export function HrCostAnalysisPage() {
               <Printer size={14} /> PDF
             </button>
             <button type="button" className="btn btn-secondary" onClick={() => window.print()}>
-              <Printer size={14} /> Yazdir
+              <Printer size={14} /> Yazdır
             </button>
           </div>
         </div>
@@ -176,7 +176,7 @@ export function HrCostAnalysisPage() {
               <span className="kpi-card-icon kpi-card-icon-purple">
                 <PieChartIcon size={13} />
               </span>
-              Donem Toplam IK Maliyeti
+              Dönem Toplam IK Maliyeti
             </div>
             <div className="kpi-card-value">{formatMoney(data?.totalCost)} TRY</div>
             {costDelta != null && (
@@ -191,7 +191,7 @@ export function HrCostAnalysisPage() {
               <span className="kpi-card-icon kpi-card-icon-blue">
                 <Calculator size={13} />
               </span>
-              Kisi Basi Ortalama Maliyet
+              Kisi Başı Ortalama Maliyet
             </div>
             <div className="kpi-card-value">{formatMoney(data?.avgCostPerEmployee)} TRY</div>
           </div>
@@ -200,7 +200,7 @@ export function HrCostAnalysisPage() {
               <span className="kpi-card-icon kpi-card-icon-orange">
                 <Award size={13} />
               </span>
-              En Yuksek Maliyetli Departman
+              En Yüksek Maliyetli Departman
             </div>
             <div className="kpi-card-value" style={{ fontSize: '1.1rem' }}>
               {data?.topDepartment ?? '-'}
@@ -212,7 +212,7 @@ export function HrCostAnalysisPage() {
               <span className="kpi-card-icon kpi-card-icon-green">
                 <Percent size={13} />
               </span>
-              Mesai / Prim Orani
+              Mesai / Prim Oranı
             </div>
             <div className="kpi-card-value">%{(data?.overtimeRatioPct ?? 0).toFixed(2)}</div>
           </div>
@@ -220,7 +220,7 @@ export function HrCostAnalysisPage() {
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-5)', marginBottom: 'var(--space-6)' }}>
           <div className="card" style={{ padding: 'var(--space-4)' }}>
-            <h4 style={{ marginBottom: 'var(--space-3)' }}>Departman Bazli Maliyet Dagilimi</h4>
+            <h4 style={{ marginBottom: 'var(--space-3)' }}>Departman Bazlı Maliyet Dağılımı</h4>
             <ResponsiveContainer width="100%" height={280}>
               <PieChart>
                 <Pie
@@ -242,13 +242,13 @@ export function HrCostAnalysisPage() {
             </ResponsiveContainer>
           </div>
           <div className="card" style={{ padding: 'var(--space-4)' }}>
-            <h4 style={{ marginBottom: 'var(--space-3)' }}>Aylik Maliyet Trendi</h4>
+            <h4 style={{ marginBottom: 'var(--space-3)' }}>Aylık Maliyet Trendi</h4>
             <ResponsiveContainer width="100%" height={280}>
               <LineChart data={data?.monthlyTrend ?? []}>
                 <XAxis dataKey="month" fontSize={12} />
                 <YAxis fontSize={12} />
                 <Tooltip formatter={(value) => `${formatMoney(Number(value))} TRY`} />
-                <Line type="monotone" dataKey="totalEmployerCost" stroke="#2563eb" strokeWidth={2} name="Isveren Maliyeti" />
+                <Line type="monotone" dataKey="totalEmployerCost" stroke="#2563eb" strokeWidth={2} name="İşveren Maliyeti" />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -259,19 +259,19 @@ export function HrCostAnalysisPage() {
             <thead>
               <tr>
                 <th>Departman</th>
-                <th style={{ textAlign: 'center' }}>Personel Sayisi</th>
-                <th style={{ textAlign: 'right' }}>Toplam Net Maas</th>
+                <th style={{ textAlign: 'center' }}>Personel Sayısı</th>
+                <th style={{ textAlign: 'right' }}>Toplam Net Maaş</th>
                 <th style={{ textAlign: 'right' }}>Toplam Mesai/Prim</th>
                 <th style={{ textAlign: 'right' }}>SGK & Vergi</th>
-                <th style={{ textAlign: 'right' }}>Toplam Isveren Maliyeti</th>
-                <th style={{ textAlign: 'right' }}>Butce Payi (%)</th>
+                <th style={{ textAlign: 'right' }}>Toplam İşveren Maliyeti</th>
+                <th style={{ textAlign: 'right' }}>Bütçe Payı (%)</th>
               </tr>
             </thead>
             <tbody>
               {(!data || data.departments.length === 0) && (
                 <tr>
                   <td colSpan={7} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
-                    Bu donemde tahakkuk verisi bulunamadi.
+                    Bu dönemde tahakkuk verisi bulunamadı.
                   </td>
                 </tr>
               )}
