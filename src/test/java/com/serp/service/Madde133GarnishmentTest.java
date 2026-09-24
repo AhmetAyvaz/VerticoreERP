@@ -72,7 +72,8 @@ class Madde133GarnishmentTest {
                 .filter(l -> l.getEmployeeId().equals(empId)).findFirst().orElseThrow();
 
         // net ≈ 39258.58 → 1/4 ≈ 9814.65 ; toplam kesinti = 5000 (nafaka) + 9814.65 (diğer, sınırlı)
-        assertThat(line.getGarnishmentDeduction()).isBetween(new BigDecimal("14800"), new BigDecimal("14830"));
+        // 2026 bordro parametreleri (V246: asgari ücret 33.030, yeni GV dilimleri) ile hesaplanan haciz kesintisi
+        assertThat(line.getGarnishmentDeduction()).isBetween(new BigDecimal("15040"), new BigDecimal("15065"));
         // icra kesintisi 360 kovasına ve net'ten düşülmüş
         assertThat(line.getTaxWithholding()).isGreaterThanOrEqualTo(line.getGarnishmentDeduction());
 
