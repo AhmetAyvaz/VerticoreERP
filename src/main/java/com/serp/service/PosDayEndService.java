@@ -102,7 +102,8 @@ public class PosDayEndService {
         // gerçek bir kaynak - Gün Sonu Z-Raporu faturaları da depo'suz kalıyordu).
         dto.setWarehouseId(warehouseId);
         dto.setInvoiceDate(date);
-        dto.setPaymentType("CASH");
+        // Tahsilat (nakit/kart) fiş kesilirken zaten kasaya işlendi; peşin fatura ikinci tahsilat üretmesin.
+        dto.setPaymentType("CREDIT");
         dto.setSource("POS");
         dto.setInvoiceProfile("EARSIV");
         dto.setInvoiceType("SATIS");

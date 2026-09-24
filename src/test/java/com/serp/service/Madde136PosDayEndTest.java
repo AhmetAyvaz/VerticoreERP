@@ -126,6 +126,9 @@ class Madde136PosDayEndTest {
             BigDecimal cr = e.getLines().stream().map(JournalEntryLine::getCredit).reduce(BigDecimal.ZERO, BigDecimal::add);
             assertThat(d).isEqualByComparingTo(cr);
         }
+
+        // fiş kesilirken düşen stok gün sonu faturasıyla ikinci kez düşmemeli (100 - 2 - 3 - 1)
+        assertThat(productRepository.findById(p.getId()).orElseThrow().getCurrentStock()).isEqualByComparingTo("94");
     }
 
     private PosReceipt createReceipt(Long warehouseId, Long customerId, Long productId, String qty, boolean corporate) {

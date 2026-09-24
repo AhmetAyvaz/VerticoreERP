@@ -209,7 +209,8 @@ public class SalesInvoiceService {
         String deductMoment = systemParameterService.getString(
                 invoice.getCompanyId(), "SALES_INV_STOCK_DEDUCT_MOMENT", "ON_APPROVE");
         var wmsWarehouse = wmsStagingGateService.findWarehouse(invoice.getCompanyId(), invoice.getWarehouseId());
-        boolean skipDirectStock = "ON_DELIVERY_NOTE".equals(deductMoment) || wmsStagingGateService.invoiceSkipsStock(wmsWarehouse, false);
+        boolean stockAlreadyMovedByPos = "POS".equals(String.valueOf(invoice.getSource()));
+        boolean skipDirectStock = "ON_DELIVERY_NOTE".equals(deductMoment) || stockAlreadyMovedByPos || wmsStagingGateService.invoiceSkipsStock(wmsWarehouse, false);
         // bkz. WmsStagingGateService sınıf yorumu - depoda "Çıkışta Sevkiyat Zemini Var mı?"
         // işaretliyse, İrsaliyesiz (doğrudan) bir fatura bile stoğu KENDİSİ azaltamaz; bu daha
         // önce checkbox'ı tamamen etkisiz bırakan BUG idi (canlı depo testi, bkz. sohbet geçmişi).
@@ -333,6 +334,14 @@ public class SalesInvoiceService {
                             item.setExpiryDate(consumed.get(0).expiryDate());
                         }
                     }
+                }
+            }
+        } else if (stockAlreadyMovedByPos) {
+            // POS fişi kesilirken stok zaten düştü; gün sonu faturası yalnızca COGS için güncel maliyeti kaydeder.
+            for (InvoiceItem item : invoice.getItems()) {
+                BigDecimal current = stockCostService.peekOutboundCost(invoice.getCompanyId(), item.getProductId(), invoice.getWarehouseId());
+                if (current != null && current.signum() > 0) {
+                    item.setUnitCost(current);
                 }
             }
         } else if (deferredToWms) {
@@ -1145,7 +1154,7 @@ public class SalesInvoiceService {
         // hiç azalmamıştı); reversal da simetrik olarak WMS tarafına devredilir.
         var reverseWarehouse = wmsStagingGateService.findWarehouse(invoice.getCompanyId(), invoice.getWarehouseId());
         boolean deferredToWms = wmsStagingGateService.invoiceDeferred(reverseWarehouse, false, fromDeliveryNote);
-        if (!fromDeliveryNote && !deferredToWms && !wmsStagingGateService.invoiceSkipsStock(reverseWarehouse, false)) {
+        if (!fromDeliveryNote && !deferredToWms && !"POS".equals(String.valueOf(invoice.getSource())) && !wmsStagingGateService.invoiceSkipsStock(reverseWarehouse, false)) {
             for (InvoiceItem item : invoice.getItems()) {
                 // bkz. PROGRESS madde 173 - Konsinye Sat kalemi iptalde depoya GERİ ALINMAZ (hiç
                 // oradan çıkmamıştı) - kapatılan miktar konsinye bakiyesine geri eklenir (müşteride
