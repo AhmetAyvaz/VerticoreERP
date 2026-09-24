@@ -420,6 +420,28 @@ public class UyumsoftEInvoiceClient {
         return s != null ? s : (body == null ? "" : body);
     }
 
+    /** Gelen (alış) ticari faturaya alıcı uygulama yanıtı: WSDL {@code SendDocumentResponse} (DocumentResponseInfo:
+     * InvoiceId, ResponseStatus = Approved/Declined/Return, Reason). */
+    public IntegratorSendResult sendDocumentResponse(IntegrationContext ctx, String invoiceId, String status, String reason) {
+        long t0 = System.nanoTime();
+        Route route = routeFor(ctx, DocumentKind.PURCHASE_INVOICE, null).withOperation("SendDocumentResponse");
+        String body = """
+                <tem:SendDocumentResponse>
+                  <tem:responses>
+                    <tem:DocumentResponseInfo>
+                      <tem:InvoiceId>%s</tem:InvoiceId>
+                      <tem:ResponseStatus>%s</tem:ResponseStatus>
+                      <tem:Reason>%s</tem:Reason>
+                    </tem:DocumentResponseInfo>
+                  </tem:responses>
+                </tem:SendDocumentResponse>
+                """.formatted(xmlEscape(invoiceId), xmlEscape(status), xmlEscape(reason == null ? "" : reason));
+        HttpCall resp = call(ctx, route, body);
+        IntegratorSendResult r = parseSend(resp, route, invoiceId);
+        logExchange(ctx, "RESPONSE_" + status, route, body, resp, r.success(), r.errorMessage(), t0);
+        return r;
+    }
+
     private IntegratorSendResult parseSend(HttpCall resp, Route route, String localId) {
         if (resp.status() == null) {
             return new IntegratorSendResult(false, null, null,

@@ -41,7 +41,7 @@ public class EInvoiceIntegratorClient {
         }
     }
 
-    private static final String NOT_CONFIGURED_MSG =
+    public static final String NOT_CONFIGURED_MSG =
             "e-Dönüşüm entegratörü yapılandırılmadı - Sistem > Entegrasyonlar ekranından aktif bir "
                     + "e-Dönüşüm entegratörü (adres + gerekiyorsa API anahtarı / kullanıcı-şifre) tanımlanmadan işlem yapılamaz.";
 
@@ -187,6 +187,19 @@ public class EInvoiceIntegratorClient {
                     r.gibStatusCode(), r.success(), r.errorMessage(), elapsedMs(t0));
         }
         return r;
+    }
+
+    /** Gelen ticari faturaya alıcı yanıtı (Kabul/Red). Entegratör tanımlı değilse {@code notConfigured}, Uyumsoft dışı
+     * sağlayıcıda desteklenmediği bildirilir; çağıran yerel işlemi bunun sonucuna göre sürdürür. */
+    public IntegratorSendResult respondToInvoice(Long companyId, String invoiceId, boolean approved, String reason) {
+        IntegrationContext ctx = activeContext(companyId);
+        if (ctx == null) {
+            return IntegratorSendResult.notConfigured();
+        }
+        if (!UyumsoftEInvoiceClient.PROVIDER_CODE.equals(ctx.providerCode())) {
+            return new IntegratorSendResult(false, null, null, "Bu entegratör alıcı yanıtı göndermeyi desteklemiyor.");
+        }
+        return uyumsoftClient.sendDocumentResponse(ctx, invoiceId, approved ? "Approved" : "Declined", reason);
     }
 
     private static int elapsedMs(long startNanos) {

@@ -259,6 +259,7 @@ public class PurchaseInvoiceService {
                 isInboundStockDeferredToWms(invoice, fromOrderDeliveryNote));
 
         postAccounting(invoice, approvedByUserId, targetWarehouseId);
+        sendBuyerResponse(invoice, true, "Alıcı tarafından kabul edildi");
         Hibernate.initialize(invoice.getItems());
         return invoice;
     }
@@ -396,6 +397,22 @@ public class PurchaseInvoiceService {
         purchaseInvoiceRepository.save(invoice);
     }
 
+    /** Entegratörden gelen ticari faturada alıcı yanıtını iletir. Entegratör tanımlı değilse yalnızca yerel işlem yapılır;
+     * Red yanıtı iletilemezse işlem durdurulur (tedarikçi bilgilendirilmeden fatura reddedilmiş sayılmamalı). */
+    private void sendBuyerResponse(PurchaseInvoice invoice, boolean approved, String reason) {
+        if (invoice.getEfaturaUuid() == null || !isCommercialProfile(invoice.getInvoiceProfile())) {
+            return;
+        }
+        var result = eInvoiceIntegratorClient.respondToInvoice(invoice.getCompanyId(), invoice.getEfaturaUuid(), approved, reason);
+        if (result == null || result.success() || EInvoiceIntegratorClient.NOT_CONFIGURED_MSG.equals(result.errorMessage())) {
+            return;
+        }
+        if (!approved) {
+            throw new BusinessRuleViolationException("Uyumsoft'a red yanıtı iletilemedi: " + result.errorMessage());
+        }
+        invoice.setNotes((invoice.getNotes() == null ? "" : invoice.getNotes() + " | ") + "Uyumsoft'a kabul yanıtı iletilemedi: " + result.errorMessage());
+    }
+
     private static boolean isCommercialProfile(String profile) {
         return profile != null && profile.replace("İ", "I").toUpperCase(java.util.Locale.ROOT).contains("TICARI");
     }
@@ -414,6 +431,7 @@ public class PurchaseInvoiceService {
         if (invoice.getStatus() != DocumentStatus.DRAFT && invoice.getStatus() != DocumentStatus.PENDING_APPROVAL) {
             throw new BusinessRuleViolationException("Onaylanmış fatura reddedilemez; iade faturası talep edin.");
         }
+        sendBuyerResponse(invoice, false, "Alıcı tarafından reddedildi");
         invoice.setEfaturaStatus(EfaturaStatus.REJECTED);
         invoice.setStatus(DocumentStatus.CANCELLED);
         closePaymentStatusOnCancel(invoice);

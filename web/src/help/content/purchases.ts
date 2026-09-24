@@ -160,7 +160,7 @@ export const PURCHASE_PAGES: HelpEntry[] = [
     settings: [{ name: 'Fatura Onayında Stok Artsın mı?', where: 'Kontrol Paneli > Satın Alma', effect: 'Kapalıysa fatura onayı stoğu artırmaz (stok yalnızca irsaliyeyle girer).' }, { name: 'Alış Fiyatı Otomatik Güncellensin mi?', where: 'Kontrol Paneli > Satın Alma', effect: 'Açıksa onaylanan faturadaki fiyat ürün kartının alış fiyatına yazılır.' }, { name: 'Yinelenen Belge No Aksiyonu', where: 'Kontrol Paneli > Satın Alma', effect: 'Aynı tedarikçiden aynı fatura numarası tekrar girilirse uyarır veya engeller.' }],
     links: [{ title: 'Komşu ekranlar', items: [{ label: 'Gelen e-Belgeler', to: '/purchases/inbound-edocuments', note: 'Entegratörden gelen faturalar buradan içe aktarılır.' }, { label: 'Satın Alma Siparişleri', to: '/purchases/orders', note: 'Fatura siparişten üretilir.' }, { label: 'Tedarikçi Borç ve Yaşlandırma Raporu', to: '/finance/reports/supplier-aging', note: 'Borçların vade dökümü.' }] }],
     glossary: PURCHASE_INVOICE_GLOSSARY,
-    warnings: ['Alış faturasında GİB’e gönderme yoktur; fatura tedarikçiden gelir. Temel faturayı reddedemezsiniz, iade için iade faturası kullanın.', 'Aynı fatura numarası aynı tedarikçiden iki kez girilirse ayara göre uyarı veya engel çıkar.'],
+    warnings: ['Alış faturasında GİB’e gönderme yoktur; fatura tedarikçiden gelir. Temel faturayı reddedemezsiniz, iade için iade faturası kullanın. Entegratörden (Uyumsoft) gelen Ticari faturada Onayla = Kabul, Ticari Fatura Reddet = Red yanıtı olarak tedarikçiye iletilir (Red iletilemezse işlem yapılmaz).', 'Aynı fatura numarası aynı tedarikçiden iki kez girilirse ayara göre uyarı veya engel çıkar.'],
   },
   {
     route: '/purchases/invoices/form',
