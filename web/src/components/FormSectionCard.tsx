@@ -1,3 +1,4 @@
+import { HelpButton } from '../help/HelpButton'
 import type { LucideIcon } from 'lucide-react'
 import { forwardRef, type ReactNode } from 'react'
 
@@ -13,8 +14,8 @@ import { forwardRef, type ReactNode } from 'react'
  */
 export const FormSectionCard = forwardRef<
   HTMLDivElement,
-  { icon?: LucideIcon; title: string; description?: string; children: ReactNode; className?: string; flat?: boolean }
->(function FormSectionCard({ icon: Icon, title, description, children, className, flat }, ref) {
+  { icon?: LucideIcon; title: string; description?: string; children: ReactNode; className?: string; flat?: boolean; helpKey?: string }
+>(function FormSectionCard({ icon: Icon, title, description, children, className, flat, helpKey }, ref) {
   return (
     <div className={`form-section-card${flat ? ' form-section-flow' : ''}${className ? ` ${className}` : ''}`} ref={ref}>
       <div className="form-section-card-header">
@@ -24,6 +25,7 @@ export const FormSectionCard = forwardRef<
           </span>
         )}
         <h3 className="form-section-card-title">{title}</h3>
+        {helpKey && <HelpButton helpKey={helpKey} />}
       </div>
       {description && <p className="form-section-card-description">{description}</p>}
       {flat ? <div className="form-section-flow-body">{children}</div> : children}

@@ -1,0 +1,137 @@
+/* (i) bilgi düğmesi ve yardım paneli */
+.help-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  margin-left: 0.5rem;
+  border: 1.5px solid var(--color-primary);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-primary);
+  cursor: pointer;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+.help-btn:hover,
+.help-btn:focus-visible {
+  background: var(--color-primary);
+  color: #fff;
+}
+.title-with-help {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.help-body {
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--color-text);
+}
+.help-summary {
+  margin: 0 0 1rem;
+  font-size: 0.98rem;
+  font-weight: 500;
+}
+.help-section {
+  margin-bottom: 1.25rem;
+}
+.help-section h4 {
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-primary);
+}
+.help-section ul,
+.help-section ol {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.help-section li {
+  margin-bottom: 0.3rem;
+}
+.help-warnings li::marker {
+  color: var(--color-warning);
+}
+.help-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.help-table th,
+.help-table td {
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+}
+.help-table tbody th {
+  width: 32%;
+  font-weight: 600;
+  white-space: normal;
+}
+.help-table-grid thead th {
+  background: var(--color-bg);
+  font-size: 0.8rem;
+}
+.help-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem 0;
+}
+.help-flow-item {
+  display: flex;
+  align-items: flex-start;
+}
+.help-flow-arrow {
+  padding: 0.7rem 0.4rem 0;
+  color: var(--color-text-muted);
+  font-weight: 700;
+}
+.help-flow-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.help-flow-box {
+  display: flex;
+  flex-direction: column;
+  min-width: 96px;
+  max-width: 150px;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--color-primary);
+  border-radius: 8px;
+  background: var(--color-primary-bg-soft);
+  font-size: 0.8rem;
+}
+.help-flow-box span {
+  margin-top: 0.15rem;
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+}
+.help-flow-ok {
+  border-color: var(--color-success);
+  background: var(--color-success-bg-soft);
+}
+.help-flow-warn {
+  border-color: var(--color-warning);
+  background: var(--color-warning-bg-soft);
+}
+.help-flow-end {
+  border-color: var(--color-danger);
+  background: var(--color-danger-bg-soft);
+}
+.help-flow-alt {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding-left: 0.6rem;
+  border-left: 2px dashed var(--color-border-strong);
+}
+.help-related {
+  list-style: none;
+  padding-left: 0 !important;
+}

@@ -545,8 +545,7 @@ export function InvoiceListPage() {
     <div>
       <PageHeader
         breadcrumb={['Satış Yönetimi', 'İşlemler', 'Giden Faturalar']}
-        title="Giden Faturalar"
-        subtitle="Müşterilere kesilen tüm satış faturalarını görüntüleyin, yönetin ve takip edin."
+        title="Giden Faturalar"
         badge={{
           icon: FileText,
           text: `${invoices.filter((i) => classify(i) === 'TASLAK').length} Taslak / ${invoices.filter((i) => classify(i) === 'GIB_ONAYLANDI').length} GİB Onayladı`,

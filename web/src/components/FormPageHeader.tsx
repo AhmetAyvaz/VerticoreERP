@@ -1,3 +1,4 @@
+import { HelpButton } from '../help/HelpButton'
 import { ArrowLeft } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -44,11 +45,12 @@ export function FormPageHeader({
           <ArrowLeft size={16} /> {backLabel}
         </button>
         <h2 className="form-page-title">{title}</h2>
+        <HelpButton />
       </div>
       <div className="form-page-actions">
         {extraActions}
         <button type="button" className="btn btn-secondary" onClick={() => navigate(backRoute)}>
-          {hideSave ? 'Kapat' : 'Vazgec'}
+          {hideSave ? 'Kapat' : 'Vazgeç'}
         </button>
         {!hideSave && (
           <button type="submit" form={formId} className="btn btn-primary" disabled={saving}>

@@ -419,7 +419,7 @@ export function CustomerFormPage() {
             ref={accountCodeCardRef}
             icon={Link2}
             title="Muhasebe Hesap Bağlantısı"
-            description={'Bu müşterinin yevmiye kayıtlarında kullanılacağı muhasebe hesabı (bkz. Muhasebe > Kurulum > Cari Hesap Bağlantısı). Cari Grubu seçilince, o grup için bir eşleştirme tanımlıysa otomatik önerilir - elle değiştirilebilir.'}
+            helpKey="party.accountLink"
           >
             <div className="form-grid-flow">
               <label className="form-col-span-2">

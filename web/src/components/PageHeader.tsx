@@ -1,3 +1,4 @@
+import { HelpButton } from '../help/HelpButton'
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
@@ -43,7 +44,10 @@ export function PageHeader({
     <div className="page-header">
       <div className="page-header-left">
         <div className="page-header-breadcrumb">{breadcrumb.join(' › ')}</div>
-        <h1 className="page-header-title">{title}</h1>
+        <div className="title-with-help">
+          <h1 className="page-header-title">{title}</h1>
+          <HelpButton />
+        </div>
         {subtitle && <div className="page-header-subtitle">{subtitle}</div>}
       </div>
       <div className="page-header-right">

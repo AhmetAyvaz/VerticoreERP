@@ -6850,7 +6850,7 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
   - [ ] Faz 1 — Türkçe karakter (47 dosya), durum etiketi haritası, tarih biçimi, ConfirmDialog/EmptyState
     - [x] 1a Türkçe karakter: ekrandaki ~700 ASCII metin (web 67 dosya + MenuService menü etiketleri) sözlük tabanlı taramayla düzeltildi; mantık değeri olan tek-kelime sabitler (ör. transactions sayfalarındaki tip kodları) bilinçli DOKUNULMADI.
     - [x] 1b Durum kodları Türkçe (DataTable `enumLabels`, `statusLabel`), tarih dd.MM.yyyy (`displayCellText`: DataTable hücreleri, yevmiye defteri, kur, e-Defter), `confirmDialog` (window.confirm yerine ortak onay penceresi, 34 dosya/50 çağrı). EmptyState ayrı bileşen yapılmadı (DataTable boş durumu zaten var). Backend hata mesajlarındaki ASCII metinler (43 Java dosyası) AYRI iş olarak açık.
-  - [ ] Faz 2 — (i) altyapısı (`web/src/help/`, HelpButton/Drawer/HelpFlow, kapsam denetimi, statik yazıların kaldırılması)
+  - [x] Faz 2 — (i) altyapısı: `web/src/help/` (HelpButton portal+Drawer, HelpDrawerBody, HelpFlow akış çizimi, registry rota eşleştirme, `content/*.ts` modül dosyaları), PageHeader/FormPageHeader/FormSectionCard(`helpKey`) entegrasyonu, `npm run check:help` kapsam denetimi. Pilot: Giden Faturalar + cari "Muhasebe Hesap Bağlantısı" bölümü (statik yazılar kaldırıldı).
   - [ ] Faz 3 — Yardım içerikleri (modül modül: Satış → Satın Alma → Stok/WMS → Fiyat → Finans → Muhasebe+e-Defter → Sistem → İK → Kullanıcı)
   - [ ] Faz 4 — e-Defter adım çubuğu/boş dönem uyarısı, Kontrol Paneli sadeleştirme, kural ekranı yetkisi, rol yetki önerileri
 - [x] **madde 243 — Kapanış planında bulunan yeni bulgular (STK-08, IK-06)** — kullanıcı talimatı: ikisi de düzeltilip
