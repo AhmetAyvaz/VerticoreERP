@@ -198,9 +198,15 @@ public class EdefterPeriodService {
 
     // ── listeleme + rollup ──────────────────────────────────────────────────
 
-    @Transactional(readOnly = true)
+    /** Kilitlenmemiş dönemlerin son tarihi, geçerli DEADLINE_FORMULA sürümünden eskiyse yeniden hesaplanır. */
+    @Transactional
     public List<EdefterPeriod> listPeriods(Long companyId, Long fiscalYearId) {
-        return periodRepository.findByCompanyIdAndFiscalYearIdOrderByPeriodMonthAsc(companyId, fiscalYearId);
+        List<EdefterPeriod> periods = periodRepository.findByCompanyIdAndFiscalYearIdOrderByPeriodMonthAsc(companyId, fiscalYearId);
+        periods.stream()
+                .filter(p -> !p.getStatus().isJournalHardLocked())
+                .filter(p -> !ruleProvider.versionLabel(companyId, "DEADLINE_FORMULA", p.getEndDate()).equals(p.getDeadlineRuleVersion()))
+                .forEach(this::applyDeadline);
+        return periods;
     }
 
     @Transactional(readOnly = true)

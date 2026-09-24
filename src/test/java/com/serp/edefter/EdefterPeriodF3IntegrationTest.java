@@ -116,6 +116,21 @@ class EdefterPeriodF3IntegrationTest {
     }
 
     @Test
+    void listPeriods_recomputesDeadlineOfStaleRuleVersion() {
+        FiscalYear fy = fiscalYear(2031, FiscalYearStatus.OPEN);
+        periodService.enableEdefter(COMPANY, 1L, fy.getId(), null, UploadPreference.MONTHLY, null);
+        var first = periodRepository.findByCompanyIdAndFiscalYearIdOrderByPeriodMonthAsc(COMPANY, fy.getId()).get(0);
+        first.setDeadlineRuleVersion("v0-draft");
+        first.setSubmissionDeadline(LocalDate.of(2031, 4, 30));
+        periodRepository.saveAndFlush(first);
+
+        var listed = periodService.listPeriods(COMPANY, fy.getId()).get(0);
+
+        assertThat(listed.getDeadlineRuleVersion()).isEqualTo("v1-2026");
+        assertThat(listed.getSubmissionDeadline()).isEqualTo(LocalDate.of(2031, 5, 14));
+    }
+
+    @Test
     void changeUploadPreference_windowClosed_rejected() {
         // 2024 mali yılı; pencere 2024-01-31; "bugün" (2026) SONRA → kapalı.
         FiscalYear fy = fiscalYear(2024, FiscalYearStatus.OPEN);
