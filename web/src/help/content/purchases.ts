@@ -124,7 +124,7 @@ export const PURCHASE_PAGES: HelpEntry[] = [
     buttons: [{ name: 'Onayla', effect: 'Malı depoya girer (stok artar), sipariş bağlantısını günceller.' }, { name: 'Taslağa Geri Al / İptal Et', effect: 'Stok girişini ters kayıtla geri alır; faturalanmış irsaliye iptal edilemez.' }, { name: 'Faturalaştır', effect: 'İrsaliyeyi alış faturasına dönüştürür.' }],
     tables: [{ title: 'İşlem yapınca nereler etkilenir?', headers: ['İşlem', 'Stok', 'Diğer'], rows: [['Onayla', 'Depoda ARTAR', 'Siparişte "yolda" AZALIR, "teslim alınan" ARTAR'], ['İptal / Taslağa al', 'Geri AZALIR', 'Sipariş bağlantısı geri alınır'], ['Faturalaştır', 'Değişmez', 'İrsaliye faturalandı olur']] }],
     links: [{ title: 'Komşu ekranlar', items: [{ label: 'Satın Alma Siparişleri', to: '/purchases/orders', note: 'İrsaliye siparişten üretilir.' }, { label: 'Gelen Faturalar', to: '/purchases/invoices', note: 'Faturaya dönüşür.' }] }],
-    warnings: ['Farklı tedarikçi veya depodaki irsaliyeler tek faturada birleştirilemez.'],
+    warnings: ['Gelen irsaliye GİB’e gönderilmez; tedarikçi gönderir, siz yalnızca alıcı yanıtı verirsiniz (7 gün içinde yanıtsız kalırsa tam kabul sayılır).', 'Alıcı Yanıtı: onaylı irsaliyede Kabul, Kısmi Kabul (kalem bazında kabul ettiğiniz miktarı siz girersiniz) veya Red seçilir; reddedilen miktar stoktan geri çıkar.', 'Farklı tedarikçi veya depodaki irsaliyeler tek faturada birleştirilemez.'],
   },
   {
     route: '/purchases/delivery-notes/form',

@@ -7624,3 +7624,7 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
         işaretliyken "Fişi hangi belge doğursun?" listesi; `WmsStagingGateService.invoiceDeferred/invoiceSkipsStock`
         satış+alış faturası, iptal ve sipariş köprüsü kararlarını tek noktadan verir; irsaliye önce/fatura önce çift hareket
         engeli (`DeliveryNoteService.assertNoDoubleMovementWithInvoice`). Testler: WMS/Madde19x/PurchaseInvoice* + 3 yeni test.
+      - [x] **Faz 3 — Alış irsaliyesi alıcı yanıtı:** `DeliveryNoteService.sendToGib/sorgula` alış yönünde engellendi (mal alan taraf GİB'e
+        irsaliye göndermez); yeni `respondToReceipt` + `POST /api/delivery-notes/{id}/receipt-response` (ACCEPT/PARTIAL/REJECT, kalem bazında
+        kullanıcının girdiği kabul miktarı; reddedilen miktar stoktan çıkar). Gelen İrsaliyeler listesinde GİB düğmeleri gizlendi, "Alıcı Yanıtı" çekmecesi eklendi.
+        Bilinen sınır: WMS zemini açık depoda ve lot/seri takipli üründe red edilen miktarın stok/lot etkisi ayrıca ele alınmadı; satış tarafındaki rastgele kısmi kabul simülasyonu (entegratör yanıt miktarı vermediği için) korunuyor.

@@ -125,8 +125,26 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
   const [sorgulaLoadingIds, setSorgulaLoadingIds] = useState<Set<number>>(new Set())
   // bkz. bölüm 13 - "Hatalı/Eksik Listesi" Drawer'ı (700px).
   const [discrepancyNote, setDiscrepancyNote] = useState<DeliveryNote | null>(null)
+  const [receiptNote, setReceiptNote] = useState<DeliveryNote | null>(null)
+  const [receiptAccepted, setReceiptAccepted] = useState<Record<number, string>>({})
   // bkz. PROGRESS madde 118 bölüm 4 - ortak "Bağlı Belgeler" zincir drawer'ı.
   const [chainDrawer, setChainDrawer] = useState<{ type: string; id: number } | null>(null)
+
+  /** Gelen (alış) irsaliyede alıcı yanıtı: kabul edilen miktarlar kullanıcının girdiği gerçek değerlerdir. */
+  const submitReceipt = async (decision: 'ACCEPT' | 'PARTIAL' | 'REJECT') => {
+    if (!receiptNote?.id) return
+    try {
+      await apiClient.post(`/api/delivery-notes/${receiptNote.id}/receipt-response`, {
+        decision,
+        items: receiptNote.items.map((it) => ({ itemId: it.id, acceptedQuantity: Number(receiptAccepted[it.id ?? 0] ?? it.quantity) })),
+      })
+      showNotification({ type: 'success', title: 'Yanıt kaydedildi', message: `${receiptNote.deliveryNoteNumber} numaralı irsaliyeye alıcı yanıtı verildi.` })
+      setReceiptNote(null)
+      load()
+    } catch (err: any) {
+      showNotification({ type: 'error', title: 'Hata', message: err.response?.data?.message ?? 'Yanıt kaydedilemedi' })
+    }
+  }
 
   const partyEndpoint = direction === 'SALES' ? '/api/sales/customers' : '/api/purchases/suppliers'
   const formRoute = direction === 'SALES' ? '/sales/delivery-notes/form' : '/purchases/delivery-notes/form'
@@ -589,7 +607,17 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
                * "Sorgula" (alıcının kabul/kısmi kabul/red durumunu entegratörden GERÇEKTEN
                * çeker, bkz. DeliveryNoteService#sorgula); her iki alt-durumda da Taslağa
                * Geri Al. */}
-              {state === 'ONAYLANDI' && (
+              {state === 'ONAYLANDI' && direction === 'PURCHASE' && (
+                <>
+                  <button type="button" title="Alıcı Yanıtı (Kabul / Kısmi Kabul / Red)" onClick={() => { setReceiptAccepted({}); setReceiptNote(n) }}>
+                    <ListChecks size={16} />
+                  </button>
+                  <button type="button" title="Taslağa Geri Al" onClick={() => onRevertToDraft(n)}>
+                    <XCircle size={16} />
+                  </button>
+                </>
+              )}
+              {state === 'ONAYLANDI' && direction === 'SALES' && (
                 <>
                   {n.integratorSentAt ? (
                     <button type="button" title="Sorgula" disabled={sorgulaLoading} onClick={() => onSorgula(n)}>
@@ -608,7 +636,7 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
               {/* HATA_ALINDI: gerçek entegratör HTTP çağrısı başarısız oldu (bkz.
                * DeliveryNoteService#sendToGib) - hata metnini göster, stok TEKRAR
                * uygulanmadan Tekrar Gönder, ya da Taslağa Geri Al (stok geri alınır). */}
-              {state === 'HATA_ALINDI' && (
+              {state === 'HATA_ALINDI' && direction === 'SALES' && (
                 <>
                   {n.gibErrorMessage && (
                     <button type="button" title={`Gönderim Hatası: ${n.gibErrorMessage}`} onClick={() => window.alert(n.gibErrorMessage)}>
@@ -771,6 +799,40 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
                   ))}
               </tbody>
             </table>
+          </div>
+        </Drawer>
+      )}
+      {receiptNote && (
+        <Drawer width="700px" title={`Alıcı Yanıtı - ${receiptNote.deliveryNoteNumber}`} onClose={() => setReceiptNote(null)}>
+          <div className="table-scroll-x">
+            <table className="items-table">
+              <thead>
+                <tr>
+                  <th>Stok Kodu</th>
+                  <th>Ürün Adı</th>
+                  <th>Gelen Miktar</th>
+                  <th>Kabul Edilen</th>
+                </tr>
+              </thead>
+              <tbody>
+                {receiptNote.items.map((it) => (
+                  <tr key={it.id}>
+                    <td>{it.stockCode ?? '-'}</td>
+                    <td>{it.productName ?? `#${it.productId}`}</td>
+                    <td>{it.quantity}</td>
+                    <td>
+                      <input type="number" min={0} max={it.quantity} step="any" value={receiptAccepted[it.id ?? 0] ?? String(it.quantity)}
+                        onChange={(e) => setReceiptAccepted((prev) => ({ ...prev, [it.id ?? 0]: e.target.value }))} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div style={{ display: 'flex', gap: 'var(--space-2)', marginTop: 'var(--space-3)' }}>
+            <button type="button" className="btn btn-primary" onClick={() => submitReceipt('ACCEPT')}>Tam Kabul</button>
+            <button type="button" className="btn btn-secondary" onClick={() => submitReceipt('PARTIAL')}>Girilen Miktarlarla Kısmi Kabul</button>
+            <button type="button" className="btn btn-danger" onClick={() => submitReceipt('REJECT')}>Tamamını Reddet</button>
           </div>
         </Drawer>
       )}

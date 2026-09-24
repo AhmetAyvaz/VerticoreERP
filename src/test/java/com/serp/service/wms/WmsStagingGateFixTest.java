@@ -378,6 +378,42 @@ class WmsStagingGateFixTest {
                 DocumentChainService.DELIVERY_NOTE, saved.getId())).isEmpty();
     }
 
+    @Test
+    void purchaseDeliveryNote_buyerPartialResponseRemovesRejectedQuantity_andCannotBeSentToGib() {
+        Product p = persistProduct("WMSFIX-BUYER", BigDecimal.ZERO);
+        Warehouse w = persistWarehouse(false, false);
+        Supplier supplier = persistSupplier("WMSFIX-BUYER");
+
+        DeliveryNote dn = new DeliveryNote();
+        dn.setCompanyId(COMPANY);
+        dn.setDirection(Direction.PURCHASE);
+        dn.setDeliveryNoteNumber("WMSFIX-ALIS-DN-" + (seq++));
+        dn.setPartyType(PartyType.SUPPLIER);
+        dn.setPartyId(supplier.getId());
+        dn.setWarehouseId(w.getId());
+        dn.setDeliveryDate(LocalDate.now());
+        DeliveryNoteItem item = new DeliveryNoteItem();
+        item.setProductId(p.getId());
+        item.setQuantity(new BigDecimal("10"));
+        item.setUnitPrice(new BigDecimal("100"));
+        item.setDeliveryNote(dn);
+        dn.getItems().add(item);
+        DeliveryNote saved = deliveryNoteService.create(dn);
+        deliveryNoteService.submitForApproval(saved.getId());
+        deliveryNoteService.approve(saved.getId());
+        assertThat(productRepository.findById(p.getId()).orElseThrow().getCurrentStock()).isEqualByComparingTo("10");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> deliveryNoteService.sendToGib(saved.getId()))
+                .hasMessageContaining("GİB");
+
+        Long itemId = deliveryNoteRepository.findById(saved.getId()).orElseThrow().getItems().get(0).getId();
+        DeliveryNote answered = deliveryNoteService.respondToReceipt(saved.getId(), "PARTIAL", java.util.Map.of(itemId, new BigDecimal("6")));
+
+        assertThat(answered.getState()).isEqualTo(com.serp.domain.deliverynote.DeliveryNoteState.KISMI_ONAYLANDI);
+        assertThat(answered.getItems().get(0).getRejectedQuantity()).isEqualByComparingTo("4");
+        assertThat(productRepository.findById(p.getId()).orElseThrow().getCurrentStock()).isEqualByComparingTo("6");
+    }
+
     private Warehouse persistWarehouse(boolean hasInboundStaging, boolean hasOutboundStaging) {
         Warehouse warehouse = new Warehouse();
         warehouse.setCompanyId(COMPANY);

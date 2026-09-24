@@ -506,6 +506,54 @@ public class DeliveryNoteService {
         return deliveryNoteRepository.save(dn);
     }
 
+    private static void assertSalesDirection(DeliveryNote dn, String message) {
+        if (dn.getDirection() != Direction.SALES) {
+            throw new BusinessRuleViolationException(message);
+        }
+    }
+
+    /** Alış irsaliyesinde alıcı (biz) yanıtı: ACCEPT / PARTIAL / REJECT. Miktarlar kullanıcının girdiği gerçek değerlerdir;
+     * reddedilen miktar onayla girmiş stoktan geri çıkar (WMS zemini açık depoda stok zaten girmediği için dokunulmaz). */
+    @Transactional
+    public DeliveryNote respondToReceipt(Long id, String decision, java.util.Map<Long, BigDecimal> acceptedByItemId) {
+        DeliveryNote dn = get(id);
+        if (dn.getDirection() != Direction.PURCHASE) {
+            throw new BusinessRuleViolationException("Alıcı yanıtı yalnızca gelen (alış) irsaliyede verilir.");
+        }
+        if (dn.getState() != DeliveryNoteState.ONAYLANDI) {
+            throw new BusinessRuleViolationException("Yalnızca Onaylandı durumundaki irsaliyeye yanıt verilir.");
+        }
+        boolean reject = "REJECT".equals(decision);
+        if (!reject && !"ACCEPT".equals(decision) && !"PARTIAL".equals(decision)) {
+            throw new BusinessRuleViolationException("Geçersiz karar: " + decision);
+        }
+        boolean anyRejected = false;
+        boolean deferred = isStockDeferredToWms(dn);
+        for (DeliveryNoteItem item : dn.getItems()) {
+            BigDecimal accepted = reject ? BigDecimal.ZERO
+                    : "ACCEPT".equals(decision) ? item.getQuantity()
+                    : acceptedByItemId.getOrDefault(item.getId(), item.getQuantity());
+            if (accepted.signum() < 0 || accepted.compareTo(item.getQuantity()) > 0) {
+                throw new BusinessRuleViolationException("Kabul edilen miktar 0 ile irsaliye miktarı arasında olmalıdır.");
+            }
+            BigDecimal rejected = item.getQuantity().subtract(accepted);
+            item.setAcceptedQuantity(accepted);
+            item.setRejectedQuantity(rejected);
+            if (rejected.signum() > 0) {
+                anyRejected = true;
+                if (!deferred) {
+                    BigDecimal multiplier = item.getUnitMultiplier() == null ? BigDecimal.ONE : item.getUnitMultiplier();
+                    stockMovementService.recordOut(dn.getCompanyId(), item.getProductId(), dn.getWarehouseId(),
+                            StockMovementType.IRSALIYE_IPTAL, dn.getId(), rejected.multiply(multiplier), item.getUnitPrice());
+                }
+            }
+        }
+        dn.setState(reject ? DeliveryNoteState.GIB_REDDEDILDI : anyRejected ? DeliveryNoteState.KISMI_ONAYLANDI : DeliveryNoteState.GIB_ONAYLANDI);
+        DeliveryNote saved = deliveryNoteRepository.save(dn);
+        Hibernate.initialize(saved.getItems());
+        return saved;
+    }
+
     /** bkz. kullanıcının "GİB'e Gönder... tam bir UBL-TR 2.1 XML paketleme motoru...
      * entegratöre POST... HTTP 200/Success yanıtına göre... güncellensin" talimatı (V65) - bkz.
      * DeliveryNoteState.java javadoc'u "İş akışı sadeleşmesi" notu: eski TEK-SENKRON-adım
@@ -524,6 +572,7 @@ public class DeliveryNoteService {
     @Transactional
     public DeliveryNote sendToGib(Long id) {
         DeliveryNote dn = get(id);
+        assertSalesDirection(dn, "Gelen (alış) irsaliye GİB'e gönderilmez; mal alan taraf yalnızca alıcı yanıtı (kabul/kısmi kabul/red) verir.");
         if (dn.getState() != DeliveryNoteState.ONAYLANDI && dn.getState() != DeliveryNoteState.HATA_ALINDI) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -643,6 +692,7 @@ public class DeliveryNoteService {
     @Transactional
     public DeliveryNote sorgula(Long id) {
         DeliveryNote dn = get(id);
+        assertSalesDirection(dn, "Gelen (alış) irsaliye sorgulanmaz; alıcı yanıtını siz verirsiniz.");
         if (dn.getState() != DeliveryNoteState.ONAYLANDI || dn.getIntegratorSentAt() == null) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,

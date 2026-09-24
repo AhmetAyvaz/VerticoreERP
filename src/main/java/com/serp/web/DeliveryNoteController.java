@@ -494,6 +494,21 @@ public class DeliveryNoteController {
         return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
     }
 
+    public record ReceiptItemAnswer(Long itemId, java.math.BigDecimal acceptedQuantity) {}
+
+    public record ReceiptResponseRequest(String decision, java.util.List<ReceiptItemAnswer> items) {}
+
+    /** Gelen (alış) irsaliyede alıcı yanıtı: ACCEPT / PARTIAL (kalem bazında kabul miktarı) / REJECT. */
+    @PostMapping("/{id}/receipt-response")
+    public ResponseEntity<DeliveryNoteDto> receiptResponse(@PathVariable Long id, @RequestBody ReceiptResponseRequest body) {
+        java.util.Map<Long, java.math.BigDecimal> accepted = new java.util.HashMap<>();
+        if (body.items() != null) {
+            body.items().forEach(i -> accepted.put(i.itemId(), i.acceptedQuantity()));
+        }
+        DeliveryNote dn = deliveryNoteService.respondToReceipt(id, body.decision(), accepted);
+        return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
+    }
+
     /** bkz. DeliveryNoteService#sorgula javadoc'u - entegratörden belgenin GERÇEK son durumunu
      * çeker (GET .../status), GIB_ONAYLANDI/KISMI_ONAYLANDI/GIB_REDDEDILDI'ye günceller. */
     @PostMapping("/{id}/sorgula")
