@@ -67,8 +67,21 @@ public class EdefterDeadlineRuleProvider {
 
         LocalDate base = anchor.plusMonths(monthsAfter);
         int day = formula.path("dayByTaxpayer").path(tp).asInt();
-        LocalDate deadline = base.withDayOfMonth(Math.min(day, base.lengthOfMonth()));
+        LocalDate deadline = applyOverride(formula, periodEnd, base.withDayOfMonth(Math.min(day, base.lengthOfMonth())));
         return new DeadlineResult(nextBusinessDay(companyId, deadline), version);
+    }
+
+    /** Sirküler/tebliğle tek seferlik uzatma: formülde {@code "overrides":[{"fromPeriodEnd":"2026-01-31","toPeriodEnd":"2026-03-31","deadline":"2026-09-30"}]}
+     * varsa dönem sonu bu aralıktaki dönemlerin son tarihi verilen tarih olur (yeni kural versiyonuyla eklenir). */
+    public static LocalDate applyOverride(JsonNode formula, LocalDate periodEnd, LocalDate computed) {
+        for (JsonNode o : formula.path("overrides")) {
+            LocalDate from = LocalDate.parse(o.path("fromPeriodEnd").asText());
+            LocalDate to = LocalDate.parse(o.path("toPeriodEnd").asText());
+            if (!periodEnd.isBefore(from) && !periodEnd.isAfter(to)) {
+                return LocalDate.parse(o.path("deadline").asText());
+            }
+        }
+        return computed;
     }
 
     private LocalDate nextBusinessDay(Long companyId, LocalDate date) {

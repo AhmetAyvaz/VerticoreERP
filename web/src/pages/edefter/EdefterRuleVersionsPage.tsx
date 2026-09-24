@@ -16,6 +16,30 @@ const KNOWN_RULE_CODES = [
   'RETENTION_YEARS', 'SCHEMATRON_VERSION', 'SUBMITTABLE_ARTIFACTS', 'XSD_VERSION',
 ]
 
+const SCALAR_RULES: Record<string, string> = {
+  MAX_FILE_SIZE_BYTES: 'En büyük dosya boyutu (bayt)',
+  MAX_RECORD_COUNT: 'En çok kayıt sayısı (boşsa sınırsız)',
+  RETENTION_YEARS: 'Saklama süresi (yıl)',
+  XSD_VERSION: 'XSD sürümü',
+  SCHEMATRON_VERSION: 'Schematron sürümü',
+}
+
+interface DeadlineOverride { fromPeriodEnd: string; toPeriodEnd: string; deadline: string }
+
+function describeRuleValue(ruleCode: string, valueJson: string): string {
+  try {
+    const v = JSON.parse(valueJson)
+    if (ruleCode === 'DEADLINE_FORMULA') {
+      const extra = v.overrides?.length ? ` · ${v.overrides.length} sirküler uzatması` : ''
+      return `Aylık +${v.monthlyMonthsAfter} ay, geçici vergi +${v.quarterlyMonthsAfter} ay, hesap dönemi sonu kurum +${v.yearEndMonthsAfter?.CORPORATE} / şahıs +${v.yearEndMonthsAfter?.INDIVIDUAL} ay; ayın ${v.dayByTaxpayer?.CORPORATE}. (kurum) / ${v.dayByTaxpayer?.INDIVIDUAL}. (şahıs) günü${extra}`
+    }
+    if (ruleCode === 'PREFERENCE_CHANGE_WINDOW') return `Tercih değişikliği en geç ${v.allowedUntilDay}. gün / ${v.allowedUntilMonth}. ay`
+    if (ruleCode === 'SUBMITTABLE_ARTIFACTS') return `Yevmiye: ${(v.journal ?? []).join(', ')} · Defteri kebir: ${(v.generalLedger ?? []).join(', ')}`
+    if (ruleCode in SCALAR_RULES) return v.value === null || v.value === undefined ? 'Sınırsız' : String(v.value)
+  } catch { /* ham değer gösterilir */ }
+  return valueJson
+}
+
 /**
  * bkz. "mali müşavir gözüyle e-Defter incelemesi" madde 6 - "kanunen bir şey değiştiğinde
  * manuel değiştirmeler yapılabilmesi". `edefter_rule_versions` (GİB'in deadline/dosya boyutu/
@@ -59,7 +83,7 @@ export function EdefterRuleVersionsPage() {
       key: 'isActive', header: 'Durum', accessor: (r) => (r.isActive ? 'Aktif' : 'Pasif'), filterType: 'enum', enumOptions: ['Aktif', 'Pasif'], width: '100px',
       render: (r) => <span className={`status-badge ${r.isActive ? 'status-approved' : 'status-default'}`}>{r.isActive ? 'Aktif' : 'Pasif'}</span>,
     },
-    { key: 'valueJson', header: 'Değer', accessor: (r) => r.valueJson, width: '220px', render: (r) => <code style={{ fontSize: '.75rem' }}>{r.valueJson}</code> },
+    { key: 'valueJson', header: 'Değer', accessor: (r) => r.valueJson, width: '360px', render: (r) => <span style={{ fontSize: '.8rem' }}>{describeRuleValue(r.ruleCode, r.valueJson)}</span> },
     { key: 'sourceReference', header: 'Kaynak', accessor: (r) => r.sourceReference, filterType: 'text' },
   ]
 
@@ -113,6 +137,26 @@ function RuleVersionForm({ onDone, onError }: { onDone: () => void; onError: (ms
   const [effectiveFrom, setEffectiveFrom] = useState(new Date().toISOString().slice(0, 10))
   const [effectiveTo, setEffectiveTo] = useState('')
   const [valueJson, setValueJson] = useState('{\n  \n}')
+  const [scalarValue, setScalarValue] = useState('')
+  const [deadline, setDeadline] = useState({ monthly: 4, quarterly: 3, yeCorp: 5, yeInd: 4, dayCorp: 14, dayInd: 10 })
+  const [overrides, setOverrides] = useState<DeadlineOverride[]>([])
+  const isDeadline = ruleCode === 'DEADLINE_FORMULA'
+  const isScalar = ruleCode in SCALAR_RULES
+  const composedValue = (): string => {
+    if (isDeadline) {
+      return JSON.stringify({
+        type: 'TR_EDEFTER_BERAT', monthlyMonthsAfter: deadline.monthly, quarterlyMonthsAfter: deadline.quarterly,
+        yearEndMonthsAfter: { CORPORATE: deadline.yeCorp, INDIVIDUAL: deadline.yeInd },
+        dayByTaxpayer: { CORPORATE: deadline.dayCorp, INDIVIDUAL: deadline.dayInd },
+        ...(overrides.length ? { overrides } : {}),
+      })
+    }
+    if (isScalar) {
+      const t = scalarValue.trim()
+      return JSON.stringify({ value: t === '' ? null : ruleCode === 'XSD_VERSION' || ruleCode === 'SCHEMATRON_VERSION' ? t : Number(t) })
+    }
+    return valueJson
+  }
   const [sourceReference, setSourceReference] = useState('')
   const [global, setGlobal] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -123,7 +167,7 @@ function RuleVersionForm({ onDone, onError }: { onDone: () => void; onError: (ms
       return
     }
     try {
-      JSON.parse(valueJson)
+      JSON.parse(composedValue())
     } catch {
       onError('Değer alanı geçerli bir JSON olmalıdır (ör. {"value": 100000000}).')
       return
@@ -136,7 +180,7 @@ function RuleVersionForm({ onDone, onError }: { onDone: () => void; onError: (ms
         version: version.trim(),
         effectiveFrom,
         effectiveTo: effectiveTo || undefined,
-        valueJson,
+        valueJson: composedValue(),
         sourceReference: sourceReference.trim(),
       })
       onDone()
@@ -169,10 +213,59 @@ function RuleVersionForm({ onDone, onError }: { onDone: () => void; onError: (ms
           Geçerlilik Bitişi (opsiyonel)
           <input type="date" value={effectiveTo} onChange={(e) => setEffectiveTo(e.target.value)} />
         </label>
-        <label className="form-col-span-2">
-          Değer (JSON) <span style={{ color: 'var(--color-danger)' }}>*</span>
-          <textarea rows={4} style={{ fontFamily: 'monospace' }} value={valueJson} onChange={(e) => setValueJson(e.target.value)} />
-        </label>
+        {isDeadline && (
+          <>
+          <label>
+            Aylık yükleme: dönem sonundan kaç ay sonra
+            <input type="number" min={0} value={deadline.monthly} onChange={(e) => setDeadline({ ...deadline, monthly: Number(e.target.value) })} />
+          </label>
+          <label>
+            Geçici vergi bazlı: kaç ay sonra
+            <input type="number" min={0} value={deadline.quarterly} onChange={(e) => setDeadline({ ...deadline, quarterly: Number(e.target.value) })} />
+          </label>
+          <label>
+            Hesap dönemi sonu - kurum (ay)
+            <input type="number" min={0} value={deadline.yeCorp} onChange={(e) => setDeadline({ ...deadline, yeCorp: Number(e.target.value) })} />
+          </label>
+          <label>
+            Hesap dönemi sonu - şahıs (ay)
+            <input type="number" min={0} value={deadline.yeInd} onChange={(e) => setDeadline({ ...deadline, yeInd: Number(e.target.value) })} />
+          </label>
+          <label>
+            Son gün - kurum (ayın kaçı)
+            <input type="number" min={0} value={deadline.dayCorp} onChange={(e) => setDeadline({ ...deadline, dayCorp: Number(e.target.value) })} />
+          </label>
+          <label>
+            Son gün - şahıs (ayın kaçı)
+            <input type="number" min={0} value={deadline.dayInd} onChange={(e) => setDeadline({ ...deadline, dayInd: Number(e.target.value) })} />
+          </label>
+            <div className="form-col-span-2">
+              <strong>Sirküler / tebliğ uzatmaları (tek seferlik)</strong>
+              {overrides.map((o, i) => (
+                <div key={i} style={{ display: 'flex', gap: '.5rem', marginTop: '.4rem' }}>
+                  <input type="date" value={o.fromPeriodEnd} title="Dönem sonu (başlangıç)" onChange={(e) => setOverrides(overrides.map((x, j) => (j === i ? { ...x, fromPeriodEnd: e.target.value } : x)))} />
+                  <input type="date" value={o.toPeriodEnd} title="Dönem sonu (bitiş)" onChange={(e) => setOverrides(overrides.map((x, j) => (j === i ? { ...x, toPeriodEnd: e.target.value } : x)))} />
+                  <input type="date" value={o.deadline} title="Uzatılmış son yükleme tarihi" onChange={(e) => setOverrides(overrides.map((x, j) => (j === i ? { ...x, deadline: e.target.value } : x)))} />
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setOverrides(overrides.filter((_, j) => j !== i))}>Kaldır</button>
+                </div>
+              ))}
+              <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: '.4rem' }}
+                onClick={() => setOverrides([...overrides, { fromPeriodEnd: '', toPeriodEnd: '', deadline: '' }])}>+ Uzatma Ekle</button>
+            </div>
+          </>
+        )}
+        {isScalar && (
+          <label className="form-col-span-2">
+            {SCALAR_RULES[ruleCode]}
+            <input value={scalarValue} onChange={(e) => setScalarValue(e.target.value)} />
+          </label>
+        )}
+        {!isDeadline && !isScalar && (
+          <label className="form-col-span-2">
+            Değer (JSON) <span style={{ color: 'var(--color-danger)' }}>*</span>
+            <textarea rows={4} style={{ fontFamily: 'monospace' }} value={valueJson} onChange={(e) => setValueJson(e.target.value)} />
+          </label>
+        )}
         <label className="form-col-span-2">
           Kaynak Referansı <span style={{ color: 'var(--color-danger)' }}>*</span>
           <input value={sourceReference} onChange={(e) => setSourceReference(e.target.value)}

@@ -46,4 +46,13 @@ class EdefterDeadlineRuleProviderTest {
         d = provider.compute(1L, "INDIVIDUAL", UploadPreference.MONTHLY, LocalDate.of(2026, 4, 30), FY_END);
         assertThat(d.deadline()).isEqualTo(LocalDate.of(2026, 8, 10));
     }
+
+    @Test
+    void circularOverrideReplacesComputedDeadlineOnlyInsideItsRange() throws Exception {
+        var formula = new com.fasterxml.jackson.databind.ObjectMapper().readTree(
+                "{\"overrides\":[{\"fromPeriodEnd\":\"2026-01-31\",\"toPeriodEnd\":\"2026-03-31\",\"deadline\":\"2026-09-30\"}]}");
+        LocalDate computed = LocalDate.of(2026, 6, 14);
+        assertThat(EdefterDeadlineRuleProvider.applyOverride(formula, LocalDate.of(2026, 2, 28), computed)).isEqualTo(LocalDate.of(2026, 9, 30));
+        assertThat(EdefterDeadlineRuleProvider.applyOverride(formula, LocalDate.of(2026, 4, 30), computed)).isEqualTo(computed);
+    }
 }
