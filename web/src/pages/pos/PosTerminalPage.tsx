@@ -1,3 +1,4 @@
+import { HelpButton } from '../../help/HelpButton'
 import {
   Lock,
   Minus,
@@ -221,7 +222,7 @@ export function PosTerminalPage() {
         showNotification({
           type: 'error',
           title: 'Perakende Müşteri Oluşturulamadı',
-          message: `${(err as { response?: { data?: { message?: string } } }).response?.data?.message ?? 'Bilinmeyen hata'} — Müşteri Listesi'nden elle ekleyebilir veya satış için bir müşteri seçebilirsiniz.`,
+          message: `${(err as { response?: { data?: { message?: string } } }).response?.data?.message ?? 'Bilinmeyen hata'} — Muhasebe > Kurulum > Cari Hesap Bağlantısı ekranında varsayılan Alıcılar (120) hesabını tanımlayın veya Müşteri Listesi'nden Perakende Müşteri'yi elle ekleyin.`,
         })
       }
     })
@@ -452,6 +453,7 @@ export function PosTerminalPage() {
         </div>
       )}
       <div className="pos-header">
+      <HelpButton />
         <div className="pos-header-field">
           <label>Kasa</label>
           <select value={registerId ?? ''} onChange={(e) => setRegisterId(e.target.value ? Number(e.target.value) : null)}>

@@ -50,7 +50,7 @@ export function StockValuationPage() {
   const exportCsv = () =>
     exportRowsAsCsv(
       'stok_degerleme_raporu.csv',
-      ['Stok Kodu', 'Urun', 'Miktar', 'Birim Maliyet', 'Toplam Değer'],
+      ['Stok Kodu', 'Ürün', 'Miktar', 'Birim Maliyet', 'Toplam Değer'],
       rows.map((r) => [r.stockCode, r.productName, r.quantity, r.unitCost, r.totalValue]),
     )
 

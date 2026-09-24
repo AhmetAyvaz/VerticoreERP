@@ -61,7 +61,7 @@ export function ExpiringLotsPage() {
   const exportCsv = () =>
     exportRowsAsCsv(
       'skt_yaklasan_gecen_stok.csv',
-      ['Urun', 'Depo', 'Lot No', 'Seri No', 'Üretim Tarihi', 'SKT', 'Kalan Gün', 'Miktar', 'Tedarikçi Parti', 'Durum'],
+      ['Ürün', 'Depo', 'Lot No', 'Seri No', 'Üretim Tarihi', 'SKT', 'Kalan Gün', 'Miktar', 'Tedarikçi Parti', 'Durum'],
       rows.map((r) => [
         r.productName, r.warehouseName ?? '', r.lotNo ?? '', r.serialNo ?? '',
         r.productionDate ?? '', r.expiryDate ?? '', r.daysToExpiry ?? '', r.qtyOnHand,

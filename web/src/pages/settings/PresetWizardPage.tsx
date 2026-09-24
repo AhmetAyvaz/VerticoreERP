@@ -1,3 +1,4 @@
+import { HelpButton } from '../../help/HelpButton'
 import { useState } from 'react'
 import { apiClient } from '../../api/client'
 import { useNotification } from '../../layout/NotificationContext'
@@ -43,7 +44,7 @@ export function PresetWizardPage() {
 
   return (
     <div>
-      <h2>Sektorel Profil Sihirbazı</h2>
+      <h2>Sektorel Profil Sihirbazı</h2><HelpButton />
       <p>Bir profil seciminiz, ilgili sistem parametrelerini (POS, açık irsaliye, sicak satış, cek/senet takibi) toplu olarak ayarlar.</p>
       <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
         {PRESETS.map((preset) => (

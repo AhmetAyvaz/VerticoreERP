@@ -1,3 +1,4 @@
+import { HelpButton } from '../../help/HelpButton'
 import { ArrowLeft, Printer } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
@@ -372,7 +373,7 @@ export function PurchaseInvoiceFormPage() {
         <button type="button" className="form-page-back" onClick={() => navigate('/purchases/invoices')}>
           <ArrowLeft size={16} /> Listeye Dön
         </button>
-        <h2 style={{ margin: 0 }}>{editId ? `Satın Alma Faturası ${isReadOnly ? 'Incele (Salt Okunur)' : 'Duzenle'}` : 'Satın Alma Faturası'}</h2>
+        <h2 style={{ margin: 0 }}>{editId ? `Satın Alma Faturası ${isReadOnly ? 'İncele (Salt Okunur)' : 'Düzenle'}` : 'Satın Alma Faturası'}</h2><HelpButton />
         {/* bkz. PROGRESS madde 161 FAZ 2 - SalesInvoiceFormPage/DeliveryNoteFormPage ile AYNI
             "Belge Çağır" (SourceDocumentService/BelgeCagirModal) paritesi. */}
         {!isReadOnly && (

@@ -11,10 +11,10 @@ import { PageHeader } from '../../components/PageHeader'
 import { IfPageAction } from '../../components/PermissionGuard'
 
 const STATUS_LABELS: Record<StockCountingSummary['status'], string> = {
-  SAYIMDA: 'Sayimda',
+  SAYIMDA: 'Sayımda',
   DURDURULDU: 'Durduruldu',
   ONAY_BEKLIYOR: 'Onay Bekliyor',
-  TAMAMLANDI: 'Tamamlandi',
+  TAMAMLANDI: 'Tamamlandı',
   CANCELLED: 'İptal Edildi',
 }
 const STATUS_BADGE: Record<StockCountingSummary['status'], string> = {

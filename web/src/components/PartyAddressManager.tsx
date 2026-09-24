@@ -1,3 +1,4 @@
+import { countryLabel } from '../utils/countries'
 import { Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { apiClient } from '../api/client'
@@ -6,7 +7,7 @@ import type { PartyAddress, TrDistrict, TrProvince } from '../api/types'
 const ADDRESS_TYPE_LABELS: Record<PartyAddress['addressType'], string> = {
   BILLING: 'Fatura Adresi',
   SHIPPING: 'Sevkiyat Adresi',
-  OTHER: 'Diger',
+  OTHER: 'Diğer',
   // bkz. GÖREV bölüm 4.B - eski "Fatura + Sevkiyat" (V15) yeni formdan artik secilemez
   // (iki bagimsiz varsayilan switch'i bu ihtiyaci karsiliyor), ama eski kayitlarda olabilir.
   BOTH: 'Fatura + Sevkiyat (eski)',
@@ -148,7 +149,7 @@ export function PartyAddressManager({
                   <select value={address.country ?? 'Turkiye'} onChange={(e) => update(index, { country: e.target.value })}>
                     {COUNTRIES.map((c) => (
                       <option key={c} value={c}>
-                        {c}
+                        {countryLabel(c)}
                       </option>
                     ))}
                   </select>

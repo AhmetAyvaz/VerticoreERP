@@ -170,7 +170,7 @@ export function StockCountingScannerPage() {
         actions={
           <div style={{ display: 'flex', gap: '0.5rem' }}>
             <button type="button" className="btn btn-secondary" onClick={() => setSoundEnabled((s) => !s)} title="Ses ac/kapa">
-              {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />} Ses: {soundEnabled ? 'Acik' : 'Kapali'}
+              {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />} Ses: {soundEnabled ? 'Açık' : 'Kapalı'}
             </button>
             <button type="button" className="btn btn-secondary" onClick={pauseCounting}>
               <Pause size={16} /> Sayımı Duraklat

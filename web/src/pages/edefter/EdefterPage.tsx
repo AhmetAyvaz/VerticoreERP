@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { displayCellText } from '../../utils/date'
 import { statusLabel } from '../../components/StatusBadge'
 import { AlertTriangle, BookLock, Eye, FastForward, FilePlus2, Info, RefreshCw, ShieldCheck } from 'lucide-react'
@@ -255,6 +256,53 @@ function humanizeJobResult(j: EdefterJob): string {
   }
 }
 
+/** Aşama çubuğu: yasal sürecin sırası ve seçili ayın hangi aşamada olduğu. */
+const FLOW_STEPS = ['Ön Kontrol', 'Numaralandır ve Kilitle', 'XML / Berat Üret', 'İmzala', 'GİB’e Gönder', 'GİB Sonucu', 'Arşiv']
+function flowStepIndex(status: string): number {
+  switch (status) {
+    case 'DRAFT': case 'PRECHECK_RUNNING': case 'PRECHECK_FAILED': return 0
+    case 'PRECHECK_PASSED': case 'NUMBERING': case 'NUMBERED': return 1
+    case 'LOCKING': case 'LOCKED': case 'GENERATING': case 'GENERATION_FAILED': return 2
+    case 'GENERATED': case 'SIGNING': case 'SIGNING_FAILED': return 3
+    case 'SIGNED': case 'SUBMITTING': return 4
+    case 'ARCHIVED': return FLOW_STEPS.length
+    default: return 5
+  }
+}
+function FlowStepBar({ status }: { status: string }) {
+  const current = flowStepIndex(status)
+  return (
+    <ol style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', listStyle: 'none', padding: 0, margin: '0.75rem 0 0' }} aria-label="e-Defter aşamaları">
+      {FLOW_STEPS.map((label, i) => {
+        const done = i < current
+        const active = i === current
+        return (
+          <li
+            key={label}
+            aria-current={active ? 'step' : undefined}
+            style={{
+              padding: '0.2rem 0.6rem',
+              borderRadius: 999,
+              fontSize: '0.75rem',
+              border: '1px solid var(--color-border-strong)',
+              background: active ? 'var(--color-primary)' : done ? 'var(--color-success-bg-soft)' : 'transparent',
+              color: active ? '#fff' : done ? 'var(--color-success)' : 'var(--color-text-muted)',
+              fontWeight: active ? 600 : 400,
+            }}
+          >
+            {done ? '✓ ' : `${i + 1}. `}
+            {label}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+/** Ön kontrol bulgularındaki ham kodların okunur karşılıkları. */
+const CHECK_GROUP_LABEL: Record<string, string> = { ACCOUNTING: 'Muhasebe', TECHNICAL: 'Teknik', DOCUMENT: 'Belge' }
+const SEVERITY_LABEL: Record<string, string> = { INFO: 'Bilgi', WARNING: 'Uyarı', ERROR: 'Hata' }
+
 /** Duruma göre bir sonraki aksiyon. */
 function nextAction(status: string): { key: string; label: string } | null {
   switch (status) {
@@ -439,6 +487,8 @@ export function EdefterPage() {
    * bu, "işlemi bilerek başlatan" kullanıcının onayı sayılır (buton kendisi açık bir eylemdir). */
   const runBatch = async () => {
     if (!fyId) return
+    const ok = await confirmDialog('Bekleyen tüm aylar sırayla ilerletilecek; numaralandırma ve kilitleme adımları GERİ ALINAMAZ. Devam edilsin mi?')
+    if (!ok) return
     setBatchRunning(true)
     setBatchLog([])
     const log = (line: string) => setBatchLog((prev) => [...prev, line])
@@ -629,7 +679,18 @@ export function EdefterPage() {
                     </button>
                   )}
                   {selected.status === 'PRECHECK_PASSED' && (
-                    <button type="button" className="btn btn-primary" disabled={busy} onClick={() => runAction('lock-and-number')}>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={busy}
+                      onClick={async () => {
+                        const empty = selected.journalEntryCount === 0 ? '\n\nBu ayda hiç fiş yok; BOŞ bir ay kilitlenecek.' : ''
+                        const ok = await confirmDialog(
+                          `${MONTHS[selected.periodMonth - 1]} ${selected.periodYear} numaralandırılıp kilitlensin mi? Kilitlenen ayın fişleri artık değiştirilemez; düzeltme yalnızca Düzeltme Vakası ile yapılır.${empty}`,
+                        )
+                        if (ok) runAction('lock-and-number')
+                      }}
+                    >
                       Numaralandır ve Kilitle
                     </button>
                   )}
@@ -640,6 +701,13 @@ export function EdefterPage() {
                   )}
                 </div>
               </div>
+
+              <FlowStepBar status={selected.status} />
+              {selected.journalEntryCount === 0 && !HARD_LOCKED_STATUSES.has(selected.status) && (
+                <div className="status-badge-amber" style={{ padding: '0.5rem 0.8rem', borderRadius: 8, marginTop: '0.6rem', fontSize: '0.82rem' }}>
+                  Bu ayda kesinleşmiş yevmiye fişi yok. Boş bir ayı kilitlemeden önce fişlerin gerçekten girilmemiş olduğundan emin olun.
+                </div>
+              )}
 
               <dl style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem 1.5rem', marginTop: '0.75rem', fontSize: '0.85rem' }}>
                 <Field label="Muhasebe Dönemi" value={statusLabel(selected.accountingPeriodStatus)} />
@@ -671,16 +739,16 @@ export function EdefterPage() {
                   <h4 style={{ margin: '1rem 0 0.4rem' }}>Ön Kontrol Bulguları</h4>
                   <table className="items-table" style={{ fontSize: '0.8rem' }}>
                     <thead>
-                      <tr><th>Grup</th><th>Kod</th><th>Seviye</th><th>Mesaj</th></tr>
+                      <tr><th>Konu</th><th>Referans</th><th>Seviye</th><th>Açıklama</th></tr>
                     </thead>
                     <tbody>
                       {precheck.slice(0, 40).map((r) => (
                         <tr key={r.id}>
-                          <td>{r.checkGroup}</td>
-                          <td>{r.code}</td>
+                          <td>{CHECK_GROUP_LABEL[r.checkGroup] ?? r.checkGroup}</td>
+                          <td style={{ color: 'var(--color-text-muted)' }}>{r.code}</td>
                           <td>
                             <span className={`status-badge ${r.severity === 'ERROR' ? 'status-badge-red' : r.severity === 'WARNING' ? 'status-badge-amber' : 'status-badge-gray'}`}>
-                              {r.severity}
+                              {SEVERITY_LABEL[r.severity] ?? r.severity}
                             </span>
                           </td>
                           <td>{r.message}</td>

@@ -374,7 +374,7 @@ export function PaymentListPage() {
         // bkz. AUDIT_REPORT.md v5 bulgu 3.2 - VERILEN yönünde (kendi verdiğimiz çek/senedin
         // bankaca tahsil edilmesi) para hesaptan ÇIKAR, ALINAN'da GİRER - metin yöne göre değişir.
         <Modal
-          title={`${collectingCheck.paymentType === 'ODEME' ? 'Odeme' : 'Tahsilat'} Bankası Seç - #${Math.abs(collectingCheck.id ?? 0)}`}
+          title={`${collectingCheck.paymentType === 'ODEME' ? 'Ödeme' : 'Tahsilat'} Bankası Seç - #${Math.abs(collectingCheck.id ?? 0)}`}
           onClose={() => setCollectingCheck(null)}
         >
           <p className="form-hint">

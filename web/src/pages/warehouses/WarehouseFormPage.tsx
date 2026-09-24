@@ -1,3 +1,4 @@
+import { countryLabel } from '../../utils/countries'
 import { Grid3x3, Info, MapPin, Settings, Warehouse as WarehouseIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -252,7 +253,7 @@ export function WarehouseFormPage() {
                 <select value={addressCountry} onChange={(e) => setAddressCountry(e.target.value)}>
                   {COUNTRIES.map((c) => (
                     <option key={c} value={c}>
-                      {c}
+                      {countryLabel(c)}
                     </option>
                   ))}
                 </select>

@@ -1,3 +1,4 @@
+import { HelpButton } from '../../help/HelpButton'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -189,7 +190,7 @@ export function ProfessionalReceiptFormPage() {
         <button type="button" className="form-page-back" onClick={() => navigate('/accounting/operations/professional-receipts')}>
           ← Makbuz Listesine Dön
         </button>
-        <h2 style={{ margin: 0 }}>{title}</h2>
+        <h2 style={{ margin: 0 }}>{title}</h2><HelpButton />
       </div>
 
       <div className="card">

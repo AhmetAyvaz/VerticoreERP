@@ -63,9 +63,9 @@ export function WarehouseListPage() {
     {
       key: 'isDefault',
       header: 'Varsayılan',
-      accessor: (w) => (w.isDefault ? 'Evet' : 'Hayir'),
+      accessor: (w) => (w.isDefault ? 'Evet' : 'Hayır'),
       filterType: 'enum',
-      enumOptions: ['Evet', 'Hayir'],
+      enumOptions: ['Evet', 'Hayır'],
       render: (w) => (w.isDefault ? <span className="status-badge status-approved">Varsayılan</span> : '-'),
     },
     {

@@ -1,3 +1,4 @@
+import { HelpButton } from '../../help/HelpButton'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -402,7 +403,7 @@ export function StockVoucherFormPage() {
         <button type="button" className="form-page-back" onClick={() => navigate('/inventory/vouchers')}>
           ← Stok Fiş Listesine Dön
         </button>
-        <h2 style={{ margin: 0 }}>{title}</h2>
+        <h2 style={{ margin: 0 }}>{title}</h2><HelpButton />
       </div>
       <p className="form-hint" style={{ marginTop: 0, marginBottom: 'var(--space-3)' }}>
         {TYPE_OPTIONS.find((t) => t.value === voucherType)?.hint}

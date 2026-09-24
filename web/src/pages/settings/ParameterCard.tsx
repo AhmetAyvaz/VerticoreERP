@@ -15,10 +15,13 @@ import { ParameterOverridesDrawer } from './ParameterOverridesDrawer'
  */
 export function ParameterCard({
   entry,
+  showKey,
   onSave,
   onOverridesChanged,
 }: {
   entry: ParameterCatalogEntry
+  /** Teknik ayar anahtarını (SALES_...) gösterir; yalnızca gelişmiş görünümde. */
+  showKey?: boolean
   onSave: (paramKey: string, value: string) => Promise<void>
   onOverridesChanged?: () => void
 }) {
@@ -106,7 +109,7 @@ export function ParameterCard({
             ))}
           </ul>
         )}
-        <code className="parameter-card-key">{entry.paramKey}</code>
+        {showKey && <code className="parameter-card-key">{entry.paramKey}</code>}
         {localError && <div className="parameter-card-description" style={{ color: 'var(--color-danger, #dc2626)' }}>{localError}</div>}
         {scopeCapable && (
           <button

@@ -3,7 +3,7 @@ import { apiClient } from '../../api/client'
 import { PageHeader } from '../../components/PageHeader'
 import { Modal } from '../../components/Modal'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
-import type { FieldDefinition } from '../../api/types'
+import type { FieldDefinition, ParameterCatalogEntry } from '../../api/types'
 import { useSystemSettings } from '../../layout/SystemSettingsContext'
 import { useNotification } from '../../layout/NotificationContext'
 import { ParameterCard } from './ParameterCard'
@@ -38,6 +38,9 @@ const TABS: { key: string; icon: string; label: string }[] = [
   { key: 'COMPANY_SETUP', icon: '🏢', label: 'Şirket Kurulumu' },
 ]
 
+/** Gelişmiş veya henüz iş mantığına bağlanmamış (kullanan servisi olmayan) ayarlar sade görünümde gösterilmez. */
+const isVisibleByDefault = (c: ParameterCatalogEntry) => !c.advanced && (c.consumedBy?.length ?? 0) > 0
+
 export function SystemControlPanelPage() {
   const { catalog, parameters, loading, refresh } = useSystemSettings()
   const { showNotification } = useNotification()
@@ -47,9 +50,10 @@ export function SystemControlPanelPage() {
   // bkz. test.md FP-01 - kartlar KATALOGTAN gelir (serbest parametre yaratma kaldırıldı).
   const catalogForTab = catalog
     .filter((c) => c.module === activeTab)
-    .filter((c) => showAdvanced || !c.advanced)
+    // Teknik (gelişmiş) ve henüz iş mantığına bağlanmamış ayarlar varsayılan olarak gizlidir.
+    .filter((c) => showAdvanced || isVisibleByDefault(c))
     .sort((a, b) => (a.displayTitle || a.paramKey).localeCompare(b.displayTitle || b.paramKey, 'tr'))
-  const advancedCount = catalog.filter((c) => c.module === activeTab && c.advanced).length
+  const advancedCount = catalog.filter((c) => c.module === activeTab && !isVisibleByDefault(c)).length
 
   const onSaveParam = async (paramKey: string, value: string) => {
     try {
@@ -88,8 +92,8 @@ export function SystemControlPanelPage() {
     { key: 'fieldLabel', header: 'Alan Adı', accessor: (f) => f.fieldLabel, filterType: 'text' },
     { key: 'description', header: 'Açıklama', accessor: (f) => f.description || '-', filterType: 'text' },
     { key: 'fieldType', header: 'Tip', accessor: (f) => f.fieldType, filterType: 'enum', enumOptions: ['TEXT', 'NUMBER', 'DATE', 'DROPDOWN'], width: '110px' },
-    { key: 'isActive', header: 'Aktif mi', accessor: (f) => (f.isActive ? 'Evet' : 'Hayir'), filterType: 'text', width: '90px' },
-    { key: 'isRequired', header: 'Zorunlu mu', accessor: (f) => (f.isRequired ? 'Evet' : 'Hayir'), filterType: 'text', width: '100px' },
+    { key: 'isActive', header: 'Aktif mi', accessor: (f) => (f.isActive ? 'Evet' : 'Hayır'), filterType: 'text', width: '90px' },
+    { key: 'isRequired', header: 'Zorunlu mu', accessor: (f) => (f.isRequired ? 'Evet' : 'Hayır'), filterType: 'text', width: '100px' },
   ]
   const fieldsForScreen = fields.filter((f) => f.screenKey === screenKey)
 
@@ -146,7 +150,7 @@ export function SystemControlPanelPage() {
       ) : (
         <div className="parameter-card-grid">
           {catalogForTab.map((c) => (
-            <ParameterCard key={c.paramKey} entry={c} onSave={onSaveParam} onOverridesChanged={refresh} />
+            <ParameterCard key={c.paramKey} entry={c} showKey={showAdvanced} onSave={onSaveParam} onOverridesChanged={refresh} />
           ))}
         </div>
       )}
