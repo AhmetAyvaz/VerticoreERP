@@ -962,10 +962,11 @@ public class UblXmlBuilder {
         }
         long seq;
         try {
-            seq = digits.isEmpty() ? 0L
+            // Rakamsız iç numara aynı GİB numarasına (…000000000) çakışmasın: numaranın deterministik özetinden sıra üretilir.
+            seq = digits.isEmpty() ? Math.floorMod(String.valueOf(raw).hashCode(), 1_000_000_000L)
                     : Long.parseLong(digits.length() > 9 ? digits.substring(digits.length() - 9) : digits);
         } catch (NumberFormatException e) {
-            seq = 0L;
+            seq = Math.floorMod(String.valueOf(raw).hashCode(), 1_000_000_000L);
         }
         return prefix + year + String.format("%09d", seq);
     }

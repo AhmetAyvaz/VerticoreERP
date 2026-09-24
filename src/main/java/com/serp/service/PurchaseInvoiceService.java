@@ -233,9 +233,6 @@ public class PurchaseInvoiceService {
         if (invoice.getEfaturaStatus() == EfaturaStatus.REJECTED) {
             throw new BusinessRuleViolationException("Reddedilen fatura onaylanamaz.");
         }
-        if (invoice.getInvoiceType() != null && invoice.getInvoiceType().toUpperCase().contains("IADE")) {
-            throw new BusinessRuleViolationException("İade tipli fatura stok, cari ve yevmiyeyi tersine çevirmez; iade işlemini Satış/Alış İadeleri ekranından yapın.");
-        }
         invoice.setStatus(DocumentStatus.APPROVED);
         // bkz. GÖREV bölüm 11 (madde 63) - "Onayla"/"GİB'e Gönder" ayrımı (bkz.
         // SalesInvoiceService#approve AYNI yorum) - efaturaStatus burada ARTIK DEĞİŞTİRİLMEZ.

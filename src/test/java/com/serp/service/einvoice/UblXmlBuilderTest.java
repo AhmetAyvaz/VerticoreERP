@@ -139,6 +139,14 @@ class UblXmlBuilderTest {
     }
 
     @Test
+    void digitlessInternalNumbersGetDistinctDeterministicGibIds() {
+        String a = UblXmlBuilder.gibInvoiceSerialId("SATIS-A", LocalDate.of(2026, 1, 5));
+        String b = UblXmlBuilder.gibInvoiceSerialId("SATIS-B", LocalDate.of(2026, 1, 5));
+        assertThat(a).matches("[A-Z0-9]{3}[0-9]{13}").isNotEqualTo(b);
+        assertThat(a).isEqualTo(UblXmlBuilder.gibInvoiceSerialId("SATIS-A", LocalDate.of(2026, 1, 5)));
+    }
+
+    @Test
     void gibInvoiceSerialIdMatchesSchematronFormat() {
         // GİB Şematron: [A-Z0-9]{3} + yıl(4) + sıra(9) = 16 hane, tire yok
         assertThat(UblXmlBuilder.gibInvoiceSerialId("FAT-2026-000086", LocalDate.of(2026, 9, 8)))
