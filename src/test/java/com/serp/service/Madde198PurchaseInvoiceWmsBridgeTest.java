@@ -116,10 +116,6 @@ class Madde198PurchaseInvoiceWmsBridgeTest {
         assertThat(afterApprove.getItems().get(0).getReceivedQuantity()).isEqualByComparingTo("0");
         assertThat(afterApprove.getStatus()).isEqualTo(PurchaseOrderStatus.APPROVED);
 
-        purchaseInvoiceService.sendToGib(invoice.getId(), 1L);
-        purchaseInvoiceService.confirmEfatura(invoice.getId(), 1L, null);
-        boundary();
-
         // Hâlâ sabitlenmedi - WMS taslağı şimdi PENDING durumda oluştu.
         assertThat(purchaseOrderRepository.findById(savedOrder.getId()).orElseThrow()
                 .getItems().get(0).getReceivedQuantity()).isEqualByComparingTo("0");

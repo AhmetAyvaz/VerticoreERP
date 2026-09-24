@@ -136,8 +136,8 @@ class WmsStagingGateFixTest {
         invoice.setSupplierId(supplier.getId());
         invoice.setWarehouseId(w.getId());
         invoice.setInvoiceDate(LocalDate.now());
-        invoice.setStatus(DocumentStatus.APPROVED);
-        invoice.setEfaturaStatus(EfaturaStatus.PENDING);
+        invoice.setStatus(DocumentStatus.DRAFT);
+        invoice.setEfaturaStatus(EfaturaStatus.NONE);
         invoice.setCurrency("TRY");
         invoice.setNetTotal(new BigDecimal("500"));
         invoice.setVatTotal(new BigDecimal("100"));
@@ -151,7 +151,7 @@ class WmsStagingGateFixTest {
         invoice.getItems().add(item);
         PurchaseInvoice saved = purchaseInvoiceRepository.save(invoice);
 
-        purchaseInvoiceService.confirmEfatura(saved.getId(), 1L, null);
+        purchaseInvoiceService.approve(saved.getId(), 1L);
 
         // BUG #2 fixed: doğrudan (İrsaliyesiz) fatura da checkbox'ı ATLAYIP stoğu artırmamalı.
         assertThat(productRepository.findById(p.getId()).orElseThrow().getCurrentStock())

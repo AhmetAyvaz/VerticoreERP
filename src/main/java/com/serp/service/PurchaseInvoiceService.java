@@ -215,6 +215,11 @@ public class PurchaseInvoiceService {
      * ertelenir (bkz. sınıf yorumu - satış tarafından KASITLI OLARAK farklı). */
     @Transactional
     public PurchaseInvoice approve(Long purchaseInvoiceId, Long approvedByUserId) {
+        return approve(purchaseInvoiceId, approvedByUserId, null);
+    }
+
+    @Transactional
+    public PurchaseInvoice approve(Long purchaseInvoiceId, Long approvedByUserId, Long targetWarehouseId) {
         PurchaseInvoice invoice = purchaseInvoiceRepository
                 .findById(purchaseInvoiceId)
                 .orElseThrow(() -> new IllegalArgumentException("Satin alma faturasi bulunamadi: id=" + purchaseInvoiceId));
@@ -224,6 +229,9 @@ public class PurchaseInvoiceService {
             throw new IllegalStateException("Sadece Taslak veya Onay Bekliyor durumundaki fatura onaylanabilir: id=" + purchaseInvoiceId);
         }
 
+        if (invoice.getEfaturaStatus() == EfaturaStatus.REJECTED) {
+            throw new BusinessRuleViolationException("Reddedilen fatura onaylanamaz.");
+        }
         invoice.setStatus(DocumentStatus.APPROVED);
         // bkz. GÖREV bölüm 11 (madde 63) - "Onayla"/"GİB'e Gönder" ayrımı (bkz.
         // SalesInvoiceService#approve AYNI yorum) - efaturaStatus burada ARTIK DEĞİŞTİRİLMEZ.
@@ -247,208 +255,20 @@ public class PurchaseInvoiceService {
         orderFulfillmentService.onPurchaseInvoiceApproved(invoice, fromOrderDeliveryNote,
                 isInboundStockDeferredToWms(invoice, fromOrderDeliveryNote));
 
-        // Cagiran (controller) transaction/session disinda invoice.getItems()'i okuyacagi icin
-        // (orn. irsaliyeden gelen faturada stok dongusu calismadigindan) burada kesin initialize edilir.
+        postAccounting(invoice, approvedByUserId, targetWarehouseId);
         Hibernate.initialize(invoice.getItems());
         return invoice;
     }
 
-    /** bkz. SalesInvoiceService#sendToGib AYNI ilke/gerekçe (kullanıcının gerçek UBL-TR +
-     * entegratör HTTP talimatı) - biz burada Alis Faturasi'nda AccountingCustomerParty'yiz,
-     * tedarikçi AccountingSupplierParty. */
-    @Transactional
-    public PurchaseInvoice sendToGib(Long purchaseInvoiceId, Long sentByUserId) {
-        PurchaseInvoice invoice = purchaseInvoiceRepository
-                .findById(purchaseInvoiceId)
-                .orElseThrow(() -> new IllegalArgumentException("Satin alma faturasi bulunamadi: id=" + purchaseInvoiceId));
-        if (invoice.getStatus() != DocumentStatus.APPROVED || invoice.getEfaturaStatus() != EfaturaStatus.NONE) {
-            throw new IllegalStateException(
-                    "Sadece Onaylandı/Gönderime Hazır (APPROVED+NONE) durumundaki fatura GİB'e gönderilebilir: id=" + purchaseInvoiceId);
-        }
-
-        // bkz. PROGRESS madde 153 - GİB Şematron: İADE tipli faturada iade edilen orijinal fatura ZORUNLU.
-        String returnedInvoiceSerialId = null;
-        java.time.LocalDate returnedInvoiceDate = null;
-        if (UblXmlBuilder.isReturnType(invoice.getInvoiceType())) {
-            if (invoice.getOriginalInvoiceId() == null) {
-                throw new IllegalStateException(
-                        "İade tipli fatura GİB'e gönderilemez: iade edilen orijinal fatura seçilmemiş.");
-            }
-            PurchaseInvoice original = purchaseInvoiceRepository.findById(invoice.getOriginalInvoiceId()).orElseThrow(
-                    () -> new IllegalStateException("İade edilen orijinal fatura bulunamadı: id=" + invoice.getOriginalInvoiceId()));
-            returnedInvoiceSerialId = original.getGibInvoiceNumber() != null
-                    ? original.getGibInvoiceNumber()
-                    : UblXmlBuilder.gibInvoiceSerialId(original.getInvoiceNumber(), original.getInvoiceDate());
-            returnedInvoiceDate = original.getInvoiceDate();
-        }
-
-        Company buyerCompany = companyRepository
-                .findById(invoice.getCompanyId())
-                .orElseThrow(() -> new IllegalStateException("Sirket kaydi bulunamadi: id=" + invoice.getCompanyId()));
-        Supplier supplier = invoice.getSupplierId() == null ? null : supplierRepository.findById(invoice.getSupplierId()).orElse(null);
-
-        // bkz. GIB_GONDERIM_DENETIM_RAPORU.md BULGA-4 - SalesInvoiceService#sendToGib ile AYNI
-        // ön-kontrol: Uyumsoft geçersiz VKN/TCKN'yi anlaşılmaz bir hatayla reddeder; entegratöre
-        // gitmeden önce yerelde MOD-11/VKN sağlama basamağı doğrulanır.
-        if (supplier != null && supplier.getTaxNumber() != null) {
-            String tn = supplier.getTaxNumber().trim();
-            if ((tn.matches("\\d{10}") || tn.matches("\\d{11}")) && !TcknValidator.isValidTcknOrVkn(tn)) {
-                invoice.setEfaturaSendError(
-                        "Tedarikçinin VKN/TCKN'si (" + tn + ") geçersiz (sağlama/kontrol hanesi hatalı). "
-                        + "GİB'e gönderilmeden önce tedarikçi kartındaki VKN/TCKN'yi düzeltin.");
-                PurchaseInvoice savedInvalid = purchaseInvoiceRepository.save(invoice);
-                // bkz. metodun sonundaki AYNI satır - controller'daki mapper transaction DIŞINDA
-                // invoice.getItems()'ı okuyor, erken dönüşte de initialize edilmezse
-                // LazyInitializationException (500) fırlar.
-                Hibernate.initialize(savedInvalid.getItems());
-                return savedInvalid;
-            }
-        }
-
-        PartyAddress supplierAddr = invoice.getSupplierId() == null
-                ? null
-                : partyAddressRepository
-                        .findByCompanyIdAndPartyTypeAndPartyIdAndIsDeletedFalseOrderByIdAsc(
-                                invoice.getCompanyId(), com.serp.domain.common.PartyType.SUPPLIER, invoice.getSupplierId())
-                        .stream()
-                        .findFirst()
-                        .orElse(null);
-
-        // bkz. PROGRESS madde 153 - alış faturasında YÖN TERS: tedarikçi = AccountingSupplierParty
-        // (belgeyi düzenleyen/imzalayan), kendi firmamız = AccountingCustomerParty.
-        UblXmlBuilder.Party supplierParty = new UblXmlBuilder.Party(
-                supplier == null ? null : supplier.getTaxNumber(),
-                supplier == null ? null : supplier.getCompanyName(),
-                supplier == null ? null : supplier.getTaxOffice(),
-                supplierAddr == null ? null : supplierAddr.getFullAddress(),
-                supplierAddr != null && supplierAddr.getCountry() != null ? supplierAddr.getCountry() : "Türkiye",
-                supplierAddr == null ? null : supplierAddr.getCity(),
-                supplierAddr == null ? null : supplierAddr.getDistrict(),
-                supplierAddr == null ? null : supplierAddr.getPostalCode(),
-                supplier == null ? null : supplier.getPhone(),
-                null,
-                supplier == null ? null : supplier.getEmail(),
-                null);
-        UblXmlBuilder.Party customerParty = new UblXmlBuilder.Party(
-                buyerCompany.getTaxNumber(), buyerCompany.getName(), buyerCompany.getTaxOffice(), buyerCompany.getAddress(),
-                // bkz. madde 159 (V165) - öncesinde hardcoded "Türkiye" idi.
-                buyerCompany.getCountry(), buyerCompany.getCity(), buyerCompany.getDistrict(),
-                buyerCompany.getPostalCode(), buyerCompany.getPhone(), buyerCompany.getFax(),
-                buyerCompany.getEmail(), buyerCompany.getWebsite());
-
-        Map<Long, Product> productsById = new HashMap<>();
-        for (PurchaseInvoiceItem item : invoice.getItems()) {
-            if (item.getProductId() != null && !productsById.containsKey(item.getProductId())) {
-                productRepository.findById(item.getProductId()).ifPresent(p -> productsById.put(p.getId(), p));
-            }
-        }
-        List<UblXmlBuilder.Line> lines = new ArrayList<>();
-        for (PurchaseInvoiceItem item : invoice.getItems()) {
-            Product product = productsById.get(item.getProductId());
-            PricingCalculator.LineTotals totals = PricingCalculator.computeLine(
-                    item.getQuantity(), item.getUnitPrice(), null, null, null, item.getVatRate(),
-                    item.getUnitMultiplier() == null ? BigDecimal.ONE : item.getUnitMultiplier());
-            lines.add(new UblXmlBuilder.Line(
-                    product == null ? null : product.getStockCode(),
-                    product == null ? null : product.getProductName(),
-                    product == null ? null : unitService.eInvoiceUnit(invoice.getCompanyId(), product.getUnit()),
-                    item.getQuantity(), item.getUnitPrice(), totals.net(), item.getVatRate(), totals.vat(),
-                    null,
-                    item.getWithholdingCode(), item.getWithholdingNumerator(), item.getWithholdingDenominator(),
-                    item.getWithholdingTaxAmount(),
-                    null, null, null, null));
-        }
-
-        // bkz. PROGRESS madde 153 - satış tarafıyla SİMETRİK: tam InvoiceUbl (tevkifat/ÖTV/vade/
-        // sipariş-irsaliye referansı + GİB kabul örneği yapısı). Eski 12-arg imza artık kullanılmıyor.
-        String uuid = invoice.getEfaturaUuid() != null ? invoice.getEfaturaUuid() : UblXmlBuilder.newUuid();
-        String xml = ublXmlBuilder.buildInvoiceXml(new UblXmlBuilder.InvoiceUbl(
-                invoice.getInvoiceNumber(), uuid, invoice.getInvoiceDate(),
-                invoice.getInvoiceType() == null ? "SATIS" : invoice.getInvoiceType(),
-                invoice.getInvoiceProfile(), invoice.getCurrency(),
-                null,
-                supplierParty, customerParty, lines,
-                invoice.getNetTotal(), invoice.getVatTotal(), invoice.getGrandTotal(),
-                invoice.getWithholdingTaxTotal(), BigDecimal.ZERO,
-                null, invoice.getDueDate(), null,
-                null, null,
-                invoice.getOrderNumber(), null, invoice.getWaybillNumber(), invoice.getWaybillDate(),
-                invoice.getNotes(),
-                invoice.getSpecialTaxTotal(), BigDecimal.ZERO,
-                returnedInvoiceSerialId, returnedInvoiceDate));
-
-        EInvoiceIntegratorClient.IntegratorSendResult result = eInvoiceIntegratorClient.send(
-                invoice.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.PURCHASE_INVOICE,
-                invoice.getInvoiceProfile(), xml);
-
-        invoice.setEfaturaUuid(uuid);
-        invoice.setEfaturaSentAt(LocalDateTime.now());
-        if (result.success()) {
-            invoice.setEfaturaStatus(EfaturaStatus.PENDING);
-            invoice.setEfaturaSendError(null);
-            invoice.setEfaturaProvider(eInvoiceIntegratorClient.activeProviderCode(invoice.getCompanyId()));
-            // bkz. PROGRESS madde 153 — kanonik seri no yalnız BAŞARILI gönderimde (satış ile SİMETRİK).
-            invoice.setGibInvoiceNumber(
-                    UblXmlBuilder.gibInvoiceSerialId(invoice.getInvoiceNumber(), invoice.getInvoiceDate()));
-        } else {
-            invoice.setEfaturaSendError(result.errorMessage());
-        }
-        eDocumentDetailService.recordSend(invoice.getCompanyId(),
-                com.serp.domain.edocument.EDocumentType.PURCHASE_INVOICE, invoice.getId(),
-                invoice.getInvoiceProfile(), eInvoiceIntegratorClient.activeProviderCode(invoice.getCompanyId()),
-                uuid, xml, result);
-        PurchaseInvoice saved = purchaseInvoiceRepository.save(invoice);
-        Hibernate.initialize(saved.getItems());
-        return saved;
-    }
-
-    /**
-     * bkz. GÖREV bölüm 7.B.3 (madde 46) - "Gelen e-Fatura Onaylandığı AN": stok artışı VE
-     * Yevmiye Fişi BURADA (GİB onay simülasyonunda) işlenir; efaturaStatus PENDING -&gt;
-     * CONFIRMED. {@code targetWarehouseId} - PRD'nin "kullanıcının satırda seçeceği Hedef
-     * Depo"su; fatura henüz bir depoya bağlı değilse ZORUNLUDUR (aksi halde stok hangi depoya
-     * girecek belli olmaz), zaten bağlıysa (orn. Taslak formunda seçilmişse) yok sayılır.
-     */
-    /** bkz. SalesInvoiceService#sorgula ile AYNI ilke (E-Dönüşüm master promptu bölüm 3/4).
-     * {@code targetWarehouseId} yalnızca fatura henüz bir depoya bağlı değilse ZORUNLUDUR (bkz.
-     * {@link #confirmEfatura}) - Sorgula akışında kullanıcı formda seçemediğinden null geçilir;
-     * depo eksikse confirmEfatura AYNI (önceden var olan) hatayı fırlatır. */
-    @Transactional
-    public PurchaseInvoice sorgula(Long purchaseInvoiceId, Long userId) {
-        PurchaseInvoice invoice = purchaseInvoiceRepository
-                .findById(purchaseInvoiceId)
-                .orElseThrow(() -> new IllegalArgumentException("Satin alma faturasi bulunamadi: id=" + purchaseInvoiceId));
-        if (invoice.getEfaturaStatus() != EfaturaStatus.PENDING) {
-            throw new IllegalStateException("Sadece Cevap Bekleniyor (PENDING) durumundaki fatura sorgulanabilir: id=" + purchaseInvoiceId);
-        }
-        EInvoiceIntegratorClient.IntegratorQueryResult result = eInvoiceIntegratorClient.query(
-                invoice.getCompanyId(), EInvoiceIntegratorClient.DocumentKind.PURCHASE_INVOICE, invoice.getEfaturaUuid());
-        if (!result.success()) {
-            throw new BusinessRuleViolationException("Fatura sorgulanamadı: " + result.errorMessage());
-        }
-        eDocumentDetailService.recordQuery(invoice.getCompanyId(),
-                com.serp.domain.edocument.EDocumentType.PURCHASE_INVOICE, purchaseInvoiceId, result);
-        return switch (result.status()) {
-            case "ACCEPTED" -> confirmEfatura(purchaseInvoiceId, userId, null);
-            case "REJECTED" -> rejectEfatura(purchaseInvoiceId, userId);
-            case "PENDING" -> invoice;
-            default -> throw new BusinessRuleViolationException("Entegratörden bilinmeyen durum döndü: " + result.status());
-        };
-    }
-
-    @Transactional
-    public PurchaseInvoice confirmEfatura(Long purchaseInvoiceId, Long confirmedByUserId, Long targetWarehouseId) {
-        PurchaseInvoice invoice = purchaseInvoiceRepository
-                .findById(purchaseInvoiceId)
-                .orElseThrow(() -> new IllegalArgumentException("Satin alma faturasi bulunamadi: id=" + purchaseInvoiceId));
-        if (invoice.getEfaturaStatus() != EfaturaStatus.PENDING) {
-            throw new IllegalStateException(
-                    "Sadece Onay Bekliyor (PENDING) durumundaki fatura GİB'de onaylanabilir: id=" + purchaseInvoiceId);
-        }
+    /** Gelen (alış) fatura tedarikçiden GİB üzerinden gelir; kullanıcı onayıyla muhasebeleşir: stok
+     * girişi (depo kuralına göre), 320 yevmiyesi ve tedarikçi bakiyesi burada, GİB durumundan
+     * bağımsız işlenir. */
+    private void postAccounting(PurchaseInvoice invoice, Long confirmedByUserId, Long targetWarehouseId) {
+        Long purchaseInvoiceId = invoice.getId();
         if (invoice.getWarehouseId() == null) {
             if (targetWarehouseId == null) {
                 throw new BusinessRuleViolationException(
-                        "Bu fatura henüz bir depoya bağlı değil - GİB onayı için Hedef Depo seçilmelidir.");
+                        "Bu fatura henüz bir depoya bağlı değil - onay için Depo seçilmelidir.");
             }
             invoice.setWarehouseId(targetWarehouseId);
         }
@@ -571,67 +391,30 @@ public class PurchaseInvoiceService {
 
         invoice.setEfaturaStatus(EfaturaStatus.CONFIRMED);
         purchaseInvoiceRepository.save(invoice);
-        Hibernate.initialize(invoice.getItems());
-        return invoice;
     }
 
-    /** bkz. GÖREV bölüm 7.B.3 (madde 46) - "Fatura 'Reddedildi' Olduğu AN": stok/Yevmiye hiç
-     * işlenmemişti (bkz. sınıf yorumu); fatura REJECTED (terminal) olur.
-     * bkz. test.md OBS-C - tedarikçi cari bakiyesi CONFIRM'e ertelendiğinden PENDING bir faturada
-     * bakiye hiç eklenmemiştir; burada geri düşme YAPILMAZ. */
+    private static boolean isCommercialProfile(String profile) {
+        return profile != null && profile.replace("İ", "I").toUpperCase(java.util.Locale.ROOT).contains("TICARI");
+    }
+
+    /** Ticari fatura (TICARIFATURA) için alıcı Red uygulama yanıtı: yalnızca muhasebeleşmeden önce
+     * (Taslak/Onay Bekliyor) verilebilir; stok/yevmiye/bakiye hiç işlenmemiştir. Temel faturada
+     * yanıt yoktur, reddedilemez (GİB e-Fatura kılavuzu). */
     @Transactional
     public PurchaseInvoice rejectEfatura(Long purchaseInvoiceId, Long rejectedByUserId) {
         PurchaseInvoice invoice = purchaseInvoiceRepository
                 .findById(purchaseInvoiceId)
                 .orElseThrow(() -> new IllegalArgumentException("Satin alma faturasi bulunamadi: id=" + purchaseInvoiceId));
-        if (invoice.getEfaturaStatus() != EfaturaStatus.PENDING) {
-            throw new IllegalStateException(
-                    "Sadece Onay Bekliyor (PENDING) durumundaki fatura reddedilebilir: id=" + purchaseInvoiceId);
+        if (!isCommercialProfile(invoice.getInvoiceProfile())) {
+            throw new BusinessRuleViolationException("Yalnızca Ticari Fatura reddedilebilir; Temel Faturada alıcı yanıtı yoktur.");
         }
-
-        reactivateLinkedDeliveryNotes(purchaseInvoiceId);
-        // bkz. SalesInvoiceService#rejectEfatura'daki AYNI canlı bulgu - #approve()'da (confirmEfatura
-        // DEĞİL - satın almada Sipariş etkisi onayda işlenir, bkz. #approve() yorumu) zaten artırılmış
-        // received/invoiced_quantity, reddedilince #cancelApproved ile AYNI şekilde geri alınmazsa
-        // bağlı Sipariş serbest kalmaz.
-        boolean fromDeliveryNote =
-                !purchaseInvoiceDeliveryNoteRepository.findByIdPurchaseInvoiceId(purchaseInvoiceId).isEmpty();
-        orderFulfillmentService.onPurchaseInvoiceReversed(invoice, fromDeliveryNote, isInboundStockDeferredToWms(invoice, fromDeliveryNote));
-
-        // bkz. SalesInvoiceService#rejectEfatura ile AYNI (E-Dönüşüm master promptu bölüm 3) -
-        // GIB_REDDEDILDI artık kalıcı/terminal; status BİLİNÇLİ olarak DRAFT'a SIFIRLANMAZ.
+        if (invoice.getStatus() != DocumentStatus.DRAFT && invoice.getStatus() != DocumentStatus.PENDING_APPROVAL) {
+            throw new BusinessRuleViolationException("Onaylanmış fatura reddedilemez; iade faturası talep edin.");
+        }
         invoice.setEfaturaStatus(EfaturaStatus.REJECTED);
-        purchaseInvoiceRepository.save(invoice);
-        Hibernate.initialize(invoice.getItems());
-        return invoice;
-    }
-
-    /** bkz. GÖREV bölüm 11 (madde 63) - "Onaylandı / Gönderime Hazır" (APPROVED + efaturaStatus
-     * NONE) durumundaki bir satın alma faturasının "İptal Et" aksiyonu - {@link #rejectEfatura}
-     * ile AYNI (stok/Yevmiye/cari bakiye henüz hiç işlenmemiş - bkz. test.md OBS-C),
-     * yalnızca hedef statü DRAFT değil CANCELLED'dır. */
-    @Transactional
-    public PurchaseInvoice cancelBeforeGibSend(Long purchaseInvoiceId, Long cancelledByUserId) {
-        PurchaseInvoice invoice = purchaseInvoiceRepository
-                .findById(purchaseInvoiceId)
-                .orElseThrow(() -> new IllegalArgumentException("Satin alma faturasi bulunamadi: id=" + purchaseInvoiceId));
-        if (invoice.getStatus() != DocumentStatus.APPROVED || invoice.getEfaturaStatus() != EfaturaStatus.NONE) {
-            throw new IllegalStateException(
-                    "Sadece GİB'e henüz gönderilmemiş (Onaylandı/Gönderime Hazır) fatura bu şekilde iptal edilebilir: id=" + purchaseInvoiceId);
-        }
-        // bkz. test.md OBS-C - cari bakiye CONFIRM'e ertelendi; APPROVED+NONE faturada bakiye
-        // hiç eklenmemiştir, burada geri düşme YAPILMAZ.
-        reactivateLinkedDeliveryNotes(purchaseInvoiceId);
-        // bkz. #rejectEfatura'daki AYNI canlı bulgu - bu noktaya gelmek için #approve() zaten
-        // çalışmıştır (received/invoiced_quantity artmıştır), iptalde geri alınmazsa Sipariş
-        // serbest kalmaz.
-        boolean fromDeliveryNote =
-                !purchaseInvoiceDeliveryNoteRepository.findByIdPurchaseInvoiceId(purchaseInvoiceId).isEmpty();
-        orderFulfillmentService.onPurchaseInvoiceReversed(invoice, fromDeliveryNote, isInboundStockDeferredToWms(invoice, fromDeliveryNote));
         invoice.setStatus(DocumentStatus.CANCELLED);
         closePaymentStatusOnCancel(invoice);
         PurchaseInvoice saved = purchaseInvoiceRepository.save(invoice);
-        // bkz. SalesInvoiceService#cancelBeforeGibSend AYNI düzeltme.
         Hibernate.initialize(saved.getItems());
         return saved;
     }

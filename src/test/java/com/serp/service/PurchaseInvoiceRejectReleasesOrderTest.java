@@ -12,8 +12,10 @@ import com.serp.domain.order.PurchaseOrder;
 import com.serp.domain.order.PurchaseOrderItem;
 import com.serp.domain.order.PurchaseOrderStatus;
 import com.serp.domain.purchase.PurchaseInvoice;
+import com.serp.domain.purchase.PurchaseInvoiceItem;
 import com.serp.domain.purchase.Supplier;
 import com.serp.repository.ProductRepository;
+import com.serp.repository.PurchaseInvoiceRepository;
 import com.serp.repository.PurchaseOrderRepository;
 import com.serp.repository.SupplierRepository;
 import com.serp.repository.WarehouseRepository;
@@ -44,6 +46,7 @@ class PurchaseInvoiceRejectReleasesOrderTest {
     @Autowired PurchaseOrderToInvoiceService purchaseOrderToInvoiceService;
     @Autowired PurchaseInvoiceService purchaseInvoiceService;
     @Autowired PurchaseOrderRepository purchaseOrderRepository;
+    @Autowired PurchaseInvoiceRepository purchaseInvoiceRepository;
     @Autowired SupplierRepository supplierRepository;
     @Autowired ProductRepository productRepository;
     @Autowired WarehouseRepository warehouseRepository;
@@ -58,7 +61,7 @@ class PurchaseInvoiceRejectReleasesOrderTest {
     }
 
     @Test
-    void directPurchaseInvoiceRejectedByGib_releasesLinkedOrderForReuse() {
+    void commercialInvoiceRejectedByBuyer_releasesLinkedOrderForReuse() {
         mockIntegrator();
         Supplier supplier = persistSupplier("PIR-REJ");
         Product product = persistProduct("PIR-REJ");
@@ -90,13 +93,11 @@ class PurchaseInvoiceRejectReleasesOrderTest {
         line.setOrderItemId(itemId);
         line.setQuantity(new BigDecimal("15"));
         req.getLines().add(line);
+
         PurchaseInvoice invoice = purchaseOrderToInvoiceService.convert(COMPANY, 1L, saved.getId(), req);
 
-        purchaseInvoiceService.approve(invoice.getId(), 1L);
-        PurchaseOrder afterApprove = purchaseOrderRepository.findById(saved.getId()).orElseThrow();
-        assertThat(afterApprove.getStatus()).isEqualTo(PurchaseOrderStatus.FULFILLED);
-
-        purchaseInvoiceService.sendToGib(invoice.getId(), 1L);
+        invoice.setInvoiceProfile("TICARIFATURA");
+        purchaseInvoiceRepository.save(invoice);
         purchaseInvoiceService.rejectEfatura(invoice.getId(), 1L);
 
         PurchaseOrder after = purchaseOrderRepository.findById(saved.getId()).orElseThrow();
@@ -104,6 +105,39 @@ class PurchaseInvoiceRejectReleasesOrderTest {
         assertThat(after.getItems().get(0).getReceivedQuantity()).isEqualByComparingTo("0");
         // "Belge Çağır" eligibility SourceDocumentService#openPurchaseOrders'da tam bu status'a bakar.
         assertThat(after.getStatus()).isEqualTo(PurchaseOrderStatus.APPROVED);
+    }
+
+@Test
+    void basicInvoiceCannotBeRejected_andApproveAccountsWithoutGib() {
+        PurchaseInvoice invoice = new PurchaseInvoice();
+        invoice.setCompanyId(COMPANY);
+        invoice.setInvoiceNumber("PIR-TEMEL-" + (seq++));
+        Supplier supplier = persistSupplier("PIR-TEMEL");
+        invoice.setSupplierId(supplier.getId());
+        invoice.setWarehouseId(persistWarehouse().getId());
+        invoice.setInvoiceDate(LocalDate.now());
+        invoice.setInvoiceProfile("TEMELFATURA");
+        invoice.setStatus(com.serp.domain.common.DocumentStatus.DRAFT);
+        invoice.setEfaturaStatus(com.serp.domain.common.EfaturaStatus.NONE);
+        invoice.setCurrency("TRY");
+        invoice.setNetTotal(new BigDecimal("100"));
+        invoice.setVatTotal(new BigDecimal("20"));
+        invoice.setGrandTotal(new BigDecimal("120"));
+        PurchaseInvoiceItem it = new PurchaseInvoiceItem();
+        it.setProductId(persistProduct("PIR-TEMEL").getId());
+        it.setQuantity(new BigDecimal("5"));
+        it.setUnitPrice(new BigDecimal("20"));
+        it.setVatRate(new BigDecimal("20"));
+        it.setPurchaseInvoice(invoice);
+        invoice.getItems().add(it);
+        Long id = purchaseInvoiceRepository.save(invoice).getId();
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> purchaseInvoiceService.rejectEfatura(id, 1L))
+                .hasMessageContaining("Temel");
+
+        PurchaseInvoice approved = purchaseInvoiceService.approve(id, 1L);
+        assertThat(approved.getEfaturaStatus()).isEqualTo(com.serp.domain.common.EfaturaStatus.CONFIRMED);
+        assertThat(supplierRepository.findById(supplier.getId()).orElseThrow().getBalance()).isEqualByComparingTo("120");
     }
 
     private Supplier persistSupplier(String code) {

@@ -86,8 +86,6 @@ class Madde189PurchaseInvoiceCancelLotTest {
         Long invoiceId = purchaseInvoiceRepository.save(invoice).getId();
 
         purchaseInvoiceService.approve(invoiceId, 1L);
-        purchaseInvoiceService.sendToGib(invoiceId, 1L);
-        purchaseInvoiceService.confirmEfatura(invoiceId, 1L, null);
 
         assertThat(productRepository.findById(product.getId()).orElseThrow().getCurrentStock())
                 .isEqualByComparingTo("10");

@@ -7607,3 +7607,15 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       password-tipinde) → doldur+kaydet → "Kaydedildi" toast + liste satırı (AKTİF/TEST rozetleri,
       sağlık durumu "BİLİNMİYOR") → API yanıtında sır değerleri `***` maskeli → test kaydı
       temizlendi (silindi).
+
+- [ ] **madde 246 — Mantık denetimi düzeltmeleri (resmî kaynaklarla; kullanıcı onaylı sıra)** — arka plan: `memory/project-logic-audit-backlog.md`.
+      - [x] **Faz 1 — Alış faturası gelen belge modeline çekildi:** `PurchaseInvoiceService.approve` artık
+        stok (depo kuralına göre), 320 yevmiyesi ve tedarikçi bakiyesini işler (`postAccounting`; eski
+        `confirmEfatura`); `sendToGib`/`sorgula`/`confirmEfatura`/`cancelBeforeGibSend` ve ilgili
+        endpoint'ler kaldırıldı; `rejectEfatura` yalnız Ticari faturada, onaydan önce (Temel faturada
+        alıcı yanıtı yok). Webhook alış faturasını etkilemez. Alış listesi düğmeleri/etiketleri ve
+        `purchases.ts` rehberi güncellendi; 12 test yeni akışa uyarlandı + yeni test. Ortam kaynaklı 6
+        test (600.05 hesabı, e-Dönüşüm entegratörü) değişiklikten önce de kırıktı.
+      - [ ] Faz 2 — Depo dropdown'ı (İrsaliye onayı / Fatura onayı / İlk gelen belge / Mal kabul-sevkiyat) + sipariş kalemi bazlı çift hareket kontrolü.
+      - [ ] Faz 3 — Alış irsaliyesi: GİB'e Gönder kaldır, alıcı yanıtı (7 gün), rastgele kısmi kabul, alış red karantinası.
+      - [ ] Faz 4 — POS çift stok doğrulaması + ödeme tipi; Faz 5 — Bordro 2026 parametreleri; Faz 6 — KDV ay sonu kapanış; Faz 7 — diğer açık bulgular.

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { CompanyProfile, CreditNote, Invoice, PurchaseInvoice, Supplier } from '../../api/types'
-import { AlertTriangle, Ban, CheckCircle2, Copy, FileScan, FileText, Link2, Loader2, Mail, Pencil, Printer, RotateCcw, Save, Search, Send, Trash2, Wallet, XCircle } from 'lucide-react'
+import { AlertTriangle, Ban, CheckCircle2, Copy, FileScan, FileText, Link2, Mail, Pencil, Printer, RotateCcw, Save, Trash2, Wallet, XCircle } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { BalanceOffsetModal } from '../../components/BalanceOffsetModal'
 import { EDocumentViewerModal } from '../../components/EDocumentViewerModal'
@@ -55,8 +55,8 @@ const UI_STATE_LABELS: Record<InvoiceUiState, string> = {
   KAYDEDILDI: 'Kaydedildi',
   ONAYLANDI: 'Onaylandı',
   CEVAP_BEKLENIYOR: 'Cevap Bekleniyor',
-  GIB_ONAYLANDI: 'GİB Onayladı',
-  GIB_REDDEDILDI: 'GİB Reddetti',
+  GIB_ONAYLANDI: 'Onaylandı',
+  GIB_REDDEDILDI: 'Reddedildi',
   IPTAL_EDILDI: 'İptal Edildi',
 }
 const UI_STATE_BADGE_CLASS: Record<InvoiceUiState, string> = {
@@ -189,59 +189,19 @@ export function PurchaseInvoiceListPage() {
     }, 'Fatura reddedilemedi', `${invoice.invoiceNumber} numaralı fatura reddedildi.`)
   }
 
-  /** bkz. InvoiceListPage.tsx onSendToGib ile AYNI - eski ayrı "Sorgula" -&gt;
-   * /efatura/inbox yönlendirmesi KALDIRILDI, backend gerçek entegratör gönderimini SENKRON
-   * yapar. bkz. GIB_GONDERIM_DENETIM_RAPORU.md BUG-1 - backend entegratör reddinde exception
-   * atmaz (HTTP 200 + efaturaSendError), bu yüzden response gövdesi kontrol edilmeden
-   * "Başarılı" gösterilemez. */
-  const onSendToGib = async (invoice: PurchaseInvoice) => {
-    try {
-      const resp = await apiClient.post<PurchaseInvoice>(`/api/purchases/invoices/${invoice.id}/send-to-gib`)
-      if (resp.data?.efaturaSendError) {
-        showNotification({
-          type: 'error',
-          title: 'Uyumsoft Reddetti',
-          message: `${invoice.invoiceNumber}: ${resp.data.efaturaSendError}`,
-        })
-      } else {
-        showNotification({ type: 'success', title: 'Başarılı', message: `${invoice.invoiceNumber} numaralı fatura GİB'e gönderildi.` })
-      }
-      load()
-    } catch (err: any) {
-      showNotification({ type: 'error', title: 'Hata', message: err.response?.data?.message ?? "Fatura GİB'e gönderilemedi" })
-    }
-  }
+  const isCommercial = (i: PurchaseInvoice) => /TICARI/.test((i.invoiceProfile ?? '').replace(/İ/g, 'I').toUpperCase())
 
-  /** bkz. InvoiceListPage.tsx onSorgula ile AYNI (E-Dönüşüm master promptu bölüm 3/4). */
-  const [sorgulaBusyId, setSorgulaBusyId] = useState<number | null>(null)
-  const onSorgula = async (invoice: PurchaseInvoice) => {
-    if (invoice.id == null || sorgulaBusyId === invoice.id) return
-    setSorgulaBusyId(invoice.id)
-    try {
-      const resp = await apiClient.post<PurchaseInvoice>(`/api/purchases/invoices/${invoice.id}/sorgula`)
-      showNotification({ type: 'success', title: 'Sorgulandı', message: `${invoice.invoiceNumber} numaralı faturanın durumu güncellendi.` })
-      if (resp.data?.journalWarning) {
-        showNotification({ type: 'warning', title: 'Yevmiye Fişi Oluşturulmadı', message: resp.data.journalWarning })
-      }
-      await load()
-    } catch (err: any) {
-      showNotification({ type: 'error', title: 'Sorgulanamadı', message: err.response?.data?.message ?? 'Fatura sorgulanamadı' })
-    } finally {
-      setSorgulaBusyId(null)
-    }
+  const onCommercialReject = async (invoice: PurchaseInvoice) => {
+    if (!await confirmDialog(`${invoice.invoiceNumber} numaralı Ticari Fatura reddedilsin mi? Tedarikçiye Red yanıtı verilir, kayıt iptal olur.`)) return
+    withError(async () => {
+      await apiClient.post(`/api/purchases/invoices/${invoice.id}/efatura/reject`)
+    }, 'Fatura reddedilemedi', `${invoice.invoiceNumber} numaralı fatura reddedildi.`)
   }
 
   const onCancel = async (invoice: PurchaseInvoice) => {
     if (!await confirmDialog(`${invoice.invoiceNumber} numaralı fatura iptal edilsin mi? Stok ve cari bakiye otomatik ters kayıtla düzeltilecek.`)) return
     withError(async () => {
       await apiClient.post(`/api/purchases/invoices/${invoice.id}/cancel`)
-    }, 'Fatura iptal edilemedi', `${invoice.invoiceNumber} numaralı fatura iptal edildi.`)
-  }
-
-  const onCancelBeforeGib = async (invoice: PurchaseInvoice) => {
-    if (!await confirmDialog(`${invoice.invoiceNumber} numaralı fatura iptal edilsin mi?`)) return
-    withError(async () => {
-      await apiClient.post(`/api/purchases/invoices/${invoice.id}/cancel-before-gib`)
     }, 'Fatura iptal edilemedi', `${invoice.invoiceNumber} numaralı fatura iptal edildi.`)
   }
 
@@ -438,7 +398,7 @@ export function PurchaseInvoiceListPage() {
         title="Gelen Faturalar"
         badge={{
           icon: FileText,
-          text: `${invoices.filter((i) => classify(i) === 'TASLAK').length} Taslak / ${invoices.filter((i) => classify(i) === 'GIB_ONAYLANDI').length} GİB Onayladı`,
+          text: `${invoices.filter((i) => classify(i) === 'TASLAK').length} Taslak / ${invoices.filter((i) => classify(i) === 'GIB_ONAYLANDI').length} Onaylı`,
         }}
         actions={
           <IfPageAction action="CREATE">
@@ -520,6 +480,11 @@ export function PurchaseInvoiceListPage() {
                   <button type="button" title="Kaydet" onClick={() => onSubmitForApproval(invoice)}>
                     <Save size={16} />
                   </button>
+                  {isCommercial(invoice) && (
+                    <button type="button" title="Ticari Fatura Reddet (Alıcı Yanıtı)" onClick={() => onCommercialReject(invoice)}>
+                      <Ban size={16} />
+                    </button>
+                  )}
                   <button type="button" title="Kopyala / Yenile" onClick={() => onDuplicate(invoice)}>
                     <Copy size={16} />
                   </button>
@@ -538,35 +503,14 @@ export function PurchaseInvoiceListPage() {
                   <button type="button" title="Onayla" onClick={() => onApprove(invoice)}>
                     <CheckCircle2 size={16} />
                   </button>
+                  {isCommercial(invoice) && (
+                    <button type="button" title="Ticari Fatura Reddet (Alıcı Yanıtı)" onClick={() => onCommercialReject(invoice)}>
+                      <Ban size={16} />
+                    </button>
+                  )}
                   <button type="button" title="Reddet" onClick={() => onRejectApproval(invoice)}>
                     <XCircle size={16} />
                   </button>
-                </>
-              )}
-              {eState === 'ONAYLANDI' && (
-                <>
-                  {invoice.efaturaSendError && (
-                    <button type="button" title={`Gönderim Hatası: ${invoice.efaturaSendError}`} onClick={() => window.alert(invoice.efaturaSendError)}>
-                      <AlertTriangle size={16} />
-                    </button>
-                  )}
-                  {hasPermission('PURCHASE.INVOICES.SEND_GIB') && (
-                    <button type="button" title={invoice.efaturaSendError ? 'Tekrar Gönder' : "GİB'e Gönder"} onClick={() => onSendToGib(invoice)}>
-                      <Send size={16} />
-                    </button>
-                  )}
-                  {odemeEkleButton}
-                  <button type="button" title="İptal Et" onClick={() => onCancelBeforeGib(invoice)}>
-                    <Ban size={16} />
-                  </button>
-                </>
-              )}
-              {eState === 'CEVAP_BEKLENIYOR' && (
-                <>
-                  <button type="button" title="Sorgula" disabled={sorgulaBusyId === invoice.id} onClick={() => onSorgula(invoice)}>
-                    {sorgulaBusyId === invoice.id ? <Loader2 size={16} className="spin" /> : <Search size={16} />}
-                  </button>
-                  {odemeEkleButton}
                 </>
               )}
               {eState === 'GIB_ONAYLANDI' && (

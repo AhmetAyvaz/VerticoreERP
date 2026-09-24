@@ -145,8 +145,6 @@ class ConsignmentMemoAccountTest {
 
         PurchaseInvoice invoice = purchaseInvoiceRepository.save(purchaseSettlement(s, w, p, new BigDecimal("6")));
         purchaseInvoiceService.approve(invoice.getId(), 1L);
-        purchaseInvoiceService.sendToGib(invoice.getId(), 1L);
-        purchaseInvoiceService.confirmEfatura(invoice.getId(), 1L, null);
 
         assertLines(entry(PostingEventType.PURCHASE_INVOICE_CONSIGNMENT_SETTLED, invoice.getId()).getId(), contra, goods, "150.00");
         assertThat(balance("IN", "SUPPLIER", s.getId(), p.getId()).getMemoValue()).isEqualByComparingTo("100.00");

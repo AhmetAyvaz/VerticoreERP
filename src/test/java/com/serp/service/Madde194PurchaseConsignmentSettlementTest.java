@@ -94,10 +94,7 @@ class Madde194PurchaseConsignmentSettlementTest {
 
         PurchaseInvoice invoice = settlementInvoice(s, w, p, new BigDecimal("9"));
         Long invoiceId = purchaseInvoiceRepository.save(invoice).getId();
-        purchaseInvoiceService.approve(invoiceId, 1L);
-        purchaseInvoiceService.sendToGib(invoiceId, 1L);
-
-        assertThatThrownBy(() -> purchaseInvoiceService.confirmEfatura(invoiceId, 1L, null))
+        assertThatThrownBy(() -> purchaseInvoiceService.approve(invoiceId, 1L))
                 .isInstanceOf(BusinessRuleViolationException.class)
                 .hasMessageContaining("konsinye bakiyesi yok");
     }
@@ -133,8 +130,6 @@ class Madde194PurchaseConsignmentSettlementTest {
         PurchaseInvoice invoice = settlementInvoice(s, w, p, qty);
         Long invoiceId = purchaseInvoiceRepository.save(invoice).getId();
         purchaseInvoiceService.approve(invoiceId, 1L);
-        purchaseInvoiceService.sendToGib(invoiceId, 1L);
-        purchaseInvoiceService.confirmEfatura(invoiceId, 1L, null);
         return invoiceId;
     }
 

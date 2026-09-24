@@ -203,8 +203,6 @@ class ProductAccountMappingPostingIntegrationTest {
         Long invoiceId = purchaseInvoiceRepository.save(invoice).getId();
 
         purchaseInvoiceService.approve(invoiceId, 1L);
-        purchaseInvoiceService.sendToGib(invoiceId, 1L);
-        purchaseInvoiceService.confirmEfatura(invoiceId, 1L, null);
 
         JournalEntry entry = journalEntryFor(invoiceId, PostingEventType.PURCHASE_INVOICE_APPROVED);
         assertThat(entry.getLines()).anyMatch(l -> "153.98".equals(l.getAccountCode()) && l.getDebit().compareTo(new BigDecimal("500.00")) == 0);

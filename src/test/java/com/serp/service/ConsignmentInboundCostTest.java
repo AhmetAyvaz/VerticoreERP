@@ -102,8 +102,6 @@ class ConsignmentInboundCostTest {
 
         PurchaseInvoice invoice = purchaseInvoiceRepository.save(settlement("4", "90"));
         purchaseInvoiceService.approve(invoice.getId(), 1L);
-        purchaseInvoiceService.sendToGib(invoice.getId(), 1L);
-        purchaseInvoiceService.confirmEfatura(invoice.getId(), 1L, null);
 
         Product p = productRepository.findById(product.getId()).orElseThrow();
         assertThat(p.getCurrentStock()).isEqualByComparingTo("14"); // miktar tekrar artmaz

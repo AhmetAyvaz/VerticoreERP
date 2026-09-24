@@ -176,21 +176,13 @@ public class EInvoiceWebhookController {
         // bkz. bulunan gerçek uyumsuzluk - kullanıcının kendi test entegratör paneli
         // "ACCEPTED" yerine "APPROVED" gönderiyordu; gerçek entegratörler arasında da bu iki
         // sözcük birbirinin yerine kullanılabiliyor, ikisi de kabul edilir.
+        // Alış (gelen) faturanın GİB durumu bizim yanıtımız değildir; webhook yalnızca satış faturasını etkiler.
+        if (!sales) {
+            return;
+        }
         switch (status) {
-            case "ACCEPTED", "APPROVED" -> {
-                if (sales) {
-                    salesInvoiceService.confirmEfatura(id, null);
-                } else {
-                    purchaseInvoiceService.confirmEfatura(id, null, null);
-                }
-            }
-            case "REJECTED" -> {
-                if (sales) {
-                    salesInvoiceService.rejectEfatura(id, null);
-                } else {
-                    purchaseInvoiceService.rejectEfatura(id, null);
-                }
-            }
+            case "ACCEPTED", "APPROVED" -> salesInvoiceService.confirmEfatura(id, null);
+            case "REJECTED" -> salesInvoiceService.rejectEfatura(id, null);
             default -> throw new BusinessRuleViolationException("Bilinmeyen webhook durumu: " + status);
         }
     }

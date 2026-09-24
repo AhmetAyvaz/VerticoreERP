@@ -505,43 +505,16 @@ public class PurchaseInvoiceController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    /** bkz. GÖREV bölüm 7.B.1 (madde 46) - "Onayla &amp; GİB'e Gönder": DRAFT/PENDING_APPROVAL
-     * -> APPROVED, efaturaStatus NONE -> PENDING (stok artışı VE Yevmiye Fişi HENÜZ islenmez, bkz.
-     * confirmEfatura - satış tarafından KASITLI OLARAK farklı zamanlama). */
+    /** Gelen fatura onayı: stok (depo kuralına göre), yevmiye ve tedarikçi bakiyesi işlenir; GİB'e gönderim yoktur.
+     * Fatura depoya bağlı değilse gövdede `targetWarehouseId` verilir. */
     @PostMapping("/{id}/approve")
-    public ResponseEntity<PurchaseInvoiceDto> approve(@PathVariable Long id) {
-        PurchaseInvoice approved = purchaseInvoiceService.approve(id, CurrentUser.get().userId());
+    public ResponseEntity<PurchaseInvoiceDto> approve(@PathVariable Long id, @RequestBody(required = false) Map<String, Long> request) {
+        Long targetWarehouseId = request == null ? null : request.get("targetWarehouseId");
+        PurchaseInvoice approved = purchaseInvoiceService.approve(id, CurrentUser.get().userId(), targetWarehouseId);
         return ResponseEntity.ok(purchaseInvoiceMapper.toDto(approved));
     }
 
-    /** bkz. GÖREV bölüm 11 (madde 63) - "Onaylandı/Gönderime Hazır" -&gt; "GİB Onayı Bekleniyor". */
-    @PostMapping("/{id}/send-to-gib")
-    public ResponseEntity<PurchaseInvoiceDto> sendToGib(@PathVariable Long id) {
-        PurchaseInvoice sent = purchaseInvoiceService.sendToGib(id, CurrentUser.get().userId());
-        return ResponseEntity.ok(purchaseInvoiceMapper.toDto(sent));
-    }
-
-    /** bkz. GÖREV bölüm 7.B.2/7.B.3 (madde 46) - Gelen e-Faturalar listesindeki "Onaylandı"
-     * entegratör simülasyon butonu: efaturaStatus PENDING -> CONFIRMED, stok artar (fatura
-     * henüz bir depoya bağlı değilse `targetWarehouseId` - "Hedef Depo" - ZORUNLUDUR) ve
-     * Yevmiye Fişi kesilir. */
-    /** bkz. PurchaseInvoiceService#sorgula javadoc'u - E-Dönüşüm master promptu bölüm 3/4. */
-    @PostMapping("/{id}/sorgula")
-    public ResponseEntity<PurchaseInvoiceDto> sorgula(@PathVariable Long id) {
-        PurchaseInvoice result = purchaseInvoiceService.sorgula(id, CurrentUser.get().userId());
-        return ResponseEntity.ok(enrich(purchaseInvoiceMapper.toDto(result)));
-    }
-
-    @PostMapping("/{id}/efatura/confirm")
-    public ResponseEntity<PurchaseInvoiceDto> confirmEfatura(@PathVariable Long id, @RequestBody(required = false) Map<String, Long> request) {
-        Long targetWarehouseId = request == null ? null : request.get("targetWarehouseId");
-        PurchaseInvoice confirmed = purchaseInvoiceService.confirmEfatura(id, CurrentUser.get().userId(), targetWarehouseId);
-        return ResponseEntity.ok(purchaseInvoiceMapper.toDto(confirmed));
-    }
-
-    /** bkz. GÖREV bölüm 7.B.2/7.B.3 (madde 46) - "Reddedildi" simülasyon butonu: efaturaStatus
-     * PENDING -> REJECTED, tedarikci cari bakiyesi ters kayitla geri alinir, fatura DRAFT'a
-     * (Taslak) doner - stok/Yevmiye hic islenmedigi icin geri alinacak bir sey yoktur. */
+    /** Ticari faturada alıcı Red yanıtı (yalnızca muhasebeleşmeden önce). */
     @PostMapping("/{id}/efatura/reject")
     public ResponseEntity<PurchaseInvoiceDto> rejectEfatura(@PathVariable Long id) {
         PurchaseInvoice rejected = purchaseInvoiceService.rejectEfatura(id, CurrentUser.get().userId());
@@ -552,13 +525,6 @@ public class PurchaseInvoiceController {
     @PostMapping("/{id}/cancel")
     public ResponseEntity<PurchaseInvoiceDto> cancel(@PathVariable Long id) {
         PurchaseInvoice cancelled = purchaseInvoiceService.cancelApproved(id, CurrentUser.get().userId());
-        return ResponseEntity.ok(purchaseInvoiceMapper.toDto(cancelled));
-    }
-
-    /** bkz. GÖREV bölüm 11 (madde 63) - "Onaylandı/Gönderime Hazır" (GİB'e HENÜZ gönderilmemiş). */
-    @PostMapping("/{id}/cancel-before-gib")
-    public ResponseEntity<PurchaseInvoiceDto> cancelBeforeGibSend(@PathVariable Long id) {
-        PurchaseInvoice cancelled = purchaseInvoiceService.cancelBeforeGibSend(id, CurrentUser.get().userId());
         return ResponseEntity.ok(purchaseInvoiceMapper.toDto(cancelled));
     }
 

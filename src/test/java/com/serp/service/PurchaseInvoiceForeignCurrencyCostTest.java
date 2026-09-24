@@ -88,8 +88,6 @@ class PurchaseInvoiceForeignCurrencyCostTest {
         Long invoiceId = purchaseInvoiceRepository.save(invoice).getId();
 
         purchaseInvoiceService.approve(invoiceId, 1L);
-        purchaseInvoiceService.sendToGib(invoiceId, 1L);
-        purchaseInvoiceService.confirmEfatura(invoiceId, 1L, null);
 
         BigDecimal expectedTryCost = new BigDecimal("10.00").multiply(rate).setScale(4, RoundingMode.HALF_UP);
         Product updated = productRepository.findById(product.getId()).orElseThrow();

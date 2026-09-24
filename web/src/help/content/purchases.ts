@@ -2,7 +2,7 @@ import type { HelpEntry } from '../types'
 
 const PURCHASE_INVOICE_GLOSSARY = [
   { term: 'Gelen Fatura', meaning: 'Tedarikçinizin size kestiği fatura. Buradaki fatura sizin ALIŞ (gider/stok) belgenizdir.' },
-  { term: 'Hedef Depo', meaning: 'Faturadaki malın girileceği depo. Fatura henüz bir depoya bağlı değilse GİB onayı sırasında seçmeniz gerekir.' },
+  { term: 'Hedef Depo', meaning: 'Faturadaki malın girileceği depo. Fatura henüz bir depoya bağlı değilse onay sırasında seçmeniz gerekir.' },
   { term: 'Tevkifat', meaning: 'KDV’nin bir kısmının alıcı (siz) tarafından devlete ödenmesi; alış faturasında da görünür.' },
 ]
 
@@ -23,7 +23,7 @@ export const PURCHASE_PAGES: HelpEntry[] = [
     fields: [
       { name: 'Tedarikçi Kodu, Ünvan', meaning: 'Benzersiz kod (otomatik verilebilir) ve ticari ünvan.' },
       { name: 'VKN/TCKN, Vergi Dairesi', meaning: 'Vergi kimliği; geçersiz VKN’li tedarikçiye ait fatura GİB’e gönderilmeden önce durdurulur.' },
-      { name: 'Güncel Bakiye', meaning: 'Tedarikçiye olan borcunuz. Alış faturası GİB’de onaylanınca artar, ödeme yapılınca azalır.' },
+      { name: 'Güncel Bakiye', meaning: 'Tedarikçiye olan borcunuz. Alış faturasını onaylayınca artar, ödeme yapılınca azalır.' },
       { name: 'Ödeme Vadesi, Grup, Durum', meaning: 'Standart vade günü, tedarikçi grubu ve aktif/pasif durumu.' },
     ],
     tables: [
@@ -31,9 +31,9 @@ export const PURCHASE_PAGES: HelpEntry[] = [
         title: 'Hangi işlem tedarikçi bakiyesini nasıl etkiler?',
         headers: ['İşlem', 'Tedarikçi bakiyesi (borcunuz)'],
         rows: [
-          ['Alış faturası GİB’de onaylanır', 'Fatura toplamı kadar ARTAR'],
+          ['Alış faturası onaylanır', 'Fatura toplamı kadar ARTAR'],
           ['Ödeme yapılır (Finans)', 'Ödeme kadar AZALIR'],
-          ['Alış faturası iptal edilir / GİB reddeder', 'Geri AZALIR'],
+          ['Alış faturası iptal edilir / Ticari fatura reddedilir', 'Geri AZALIR'],
           ['Alış iadesi onaylanır', 'İade tutarı kadar AZALIR'],
         ],
       },
@@ -149,25 +149,25 @@ export const PURCHASE_PAGES: HelpEntry[] = [
     title: 'Gelen Faturalar (Alış Faturaları)',
     summary: [
       'Tedarikçilerinizin size kestiği faturaların listesidir. Bu faturalar sizin alışlarınızdır: mal aldıysanız stok artar, tedarikçiye borçlanırsınız ve muhasebe kaydı oluşur. e-Fatura mükellefiyseniz tedarikçi faturaları entegratörden "Gelen e-Belgeler"e düşer, oradan buraya aktarılır; kâğıt faturayı elle de girebilirsiniz.',
-      'ÖNEMLİ FARK: Satış faturasının aksine alış faturasında "Onayla" stoğu ve bakiyeyi hemen değiştirmez. Stok girişi, tedarikçi bakiyesi ve yevmiye, fatura GİB/entegratörde onaylandığı (Sorgula sonucu) anda oluşur.',
+      'ÖNEMLİ FARK: Alış faturasını tedarikçi GİB üzerinden size gönderir; siz GİB’e fatura göndermezsiniz. Onaylayınca tedarikçi bakiyesi ve yevmiye oluşur. Stok, deponun ayarına göre irsaliye/mal kabulle girer; irsaliyeli faturada stok ikinci kez artmaz. Ticari faturada isterseniz Red yanıtı verebilirsiniz (8 gün içinde yanıtsız kalırsa kabul sayılır); Temel faturada Red yoktur.',
     ],
-    whenToUse: ['Tedarikçiden gelen faturayı kaydetmek için.', 'Faturanın GİB’deki durumunu izlemek ve mal girişini onaylamak için.', 'Ödeme yapmak veya iade etmek için.'],
-    steps: ['Elle girecekseniz "+ Fatura Oluştur", entegratörden geliyorsa Gelen e-Belgeler ekranından içe aktarın.', 'Satırda "Kaydet" ve "Onayla" ile faturayı onaylayın (bu aşamada stok ve bakiye değişmez).', '"GİB’e Gönder" ve ardından "Sorgula" ile GİB/entegratör onayını alın. Onay geldiği anda stok girişi, tedarikçi bakiyesi ve yevmiye oluşur; fatura henüz bir depoya bağlı değilse hedef depo istenir.', 'Ödeme yaptığınızda "Ödeme Ekle" ile faturayı kapatın.'],
-    flow: { title: 'Alış faturasının yaşam döngüsü', steps: [{ label: 'Taslak' }, { label: 'Kaydedildi', note: 'Onay bekler' }, { label: 'Onaylandı', note: 'Henüz stok/bakiye yok' }, { label: 'Cevap Bekleniyor', note: 'GİB’e gönderildi' }, { label: 'GİB Sonucu', alt: [{ label: 'GİB Onayladı', note: 'Stok + bakiye + yevmiye', tone: 'ok' }, { label: 'GİB Reddetti', tone: 'end' }] }] },
-    buttons: [{ name: '+ Fatura Oluştur', effect: 'Boş alış faturası formu açar.' }, { name: 'Kaydet / Onayla / Reddet', effect: 'Faturayı onay sürecinde ilerletir. Onayda sipariş bağlantısı güncellenir, ödeme statüsü hesaplanır.' }, { name: 'GİB’e Gönder / Tekrar Gönder', effect: 'Faturayı entegratöre iletir; tedarikçi VKN’si geçersizse gönderilmeden önce hata verir.' }, { name: 'Sorgula', effect: 'Entegratörden sonucu alır. Onaylıysa stok girişi, tedarikçi bakiyesi ve yevmiye oluşur; reddedildiyse fatura "GİB Reddetti" olur.' }, { name: 'İptal Et', effect: 'Faturayı iptal eder; oluşmuş stok, bakiye ve yevmiye ters kayıtla geri alınır.' }, { name: 'İade Et', effect: 'Alış iade formunu açar.' }, { name: 'Ödeme Ekle', effect: 'Tedarikçiye yapılan ödemeyi kaydeder.' }, { name: 'Kopyala / Yenile, Düzenle, Sil', effect: 'Taslak üretir / düzenler / siler (yalnızca onaylanmamış faturada).' }, { name: 'E-Belge / Yazdır / PDF', effect: 'Faturanın resmî görünümünü açar.' }],
+    whenToUse: ['Tedarikçiden gelen faturayı kaydetmek için.', 'Tedarikçi faturasını irsaliye/siparişle eşleştirip muhasebeleştirmek için.', 'Ödeme yapmak veya iade etmek için.'],
+    steps: ['Elle girecekseniz "+ Fatura Oluştur", entegratörden geliyorsa Gelen e-Belgeler ekranından içe aktarın.', 'Satırda "Kaydet" ile faturayı kaydedin, irsaliye/siparişle eşleştiğini kontrol edin.', '"Onayla" dediğinizde tedarikçi bakiyesi ve yevmiye oluşur; stok deponun kuralına göre girer (irsaliyeli ise girmez). Fatura bir depoya bağlı değilse depo istenir.', 'Ticari faturayı kabul etmiyorsanız onaylamadan "Ticari Fatura Reddet" ile Red yanıtı verin.', 'Ödeme yaptığınızda "Ödeme Ekle" ile faturayı kapatın.'],
+    flow: { title: 'Alış faturasının yaşam döngüsü', steps: [{ label: 'Taslak' }, { label: 'Kaydedildi', note: 'Eşleştir ve kontrol et' }, { label: 'Sonuç', alt: [{ label: 'Onaylandı', note: 'Bakiye + yevmiye (+ stok, depo kuralına göre)', tone: 'ok' }, { label: 'Reddedildi', note: 'Yalnız Ticari fatura', tone: 'end' }] }] },
+    buttons: [{ name: '+ Fatura Oluştur', effect: 'Boş alış faturası formu açar.' }, { name: 'Kaydet / Onayla / Reddet', effect: 'Faturayı onay sürecinde ilerletir. Onayda bakiye ve yevmiye oluşur, stok deponun kuralına göre girer, sipariş bağlantısı güncellenir.' }, { name: 'Ticari Fatura Reddet', effect: 'Yalnız Ticari faturada, onaydan önce: tedarikçiye Red yanıtı verilir, kayıt iptal olur; stok/bakiye/yevmiye hiç oluşmaz.' }, { name: 'İptal Et', effect: 'Faturayı iptal eder; oluşmuş stok, bakiye ve yevmiye ters kayıtla geri alınır.' }, { name: 'İade Et', effect: 'Alış iade formunu açar.' }, { name: 'Ödeme Ekle', effect: 'Tedarikçiye yapılan ödemeyi kaydeder.' }, { name: 'Kopyala / Yenile, Düzenle, Sil', effect: 'Taslak üretir / düzenler / siler (yalnızca onaylanmamış faturada).' }, { name: 'E-Belge / Yazdır / PDF', effect: 'Faturanın resmî görünümünü açar.' }],
     fields: [{ name: 'Fatura No', meaning: 'Sistem numarası (tedarikçinin fatura numarası ayrıca girilir).' }, { name: 'Cari', meaning: 'Faturayı kesen tedarikçi.' }, { name: 'Fatura Senaryosu / Tipi', meaning: 'Temel, Ticari veya e-Arşiv; Satın Alma, İade, Tevkifat vb.' }, { name: 'Tutar', meaning: 'KDV dahil toplam.' }, { name: 'Durum', meaning: 'Yukarıdaki akıştaki aşama.' }, { name: 'Ödeme Statüsü', meaning: 'Açık: ödenecek bakiye var; Kapalı: ödendi.' }],
-    tables: [{ title: 'İşlem yapınca nereler etkilenir? Ne artar, ne azalır?', headers: ['İşlem', 'Stok', 'Tedarikçi bakiyesi', 'Muhasebe'], rows: [['Kaydet / Onayla', '—', '—', '—'], ['GİB Onayladı (Sorgula)', 'Faturadaki miktar kadar ARTAR (irsaliyeli ise artmaz, zaten girmiştir)', 'Fatura toplamı kadar ARTAR', '153 Mallar ve 191 İndirilecek KDV borç / 320 Satıcılar alacak'], ['GİB Reddetti', 'Etki yok (henüz girmemişti)', '—', '—'], ['İptal Et (onaylı)', 'Geri AZALIR', 'Geri AZALIR', 'Onay yevmiyesinin tersi'], ['Ödeme Ekle', '—', 'Ödeme kadar AZALIR', 'Ödeme fişi (kasa/banka ↔ 320)']] }],
-    settings: [{ name: 'Fatura Onayında Stok Artsın mı?', where: 'Kontrol Paneli > Satın Alma', effect: 'Kapalıysa GİB onayı stoğu artırmaz (stok yalnızca irsaliyeyle girer).' }, { name: 'Alış Fiyatı Otomatik Güncellensin mi?', where: 'Kontrol Paneli > Satın Alma', effect: 'Açıksa onaylanan faturadaki fiyat ürün kartının alış fiyatına yazılır.' }, { name: 'Yinelenen Belge No Aksiyonu', where: 'Kontrol Paneli > Satın Alma', effect: 'Aynı tedarikçiden aynı fatura numarası tekrar girilirse uyarır veya engeller.' }],
+    tables: [{ title: 'İşlem yapınca nereler etkilenir? Ne artar, ne azalır?', headers: ['İşlem', 'Stok', 'Tedarikçi bakiyesi', 'Muhasebe'], rows: [['Kaydet', '—', '—', '—'], ['Onayla', 'Depo kuralına göre faturadaki miktar kadar ARTAR (irsaliyeli ise artmaz, zaten girmiştir)', 'Fatura toplamı kadar ARTAR', '153 Mallar ve 191 İndirilecek KDV borç / 320 Satıcılar alacak'], ['Ticari Fatura Reddet', 'Etki yok (henüz girmemişti)', '—', '—'], ['İptal Et (onaylı)', 'Geri AZALIR', 'Geri AZALIR', 'Onay yevmiyesinin tersi'], ['Ödeme Ekle', '—', 'Ödeme kadar AZALIR', 'Ödeme fişi (kasa/banka ↔ 320)']] }],
+    settings: [{ name: 'Fatura Onayında Stok Artsın mı?', where: 'Kontrol Paneli > Satın Alma', effect: 'Kapalıysa fatura onayı stoğu artırmaz (stok yalnızca irsaliyeyle girer).' }, { name: 'Alış Fiyatı Otomatik Güncellensin mi?', where: 'Kontrol Paneli > Satın Alma', effect: 'Açıksa onaylanan faturadaki fiyat ürün kartının alış fiyatına yazılır.' }, { name: 'Yinelenen Belge No Aksiyonu', where: 'Kontrol Paneli > Satın Alma', effect: 'Aynı tedarikçiden aynı fatura numarası tekrar girilirse uyarır veya engeller.' }],
     links: [{ title: 'Komşu ekranlar', items: [{ label: 'Gelen e-Belgeler', to: '/purchases/inbound-edocuments', note: 'Entegratörden gelen faturalar buradan içe aktarılır.' }, { label: 'Satın Alma Siparişleri', to: '/purchases/orders', note: 'Fatura siparişten üretilir.' }, { label: 'Tedarikçi Borç ve Yaşlandırma Raporu', to: '/finance/reports/supplier-aging', note: 'Borçların vade dökümü.' }] }],
     glossary: PURCHASE_INVOICE_GLOSSARY,
-    warnings: ['Alış faturası onaylandığında stok artmaz; GİB onayını beklemeniz gerekir.', 'Aynı fatura numarası aynı tedarikçiden iki kez girilirse ayara göre uyarı veya engel çıkar.'],
+    warnings: ['Alış faturasında GİB’e gönderme yoktur; fatura tedarikçiden gelir. Temel faturayı reddedemezsiniz, iade için iade faturası kullanın.', 'Aynı fatura numarası aynı tedarikçiden iki kez girilirse ayara göre uyarı veya engel çıkar.'],
   },
   {
     route: '/purchases/invoices/form',
     title: 'Alış Faturası Formu (Yeni / Düzenle)',
-    summary: ['Tedarikçiden gelen faturayı elle girdiğiniz formdur. Tedarikçi, depo, fatura tarihi, vade, ürünler, fiyat, iskonto ve KDV girilir; toplamlar otomatik hesaplanır. Kaydedince fatura onaya gönderilir; stok ve bakiye ancak GİB onayında oluşur.'],
-    steps: ['Tedarikçiyi ve giriş deposunu seçin (depo zorunludur; yoksa GİB onayında sorulur).', 'Tedarikçinin fatura numarasını ve tarihini girin.', 'Ürün satırlarını ekleyin: miktar, birim fiyat, kademeli iskonto (İsk1-2-3) ve KDV.', 'Kaydedin.'],
-    buttons: [{ name: 'Kaydet', effect: 'Faturayı kaydeder ve onaya gönderir; etkileri GİB onayında oluşur.' }, { name: '🔗 Belge Çağır', effect: 'Siparişlerden veya gelen irsaliyelerden kalemleri aktarır (aktarılan satırlar kilitlenir).' }],
+    summary: ['Tedarikçiden gelen faturayı elle girdiğiniz formdur. Tedarikçi, depo, fatura tarihi, vade, ürünler, fiyat, iskonto ve KDV girilir; toplamlar otomatik hesaplanır. Kaydedince fatura onaya gönderilir; bakiye ve yevmiye onayda oluşur.'],
+    steps: ['Tedarikçiyi ve giriş deposunu seçin (depo zorunludur; yoksa onayda sorulur).', 'Tedarikçinin fatura numarasını ve tarihini girin.', 'Ürün satırlarını ekleyin: miktar, birim fiyat, kademeli iskonto (İsk1-2-3) ve KDV.', 'Kaydedin.'],
+    buttons: [{ name: 'Kaydet', effect: 'Faturayı kaydeder ve onaya gönderir; bakiye ve yevmiye onayda oluşur.' }, { name: '🔗 Belge Çağır', effect: 'Siparişlerden veya gelen irsaliyelerden kalemleri aktarır (aktarılan satırlar kilitlenir).' }],
     fields: [{ name: 'Tedarikçi *', meaning: 'Faturayı kesen firma.' }, { name: 'Depo', meaning: 'Malın gireceği depo.' }, { name: 'İsk 1/2/3 %', meaning: 'Kademeli iskonto: sırayla kalan tutardan düşülür.' }, { name: 'Tevkifat Kodu', meaning: 'Varsa KDV’nin alıcı tarafından ödenecek payı.' }],
     warnings: ['Aynı tedarikçiden aynı fatura numarası daha önce girildiyse uyarı alırsınız.'],
   },
