@@ -32,20 +32,32 @@ public class EmployeeDocumentService {
     private final Path uploadRoot;
 
     private final EmployeeDocumentRepository employeeDocumentRepository;
+    private final com.serp.repository.EmployeeRepository employeeRepository;
 
     public EmployeeDocumentService(
             EmployeeDocumentRepository employeeDocumentRepository,
+            com.serp.repository.EmployeeRepository employeeRepository,
             @Value("${serp.uploads.base-path:uploads}") String uploadsBasePath) {
         this.employeeDocumentRepository = employeeDocumentRepository;
+        this.employeeRepository = employeeRepository;
         this.uploadRoot = Paths.get(uploadsBasePath, "hr", "employees");
     }
 
+    /** Personel kaydı oturumdaki şirkete ait değilse "bulunamadı" (başka şirketin belgelerine erişim yok). */
+    private void requireOwnEmployee(Long employeeId) {
+        employeeRepository.findById(employeeId)
+                .filter(e -> com.serp.security.TenantGuard.sameCompany(e.getCompanyId()))
+                .orElseThrow(() -> new IllegalArgumentException("Personel bulunamadı: id=" + employeeId));
+    }
+
     public List<EmployeeDocument> list(Long employeeId) {
+        requireOwnEmployee(employeeId);
         return employeeDocumentRepository.findByEmployeeId(employeeId);
     }
 
     @Transactional
     public EmployeeDocument upload(Long employeeId, EmployeeDocumentType docType, MultipartFile file) {
+        requireOwnEmployee(employeeId);
         if (file == null || file.isEmpty()) {
             throw new BusinessRuleViolationException("Yüklenecek dosya seçilmedi");
         }
@@ -53,7 +65,7 @@ public class EmployeeDocumentService {
             Path dir = uploadRoot.resolve(String.valueOf(employeeId));
             Files.createDirectories(dir);
             String originalName = file.getOriginalFilename() == null ? "dosya" : file.getOriginalFilename();
-            String extension = originalName.contains(".") ? originalName.substring(originalName.lastIndexOf('.')) : "";
+            String extension = UploadSafety.checkedExtension(originalName, file.getSize());
             String storedFileName = UUID.randomUUID() + extension;
             Path target = dir.resolve(storedFileName);
             file.transferTo(target);
@@ -73,7 +85,9 @@ public class EmployeeDocumentService {
     }
 
     public EmployeeDocument get(Long documentId) {
-        return employeeDocumentRepository.findById(documentId).orElseThrow(() -> new IllegalArgumentException("Dosya bulunamadı: id=" + documentId));
+        EmployeeDocument document = employeeDocumentRepository.findById(documentId).orElseThrow(() -> new IllegalArgumentException("Dosya bulunamadı: id=" + documentId));
+        requireOwnEmployee(document.getEmployeeId());
+        return document;
     }
 
     public InputStream openStream(EmployeeDocument document) {

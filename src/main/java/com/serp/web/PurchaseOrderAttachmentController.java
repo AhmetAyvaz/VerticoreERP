@@ -75,7 +75,7 @@ public class PurchaseOrderAttachmentController {
             Path dir = uploadRoot.resolve(String.valueOf(orderId));
             Files.createDirectories(dir);
             String original = file.getOriginalFilename() == null ? "dosya" : file.getOriginalFilename();
-            String ext = original.contains(".") ? original.substring(original.lastIndexOf('.')) : "";
+            String ext = com.serp.service.UploadSafety.checkedExtension(original, file.getSize());
             Path target = dir.resolve(UUID.randomUUID() + ext);
             file.transferTo(target);
 
