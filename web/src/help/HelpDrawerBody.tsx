@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { HelpFlow } from './HelpFlow'
 import type { HelpEntry } from './types'
@@ -11,11 +12,43 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   )
 }
 
+function Rows({ rows }: { rows: { name: string; text: string }[] }) {
+  return (
+    <table className="help-table">
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.name}>
+            <th>{r.name}</th>
+            <td>{r.text}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
 /** Yardım kaydını sıralı bölümler halinde gösterir; boş bölümler hiç çizilmez. */
 export function HelpDrawerBody({ entry, onNavigate }: { entry: HelpEntry; onNavigate: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [titles, setTitles] = useState<string[]>([])
+  useEffect(() => {
+    setTitles([...(ref.current?.querySelectorAll('.help-section h4') ?? [])].map((h) => h.textContent ?? ''))
+  }, [entry])
+  const jump = (i: number) => ref.current?.querySelectorAll('.help-section h4')[i]?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  const summary = Array.isArray(entry.summary) ? entry.summary : [entry.summary]
   return (
-    <div className="help-body">
-      <p className="help-summary">{entry.summary}</p>
+    <div className="help-body" ref={ref}>
+      {summary.map((p, i) => (
+        <p key={i} className={i === 0 ? 'help-summary' : 'help-para'}>{p}</p>
+      ))}
+
+      {titles.length > 2 && (
+        <nav className="help-toc" aria-label="Bu sayfadaki bölümler">
+          {titles.map((t, i) => (
+            <button key={t} type="button" onClick={() => jump(i)}>{t}</button>
+          ))}
+        </nav>
+      )}
 
       {entry.whenToUse && entry.whenToUse.length > 0 && (
         <Section title="Ne zaman kullanılır?">
@@ -37,36 +70,19 @@ export function HelpDrawerBody({ entry, onNavigate }: { entry: HelpEntry; onNavi
 
       {entry.buttons && entry.buttons.length > 0 && (
         <Section title="Butonlar ne yapar?">
-          <table className="help-table">
-            <tbody>
-              {entry.buttons.map((b) => (
-                <tr key={b.name}>
-                  <th>{b.name}</th>
-                  <td>{b.effect}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <Rows rows={entry.buttons.map((b) => ({ name: b.name, text: b.effect }))} />
         </Section>
       )}
 
       {entry.fields && entry.fields.length > 0 && (
         <Section title="Alanlar ve sütunlar">
-          <table className="help-table">
-            <tbody>
-              {entry.fields.map((f) => (
-                <tr key={f.name}>
-                  <th>{f.name}</th>
-                  <td>{f.meaning}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <Rows rows={entry.fields.map((f) => ({ name: f.name, text: f.meaning }))} />
         </Section>
       )}
 
       {entry.tables?.map((t, i) => (
         <Section key={`${t.title}-${i}`} title={t.title ?? 'Tablo'}>
+          {t.intro && <p className="help-para">{t.intro}</p>}
           <table className="help-table help-table-grid">
             <thead>
               <tr>{t.headers.map((h) => <th key={h}>{h}</th>)}</tr>
@@ -80,21 +96,40 @@ export function HelpDrawerBody({ entry, onNavigate }: { entry: HelpEntry; onNavi
         </Section>
       ))}
 
-      {entry.warnings && entry.warnings.length > 0 && (
-        <Section title="Dikkat edilecekler">
-          <ul className="help-warnings">{entry.warnings.map((t) => <li key={t}>{t}</li>)}</ul>
+      {entry.example && (
+        <Section title={entry.example.title}>
+          <ol className="help-example">{entry.example.steps.map((t) => <li key={t}>{t}</li>)}</ol>
         </Section>
       )}
 
-      {entry.related && entry.related.length > 0 && (
-        <Section title="İlgili ekranlar">
-          <ul className="help-related">
-            {entry.related.map((r) => (
-              <li key={r.to}>
-                <Link to={r.to} onClick={onNavigate}>{r.label}</Link>
+      {entry.settings && entry.settings.length > 0 && (
+        <Section title="Bu ekranın davranışını değiştiren ayarlar">
+          <Rows rows={entry.settings.map((s) => ({ name: `${s.name} (${s.where})`, text: s.effect }))} />
+        </Section>
+      )}
+
+      {entry.links?.map((g) => (
+        <Section key={g.title} title={g.title}>
+          <ul className="help-links">
+            {g.items.map((it) => (
+              <li key={it.label}>
+                {it.to ? <Link to={it.to} onClick={onNavigate}>{it.label}</Link> : <strong>{it.label}</strong>}
+                <span> — {it.note}</span>
               </li>
             ))}
           </ul>
+        </Section>
+      ))}
+
+      {entry.glossary && entry.glossary.length > 0 && (
+        <Section title="Bu ekranda geçen terimler">
+          <Rows rows={entry.glossary.map((g) => ({ name: g.term, text: g.meaning }))} />
+        </Section>
+      )}
+
+      {entry.warnings && entry.warnings.length > 0 && (
+        <Section title="Dikkat edilecekler">
+          <ul className="help-warnings">{entry.warnings.map((t) => <li key={t}>{t}</li>)}</ul>
         </Section>
       )}
     </div>

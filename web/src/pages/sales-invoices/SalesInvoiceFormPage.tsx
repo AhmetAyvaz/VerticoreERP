@@ -1009,7 +1009,7 @@ export function SalesInvoiceFormPage() {
               <>
                 {customerIdActive && (
                   <label>
-                    Musteri{customerIdRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                    Müşteri{customerIdRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
                     <LookupField
                       options={customers}
                       getId={(c) => c.id!}
@@ -1203,7 +1203,7 @@ export function SalesInvoiceFormPage() {
           <table className="items-table">
             <thead>
               <tr>
-                {productIdActive && <th>Urun{productIdRequired && ' *'}</th>}
+                {productIdActive && <th>Ürün{productIdRequired && ' *'}</th>}
                 <th>Birim</th>
                 {quantityActive && <th>Miktar{quantityRequired && ' *'}</th>}
                 {unitPriceActive && <th>Birim Fiyat{unitPriceRequired && ' *'}</th>}

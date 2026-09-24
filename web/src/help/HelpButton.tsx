@@ -26,11 +26,11 @@ export function HelpButton({ helpKey }: { helpKey?: string }) {
         title={helpKey ? 'Bu bölüm hakkında bilgi' : 'Bu sayfa nasıl kullanılır?'}
         onClick={() => setOpen(true)}
       >
-        <Info size={13} strokeWidth={2.5} />
+        <Info size={20} strokeWidth={2} />
       </button>
       {open &&
         createPortal(
-          <Drawer title={entry.title} width="640px" onClose={() => setOpen(false)}>
+          <Drawer title={entry.title} width="780px" onClose={() => setOpen(false)}>
             <HelpDrawerBody entry={entry} onNavigate={() => setOpen(false)} />
           </Drawer>,
           document.body,
