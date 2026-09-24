@@ -189,6 +189,9 @@ public class SalesInvoiceService {
         if (invoice.getStatus() != DocumentStatus.DRAFT && invoice.getStatus() != DocumentStatus.PENDING_APPROVAL) {
             throw new IllegalStateException("Sadece Taslak veya Onay Bekliyor durumundaki fatura onaylanabilir: id=" + invoiceId);
         }
+        if (invoice.getInvoiceType() != null && invoice.getInvoiceType().toUpperCase().contains("IADE")) {
+            throw new BusinessRuleViolationException("İade tipli fatura stok, cari ve yevmiyeyi tersine çevirmez; iade işlemini Satış/Alış İadeleri ekranından yapın.");
+        }
 
         // bkz. PROGRESS madde 131 (test.md LOGIC-18) - risk limiti ve vade politikası
         // yalnız taslak oluşturmada değil ONAYDA da yeniden kontrol edilir: uzun süre bekleyen
