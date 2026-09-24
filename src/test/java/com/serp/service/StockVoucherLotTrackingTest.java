@@ -108,7 +108,7 @@ class StockVoucherLotTrackingTest {
         Product product = new Product();
         product.setCompanyId(COMPANY);
         product.setStockCode("SVLOT-" + (seq++));
-        product.setProductName("Test Urun SVLOT");
+        product.setProductName("Test Ürün SVLOT");
         product.setUnit("ADET");
         product.setCurrentStock(BigDecimal.ZERO);
         product.setTrackingType(trackingType);

@@ -11,7 +11,7 @@ public final class CurrentUser {
     public static AuthenticatedPrincipal get() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !(authentication.getPrincipal() instanceof AuthenticatedPrincipal principal)) {
-            throw new IllegalStateException("Kimlik dogrulanmis kullanici bulunamadi");
+            throw new IllegalStateException("Kimlik doğrulanmış kullanıcı bulunamadı");
         }
         return principal;
     }

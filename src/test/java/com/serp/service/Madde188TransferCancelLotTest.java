@@ -92,7 +92,7 @@ class Madde188TransferCancelLotTest {
         Product product = new Product();
         product.setCompanyId(COMPANY);
         product.setStockCode("M188-" + (seq++));
-        product.setProductName("M188 Lot Urun");
+        product.setProductName("M188 Lot Ürün");
         product.setUnit("ADET");
         product.setCurrentStock(BigDecimal.ZERO);
         product.setTrackingType("LOT");

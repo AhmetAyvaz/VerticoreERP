@@ -44,7 +44,7 @@ public class CompanyController {
     public ResponseEntity<CompanyProfileDto> updateProfile(@RequestBody CompanyProfileDto request) {
         Long companyId = CurrentUser.get().companyId();
         Company c = companyRepository.findById(companyId).orElseThrow(
-                () -> new IllegalStateException("Sirket kaydi bulunamadi: id=" + companyId));
+                () -> new IllegalStateException("Şirket kaydi bulunamadı: id=" + companyId));
         companyProfileService.applyRequest(c, request);
         Company saved = companyRepository.save(c);
         return ResponseEntity.ok(companyProfileService.toDto(saved));

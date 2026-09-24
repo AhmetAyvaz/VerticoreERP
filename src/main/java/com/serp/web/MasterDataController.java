@@ -13,7 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 /**
- * bkz. PROGRESS.md madde 38 - "Sistem Tanimlamalari" Kurulum ekranlarinin
+ * bkz. PROGRESS.md madde 38 - "Sistem Tanımlamaları" Kurulum ekranlarinin
  * tam CRUD uc noktasi (Musteri/Tedarikci Grubu, Vergi Dairesi, Para Birimi,
  * KDV Orani, Fatura Senaryosu, Fatura Tipi, Odeme Tipi). FieldDefinitionController
  * ile AYNI desen: Kurulum tam listeyi (aktif+pasif) gorur, gercek formlar

@@ -148,7 +148,7 @@ class Madde198PurchaseInvoiceWmsBridgeTest {
         Supplier s = new Supplier();
         s.setCompanyId(COMPANY);
         s.setSupplierCode("M198-SUP-" + (seq++));
-        s.setCompanyName("M198 Test Tedarikci");
+        s.setCompanyName("M198 Test Tedarikçi");
         return supplierRepository.save(s);
     }
 
@@ -156,7 +156,7 @@ class Madde198PurchaseInvoiceWmsBridgeTest {
         Product p = new Product();
         p.setCompanyId(COMPANY);
         p.setStockCode("M198-" + (seq++));
-        p.setProductName("M198 Test Urun");
+        p.setProductName("M198 Test Ürün");
         p.setUnit("ADET");
         p.setCurrentStock(BigDecimal.ZERO);
         return productRepository.save(p);

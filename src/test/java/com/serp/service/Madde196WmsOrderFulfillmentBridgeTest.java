@@ -233,7 +233,7 @@ class Madde196WmsOrderFulfillmentBridgeTest {
         Customer c = new Customer();
         c.setCompanyId(COMPANY);
         c.setCustomerCode("M196-CUS-" + (seq++));
-        c.setCompanyName("M196 Test Musteri");
+        c.setCompanyName("M196 Test Müşteri");
         c.setBalance(BigDecimal.ZERO);
         return customerRepository.saveAndFlush(c);
     }
@@ -242,7 +242,7 @@ class Madde196WmsOrderFulfillmentBridgeTest {
         Supplier s = new Supplier();
         s.setCompanyId(COMPANY);
         s.setSupplierCode("M196-SUP-" + (seq++));
-        s.setCompanyName("M196 Test Tedarikci");
+        s.setCompanyName("M196 Test Tedarikçi");
         return supplierRepository.saveAndFlush(s);
     }
 
@@ -250,7 +250,7 @@ class Madde196WmsOrderFulfillmentBridgeTest {
         Product p = new Product();
         p.setCompanyId(COMPANY);
         p.setStockCode("M196-" + (seq++));
-        p.setProductName("M196 Test Urun");
+        p.setProductName("M196 Test Ürün");
         p.setUnit("ADET");
         p.setSalesPrice(new BigDecimal("50"));
         p.setPurchasePrice(new BigDecimal("30"));

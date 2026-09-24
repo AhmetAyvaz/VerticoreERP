@@ -178,7 +178,7 @@ public class ReturnController {
                 dto.getItems().add(itemDto);
             }
         } else {
-            throw new BusinessRuleViolationException("Gecersiz yon: " + direction + " (SALES ya da PURCHASE olmali)");
+            throw new BusinessRuleViolationException("Geçersiz yon: " + direction + " (SALES ya da PURCHASE olmalı)");
         }
         return dto;
     }
@@ -323,7 +323,7 @@ public class ReturnController {
             BigDecimal totalAfter = already.add(entry.getValue());
             if (totalAfter.compareTo(sold) > 0) {
                 throw new IllegalArgumentException(
-                        "Urun id=" + entry.getKey() + " icin satilan miktardan (" + sold + ") fazla iade edilemez "
+                        "Urun id=" + entry.getKey() + " için satilan miktardan (" + sold + ") fazla iade edilemez "
                                 + "(onceki iade: " + already + ", bu istekteki: " + entry.getValue() + ").");
             }
         }
@@ -351,7 +351,7 @@ public class ReturnController {
             BigDecimal maxAllowed = maxUnitPriceByProduct.get(itemDto.getProductId());
             if (maxAllowed != null && itemDto.getUnitPrice() != null && itemDto.getUnitPrice().compareTo(maxAllowed) > 0) {
                 throw new IllegalArgumentException(
-                        "Urun id=" + itemDto.getProductId() + " icin girilen iade birim fiyati (" + itemDto.getUnitPrice()
+                        "Urun id=" + itemDto.getProductId() + " için girilen iade birim fiyati (" + itemDto.getUnitPrice()
                                 + ") orijinal faturadaki birim fiyati (" + maxAllowed + ") asamaz.");
             }
         }

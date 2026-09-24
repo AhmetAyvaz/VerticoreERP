@@ -201,7 +201,7 @@ class PartyAccountOverridePostingIntegrationTest {
         Customer c = new Customer();
         c.setCompanyId(COMPANY_ID);
         c.setCustomerCode("PAO-" + (seq++));
-        c.setCompanyName("PAO Test Musteri " + seq);
+        c.setCompanyName("PAO Test Müşteri " + seq);
         return customerRepository.save(c);
     }
 
@@ -249,7 +249,7 @@ class PartyAccountOverridePostingIntegrationTest {
         com.serp.domain.inventory.Product p = new com.serp.domain.inventory.Product();
         p.setCompanyId(COMPANY_ID);
         p.setStockCode("PAO-" + (seq++));
-        p.setProductName("PAO Test Urun");
+        p.setProductName("PAO Test Ürün");
         p.setUnit("ADET");
         p.setSalesPrice(new BigDecimal("100"));
         p.setSalesVatRate(BigDecimal.ZERO);

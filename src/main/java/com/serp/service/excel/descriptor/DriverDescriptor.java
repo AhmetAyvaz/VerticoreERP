@@ -41,7 +41,7 @@ public class DriverDescriptor extends AbstractExcelDescriptor implements ExcelEn
                 ExcelColumn.req("Ad Soyad"),
                 ExcelColumn.req("TC Kimlik No"),
                 ExcelColumn.req("Varsayılan Plaka"),
-                ExcelColumn.req("Taşıyıcı Tipi (SIRKET/SAHIS)"),
+                ExcelColumn.req("Taşıyıcı Tipi (Şirket/SAHIS)"),
                 ExcelColumn.req("Taşıyıcı Ünvanı"),
                 ExcelColumn.req("Taşıyıcı VKN/TCKN"),
                 ExcelColumn.opt("Aktif (Evet/Hayır)"));
@@ -55,7 +55,7 @@ public class DriverDescriptor extends AbstractExcelDescriptor implements ExcelEn
             r.put("Ad Soyad", str(d.getDriverFullName()));
             r.put("TC Kimlik No", str(d.getDriverNationalId()));
             r.put("Varsayılan Plaka", str(d.getDefaultPlate()));
-            r.put("Taşıyıcı Tipi (SIRKET/SAHIS)", str(d.getCarrierType()));
+            r.put("Taşıyıcı Tipi (Şirket/SAHIS)", str(d.getCarrierType()));
             r.put("Taşıyıcı Ünvanı", str(d.getCarrierTitle()));
             r.put("Taşıyıcı VKN/TCKN", str(d.getCarrierTaxOrNationalId()));
             r.put("Aktif (Evet/Hayır)", yn(d.getIsActive()));
@@ -70,7 +70,7 @@ public class DriverDescriptor extends AbstractExcelDescriptor implements ExcelEn
         dto.setDriverFullName(s(row, "Ad Soyad"));
         dto.setDriverNationalId(s(row, "TC Kimlik No"));
         dto.setDefaultPlate(s(row, "Varsayılan Plaka"));
-        dto.setCarrierType(s(row, "Taşıyıcı Tipi (SIRKET/SAHIS)"));
+        dto.setCarrierType(s(row, "Taşıyıcı Tipi (Şirket/SAHIS)"));
         dto.setCarrierTitle(s(row, "Taşıyıcı Ünvanı"));
         dto.setCarrierTaxOrNationalId(s(row, "Taşıyıcı VKN/TCKN"));
         Boolean active = bool(row, "Aktif (Evet/Hayır)");

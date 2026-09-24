@@ -147,7 +147,7 @@ class Madde197DirectInvoiceWmsBridgeTest {
         Customer c = new Customer();
         c.setCompanyId(COMPANY);
         c.setCustomerCode("M197-CUS-" + (seq++));
-        c.setCompanyName("M197 Test Musteri");
+        c.setCompanyName("M197 Test Müşteri");
         c.setBalance(BigDecimal.ZERO);
         return customerRepository.saveAndFlush(c);
     }
@@ -156,7 +156,7 @@ class Madde197DirectInvoiceWmsBridgeTest {
         Product p = new Product();
         p.setCompanyId(COMPANY);
         p.setStockCode("M197-" + (seq++));
-        p.setProductName("M197 Test Urun");
+        p.setProductName("M197 Test Ürün");
         p.setUnit("ADET");
         p.setSalesPrice(new BigDecimal("50"));
         p.setPurchasePrice(new BigDecimal("30"));

@@ -74,7 +74,7 @@ public class WarehouseService {
         Warehouse warehouse = warehouseRepository
                 .findById(id)
                 .filter(w -> companyId.equals(w.getCompanyId()))
-                .orElseThrow(() -> new IllegalArgumentException("Depo bulunamadi: id=" + id));
+                .orElseThrow(() -> new IllegalArgumentException("Depo bulunamadı: id=" + id));
 
         if (request.getWarehouseCode() != null && !request.getWarehouseCode().isBlank()) {
             warehouseRepository
@@ -102,7 +102,7 @@ public class WarehouseService {
             // bkz. yorum - tek varsayilanin kendisi kaldirilmaya calisilirsa (baska hicbiri
             // varsayilan olmadan) sistem varsayilansiz kalmasin diye reddedilir.
             throw new BusinessRuleViolationException(
-                    "Sistemde en az bir varsayilan depo olmalidir - once baska bir depoyu varsayilan yapin.");
+                    "Sistemde en az bir varsayilan depo olmalıdır - once baska bir depoyu varsayilan yapin.");
         }
         return warehouseRepository.save(warehouse);
     }
@@ -112,7 +112,7 @@ public class WarehouseService {
         Warehouse warehouse = warehouseRepository
                 .findById(id)
                 .filter(w -> companyId.equals(w.getCompanyId()))
-                .orElseThrow(() -> new IllegalArgumentException("Depo bulunamadi: id=" + id));
+                .orElseThrow(() -> new IllegalArgumentException("Depo bulunamadı: id=" + id));
 
         boolean hasMovements = stockMovementRepository.existsByWarehouseId(id);
         deletePolicyService.checkDeletable(companyId, "INV_WAREHOUSE_DELETE_WITH_MOVEMENT_ACTION", hasMovements, force);

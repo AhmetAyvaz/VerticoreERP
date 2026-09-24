@@ -16,7 +16,7 @@ final class SystemParameters {
 
     static final List<ParameterDefinition> LIST = List.of(
         of("APP_PUBLIC_BASE_URL", SYSTEM, STRING, "").title("Uygulama Genel Adresi")
-            .desc("Sistemin dışarıdan erişilen adresi (örn. https://erp.sirket.com) - davet/şifre sıfırlama e-postalarındaki bağlantılar için.")
+            .desc("Sistemin dışarıdan erişilen adresi (örn. https://erp.şirket.com) - davet/şifre sıfırlama e-postalarındaki bağlantılar için.")
             .consumedBy("web.AuthController", "service.UserService").build(),
 
         of("EFATURA_PROVIDER", SYSTEM, ENUM, "NONE").enumOpts("NONE,FORIBA,UYUMSOFT,LOGO,QNB_EFINANS")

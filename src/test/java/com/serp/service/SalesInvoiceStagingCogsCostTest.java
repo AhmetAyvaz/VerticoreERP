@@ -93,7 +93,7 @@ class SalesInvoiceStagingCogsCostTest {
         Customer customer = new Customer();
         customer.setCompanyId(COMPANY_ID);
         customer.setCustomerCode("COGS-" + (seq++));
-        customer.setCompanyName("Test Musteri COGS");
+        customer.setCompanyName("Test Müşteri COGS");
         return customerRepository.save(customer);
     }
 
@@ -101,7 +101,7 @@ class SalesInvoiceStagingCogsCostTest {
         Product product = new Product();
         product.setCompanyId(COMPANY_ID);
         product.setStockCode("COGSWMS-" + (seq++));
-        product.setProductName("Test Urun COGSWMS");
+        product.setProductName("Test Ürün COGSWMS");
         product.setUnit("ADET");
         product.setSalesPrice(new BigDecimal("50"));
         product.setPurchasePrice(purchasePrice);

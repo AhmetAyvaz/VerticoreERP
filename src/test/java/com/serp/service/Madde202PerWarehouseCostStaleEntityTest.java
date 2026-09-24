@@ -84,7 +84,7 @@ class Madde202PerWarehouseCostStaleEntityTest {
         Product p = new Product();
         p.setCompanyId(COMPANY);
         p.setStockCode("M202-" + (seq++));
-        p.setProductName("M202 Test Urun");
+        p.setProductName("M202 Test Ürün");
         p.setUnit("ADET");
         p.setCurrentStock(BigDecimal.ZERO);
         return productRepository.save(p);

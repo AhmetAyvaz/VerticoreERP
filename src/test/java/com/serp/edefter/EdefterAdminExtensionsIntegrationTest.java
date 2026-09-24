@@ -68,7 +68,7 @@ class EdefterAdminExtensionsIntegrationTest {
         User u = new User();
         u.setCompanyId(COMPANY);
         u.setUsername("mdext-" + (seq++));
-        u.setFullName("Test Kullanici");
+        u.setFullName("Test Kullanıcı");
         u.setRole(UserRole.ADMIN); // sirket-ici ADMIN ama PLATFORM admin degil (is_platform_admin=false)
         u.setPasswordHash("x");
         u.setIsActive(true);

@@ -140,7 +140,7 @@ class ReturnServiceWmsGateTest {
         Product product = new Product();
         product.setCompanyId(COMPANY);
         product.setStockCode("M178-" + (seq++));
-        product.setProductName("Test Urun M178");
+        product.setProductName("Test Ürün M178");
         product.setUnit("ADET");
         product.setCurrentStock(BigDecimal.ZERO);
         return productRepository.save(product);
@@ -150,7 +150,7 @@ class ReturnServiceWmsGateTest {
         Customer customer = new Customer();
         customer.setCompanyId(COMPANY);
         customer.setCustomerCode("M178-CUS-" + (seq++));
-        customer.setCompanyName("Test Musteri M178");
+        customer.setCompanyName("Test Müşteri M178");
         return customerRepository.save(customer);
     }
 

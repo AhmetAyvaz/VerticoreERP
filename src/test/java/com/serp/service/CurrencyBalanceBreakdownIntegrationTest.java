@@ -65,7 +65,7 @@ class CurrencyBalanceBreakdownIntegrationTest {
         Customer c = new Customer();
         c.setCompanyId(COMPANY_ID);
         c.setCustomerCode("CBB-" + (seq++));
-        c.setCompanyName("CBB Test Musteri " + seq);
+        c.setCompanyName("CBB Test Müşteri " + seq);
         return customerRepository.save(c);
     }
 

@@ -137,7 +137,7 @@ class Madde239StockVoucherAccountRoutingTest {
         return journalEntryRepository.findAll().stream()
                 .filter(e -> sourceDocumentId.equals(e.getSourceDocumentId()) && e.getSourceEvent() == eventType)
                 .findFirst()
-                .orElseThrow(() -> new AssertionError("Yevmiye kaydi bulunamadi: source=" + sourceDocumentId + " event=" + eventType));
+                .orElseThrow(() -> new AssertionError("Yevmiye kaydi bulunamadı: source=" + sourceDocumentId + " event=" + eventType));
     }
 
     private void mapProduct(ProductAccountMappingDimensionType dimensionType, Long dimensionValueId, String baseCode, String targetAccountCode) {
@@ -176,7 +176,7 @@ class Madde239StockVoucherAccountRoutingTest {
         Product p = new Product();
         p.setCompanyId(COMPANY);
         p.setStockCode("M239SV-" + (seq++));
-        p.setProductName("M239 Stok Fisi Test Urun " + seq);
+        p.setProductName("M239 Stok Fisi Test Ürün " + seq);
         p.setUnit("ADET");
         p.setCurrentStock(BigDecimal.ZERO);
         p.setCategoryId(categoryId);

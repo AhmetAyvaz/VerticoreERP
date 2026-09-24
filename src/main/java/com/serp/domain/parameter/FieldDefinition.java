@@ -39,7 +39,7 @@ public class FieldDefinition {
     @Column(name = "field_label", nullable = false)
     private String fieldLabel;
 
-    /** [EKLENDI] Kurulum "Alan Ayarlari" tablosunda field_label yaninda ayri "Aciklama" sutunu. */
+    /** [EKLENDI] Kurulum "Alan Ayarları" tablosunda field_label yaninda ayri "Aciklama" sutunu. */
     @Column(columnDefinition = "TEXT")
     private String description;
 

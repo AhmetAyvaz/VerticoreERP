@@ -52,7 +52,7 @@ public class NumeratorService {
         Numerator numerator = numeratorRepository
                 .findByCompanyIdAndObjectType(companyId, objectType)
                 .orElseThrow(() -> new IllegalStateException(
-                        "Bu islem icin numaratör tanımlanmamış (" + objectType + ") - once Sistem > Numaratör Yönetimi'nden tanımlayın."));
+                        "Bu işlem için numaratör tanımlanmamış (" + objectType + ") - once Sistem > Numaratör Yönetimi'nden tanımlayın."));
 
         String resolvedPrefix = resolvePrefix(numerator.getPrefix(), companyId, categoryId);
         boolean ean13 = Boolean.TRUE.equals(numerator.getIsEan13());
@@ -122,7 +122,7 @@ public class NumeratorService {
      */
     public static int eanCheckDigit(String twelveDigits) {
         if (twelveDigits == null || !twelveDigits.matches("\\d{12}")) {
-            throw new IllegalArgumentException("EAN-13 check digit hesaplamak icin tam 12 haneli rakam gerekir: " + twelveDigits);
+            throw new IllegalArgumentException("EAN-13 check digit hesaplamak için tam 12 haneli rakam gerekir: " + twelveDigits);
         }
         int sum = 0;
         for (int i = 0; i < 12; i++) {

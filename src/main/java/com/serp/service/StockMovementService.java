@@ -156,7 +156,7 @@ public class StockMovementService {
             return null;
         }
         Product product = productRepository.findByIdForUpdate(productId)
-                .orElseThrow(() -> new IllegalStateException("Urun bulunamadi: id=" + productId));
+                .orElseThrow(() -> new IllegalStateException("Ürün bulunamadı: id=" + productId));
         product.setQuarantineStock((product.getQuarantineStock() == null ? BigDecimal.ZERO : product.getQuarantineStock()).add(quantity));
         productRepository.save(product);
         return save(companyId, productId, warehouseId, movementType, sourceDocumentId, quantity, BigDecimal.ZERO, unitCost);
@@ -178,7 +178,7 @@ public class StockMovementService {
      * ALLOW/WARN_AND_ALLOW politikaları KOŞULSUZ değiştirilmedi). */
     private void adjustProductStock(Long companyId, Long productId, Long warehouseId, BigDecimal delta) {
         Product product = productRepository.findByIdForUpdate(productId).orElseThrow(
-                () -> new IllegalStateException("Urun bulunamadi: id=" + productId));
+                () -> new IllegalStateException("Ürün bulunamadı: id=" + productId));
         BigDecimal newStock = product.getCurrentStock().add(delta);
 
         // bkz. PROGRESS madde 207 - canlı bulgu: bu kontrol eskiden HER ZAMAN ürünün ŞİRKET
@@ -201,7 +201,7 @@ public class StockMovementService {
         if (delta.signum() < 0 && checkStock.signum() < 0) {
             if (isTransitOrScrap(warehouseId)) {
                 throw new InsufficientStockException(
-                        "Transit/Sevk veya Hurda/Zayi deposundan eksi stoğa düşerek çıkış yapılamaz: urun id="
+                        "Transit/Sevk veya Hurda/Zayi deposundan eksi stoğa düşerek çıkış yapılamaz: ürün id="
                                 + productId + ", mevcut=" + (warehouseTracked ? existingWarehouseQty : product.getCurrentStock())
                                 + ", talep edilen dusum=" + delta.abs());
             }
@@ -217,7 +217,7 @@ public class StockMovementService {
                     today, "ALLOW");
             if ("BLOCK".equals(policy)) {
                 throw new InsufficientStockException(
-                        "Stok yetersiz, islem engellendi: urun id=" + productId
+                        "Stok yetersiz, işlem engellendi: ürün id=" + productId
                                 + ", mevcut=" + (warehouseTracked ? existingWarehouseQty : product.getCurrentStock())
                                 + (warehouseTracked ? " (depo id=" + warehouseId + ")" : "")
                                 + ", talep edilen dusum=" + delta.abs());
@@ -225,7 +225,7 @@ public class StockMovementService {
             if ("WARN_AND_ALLOW".equals(policy)) {
                 // bkz. PROGRESS madde 131 (test.md GAP-06) - eksiye düşülüyor ama iz bırakılıyor.
                 warnAndAllowChannelService.warn(companyId, "NEGATIVE_STOCK_WARN",
-                        "Stok eksiye düştü: urun id=" + productId
+                        "Stok eksiye düştü: ürün id=" + productId
                                 + (warehouseTracked ? " (depo id=" + warehouseId + ")" : "")
                                 + ", eski=" + (warehouseTracked ? existingWarehouseQty : product.getCurrentStock())
                                 + ", yeni=" + checkStock, "Product", productId, null);

@@ -231,7 +231,7 @@ class DeliveryNoteToInvoiceIntegrationTest {
         Supplier supplier = new Supplier();
         supplier.setCompanyId(COMPANY_ID);
         supplier.setSupplierCode(code);
-        supplier.setCompanyName("Test Tedarikci " + code);
+        supplier.setCompanyName("Test Tedarikçi " + code);
         return supplierRepository.save(supplier);
     }
 
@@ -239,7 +239,7 @@ class DeliveryNoteToInvoiceIntegrationTest {
         Customer customer = new Customer();
         customer.setCompanyId(COMPANY_ID);
         customer.setCustomerCode(code);
-        customer.setCompanyName("Test Musteri " + code);
+        customer.setCompanyName("Test Müşteri " + code);
         return customerRepository.save(customer);
     }
 

@@ -34,7 +34,7 @@ class Madde132LotTrackingTest {
         Product p = new Product();
         p.setCompanyId(COMPANY);
         p.setStockCode("M132-LOT-" + (seq++));
-        p.setProductName("SKT Takipli Urun");
+        p.setProductName("SKT Takipli Ürün");
         p.setUnit("ADET");
         p.setTrackingType("LOT_EXPIRY");
         p.setCurrentStock(BigDecimal.ZERO);

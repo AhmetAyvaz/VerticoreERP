@@ -275,7 +275,7 @@ class Madde185KitReturnTest {
         Product product = new Product();
         product.setCompanyId(COMPANY);
         product.setStockCode("M185-" + (seq++));
-        product.setProductName(isKit ? "M185 Kit Urun" : "M185 Bilesen Urun");
+        product.setProductName(isKit ? "M185 Kit Ürün" : "M185 Bilesen Ürün");
         product.setUnit("ADET");
         product.setCurrentStock(BigDecimal.ZERO);
         product.setTrackingType(trackingType);
@@ -295,7 +295,7 @@ class Madde185KitReturnTest {
         Customer customer = new Customer();
         customer.setCompanyId(COMPANY);
         customer.setCustomerCode("M185-CUS-" + (seq++));
-        customer.setCompanyName("Test Musteri M185");
+        customer.setCompanyName("Test Müşteri M185");
         return customerRepository.save(customer);
     }
 }

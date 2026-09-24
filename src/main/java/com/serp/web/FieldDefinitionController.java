@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.*;
 
 /**
  * bkz. serp-spec.md SS0.1/SS1/SS4/SS4.1/SS4.2/SS13 - Kurulum ekranlarindaki
- * "Alan Ayarlari" bolumunun CRUD uc noktasi. screen_key ile filtrelenebilir
+ * "Alan Ayarları" bolumunun CRUD uc noktasi. screen_key ile filtrelenebilir
  * (dogrudan tek ekran) ya da module ile (bir modulun tum ekranlari, bkz.
  * ScreenRegistry) - Kurulum ekranindaki "Ekran" dropdown'u module bazli
  * yuklenip istemci tarafinda filtrelenir.
@@ -60,7 +60,7 @@ public class FieldDefinitionController {
         Long companyId = CurrentUser.get().companyId();
 
         ScreenRegistry.ScreenInfo screen = ScreenRegistry.byKey(req.getScreenKey())
-                .orElseThrow(() -> new IllegalArgumentException("Gecersiz ekran: " + req.getScreenKey()));
+                .orElseThrow(() -> new IllegalArgumentException("Geçersiz ekran: " + req.getScreenKey()));
 
         String fieldLabel = req.getFieldLabel() == null ? "" : req.getFieldLabel().trim();
         if (fieldLabel.isBlank()) {
@@ -80,7 +80,7 @@ public class FieldDefinitionController {
             scope = FieldScope.valueOf(req.getFieldScope());
             type = FieldType.valueOf(req.getFieldType());
         } catch (Exception e) {
-            throw new IllegalArgumentException("Gecersiz kapsam/tip");
+            throw new IllegalArgumentException("Geçersiz kapsam/tip");
         }
 
         FieldDefinition field = new FieldDefinition();
@@ -121,7 +121,7 @@ public class FieldDefinitionController {
                     if (req.getIsActive() != null) {
                         if (Boolean.TRUE.equals(field.getIsLocked()) && !req.getIsActive().equals(field.getIsActive())) {
                             throw new IllegalStateException(
-                                    field.getFieldLabel() + " sistem tarafindan kilitlenmis, Aktif durumu degistirilemez");
+                                    field.getFieldLabel() + " sistem tarafindan kilitlenmis, Aktif durumu değiştirilemez");
                         }
                         field.setIsActive(req.getIsActive());
                     }

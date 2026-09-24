@@ -80,7 +80,7 @@ class Madde183SerialIssueAndCountGuardTest {
         Product p = new Product();
         p.setCompanyId(COMPANY);
         p.setStockCode("M183-CNT-" + (seq++));
-        p.setProductName("Sayim Pasif Urun");
+        p.setProductName("Sayim Pasif Ürün");
         p.setUnit("ADET");
         p.setCurrentStock(BigDecimal.TEN);
         p.setIsActive(false);
@@ -99,7 +99,7 @@ class Madde183SerialIssueAndCountGuardTest {
         Product p = new Product();
         p.setCompanyId(COMPANY);
         p.setStockCode("M183-SN-" + (seq++));
-        p.setProductName("Seri Takipli Urun");
+        p.setProductName("Seri Takipli Ürün");
         p.setUnit("ADET");
         p.setTrackingType("SERIAL");
         p.setCurrentStock(BigDecimal.ZERO);

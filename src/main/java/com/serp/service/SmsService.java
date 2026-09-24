@@ -12,7 +12,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
- * bkz. kullanıcının "PARAMETRİK SMTP E-MAİL VE SMS AYARLARI MODÜLÜ" talimatı bölüm 3 - "SMS
+ * bkz. kullanıcının "PARAMETRİK SMTP E-MAİL VE SMS Ayarları MODÜLÜ" talimatı bölüm 3 - "SMS
  * Sağlayıcı (Netgsm, IYS, Header/APIVendor vb.)". {@link com.serp.service.einvoice.
  * EInvoiceIntegratorClient} ile AYNI ilke: JDK'nin kendi {@link HttpClient}'i kullanılır (yeni
  * bir kütüphane bağımlılığı EKLENMEDİ), taban URL/anahtarlar {@code system_parameters}'ten

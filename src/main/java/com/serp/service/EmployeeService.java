@@ -47,9 +47,9 @@ public class EmployeeService {
      * yanıtından değil, tek bir personeli getiren bu uçtan yüklenir (bkz. CustomerFormPage.tsx
      * `GET /api/sales/customers/{id}` ile AYNI desen). */
     public Employee getById(Long companyId, Long id) {
-        Employee employee = employeeRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Personel bulunamadi: id=" + id));
+        Employee employee = employeeRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Personel bulunamadı: id=" + id));
         if (!companyId.equals(employee.getCompanyId())) {
-            throw new IllegalArgumentException("Personel bulunamadi: id=" + id);
+            throw new IllegalArgumentException("Personel bulunamadı: id=" + id);
         }
         return employee;
     }
@@ -82,9 +82,9 @@ public class EmployeeService {
 
     @Transactional
     public Employee update(Long companyId, Long id, Employee request) {
-        Employee employee = employeeRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Personel bulunamadi: id=" + id));
+        Employee employee = employeeRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Personel bulunamadı: id=" + id));
         if (!companyId.equals(employee.getCompanyId())) {
-            throw new IllegalArgumentException("Personel bulunamadi: id=" + id);
+            throw new IllegalArgumentException("Personel bulunamadı: id=" + id);
         }
         validate(companyId, id, request);
         validateCatalogFields(companyId, employee, request);
@@ -98,9 +98,9 @@ public class EmployeeService {
      * bölüm 4 (V50) - {@code reason} eklendi (eskiden yalnızca tarih alınıyordu). */
     @Transactional
     public Employee terminate(Long companyId, Long id, LocalDate terminationDate, String reason) {
-        Employee employee = employeeRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Personel bulunamadi: id=" + id));
+        Employee employee = employeeRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Personel bulunamadı: id=" + id));
         if (!companyId.equals(employee.getCompanyId())) {
-            throw new IllegalArgumentException("Personel bulunamadi: id=" + id);
+            throw new IllegalArgumentException("Personel bulunamadı: id=" + id);
         }
         employee.setStatus(EmployeeStatus.TERMINATED);
         employee.setTerminationDate(terminationDate == null ? LocalDate.now() : terminationDate);
@@ -110,9 +110,9 @@ public class EmployeeService {
 
     @Transactional
     public Employee reactivate(Long companyId, Long id) {
-        Employee employee = employeeRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Personel bulunamadi: id=" + id));
+        Employee employee = employeeRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Personel bulunamadı: id=" + id));
         if (!companyId.equals(employee.getCompanyId())) {
-            throw new IllegalArgumentException("Personel bulunamadi: id=" + id);
+            throw new IllegalArgumentException("Personel bulunamadı: id=" + id);
         }
         employee.setStatus(EmployeeStatus.ACTIVE);
         employee.setTerminationDate(null);

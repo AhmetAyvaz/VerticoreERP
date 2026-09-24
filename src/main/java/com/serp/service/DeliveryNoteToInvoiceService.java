@@ -159,7 +159,7 @@ public class DeliveryNoteToInvoiceService {
         }
         Product product = productRepository
                 .findById(item.getProductId())
-                .orElseThrow(() -> new IllegalStateException("Urun bulunamadi: id=" + item.getProductId()));
+                .orElseThrow(() -> new IllegalStateException("Ürün bulunamadı: id=" + item.getProductId()));
         BigDecimal fallback = forSales ? product.getSalesPrice() : product.getPurchasePrice();
         return fallback == null ? BigDecimal.ZERO : fallback;
     }
@@ -263,7 +263,7 @@ public class DeliveryNoteToInvoiceService {
                 }
                 Product product = productRepository
                         .findById(dnItem.getProductId())
-                        .orElseThrow(() -> new IllegalStateException("Urun bulunamadi: id=" + dnItem.getProductId()));
+                        .orElseThrow(() -> new IllegalStateException("Ürün bulunamadı: id=" + dnItem.getProductId()));
                 // bkz. AUDIT_REPORT.md bulgu 2.1 - normal Fatura Girişi'nde (SalesInvoiceController#
                 // create) her satır için çağrılan AYNI doğrulama - bu dönüşüm yolu eskiden bunu
                 // TAMAMEN atlıyordu (zorunlu alan kontrolleri hiç uygulanmıyordu).
@@ -394,7 +394,7 @@ public class DeliveryNoteToInvoiceService {
                 }
                 Product product = productRepository
                         .findById(dnItem.getProductId())
-                        .orElseThrow(() -> new IllegalStateException("Urun bulunamadi: id=" + dnItem.getProductId()));
+                        .orElseThrow(() -> new IllegalStateException("Ürün bulunamadı: id=" + dnItem.getProductId()));
                 BigDecimal unitPrice = resolveUnitPrice(dnItem, false);
                 // bkz. AUDIT_REPORT.md bulgu 2.1 - convertToSalesInvoice ile AYNI düzeltme
                 // (ÇÖZÜMLENMİŞ unitPrice doğrulanır, irsaliyenin HAM değeri DEĞİL).
@@ -473,7 +473,7 @@ public class DeliveryNoteToInvoiceService {
     private List<DeliveryNote> loadOpenDeliveryNotes(List<Long> deliveryNoteIds) {
         List<DeliveryNote> deliveryNotes = deliveryNoteRepository.findAllById(deliveryNoteIds);
         if (deliveryNotes.size() != deliveryNoteIds.size()) {
-            throw new IllegalArgumentException("Bir veya daha fazla irsaliye bulunamadi");
+            throw new IllegalArgumentException("Bir veya daha fazla irsaliye bulunamadı");
         }
         deliveryNotes.forEach(dn -> {
             if (dn.getStatus() != DeliveryNoteStatus.OPEN) {

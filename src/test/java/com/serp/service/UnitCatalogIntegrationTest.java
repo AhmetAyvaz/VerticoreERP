@@ -156,7 +156,7 @@ class UnitCatalogIntegrationTest {
     void product_savedWithCodeOnly_stillLinksUnitId() {
         UnitDto base = unitService.create(COMPANY, unitRequest("SEC", null, null));
 
-        ProductDto request = productRequest("Kodla Gelen Urun");
+        ProductDto request = productRequest("Kodla Gelen Ürün");
         request.setUnit(base.getCode());
 
         ProductDto saved = productController.create(request);
@@ -167,7 +167,7 @@ class UnitCatalogIntegrationTest {
 
     @Test
     void product_unknownUnitId_isRejected() {
-        ProductDto request = productRequest("Hatali Birimli Urun");
+        ProductDto request = productRequest("Hatali Birimli Ürün");
         request.setUnitId(-12345L);
 
         assertThatThrownBy(() -> productController.create(request))
@@ -187,7 +187,7 @@ class UnitCatalogIntegrationTest {
     @Test
     void delete_isBlockedWhileProductUsesUnit() {
         UnitDto base = unitService.create(COMPANY, unitRequest("MIN", null, null));
-        ProductDto request = productRequest("Silmeyi Engelleyen Urun");
+        ProductDto request = productRequest("Silmeyi Engelleyen Ürün");
         request.setUnitId(base.getId());
         productController.create(request);
 

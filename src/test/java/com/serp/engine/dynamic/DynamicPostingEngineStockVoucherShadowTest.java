@@ -208,7 +208,7 @@ class DynamicPostingEngineStockVoucherShadowTest {
         Product p = new Product();
         p.setCompanyId(COMPANY);
         p.setStockCode("M241SHADOW-" + (seq++));
-        p.setProductName("M241 Golge Test Urun " + seq);
+        p.setProductName("M241 Golge Test Ürün " + seq);
         p.setUnit("ADET");
         p.setCurrentStock(BigDecimal.ZERO);
         p.setCategoryId(categoryId);

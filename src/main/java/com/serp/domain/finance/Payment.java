@@ -125,7 +125,7 @@ public class Payment {
     @Column(name = "counterparty_iban", length = 34)
     private String counterpartyIban;
 
-    /** bkz. GOREV bolum 6 - "Idempotency-Key dogrulamasi zorunlu". */
+    /** bkz. GOREV bolum 6 - "Idempotency-Key doğrulaması zorunlu". */
     @Column(name = "idempotency_key", length = 100)
     private String idempotencyKey;
 

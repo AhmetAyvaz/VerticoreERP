@@ -21,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
  * (Otomatik Yevmiye Fisi Kural Motoru). {@link com.serp.engine.PostingRuleEngine} (fatura/
  * iade icin kullanilan jenerik token/amount-basis motoru) BILINCLI olarak burada
  * KULLANILMADI: o motor yalnizca NET_TOTAL/VAT_TOTAL/GRAND_TOTAL amount-basis'i ve
- * {DEFAULT_CASH_ACCOUNT} gibi "sirket-capinda varsayilan" token'lari destekler - ama Finans
+ * {DEFAULT_CASH_ACCOUNT} gibi "şirket-capinda varsayilan" token'lari destekler - ama Finans
  * modulunde hesap kodlari HER ISLEMDE KULLANICININ SECTIGI SPESIFIK bir Kasa/Banka/POS
  * kartindan (ve o kartin KENDI komisyon/KDV kod alanlarindan) gelir, tutarlar da
  * (komisyon/komisyon KDV/net) her islemde FARKLI bir oranla ANLIK hesaplanir - bu ikisi

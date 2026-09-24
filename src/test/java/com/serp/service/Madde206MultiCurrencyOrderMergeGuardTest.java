@@ -148,7 +148,7 @@ class Madde206MultiCurrencyOrderMergeGuardTest {
         Product p = new Product();
         p.setCompanyId(COMPANY);
         p.setStockCode("M206-" + (seq++));
-        p.setProductName("M206 Test Urun");
+        p.setProductName("M206 Test Ürün");
         p.setUnit("ADET");
         p.setCurrentStock(new BigDecimal("100"));
         return productRepository.save(p);
@@ -166,7 +166,7 @@ class Madde206MultiCurrencyOrderMergeGuardTest {
         Customer c = new Customer();
         c.setCompanyId(COMPANY);
         c.setCustomerCode("M206-CUS-" + (seq++));
-        c.setCompanyName("M206 Test Musteri");
+        c.setCompanyName("M206 Test Müşteri");
         c.setBalance(BigDecimal.ZERO);
         return customerRepository.save(c);
     }
@@ -175,7 +175,7 @@ class Madde206MultiCurrencyOrderMergeGuardTest {
         Supplier s = new Supplier();
         s.setCompanyId(COMPANY);
         s.setSupplierCode("M206-SUP-" + (seq++));
-        s.setCompanyName("M206 Test Tedarikci");
+        s.setCompanyName("M206 Test Tedarikçi");
         return supplierRepository.save(s);
     }
 }

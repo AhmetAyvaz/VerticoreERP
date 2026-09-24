@@ -41,14 +41,14 @@ public class GraphQlEnabledInterceptor implements WebGraphQlInterceptor {
                     (AuthenticatedPrincipal) request.getAttributes().get(GraphQlAuthInterceptor.PRINCIPAL_ATTRIBUTE);
             if (principal == null) {
                 return Mono.error(GraphqlErrorException.newErrorException()
-                        .message("Kimlik dogrulama gerekli (Authorization: Bearer <token>)")
+                        .message("Kimlik doğrulama gerekli (Authorization: Bearer <token>)")
                         .build());
             }
 
             boolean enabled = systemParameterService.getBoolean(principal.companyId(), "SYS_GRAPHQL_ENABLED", true);
             if (!enabled) {
                 return Mono.error(GraphqlErrorException.newErrorException()
-                        .message("GraphQL bu sirket icin devre disi (SYS_GRAPHQL_ENABLED=false)")
+                        .message("GraphQL bu şirket için devre disi (SYS_GRAPHQL_ENABLED=false)")
                         .build());
             }
 

@@ -85,7 +85,7 @@ public class PartyGroupService {
     public PartyGroupDto update(Long companyId, PartyType partyType, Long id, PartyGroupDto request) {
         PartyGroup group = partyGroupRepository
                 .findByIdAndCompanyIdAndPartyTypeAndIsDeletedFalse(id, companyId, partyType)
-                .orElseThrow(() -> new IllegalArgumentException("Grup bulunamadi: id=" + id));
+                .orElseThrow(() -> new IllegalArgumentException("Grup bulunamadı: id=" + id));
 
         Long targetParentId = resolveParentId(companyId, partyType, request, id);
 
@@ -96,7 +96,7 @@ public class PartyGroupService {
                 companyId, partyType, id);
         if (currentlyMainGroup && hasChildren && targetParentId != null) {
             throw new BusinessRuleViolationException(
-                    "Bu grubun alt gruplari oldugu icin 'Ana Grup Mu?' isaretlemesi kaldirilamaz. "
+                    "Bu grubun alt gruplari olduğu için 'Ana Grup Mu?' isaretlemesi kaldirilamaz. "
                             + "Once alt gruplari baska bir ana gruba tasiyin ya da silin.");
         }
 
@@ -122,7 +122,7 @@ public class PartyGroupService {
     public void delete(Long companyId, PartyType partyType, Long id) {
         PartyGroup group = partyGroupRepository
                 .findByIdAndCompanyIdAndPartyTypeAndIsDeletedFalse(id, companyId, partyType)
-                .orElseThrow(() -> new IllegalArgumentException("Grup bulunamadi: id=" + id));
+                .orElseThrow(() -> new IllegalArgumentException("Grup bulunamadı: id=" + id));
 
         // bkz. GÖREV bölüm 2.B.3 - Silme Kurali (Orphan Prevention). Cascade Delete UYGULANMAZ.
         boolean hasChildren = partyGroupRepository.existsByCompanyIdAndPartyTypeAndParentIdAndIsDeletedFalse(
@@ -149,17 +149,17 @@ public class PartyGroupService {
         }
         Long parentId = request.getParentId();
         if (parentId == null) {
-            throw new IllegalArgumentException("Alt Grup icin Ana Grup Secimi zorunludur");
+            throw new IllegalArgumentException("Alt Grup için Ana Grup Secimi zorunludur");
         }
         if (parentId.equals(selfId)) {
             throw new IllegalArgumentException("Bir grup kendi kendinin ust grubu olamaz");
         }
         PartyGroup parent = partyGroupRepository
                 .findByIdAndCompanyIdAndPartyTypeAndIsDeletedFalse(parentId, companyId, partyType)
-                .orElseThrow(() -> new IllegalArgumentException("Secilen Ana Grup bulunamadi"));
+                .orElseThrow(() -> new IllegalArgumentException("Seçilen Ana Grup bulunamadı"));
         if (parent.getParentId() != null) {
             throw new BusinessRuleViolationException(
-                    "Bir Alt Grup baska bir Alt Gruba ebeveyn olarak atanamaz - yalnizca Ana Gruplar secilebilir.");
+                    "Bir Alt Grup baska bir Alt Gruba ebeveyn olarak atanamaz - yalnızca Ana Gruplar seçilebilir.");
         }
         return parentId;
     }

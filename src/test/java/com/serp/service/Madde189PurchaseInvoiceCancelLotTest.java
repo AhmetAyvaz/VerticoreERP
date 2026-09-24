@@ -111,7 +111,7 @@ class Madde189PurchaseInvoiceCancelLotTest {
         Product product = new Product();
         product.setCompanyId(COMPANY);
         product.setStockCode("M189-" + (seq++));
-        product.setProductName("M189 Lot Urun");
+        product.setProductName("M189 Lot Ürün");
         product.setUnit("ADET");
         product.setCurrentStock(BigDecimal.ZERO);
         product.setTrackingType("LOT");
@@ -130,7 +130,7 @@ class Madde189PurchaseInvoiceCancelLotTest {
         Supplier supplier = new Supplier();
         supplier.setCompanyId(COMPANY);
         supplier.setSupplierCode("M189-SUP-" + (seq++));
-        supplier.setCompanyName("M189 Test Tedarikci");
+        supplier.setCompanyName("M189 Test Tedarikçi");
         return supplierRepository.save(supplier);
     }
 }

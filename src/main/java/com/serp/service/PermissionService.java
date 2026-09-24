@@ -17,7 +17,7 @@ public class PermissionService {
     public void requirePlatformAdmin(Boolean isPlatformAdmin) {
         if (!Boolean.TRUE.equals(isPlatformAdmin)) {
             throw new ForbiddenOperationException(
-                    "Bu ekrana erisim yetkiniz yok: yalnizca platform yoneticileri erisebilir.");
+                    "Bu ekrana erisim yetkiniz yok: yalnızca platform yoneticileri erisebilir.");
         }
     }
 }

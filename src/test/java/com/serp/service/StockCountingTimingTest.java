@@ -110,7 +110,7 @@ class StockCountingTimingTest {
         Product product = new Product();
         product.setCompanyId(COMPANY);
         product.setStockCode("M179-" + (seq++));
-        product.setProductName("Test Urun M179");
+        product.setProductName("Test Ürün M179");
         product.setUnit("ADET");
         product.setCurrentStock(BigDecimal.ZERO);
         return productRepository.save(product);

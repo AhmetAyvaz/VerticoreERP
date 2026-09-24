@@ -195,7 +195,7 @@ class SpecialTaxAccountRoutingIntegrationTest {
         return journalEntryRepository.findAll().stream()
                 .filter(e -> invoiceId.equals(e.getSourceDocumentId()) && e.getSourceEvent() == event)
                 .findFirst()
-                .orElseThrow(() -> new AssertionError("Yevmiye kaydi bulunamadi (source=" + invoiceId + ", event=" + event + ")"));
+                .orElseThrow(() -> new AssertionError("Yevmiye kaydi bulunamadı (source=" + invoiceId + ", event=" + event + ")"));
     }
 
     private void mockIntegratorSuccess() {
@@ -265,7 +265,7 @@ class SpecialTaxAccountRoutingIntegrationTest {
         Customer customer = new Customer();
         customer.setCompanyId(COMPANY_ID);
         customer.setCustomerCode(code);
-        customer.setCompanyName("Test Musteri " + code);
+        customer.setCompanyName("Test Müşteri " + code);
         return customerRepository.save(customer);
     }
 

@@ -13,7 +13,7 @@ class ParameterValueValidatorTest {
         assertThatThrownBy(() -> ParameterValueValidator.validateAndNormalize(
                 ParameterDataType.ENUM, "ALLOW,WARN_AND_ALLOW,BLOCK", "BANANA"))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Gecersiz secim");
+                .hasMessageContaining("Geçersiz seçim");
     }
 
     @Test

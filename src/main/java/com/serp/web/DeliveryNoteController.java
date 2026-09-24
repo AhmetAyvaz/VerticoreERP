@@ -319,7 +319,7 @@ public class DeliveryNoteController {
         DeliveryNote existing = deliveryNoteRepository
                 .findById(id)
                 .filter(dn -> companyId.equals(dn.getCompanyId()))
-                .orElseThrow(() -> new IllegalArgumentException("Irsaliye bulunamadi: id=" + id));
+                .orElseThrow(() -> new IllegalArgumentException("Irsaliye bulunamadı: id=" + id));
         String screenKey = existing.getDirection() == Direction.SALES ? "sales.delivery_notes.form" : "purchases.delivery_notes.form";
 
         DeliveryNote patch = new DeliveryNote();
@@ -545,7 +545,7 @@ public class DeliveryNoteController {
         DeliveryNote deliveryNote = deliveryNoteRepository
                 .findById(id)
                 .filter(dn -> companyId.equals(dn.getCompanyId()))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Irsaliye bulunamadi: id=" + id));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Irsaliye bulunamadı: id=" + id));
         if (deliveryNote.getStatus() != DeliveryNoteStatus.OPEN) {
             throw new BusinessRuleViolationException(
                     "Sadece Taslak/Hazirlaniyor (OPEN) durumundaki irsaliyeler silinebilir: id=" + id);

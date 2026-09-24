@@ -209,7 +209,7 @@ class AccountMappingRuleIntegrationTest {
     @Test
     void supplierCreateWithoutAccountCodeThrowsBusinessRuleViolation() {
         authenticateAsCompany1();
-        SupplierDto request = validSupplierRequest("AMR Zorunlu Tedarikci AS");
+        SupplierDto request = validSupplierRequest("AMR Zorunlu Tedarikçi AS");
         request.setAccountCode(null);
         assertThatThrownBy(() -> supplierController.create(request))
                 .isInstanceOf(BusinessRuleViolationException.class);
@@ -218,7 +218,7 @@ class AccountMappingRuleIntegrationTest {
     @Test
     void customerCreateWithAccountCodeWritesCariMapping() {
         authenticateAsCompany1();
-        CustomerDto request = validCustomerRequest("AMR Hesap Kodlu Musteri AS");
+        CustomerDto request = validCustomerRequest("AMR Hesap Kodlu Müşteri AS");
         CustomerDto created = customerController.create(request);
 
         AccountMappingRule rule = accountMappingRuleRepository
@@ -332,7 +332,7 @@ class AccountMappingRuleIntegrationTest {
                 .filter(e -> invoiceId.equals(e.getSourceDocumentId())
                         && e.getSourceEvent() == com.serp.domain.accounting.PostingEventType.SALES_INVOICE_APPROVED)
                 .findFirst()
-                .orElseThrow(() -> new AssertionError("Yevmiye kaydi bulunamadi (source=" + invoiceId + ")"));
+                .orElseThrow(() -> new AssertionError("Yevmiye kaydi bulunamadı (source=" + invoiceId + ")"));
     }
 
     private void mockIntegratorSuccess() {
@@ -395,7 +395,7 @@ class AccountMappingRuleIntegrationTest {
         Customer customer = new Customer();
         customer.setCompanyId(COMPANY_ID);
         customer.setCustomerCode(code);
-        customer.setCompanyName("Test Musteri " + code);
+        customer.setCompanyName("Test Müşteri " + code);
         return customerRepository.save(customer);
     }
 

@@ -59,7 +59,7 @@ public class VehicleReconciliationService {
             Long createdByUserId) {
         Vehicle vehicle = vehicleRepository
                 .findById(vehicleId)
-                .orElseThrow(() -> new IllegalArgumentException("Arac bulunamadi: id=" + vehicleId));
+                .orElseThrow(() -> new IllegalArgumentException("Arac bulunamadı: id=" + vehicleId));
 
         BigDecimal accounted = soldQuantity.add(returnedQuantity);
         BigDecimal discrepancy = loadedQuantity.subtract(accounted);

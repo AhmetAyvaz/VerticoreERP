@@ -101,7 +101,7 @@ class Madde203PurchaseOrderToDeliveryNoteFxCostTest {
         Supplier s = new Supplier();
         s.setCompanyId(COMPANY);
         s.setSupplierCode("M203-SUP-" + (seq++));
-        s.setCompanyName("M203 FX Test Tedarikci");
+        s.setCompanyName("M203 FX Test Tedarikçi");
         return supplierRepository.save(s);
     }
 
@@ -109,7 +109,7 @@ class Madde203PurchaseOrderToDeliveryNoteFxCostTest {
         Product p = new Product();
         p.setCompanyId(COMPANY);
         p.setStockCode("M203-" + (seq++));
-        p.setProductName("M203 FX Test Urun");
+        p.setProductName("M203 FX Test Ürün");
         p.setUnit("ADET");
         p.setCurrentStock(BigDecimal.ZERO);
         return productRepository.save(p);

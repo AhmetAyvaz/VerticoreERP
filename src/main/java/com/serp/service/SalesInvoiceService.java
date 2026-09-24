@@ -182,7 +182,7 @@ public class SalesInvoiceService {
     public Invoice approve(Long invoiceId, Long approvedByUserId) {
         Invoice invoice = invoiceRepository
                 .findById(invoiceId)
-                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadi: id=" + invoiceId));
+                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadı: id=" + invoiceId));
         // bkz. GÖREV bölüm 11 (madde 63) - DRAFT (eski, tek adımlı çağrı - geriye dönük
         // uyumluluk) VEYA PENDING_APPROVAL'dan (yeni "Onaya Gönder" -> "Onayla" iki adımlı akış)
         // onaylanabilir; ikisi de AYNI iş-onayı etkisini (stok/cari/tahsilat) tetikler.
@@ -238,7 +238,7 @@ public class SalesInvoiceService {
                     }
                     Product product = productRepository
                             .findById(item.getProductId())
-                            .orElseThrow(() -> new IllegalArgumentException("Urun bulunamadi: id=" + item.getProductId()));
+                            .orElseThrow(() -> new IllegalArgumentException("Ürün bulunamadı: id=" + item.getProductId()));
                     BigDecimal need = baseUnitQuantity(item);
                     // bkz. PROGRESS madde 131 (test.md LOGIC-08) - siparişe bağlı OLMAYAN doğrudan
                     // fatura kalemi KULLANILABİLİR stoğa (current - reserved) göre kontrol edilir;
@@ -464,7 +464,7 @@ public class SalesInvoiceService {
     public Invoice sendToGib(Long invoiceId, Long sentByUserId) {
         Invoice invoice = invoiceRepository
                 .findById(invoiceId)
-                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadi: id=" + invoiceId));
+                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadı: id=" + invoiceId));
         if (invoice.getStatus() != DocumentStatus.APPROVED || invoice.getEfaturaStatus() != EfaturaStatus.NONE) {
             throw new IllegalStateException("Sadece Onaylandı/Gönderime Hazır (APPROVED+NONE) durumundaki fatura GİB'e gönderilebilir: id=" + invoiceId);
         }
@@ -489,7 +489,7 @@ public class SalesInvoiceService {
 
         Company seller = companyRepository
                 .findById(invoice.getCompanyId())
-                .orElseThrow(() -> new IllegalStateException("Sirket kaydi bulunamadi: id=" + invoice.getCompanyId()));
+                .orElseThrow(() -> new IllegalStateException("Şirket kaydi bulunamadı: id=" + invoice.getCompanyId()));
         Customer customer = invoice.getCustomerId() == null ? null : customerRepository.findById(invoice.getCustomerId()).orElse(null);
 
         // bkz. GIB_GONDERIM_DENETIM_RAPORU.md BULGA-4 - Uyumsoft geçersiz VKN/TCKN'yi anlaşılmaz
@@ -621,7 +621,7 @@ public class SalesInvoiceService {
     public Invoice sorgula(Long invoiceId, Long userId) {
         Invoice invoice = invoiceRepository
                 .findById(invoiceId)
-                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadi: id=" + invoiceId));
+                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadı: id=" + invoiceId));
         if (invoice.getEfaturaStatus() != EfaturaStatus.PENDING) {
             throw new IllegalStateException("Sadece Cevap Bekleniyor (PENDING) durumundaki fatura sorgulanabilir: id=" + invoiceId);
         }
@@ -656,7 +656,7 @@ public class SalesInvoiceService {
     public Invoice confirmEfatura(Long invoiceId, Long confirmedByUserId) {
         Invoice invoice = invoiceRepository
                 .findById(invoiceId)
-                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadi: id=" + invoiceId));
+                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadı: id=" + invoiceId));
         if (invoice.getEfaturaStatus() != EfaturaStatus.PENDING) {
             throw new IllegalStateException(
                     "Sadece Onay Bekliyor (PENDING) durumundaki fatura GİB'de onaylanabilir: id=" + invoiceId);
@@ -882,7 +882,7 @@ public class SalesInvoiceService {
     public Invoice rejectEfatura(Long invoiceId, Long rejectedByUserId) {
         Invoice invoice = invoiceRepository
                 .findById(invoiceId)
-                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadi: id=" + invoiceId));
+                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadı: id=" + invoiceId));
         if (invoice.getEfaturaStatus() != EfaturaStatus.PENDING) {
             throw new IllegalStateException(
                     "Sadece Onay Bekliyor (PENDING) durumundaki fatura reddedilebilir: id=" + invoiceId);
@@ -975,7 +975,7 @@ public class SalesInvoiceService {
     public Invoice cancelBeforeGibSend(Long invoiceId, Long cancelledByUserId) {
         Invoice invoice = invoiceRepository
                 .findById(invoiceId)
-                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadi: id=" + invoiceId));
+                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadı: id=" + invoiceId));
         if (invoice.getStatus() != DocumentStatus.APPROVED || invoice.getEfaturaStatus() != EfaturaStatus.NONE) {
             throw new IllegalStateException(
                     "Sadece GİB'e henüz gönderilmemiş (Onaylandı/Gönderime Hazır) fatura bu şekilde iptal edilebilir: id=" + invoiceId);
@@ -1030,7 +1030,7 @@ public class SalesInvoiceService {
     public Invoice cancelApproved(Long invoiceId, Long cancelledByUserId) {
         Invoice invoice = invoiceRepository
                 .findById(invoiceId)
-                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadi: id=" + invoiceId));
+                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadı: id=" + invoiceId));
         if (invoice.getStatus() != DocumentStatus.APPROVED) {
             throw new IllegalStateException("Sadece APPROVED durumundaki fatura iptal edilebilir: id=" + invoiceId);
         }

@@ -258,7 +258,7 @@ public class SalesInvoiceController {
         var idemHit = idempotencyService.lookup(companyId, "SALES_INVOICE_CREATE", idempotencyKey);
         if (idemHit.isPresent()) {
             return enrich(invoiceMapper.toDto(invoiceRepository.findById(idemHit.get())
-                    .orElseThrow(() -> new IllegalStateException("Idempotent fatura bulunamadi: id=" + idemHit.get()))));
+                    .orElseThrow(() -> new IllegalStateException("Idempotent fatura bulunamadı: id=" + idemHit.get()))));
         }
 
         Invoice invoice = new Invoice();
@@ -304,7 +304,7 @@ public class SalesInvoiceController {
         Invoice invoice = invoiceRepository
                 .findById(id)
                 .filter(i -> companyId.equals(i.getCompanyId()))
-                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadi: id=" + id));
+                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadı: id=" + id));
         if (invoice.getStatus() != com.serp.domain.common.DocumentStatus.DRAFT) {
             throw new IllegalStateException("Sadece DRAFT durumundaki fatura duzenlenebilir: id=" + id);
         }
@@ -366,8 +366,8 @@ public class SalesInvoiceController {
             customerId = systemParameterService.getLong(companyId, "POS_DEFAULT_CUSTOMER_ID");
             if (customerId == null) {
                 throw new BusinessRuleViolationException(
-                        "POS/nihai tuketici satisi icin musteri secilmedi ve POS_DEFAULT_CUSTOMER_ID parametresi tanimli degil."
-                                + " Satis Kurulumu ekranindan varsayilan cari atayin ya da satista musteri secin.");
+                        "POS/nihai tuketici satisi için müşteri seçilmedi ve POS_DEFAULT_CUSTOMER_ID parametresi tanımlı değil."
+                                + " Satis Kurulumu ekranindan varsayilan cari atayin ya da satista müşteri secin.");
             }
         }
 
@@ -928,7 +928,7 @@ public class SalesInvoiceController {
         Invoice invoice = invoiceRepository
                 .findById(id)
                 .filter(i -> companyId.equals(i.getCompanyId()))
-                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadi: id=" + id));
+                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadı: id=" + id));
         if (invoice.getStatus() != com.serp.domain.common.DocumentStatus.DRAFT) {
             throw new IllegalStateException("Sadece DRAFT durumundaki fatura silinebilir: id=" + id);
         }

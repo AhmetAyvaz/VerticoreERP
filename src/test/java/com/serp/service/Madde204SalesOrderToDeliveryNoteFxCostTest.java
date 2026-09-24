@@ -100,7 +100,7 @@ class Madde204SalesOrderToDeliveryNoteFxCostTest {
         Product p = new Product();
         p.setCompanyId(COMPANY);
         p.setStockCode("M204-" + (seq++));
-        p.setProductName("M204 FX Test Urun");
+        p.setProductName("M204 FX Test Ürün");
         p.setUnit("ADET");
         p.setCurrentStock(new BigDecimal("50"));
         return productRepository.save(p);
@@ -118,7 +118,7 @@ class Madde204SalesOrderToDeliveryNoteFxCostTest {
         Customer c = new Customer();
         c.setCompanyId(COMPANY);
         c.setCustomerCode("M204-CUS-" + (seq++));
-        c.setCompanyName("M204 FX Test Musteri");
+        c.setCompanyName("M204 FX Test Müşteri");
         c.setBalance(BigDecimal.ZERO);
         return customerRepository.save(c);
     }

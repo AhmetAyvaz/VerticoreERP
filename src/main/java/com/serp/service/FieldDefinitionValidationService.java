@@ -159,7 +159,7 @@ public class FieldDefinitionValidationService {
         try {
             value = new BigDecimal(rawValue.toString());
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException(f.getFieldLabel() + " sayisal bir deger olmalidir");
+            throw new IllegalArgumentException(f.getFieldLabel() + " sayisal bir değer olmalıdır");
         }
         if (f.getMinValue() != null && value.compareTo(f.getMinValue()) < 0) {
             throw new IllegalArgumentException(f.getFieldLabel() + " en az " + f.getMinValue() + " olmalidir");
@@ -172,7 +172,7 @@ public class FieldDefinitionValidationService {
     private void validateText(FieldDefinition f, Object rawValue) {
         String value = rawValue.toString();
         if (f.getExactLength() != null && value.length() != f.getExactLength()) {
-            throw new IllegalArgumentException(f.getFieldLabel() + " tam olarak " + f.getExactLength() + " karakter olmalidir");
+            throw new IllegalArgumentException(f.getFieldLabel() + " tam olarak " + f.getExactLength() + " karakter olmalıdır");
         }
         validateFormatPattern(f, rawValue);
     }
@@ -231,7 +231,7 @@ public class FieldDefinitionValidationService {
                     .findByIdAndCompanyIdAndPartyTypeAndIsDeletedFalse(id, companyId, PartyType.valueOf(partyType))
                     .isPresent();
             if (!exists) {
-                throw new IllegalArgumentException(f.getFieldLabel() + " gecerli bir secenek olmalidir");
+                throw new IllegalArgumentException(f.getFieldLabel() + " gecerli bir secenek olmalıdır");
             }
             return;
         }
@@ -239,7 +239,7 @@ public class FieldDefinitionValidationService {
         if (f.getDropdownOptions().startsWith(UNIT_PREFIX)) {
             // Birim Tanımlama kataloğu (pasif birim de geçerli - mevcut ürünün birimi sonradan pasife alınabilir).
             if (!unitRepository.existsByCompanyIdAndCodeIgnoreCase(companyId, value)) {
-                throw new IllegalArgumentException(f.getFieldLabel() + " gecerli bir secenek olmalidir");
+                throw new IllegalArgumentException(f.getFieldLabel() + " gecerli bir secenek olmalıdır");
             }
             return;
         }
@@ -247,7 +247,7 @@ public class FieldDefinitionValidationService {
         if (f.getDropdownOptions().startsWith(PRODUCT_TYPE_PREFIX)) {
             // Pasif tip de geçerlidir (mevcut ürünün tipi sonradan pasife alınabilir); silinmiş olmamalı.
             if (!productTypeRepository.existsByCompanyIdAndCodeIgnoreCaseAndIsDeletedFalse(companyId, value)) {
-                throw new IllegalArgumentException(f.getFieldLabel() + " gecerli bir secenek olmalidir");
+                throw new IllegalArgumentException(f.getFieldLabel() + " gecerli bir secenek olmalıdır");
             }
             return;
         }
@@ -256,7 +256,7 @@ public class FieldDefinitionValidationService {
             Long id = parseId(f, value);
             boolean exists = categoryRepository.findByIdAndCompanyIdAndIsDeletedFalse(id, companyId).isPresent();
             if (!exists) {
-                throw new IllegalArgumentException(f.getFieldLabel() + " gecerli bir secenek olmalidir");
+                throw new IllegalArgumentException(f.getFieldLabel() + " gecerli bir secenek olmalıdır");
             }
             return;
         }
@@ -269,7 +269,7 @@ public class FieldDefinitionValidationService {
                     .map(m -> m.getCode() != null && !m.getCode().isBlank() ? m.getCode() : m.getName())
                     .anyMatch(o -> o.equals(value) || numericEquals(o, value));
             if (!matches) {
-                throw new IllegalArgumentException(f.getFieldLabel() + " gecerli bir secenek olmalidir");
+                throw new IllegalArgumentException(f.getFieldLabel() + " gecerli bir secenek olmalıdır");
             }
             return;
         }
@@ -277,7 +277,7 @@ public class FieldDefinitionValidationService {
         List<String> options = List.of(f.getDropdownOptions().split(","));
         boolean matches = options.stream().map(String::trim).anyMatch(o -> o.equals(value) || numericEquals(o, value));
         if (!matches) {
-            throw new IllegalArgumentException(f.getFieldLabel() + " gecerli bir secenek olmalidir: " + f.getDropdownOptions());
+            throw new IllegalArgumentException(f.getFieldLabel() + " gecerli bir secenek olmalıdır: " + f.getDropdownOptions());
         }
     }
 
@@ -285,7 +285,7 @@ public class FieldDefinitionValidationService {
         try {
             return Long.parseLong(value);
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException(f.getFieldLabel() + " gecerli bir secenek olmalidir");
+            throw new IllegalArgumentException(f.getFieldLabel() + " gecerli bir secenek olmalıdır");
         }
     }
 

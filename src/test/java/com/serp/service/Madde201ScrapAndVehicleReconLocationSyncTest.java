@@ -138,7 +138,7 @@ class Madde201ScrapAndVehicleReconLocationSyncTest {
         Product p = new Product();
         p.setCompanyId(COMPANY);
         p.setStockCode("M201-" + (seq++));
-        p.setProductName("M201 Test Urun");
+        p.setProductName("M201 Test Ürün");
         p.setUnit("ADET");
         p.setCurrentStock(new BigDecimal(stock));
         p.setPurchasePrice(new BigDecimal("10"));

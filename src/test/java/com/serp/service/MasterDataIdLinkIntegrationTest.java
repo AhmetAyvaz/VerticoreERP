@@ -98,7 +98,7 @@ class MasterDataIdLinkIntegrationTest {
     void customerCreate_withTaxOfficeName_resolvesAndStoresId() {
         MasterDataItem office = activeTaxOffice("MDLINK Vergi Dairesi " + (seq++));
         CustomerDto request = new CustomerDto();
-        request.setCompanyName("MDLINK Musteri " + seq);
+        request.setCompanyName("MDLINK Müşteri " + seq);
         request.setTaxNumber(validVkn());
         request.setTaxOffice(office.getName());
         request.setAccountCode("120.01");
@@ -115,7 +115,7 @@ class MasterDataIdLinkIntegrationTest {
     void customerCreate_withTaxOfficeId_derivesNameAndStoresBoth() {
         MasterDataItem office = activeTaxOffice("MDLINK Vergi Dairesi ID " + (seq++));
         CustomerDto request = new CustomerDto();
-        request.setCompanyName("MDLINK Musteri ID " + seq);
+        request.setCompanyName("MDLINK Müşteri ID " + seq);
         request.setTaxNumber(validVkn());
         request.setTaxOfficeId(office.getId());
         request.setAccountCode("120.01");
@@ -147,7 +147,7 @@ class MasterDataIdLinkIntegrationTest {
         MasterDataItem usd = masterDataItemRepository
                 .findFirstByCompanyIdAndCategoryAndCodeIgnoreCase(COMPANY, "CURRENCY", "USD").orElseThrow();
         CustomerDto request = new CustomerDto();
-        request.setCompanyName("MDLINK Musteri DVZ " + seq);
+        request.setCompanyName("MDLINK Müşteri DVZ " + seq);
         request.setTaxNumber(validVkn());
         request.setTaxOffice(activeTaxOffice("MDLINK Vergi Dairesi DVZ " + (seq++)).getName());
         request.setCurrency("USD");
@@ -169,7 +169,7 @@ class MasterDataIdLinkIntegrationTest {
         MasterDataItem eur = masterDataItemRepository
                 .findFirstByCompanyIdAndCategoryAndCodeIgnoreCase(COMPANY, "CURRENCY", "EUR").orElseThrow();
         CustomerDto request = new CustomerDto();
-        request.setCompanyName("MDLINK Musteri DVZ ID " + seq);
+        request.setCompanyName("MDLINK Müşteri DVZ ID " + seq);
         request.setTaxNumber(validVkn());
         request.setTaxOffice(activeTaxOffice("MDLINK Vergi Dairesi DVZ ID " + (seq++)).getName());
         request.setCurrencyId(eur.getId());
@@ -202,7 +202,7 @@ class MasterDataIdLinkIntegrationTest {
         MasterDataItem usd = masterDataItemRepository
                 .findFirstByCompanyIdAndCategoryAndCodeIgnoreCase(COMPANY, "CURRENCY", "USD").orElseThrow();
         var request = new com.serp.web.dto.ProductDto();
-        request.setProductName("MDLINK Test Urun DVZ " + (seq++));
+        request.setProductName("MDLINK Test Ürün DVZ " + (seq++));
         request.setUnit("BR-0001");
         request.setSalesPrice(new BigDecimal("100"));
         request.setPurchasePrice(new BigDecimal("60"));
@@ -218,9 +218,9 @@ class MasterDataIdLinkIntegrationTest {
 
     @Test
     void supplierCreate_withTaxOfficeName_resolvesAndStoresId() {
-        MasterDataItem office = activeTaxOffice("MDLINK Tedarikci Vergi Dairesi " + (seq++));
+        MasterDataItem office = activeTaxOffice("MDLINK Tedarikçi Vergi Dairesi " + (seq++));
         SupplierDto request = new SupplierDto();
-        request.setCompanyName("MDLINK Tedarikci " + seq);
+        request.setCompanyName("MDLINK Tedarikçi " + seq);
         request.setTaxNumber(validVkn());
         request.setTaxOffice(office.getName());
         request.setAccountCode("320.01");
@@ -321,7 +321,7 @@ class MasterDataIdLinkIntegrationTest {
         MasterDataItem bir = masterDataItemRepository
                 .findFirstByCompanyIdAndCategoryAndCodeIgnoreCase(COMPANY, "VAT_RATE", "1").orElseThrow();
         var request = new com.serp.web.dto.ProductDto();
-        request.setProductName("MDLINK Test Urun KDV " + (seq++));
+        request.setProductName("MDLINK Test Ürün KDV " + (seq++));
         request.setUnit("BR-0001");
         request.setSalesPrice(new BigDecimal("100"));
         request.setPurchasePrice(new BigDecimal("60"));
@@ -346,7 +346,7 @@ class MasterDataIdLinkIntegrationTest {
         Customer c = new Customer();
         c.setCompanyId(COMPANY);
         c.setCustomerCode("MDLINK-CUS-" + (seq++));
-        c.setCompanyName("MDLINK Test Musteri");
+        c.setCompanyName("MDLINK Test Müşteri");
         c.setBalance(BigDecimal.ZERO);
         return customerRepository.saveAndFlush(c);
     }
@@ -375,7 +375,7 @@ class MasterDataIdLinkIntegrationTest {
         Product p = new Product();
         p.setCompanyId(COMPANY);
         p.setStockCode("MDLINK-" + (seq++));
-        p.setProductName("MDLINK Test Urun");
+        p.setProductName("MDLINK Test Ürün");
         p.setUnit("ADET");
         p.setSalesPrice(new BigDecimal("100"));
         p.setPurchasePrice(new BigDecimal("60"));

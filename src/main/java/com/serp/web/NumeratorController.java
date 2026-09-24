@@ -124,7 +124,7 @@ public class NumeratorController {
         try {
             return NumeratorObjectType.valueOf(value);
         } catch (Exception e) {
-            throw new IllegalArgumentException("Gecersiz Modul/Nesne turu: " + value);
+            throw new IllegalArgumentException("Geçersiz Modul/Nesne turu: " + value);
         }
     }
 

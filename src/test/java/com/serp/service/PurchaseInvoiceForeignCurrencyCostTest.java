@@ -100,7 +100,7 @@ class PurchaseInvoiceForeignCurrencyCostTest {
         Supplier s = new Supplier();
         s.setCompanyId(COMPANY);
         s.setSupplierCode("FC-SUP-" + (seq++));
-        s.setCompanyName("FX Test Tedarikci");
+        s.setCompanyName("FX Test Tedarikçi");
         return supplierRepository.save(s);
     }
 
@@ -108,7 +108,7 @@ class PurchaseInvoiceForeignCurrencyCostTest {
         Product p = new Product();
         p.setCompanyId(COMPANY);
         p.setStockCode("FC-PROD-" + (seq++));
-        p.setProductName("FX Test Urun");
+        p.setProductName("FX Test Ürün");
         p.setUnit("ADET");
         p.setCurrentStock(BigDecimal.ZERO);
         return productRepository.save(p);

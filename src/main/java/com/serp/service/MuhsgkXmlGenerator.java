@@ -34,9 +34,9 @@ public class MuhsgkXmlGenerator {
     public String generate(Company company, PayrollPeriod period, List<PayrollLine> lines, Map<Long, Employee> employeesById) {
         StringBuilder sb = new StringBuilder(4096);
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-        sb.append("<!-- DURUSTCE BELGELENMIS KAPSAM SINIRI: bu XML GIB'in resmi MUHSGK XSD semasina \n")
-          .append("     karsi DOGRULANMAMISTIR - resmi beyanname hazirliginda KAYNAK VERI olarak \n")
-          .append("     kullanilmak uzeredir, dogrudan GIB portaline yuklenebilir bir dosya DEGILDIR. -->\n");
+        sb.append("<!-- DURUSTCE Belgelenmiş KAPSAM SINIRI: bu XML GIB'in resmi MUHSGK XSD semasina \n")
+          .append("     karsi Doğrulanmamıştır - resmi beyanname hazirliginda KAYNAK VERI olarak \n")
+          .append("     kullanilmak uzeredir, doğrudan GIB portaline yuklenebilir bir dosya Değildir. -->\n");
         sb.append("<muhsgk:beyanname xmlns:muhsgk=\"").append(NS).append("\"")
                 .append(" generatorVersion=\"").append(GENERATOR_VERSION).append("\">\n");
 
@@ -44,7 +44,7 @@ public class MuhsgkXmlGenerator {
                 .append("\" unvan=\"").append(esc(company == null ? "" : company.getName()))
                 .append("\" vergiDairesi=\"").append(esc(company == null ? "" : company.getTaxOffice()))
                 .append("\"/>\n");
-        sb.append("  <donem yil=\"").append(period.getPeriodYear())
+        sb.append("  <dönem yil=\"").append(period.getPeriodYear())
                 .append("\" ay=\"").append(period.getPeriodMonth()).append("\"/>\n");
 
         sb.append("  <ucretBordroBilgileri>\n");

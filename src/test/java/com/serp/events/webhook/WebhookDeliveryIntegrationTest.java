@@ -95,13 +95,13 @@ class WebhookDeliveryIntegrationTest {
         Customer customer = new Customer();
         customer.setCompanyId(COMPANY_ID);
         customer.setCustomerCode("WH-CUST-1");
-        customer.setCompanyName("Webhook Test Musteri");
+        customer.setCompanyName("Webhook Test Müşteri");
         Customer savedCustomer = customerRepository.save(customer);
 
         Product product = new Product();
         product.setCompanyId(COMPANY_ID);
         product.setStockCode("WH-URN-1");
-        product.setProductName("Webhook Test Urun");
+        product.setProductName("Webhook Test Ürün");
         product.setUnit("ADET");
         product.setCurrentStock(new BigDecimal("50"));
         Product savedProduct = productRepository.save(product);

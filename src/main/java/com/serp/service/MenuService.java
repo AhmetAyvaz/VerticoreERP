@@ -410,13 +410,13 @@ public class MenuService {
             MenuEntryDefinition.adminManagerOnly("/settings/numerators", "Numaratör Yönetimi", "SYSTEM"),
             // bkz. test.md §15 (RC-4) - belge durum-geçiş kuralları (workflow_transition) yönetimi.
             MenuEntryDefinition.adminManagerOnly("/settings/workflows", "İş Akışı (Durum Geçişleri)", "SYSTEM"),
-            // bkz. kullanıcının "PARAMETRİK SMTP E-MAİL VE SMS AYARLARI MODÜLÜ" talimatı bölüm 3
+            // bkz. kullanıcının "PARAMETRİK SMTP E-MAİL VE SMS Ayarları MODÜLÜ" talimatı bölüm 3
             // - SMTP/SMS parametrik ayar ekranları AYNI "Sistem" akordiyonuna, HİÇBİR bilgi koda
             // gömülmeden eklendi (bkz. EmailSmsSettingsController/V68 migration -
             // system_parameters tablosunda saklanır). Kullanıcı Yönetimi ekranları (Kullanıcı
             // Listesi/Rol Yönetimi/Güvenlik Ayarları/Denetim İzi) ARTIK BURADA DEĞİL - "MASTER
             // PROMPT: KULLANICI YÖNETİMİ MODÜLÜ VE LOGİN EKRANI YENİLEMESİ" talimatıyla yukarıdaki
-            // ayrı "KULLANICI YONETIMI" (module="USERS") bloğuna taşındı.
+            // ayrı "Kullanıcı YONETIMI" (module="USERS") bloğuna taşındı.
             MenuEntryDefinition.adminManagerOnly("/system/email-settings", "E-Mail (SMTP) Ayarları", "SYSTEM"),
             MenuEntryDefinition.adminManagerOnly("/system/sms-settings", "SMS Ayarları", "SYSTEM"),
             // bkz. madde 159 (kullanıcı direktifi) - Çoklu Şirket FAZ 1: Şirket Profili artık

@@ -165,7 +165,7 @@ class StockVoucherWmsGateTest {
         Product product = new Product();
         product.setCompanyId(COMPANY);
         product.setStockCode("SVWMS-" + (seq++));
-        product.setProductName("Test Urun SVWMS");
+        product.setProductName("Test Ürün SVWMS");
         product.setUnit("ADET");
         product.setCurrentStock(initialStock);
         product.setPurchasePrice(BigDecimal.TEN);

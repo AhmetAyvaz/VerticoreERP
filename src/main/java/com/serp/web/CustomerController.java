@@ -97,7 +97,7 @@ public class CustomerController {
                 partyAddressRepository.findByCompanyIdAndPartyTypeAndIsDeletedFalseAndIsDefaultBillingTrue(companyId, PartyType.CUSTOMER)) {
             defaultAddressByPartyId.put(a.getPartyId(), a);
         }
-        // bkz. PROGRESS.md madde 37 - "Son Islem Tarihi" kolonu icin tum musterilerin
+        // bkz. PROGRESS.md madde 37 - "Son İşlem Tarihi" kolonu icin tum musterilerin
         // son fatura tarihi TEK gruplu sorguyla getirilir (N+1 degil).
         Map<Long, LocalDate> lastTransactionByCustomerId = new HashMap<>();
         for (Object[] row : invoiceRepository.findMaxInvoiceDateByCustomer(companyId)) {
@@ -330,7 +330,7 @@ public class CustomerController {
         }
         PartyGroup group = partyGroupRepository
                 .findByIdAndCompanyIdAndPartyTypeAndIsDeletedFalse(requestedGroupId, companyId, PartyType.CUSTOMER)
-                .orElseThrow(() -> new IllegalArgumentException("Secilen Musteri Grubu bulunamadi"));
+                .orElseThrow(() -> new IllegalArgumentException("Seçilen Müşteri Grubu bulunamadı"));
         return group.getId();
     }
 

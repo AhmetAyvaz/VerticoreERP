@@ -118,9 +118,9 @@ public class StockCountingService {
     }
 
     public StockCounting getById(Long companyId, Long id) {
-        StockCounting counting = stockCountingRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Sayim bulunamadi: id=" + id));
+        StockCounting counting = stockCountingRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Sayim bulunamadı: id=" + id));
         if (!companyId.equals(counting.getCompanyId())) {
-            throw new IllegalArgumentException("Sayim bulunamadi: id=" + id);
+            throw new IllegalArgumentException("Sayim bulunamadı: id=" + id);
         }
         return counting;
     }
@@ -207,7 +207,7 @@ public class StockCountingService {
             barcode = matcher.group(2).trim();
         }
         if (barcode.isBlank()) {
-            throw new BusinessRuleViolationException("Gecersiz barkod formati");
+            throw new BusinessRuleViolationException("Geçersiz barkod formati");
         }
 
         String resolvedBarcode = barcode;
@@ -306,7 +306,7 @@ public class StockCountingService {
         requireInProgress(counting);
         Map<Long, BigDecimal> consolidated = consolidatedQuantities(id);
         if (consolidated.isEmpty()) {
-            throw new BusinessRuleViolationException("Sayimda hic urun yok - once en az bir urun okutun");
+            throw new BusinessRuleViolationException("Sayimda hic ürün yok - once en az bir ürün okutun");
         }
 
         Map<Long, BigDecimal> balanceByProduct = new HashMap<>();
@@ -407,7 +407,7 @@ public class StockCountingService {
 
     private void requireInProgress(StockCounting counting) {
         if (counting.getStatus() != StockCountingStatus.SAYIMDA) {
-            throw new BusinessRuleViolationException("Bu islem yalnizca Sayimda durumundaki bir sayimda yapilabilir: id=" + counting.getId());
+            throw new BusinessRuleViolationException("Bu işlem yalnızca Sayimda durumundaki bir sayimda yapilabilir: id=" + counting.getId());
         }
     }
 

@@ -45,9 +45,9 @@ public class VehicleLoadingController {
         Long companyId = CurrentUser.get().companyId();
         Vehicle vehicle = vehicleRepository
                 .findById(request.getVehicleId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Arac bulunamadi"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Arac bulunamadı"));
         if (vehicle.getWarehouseId() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Aracin sanal deposu tanimli degil");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Aracin sanal deposu tanımlı değil");
         }
 
         VehicleLoading loading = new VehicleLoading();

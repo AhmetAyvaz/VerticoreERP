@@ -143,7 +143,7 @@ class Madde195ShortCloseReservationTest {
         Product product = new Product();
         product.setCompanyId(COMPANY);
         product.setStockCode("M195-" + (seq++));
-        product.setProductName("M195 Test Urun");
+        product.setProductName("M195 Test Ürün");
         product.setUnit("ADET");
         product.setCurrentStock(new BigDecimal("100"));
         product.setQtyReserved(BigDecimal.ZERO);
@@ -162,7 +162,7 @@ class Madde195ShortCloseReservationTest {
         Customer customer = new Customer();
         customer.setCompanyId(COMPANY);
         customer.setCustomerCode("M195-CUS-" + (seq++));
-        customer.setCompanyName("M195 Test Musteri");
+        customer.setCompanyName("M195 Test Müşteri");
         customer.setBalance(BigDecimal.ZERO);
         return customerRepository.save(customer);
     }

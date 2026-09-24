@@ -32,11 +32,11 @@ public class DeletePolicyService {
             return;
         }
         if ("BLOCK".equals(policy)) {
-            throw new DeleteBlockedException("Bu kayit ile iliskili hareketler oldugu icin silinemez.");
+            throw new DeleteBlockedException("Bu kayıt ile iliskili hareketler olduğu için silinemez.");
         }
         // WARN_AND_ALLOW
         if (!force) {
-            throw new DeleteNeedsConfirmationException("Bu kayit ile iliskili hareketler var. Yine de silmek istiyor musunuz?");
+            throw new DeleteNeedsConfirmationException("Bu kayıt ile iliskili hareketler var. Yine de silmek istiyor musunuz?");
         }
     }
 }

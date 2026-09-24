@@ -157,7 +157,7 @@ class Madde199LocationSyncGapsTest {
         Product p = new Product();
         p.setCompanyId(COMPANY);
         p.setStockCode("M199-" + (seq++));
-        p.setProductName("M199 Test Urun");
+        p.setProductName("M199 Test Ürün");
         p.setUnit("ADET");
         p.setCurrentStock(new BigDecimal(stock));
         p.setPurchasePrice(new BigDecimal("10"));
@@ -177,7 +177,7 @@ class Madde199LocationSyncGapsTest {
         Customer c = new Customer();
         c.setCompanyId(COMPANY);
         c.setCustomerCode("M199-CUS-" + (seq++));
-        c.setCompanyName("M199 Test Musteri");
+        c.setCompanyName("M199 Test Müşteri");
         c.setBalance(BigDecimal.ZERO);
         return customerRepository.save(c);
     }

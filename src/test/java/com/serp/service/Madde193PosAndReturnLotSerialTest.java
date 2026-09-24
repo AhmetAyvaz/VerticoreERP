@@ -247,7 +247,7 @@ class Madde193PosAndReturnLotSerialTest {
         Product product = new Product();
         product.setCompanyId(COMPANY);
         product.setStockCode("M193-" + (seq++));
-        product.setProductName("M193 Test Urun");
+        product.setProductName("M193 Test Ürün");
         product.setUnit("ADET");
         product.setCurrentStock(BigDecimal.ZERO);
         product.setTrackingType(trackingType);
@@ -266,7 +266,7 @@ class Madde193PosAndReturnLotSerialTest {
         Customer customer = new Customer();
         customer.setCompanyId(COMPANY);
         customer.setCustomerCode("M193-CUS-" + (seq++));
-        customer.setCompanyName("M193 Test Musteri");
+        customer.setCompanyName("M193 Test Müşteri");
         customer.setBalance(BigDecimal.ZERO);
         return customerRepository.save(customer);
     }
@@ -275,7 +275,7 @@ class Madde193PosAndReturnLotSerialTest {
         Supplier supplier = new Supplier();
         supplier.setCompanyId(COMPANY);
         supplier.setSupplierCode("M193-SUP-" + (seq++));
-        supplier.setCompanyName("M193 Test Tedarikci");
+        supplier.setCompanyName("M193 Test Tedarikçi");
         return supplierRepository.save(supplier);
     }
 }

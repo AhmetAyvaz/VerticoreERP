@@ -111,7 +111,7 @@ class Madde182WmsAndSerialGuardTest {
         Product product = new Product();
         product.setCompanyId(COMPANY);
         product.setStockCode("M182-" + (seq++));
-        product.setProductName("Test Urun M182");
+        product.setProductName("Test Ürün M182");
         product.setUnit("ADET");
         product.setCurrentStock(BigDecimal.ZERO);
         product.setIsActive(isActive);

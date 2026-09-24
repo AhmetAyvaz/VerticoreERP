@@ -53,7 +53,7 @@ public class ProductDto {
     private String primaryImageDataUri;
     /** bkz. GÖREV bölüm 3 - eski `categoryCode` (serbest metin) yerine gerçek {@link com.serp.domain.inventory.Category} FK'i. */
     private Long categoryId;
-    /** Salt-okunur (yalnizca yanitta doldurulur): kategorinin ID tabanli tam yolunun insan-okur karsiligi, orn. "Gida > Mantar Urunleri". */
+    /** Salt-okunur (yalnizca yanitta doldurulur): kategorinin ID tabanli tam yolunun insan-okur karsiligi, orn. "Gida > Mantar Ürünleri". */
     private String categoryPathLabel;
     private BigDecimal maxStockLevel;
     private Long defaultWarehouseId;

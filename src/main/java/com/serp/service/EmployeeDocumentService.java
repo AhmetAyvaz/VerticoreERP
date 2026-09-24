@@ -73,14 +73,14 @@ public class EmployeeDocumentService {
     }
 
     public EmployeeDocument get(Long documentId) {
-        return employeeDocumentRepository.findById(documentId).orElseThrow(() -> new IllegalArgumentException("Dosya bulunamadi: id=" + documentId));
+        return employeeDocumentRepository.findById(documentId).orElseThrow(() -> new IllegalArgumentException("Dosya bulunamadı: id=" + documentId));
     }
 
     public InputStream openStream(EmployeeDocument document) {
         try {
             return Files.newInputStream(Paths.get(document.getStoredPath()));
         } catch (IOException e) {
-            throw new IllegalArgumentException("Dosya diskte bulunamadi: " + document.getStoredPath());
+            throw new IllegalArgumentException("Dosya diskte bulunamadı: " + document.getStoredPath());
         }
     }
 

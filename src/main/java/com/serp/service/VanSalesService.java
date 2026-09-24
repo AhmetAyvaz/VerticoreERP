@@ -60,7 +60,7 @@ public class VanSalesService {
     public Object createSale(Long vehicleId, Long customerId, List<VanSaleLine> lines, Long createdByUserId) {
         Vehicle vehicle = vehicleRepository
                 .findById(vehicleId)
-                .orElseThrow(() -> new IllegalArgumentException("Arac bulunamadi: id=" + vehicleId));
+                .orElseThrow(() -> new IllegalArgumentException("Arac bulunamadı: id=" + vehicleId));
 
         // bkz. AUDIT_REPORT.md v5 bulgu 2.1 - eskiden SALES_VAN_SALES_ENABLED hiçbir yerde
         // (ne menüde ne API'de) okunmuyordu.

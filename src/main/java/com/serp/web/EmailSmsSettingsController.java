@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * bkz. kullanıcının "PARAMETRİK SMTP E-MAİL VE SMS AYARLARI MODÜLÜ" talimatı bölüm 3 -
+ * bkz. kullanıcının "PARAMETRİK SMTP E-MAİL VE SMS Ayarları MODÜLÜ" talimatı bölüm 3 -
  * "Bağlantıyı Test Et / Test E-postası Gönder" / "Test SMS'i Gönder" butonları. Ayarların
  * KENDİSİ (host/port/api key vb.) ayrı bir CRUD uç noktası GEREKTİRMEZ - mevcut, genel amaçlı
  * `GET/PUT /api/settings/parameters` (module=SYSTEM) altyapısı zaten SEC_* ve E_INTEGRATION_*

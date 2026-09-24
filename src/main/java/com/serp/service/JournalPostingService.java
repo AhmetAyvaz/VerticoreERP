@@ -67,7 +67,7 @@ public class JournalPostingService {
     public JournalEntry post(PostingContext context) {
         return postOrWarn(context)
                 .orElseThrow(() -> new IllegalStateException(
-                        "'" + context.getEventType() + "' olayi icin eslesen aktif bir posting_rule bulunamadi "
+                        "'" + context.getEventType() + "' olayi için eslesen aktif bir posting_rule bulunamadı "
                                 + "(company " + context.getCompanyId() + ")"));
     }
 

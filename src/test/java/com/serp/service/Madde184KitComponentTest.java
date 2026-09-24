@@ -298,7 +298,7 @@ class Madde184KitComponentTest {
         Product product = new Product();
         product.setCompanyId(COMPANY);
         product.setStockCode("M184-" + (seq++));
-        product.setProductName(isKit ? "M184 Kit Urun" : "M184 Bilesen Urun");
+        product.setProductName(isKit ? "M184 Kit Ürün" : "M184 Bilesen Ürün");
         product.setUnit("ADET");
         product.setCurrentStock(BigDecimal.ZERO);
         product.setTrackingType(trackingType);
@@ -319,7 +319,7 @@ class Madde184KitComponentTest {
         Customer customer = new Customer();
         customer.setCompanyId(COMPANY);
         customer.setCustomerCode("M184-CUS-" + (seq++));
-        customer.setCompanyName("Test Musteri M184");
+        customer.setCompanyName("Test Müşteri M184");
         return customerRepository.save(customer);
     }
 

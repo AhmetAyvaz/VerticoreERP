@@ -202,7 +202,7 @@ class PurchaseInvoiceRejectReleasesOrderTest {
         Supplier s = new Supplier();
         s.setCompanyId(COMPANY);
         s.setSupplierCode(code + "-" + (seq++));
-        s.setCompanyName("Test Tedarikci " + code);
+        s.setCompanyName("Test Tedarikçi " + code);
         return supplierRepository.save(s);
     }
 

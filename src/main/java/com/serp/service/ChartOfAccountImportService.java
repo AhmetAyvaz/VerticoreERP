@@ -106,7 +106,7 @@ public class ChartOfAccountImportService {
                     result.getErrors()
                             .add(new RowError(
                                     excelRowNumber,
-                                    "Gecersiz Hesap Turu (C sutunu): '" + typeText + "' - Grup, Sinif, Ana Hesap veya Alt Hesap olmali"));
+                                    "Geçersiz Hesap Turu (C sutunu): '" + typeText + "' - Grup, Sinif, Ana Hesap veya Alt Hesap olmalı"));
                     continue;
                 }
                 parsedRows.add(new ParsedRow(excelRowNumber, code.trim(), name.trim(), level, parent.isBlank() ? null : parent.trim()));
@@ -116,7 +116,7 @@ public class ChartOfAccountImportService {
         }
 
         if (parsedRows.isEmpty() && result.getErrors().isEmpty()) {
-            throw new BusinessRuleViolationException("Excel dosyasinda ice aktarilacak gecerli satir bulunamadi.");
+            throw new BusinessRuleViolationException("Excel dosyasinda ice aktarilacak gecerli satir bulunamadı.");
         }
 
         // bkz. sinif yorumu - "bilinen" kodlar: once veritabanindaki mevcut kodlar, sonra dosya
@@ -130,14 +130,14 @@ public class ChartOfAccountImportService {
 
         for (ParsedRow pr : parsedRows) {
             if (!definedInThisFile.add(pr.code())) {
-                result.getErrors().add(new RowError(pr.rowNumber(), "Hesap Kodu (" + pr.code() + ") dosya icinde birden fazla kez geciyor"));
+                result.getErrors().add(new RowError(pr.rowNumber(), "Hesap Kodu (" + pr.code() + ") dosya içinde birden fazla kez geciyor"));
                 continue;
             }
             if (pr.parentCode() != null && !resolvedCodes.contains(pr.parentCode())) {
                 result.getErrors()
                         .add(new RowError(
                                 pr.rowNumber(),
-                                "Ust hesap (" + pr.parentCode() + ") ne veritabaninda ne de bu dosyada daha once tanimli - '"
+                                "Ust hesap (" + pr.parentCode() + ") ne veritabaninda ne de bu dosyada daha once tanımlı - '"
                                         + pr.code() + "' satiri yetim (orphan) kabul edildi"));
                 continue;
             }
@@ -226,7 +226,7 @@ public class ChartOfAccountImportService {
             }
             Object[][] sample = {
                 {"1", "DONEN VARLIKLAR", "Grup", ""},
-                {"10", "Hazir Degerler", "Sinif", "1"},
+                {"10", "Hazir Değerler", "Sinif", "1"},
                 {"100", "Kasa", "Ana Hesap", "10"},
                 {"100.01", "Merkez Kasa", "Alt Hesap", "100"},
             };

@@ -51,7 +51,7 @@ class WmsAutoDraftUnitMultiplierTest {
         Product p = new Product();
         p.setCompanyId(COMPANY);
         p.setStockCode("UNITMULT-" + (seq++));
-        p.setProductName("Unit Multiplier Test Urun");
+        p.setProductName("Unit Multiplier Test Ürün");
         p.setUnit("ADET");
         p.setCurrentStock(BigDecimal.ZERO);
         p = productRepository.save(p);

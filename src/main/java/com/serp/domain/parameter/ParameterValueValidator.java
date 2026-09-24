@@ -40,7 +40,7 @@ public final class ParameterValueValidator {
         switch (type) {
             case BOOLEAN -> {
                 if (value.isEmpty()) {
-                    throw new IllegalArgumentException("Bu parametre 'true' veya 'false' olmalidir.");
+                    throw new IllegalArgumentException("Bu parametre 'true' veya 'false' olmalıdır.");
                 }
                 if (value.equalsIgnoreCase("true")) {
                     return "true";
@@ -49,7 +49,7 @@ public final class ParameterValueValidator {
                     return "false";
                 }
                 throw new IllegalArgumentException(
-                        "Gecersiz BOOLEAN degeri: '" + value + "'. Yalnizca 'true' veya 'false' kabul edilir.");
+                        "Geçersiz BOOLEAN değeri: '" + value + "'. Yalnızca 'true' veya 'false' kabul edilir.");
             }
             case INTEGER -> {
                 if (value.isEmpty()) {
@@ -58,7 +58,7 @@ public final class ParameterValueValidator {
                 try {
                     return new BigInteger(value).toString();
                 } catch (NumberFormatException e) {
-                    throw new IllegalArgumentException("Gecersiz TAM SAYI degeri: '" + value + "'.");
+                    throw new IllegalArgumentException("Geçersiz TAM SAYI değeri: '" + value + "'.");
                 }
             }
             case DECIMAL -> {
@@ -68,7 +68,7 @@ public final class ParameterValueValidator {
                 try {
                     return new BigDecimal(value).toPlainString();
                 } catch (NumberFormatException e) {
-                    throw new IllegalArgumentException("Gecersiz ONDALIK degeri: '" + value + "'.");
+                    throw new IllegalArgumentException("Geçersiz ONDALIK değeri: '" + value + "'.");
                 }
             }
             case ENUM -> {
@@ -77,13 +77,13 @@ public final class ParameterValueValidator {
                     // enum_options tanimlanmamis - bu bir konfigurasyon eksigi; degeri serbest metin
                     // gibi kabul et ama bos birakma.
                     if (value.isEmpty()) {
-                        throw new IllegalArgumentException("ENUM parametresi icin bir deger secilmelidir.");
+                        throw new IllegalArgumentException("ENUM parametresi için bir değer seçilmelidir.");
                     }
                     return value;
                 }
                 if (!allowed.contains(value)) {
                     throw new IllegalArgumentException(
-                            "Gecersiz secim: '" + value + "'. Izin verilen degerler: "
+                            "Geçersiz seçim: '" + value + "'. Izin verilen değerler: "
                                     + String.join(", ", allowed));
                 }
                 return value;

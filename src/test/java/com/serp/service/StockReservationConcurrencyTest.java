@@ -54,7 +54,7 @@ class StockReservationConcurrencyTest {
         Product p = new Product();
         p.setCompanyId(COMPANY);
         p.setStockCode("URN-CONC-" + System.nanoTime());
-        p.setProductName("Eszamanli Test Urun");
+        p.setProductName("Eszamanli Test Ürün");
         p.setUnit("ADET");
         p.setCurrentStock(AVAILABLE);
         p.setQtyReserved(BigDecimal.ZERO);

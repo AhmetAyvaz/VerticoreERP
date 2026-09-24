@@ -475,7 +475,7 @@ public class ProductController {
                 .findByCompanyIdAndStockCodeAndIsDeletedFalse(companyId, stockCode)
                 .filter(p -> !p.getId().equals(excludeId))
                 .ifPresent(p -> {
-                    throw new BusinessRuleViolationException("Bu Stok Kodu (" + stockCode + ") baska bir urunde zaten kullaniliyor.");
+                    throw new BusinessRuleViolationException("Bu Stok Kodu (" + stockCode + ") baska bir üründe zaten kullaniliyor.");
                 });
     }
 
@@ -508,7 +508,7 @@ public class ProductController {
                     .stream()
                     .filter(c -> c.getId().equals(request.getCategoryId()))
                     .findFirst()
-                    .orElseThrow(() -> new IllegalArgumentException("Secilen kategori bulunamadi"));
+                    .orElseThrow(() -> new IllegalArgumentException("Seçilen kategori bulunamadı"));
         }
         product.setCategoryId(request.getCategoryId());
         if (request.getPurchasePrice() != null) {

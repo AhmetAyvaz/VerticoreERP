@@ -36,7 +36,7 @@ public class ProductBarcode {
     @Column(name = "source_type", nullable = false, length = 20)
     private BarcodeSourceType sourceType = BarcodeSourceType.MANUAL;
 
-    /** Orn. "Tedarikci Koli Barkodu", "Kutu Barkodu", "Eski Urun Barkodu" - yalnizca MANUAL icin anlamli. */
+    /** Orn. "Tedarikçi Koli Barkodu", "Kutu Barkodu", "Eski Ürün Barkodu" - yalnizca MANUAL icin anlamli. */
     @Column(length = 100)
     private String description;
 

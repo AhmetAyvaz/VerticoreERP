@@ -12,7 +12,7 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
 /**
- * bkz. kullanıcının "PARAMETRİK SMTP E-MAİL VE SMS AYARLARI MODÜLÜ (KODA HİÇBİR ŞEY GÖMME)"
+ * bkz. kullanıcının "PARAMETRİK SMTP E-MAİL VE SMS Ayarları MODÜLÜ (KODA HİÇBİR ŞEY GÖMME)"
  * talimatı bölüm 3 - GERÇEK SMTP gönderimi. `application.yml`de {@code spring.mail.*} STATİK
  * yapılandırması KASITLI OLARAK YOKTUR (bkz. pom.xml yorumu) - {@link JavaMailSenderImpl} HER
  * gönderimde, o şirketin {@code system_parameters}'inde (V68 migration) o AN kayıtlı olan

@@ -300,7 +300,7 @@ class Madde192LotReversalSymmetryTest {
         Product product = new Product();
         product.setCompanyId(COMPANY);
         product.setStockCode("M192-" + (seq++));
-        product.setProductName("M192 Test Urun");
+        product.setProductName("M192 Test Ürün");
         product.setUnit("ADET");
         product.setCurrentStock(BigDecimal.ZERO);
         product.setTrackingType(trackingType);
@@ -320,7 +320,7 @@ class Madde192LotReversalSymmetryTest {
         Customer customer = new Customer();
         customer.setCompanyId(COMPANY);
         customer.setCustomerCode("M192-CUS-" + (seq++));
-        customer.setCompanyName("M192 Test Musteri");
+        customer.setCompanyName("M192 Test Müşteri");
         customer.setBalance(BigDecimal.ZERO);
         return customerRepository.save(customer);
     }
@@ -329,7 +329,7 @@ class Madde192LotReversalSymmetryTest {
         Supplier supplier = new Supplier();
         supplier.setCompanyId(COMPANY);
         supplier.setSupplierCode("M192-SUP-" + (seq++));
-        supplier.setCompanyName("M192 Test Tedarikci");
+        supplier.setCompanyName("M192 Test Tedarikçi");
         return supplierRepository.save(supplier);
     }
 }

@@ -171,7 +171,7 @@ public class DeliveryNoteService {
     public DeliveryNote cancel(Long deliveryNoteId) {
         DeliveryNote deliveryNote = deliveryNoteRepository
                 .findById(deliveryNoteId)
-                .orElseThrow(() -> new IllegalArgumentException("Irsaliye bulunamadi: id=" + deliveryNoteId));
+                .orElseThrow(() -> new IllegalArgumentException("Irsaliye bulunamadı: id=" + deliveryNoteId));
         if (deliveryNote.getStatus() != DeliveryNoteStatus.OPEN) {
             throw new IllegalStateException("Sadece OPEN durumundaki irsaliye iptal edilebilir: id=" + deliveryNoteId);
         }
@@ -229,7 +229,7 @@ public class DeliveryNoteService {
     public DeliveryNote update(Long deliveryNoteId, DeliveryNote updated) {
         DeliveryNote existing = deliveryNoteRepository
                 .findById(deliveryNoteId)
-                .orElseThrow(() -> new IllegalArgumentException("Irsaliye bulunamadi: id=" + deliveryNoteId));
+                .orElseThrow(() -> new IllegalArgumentException("Irsaliye bulunamadı: id=" + deliveryNoteId));
         if (existing.getStatus() != DeliveryNoteStatus.OPEN) {
             throw new IllegalStateException("Sadece OPEN durumundaki irsaliye duzenlenebilir: id=" + deliveryNoteId);
         }
@@ -447,7 +447,7 @@ public class DeliveryNoteService {
     // =========================================================================================
 
     private DeliveryNote get(Long id) {
-        return deliveryNoteRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Irsaliye bulunamadi: id=" + id));
+        return deliveryNoteRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Irsaliye bulunamadı: id=" + id));
     }
 
     /** bkz. kullanıcının E-Dönüşüm master promptu bölüm 3 - "TASLAK: [Kaydet]" / "KAYDEDILDI:
@@ -581,7 +581,7 @@ public class DeliveryNoteService {
 
         Company company = companyRepository
                 .findById(dn.getCompanyId())
-                .orElseThrow(() -> new IllegalStateException("Sirket kaydi bulunamadi: id=" + dn.getCompanyId()));
+                .orElseThrow(() -> new IllegalStateException("Şirket kaydi bulunamadı: id=" + dn.getCompanyId()));
         // bkz. madde 159 (V165) - öncesinde 4-arg kurucu kullanılıyordu (il/ilçe YOK, ülke
         // sabit "Türkiye" hardcoded). Artık şirket profilindeki gerçek alanlar kullanılıyor.
         UblXmlBuilder.Party companyParty =

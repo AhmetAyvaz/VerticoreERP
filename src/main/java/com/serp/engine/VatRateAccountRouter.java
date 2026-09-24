@@ -180,7 +180,7 @@ public class VatRateAccountRouter {
             }
             String fallbackForBrokenOverride = fallbackAccount(baseCode, ratePercent, accountCodes);
             String msg = "Vergi Hesap Bağlantısı'nda '" + baseCode + "' tabanı / %" + rate
-                    + " oranı için tanımlı '" + overrideCode + "' hesabı, Tek Düzen Hesap Planı'nda BULUNAMADI - "
+                    + " oranı için tanımlı '" + overrideCode + "' hesabı, Tek Düzen Hesap Planı'nda Bulunamadı - "
                     + "bunun yerine '" + fallbackForBrokenOverride + "' hesabı kullanıldı. Muhasebe > Kurulum > "
                     + "Vergi Hesap Bağlantısı ekranından bu eşleştirmeyi düzeltin ya da hesap planına '"
                     + overrideCode + "' kodunu ekleyin.";

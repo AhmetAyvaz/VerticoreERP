@@ -114,7 +114,7 @@ class Madde200StockCountingPerScanReferenceTest {
         Product product = new Product();
         product.setCompanyId(COMPANY);
         product.setStockCode("M200-" + (seq++));
-        product.setProductName("Test Urun M200");
+        product.setProductName("Test Ürün M200");
         product.setUnit("ADET");
         product.setCurrentStock(BigDecimal.ZERO);
         return productRepository.save(product);

@@ -130,7 +130,7 @@ class BankFeeVatAccountRoutingIntegrationTest {
         Customer c = new Customer();
         c.setCompanyId(COMPANY_ID);
         c.setCustomerCode("BFV-" + (seq++));
-        c.setCompanyName("BFV Test Musteri " + seq);
+        c.setCompanyName("BFV Test Müşteri " + seq);
         return customerRepository.save(c);
     }
 

@@ -95,7 +95,7 @@ public class SupplierController {
                 partyAddressRepository.findByCompanyIdAndPartyTypeAndIsDeletedFalseAndIsDefaultBillingTrue(companyId, PartyType.SUPPLIER)) {
             defaultAddressByPartyId.put(a.getPartyId(), a);
         }
-        // bkz. PROGRESS.md madde 37 - "Son Islem Tarihi" kolonu icin tum tedarikcilerin
+        // bkz. PROGRESS.md madde 37 - "Son İşlem Tarihi" kolonu icin tum tedarikcilerin
         // son fatura tarihi TEK gruplu sorguyla getirilir (N+1 degil).
         Map<Long, LocalDate> lastTransactionBySupplierId = new HashMap<>();
         for (Object[] row : purchaseInvoiceRepository.findMaxInvoiceDateBySupplier(companyId)) {
@@ -276,7 +276,7 @@ public class SupplierController {
         }
         PartyGroup group = partyGroupRepository
                 .findByIdAndCompanyIdAndPartyTypeAndIsDeletedFalse(requestedGroupId, companyId, PartyType.SUPPLIER)
-                .orElseThrow(() -> new IllegalArgumentException("Secilen Tedarikci Grubu bulunamadi"));
+                .orElseThrow(() -> new IllegalArgumentException("Seçilen Tedarikçi Grubu bulunamadı"));
         return group.getId();
     }
 

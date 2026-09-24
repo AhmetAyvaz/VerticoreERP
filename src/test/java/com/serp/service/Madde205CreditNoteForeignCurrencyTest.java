@@ -154,7 +154,7 @@ class Madde205CreditNoteForeignCurrencyTest {
         Customer c = new Customer();
         c.setCompanyId(COMPANY);
         c.setCustomerCode("M205-CUS-" + (seq++));
-        c.setCompanyName("M205 FX Test Musteri");
+        c.setCompanyName("M205 FX Test Müşteri");
         c.setBalance(new BigDecimal("500.00"));
         return customerRepository.save(c);
     }
@@ -163,7 +163,7 @@ class Madde205CreditNoteForeignCurrencyTest {
         Product p = new Product();
         p.setCompanyId(COMPANY);
         p.setStockCode("M205-" + (seq++));
-        p.setProductName("M205 FX Test Urun");
+        p.setProductName("M205 FX Test Ürün");
         p.setUnit("ADET");
         p.setCurrentStock(new BigDecimal("50"));
         return productRepository.save(p);

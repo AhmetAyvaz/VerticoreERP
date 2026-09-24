@@ -186,9 +186,9 @@ public class PayrollService {
     @Transactional
     public PayrollLine recalculateLine(Long companyId, PayrollLine line) {
         Employee employee = employeeRepository.findById(line.getEmployeeId())
-                .orElseThrow(() -> new IllegalArgumentException("Personel bulunamadi: id=" + line.getEmployeeId()));
+                .orElseThrow(() -> new IllegalArgumentException("Personel bulunamadı: id=" + line.getEmployeeId()));
         PayrollPeriod period = payrollPeriodRepository.findById(line.getPayrollPeriodId())
-                .orElseThrow(() -> new IllegalArgumentException("Bordro donemi bulunamadi: id=" + line.getPayrollPeriodId()));
+                .orElseThrow(() -> new IllegalArgumentException("Bordro dönemi bulunamadı: id=" + line.getPayrollPeriodId()));
         return recalculateLine(companyId, line, employee, period);
     }
 
@@ -404,7 +404,7 @@ public class PayrollService {
 
     @Transactional
     public PayrollLine updateLine(Long companyId, Long lineId, java.util.Map<String, BigDecimal> fields, String missingDayReasonCode) {
-        PayrollLine line = payrollLineRepository.findById(lineId).orElseThrow(() -> new IllegalArgumentException("Bordro satiri bulunamadi: id=" + lineId));
+        PayrollLine line = payrollLineRepository.findById(lineId).orElseThrow(() -> new IllegalArgumentException("Bordro satiri bulunamadı: id=" + lineId));
         applyIfPresent(fields, "overtimeBonus", line::setOvertimeBonus);
         applyIfPresent(fields, "bonus", line::setBonus);
         applyIfPresent(fields, "advanceDeduction", line::setAdvanceDeduction);
@@ -541,6 +541,11 @@ public class PayrollService {
     public record SgkRates(BigDecimal ceiling, BigDecimal employee, BigDecimal unemploymentEmployee, BigDecimal employer,
             BigDecimal unemploymentEmployer) {}
 
+    /** Bordroyla aynı tarihli kaynaktan brüt asgari ücret. */
+    public BigDecimal minWageGross(Long companyId, LocalDate at) {
+        return param(companyId, at, "HR_MIN_WAGE_GROSS", "0");
+    }
+
     public SgkRates sgkRates(Long companyId, LocalDate at) {
         return new SgkRates(param(companyId, at, "HR_SGK_CEILING", "0"),
                 param(companyId, at, "HR_SGK_EMPLOYEE_RATE", "14"),
@@ -652,9 +657,9 @@ public class PayrollService {
 
     @Transactional
     public PayrollPeriod postToFinance(Long companyId, Long periodId, Long actingUserId) {
-        PayrollPeriod period = payrollPeriodRepository.findById(periodId).orElseThrow(() -> new IllegalArgumentException("Bordro donemi bulunamadi: id=" + periodId));
+        PayrollPeriod period = payrollPeriodRepository.findById(periodId).orElseThrow(() -> new IllegalArgumentException("Bordro dönemi bulunamadı: id=" + periodId));
         if (!companyId.equals(period.getCompanyId())) {
-            throw new IllegalArgumentException("Bordro donemi bulunamadi: id=" + periodId);
+            throw new IllegalArgumentException("Bordro dönemi bulunamadı: id=" + periodId);
         }
         if (period.getStatus() == PayrollPeriodStatus.POSTED_TO_FINANCE) {
             throw new BusinessRuleViolationException("Bu dönem zaten Finansa tahakkuk ettirilmiş (mükerrer kayıt engellendi)");

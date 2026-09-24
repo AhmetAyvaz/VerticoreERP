@@ -187,7 +187,7 @@ class Madde194PurchaseConsignmentSettlementTest {
         Product product = new Product();
         product.setCompanyId(COMPANY);
         product.setStockCode("M194-" + (seq++));
-        product.setProductName("M194 Test Urun");
+        product.setProductName("M194 Test Ürün");
         product.setUnit("ADET");
         product.setCurrentStock(BigDecimal.ZERO);
         return productRepository.save(product);
@@ -205,7 +205,7 @@ class Madde194PurchaseConsignmentSettlementTest {
         Supplier supplier = new Supplier();
         supplier.setCompanyId(COMPANY);
         supplier.setSupplierCode("M194-SUP-" + (seq++));
-        supplier.setCompanyName("M194 Test Tedarikci");
+        supplier.setCompanyName("M194 Test Tedarikçi");
         return supplierRepository.save(supplier);
     }
 }

@@ -202,7 +202,7 @@ public class PurchaseInvoiceController {
         var idemHit = idempotencyService.lookup(companyId, "PURCHASE_INVOICE_CREATE", idempotencyKey);
         if (idemHit.isPresent()) {
             return enrich(purchaseInvoiceMapper.toDto(purchaseInvoiceRepository.findById(idemHit.get())
-                    .orElseThrow(() -> new IllegalStateException("Idempotent fatura bulunamadi: id=" + idemHit.get()))));
+                    .orElseThrow(() -> new IllegalStateException("Idempotent fatura bulunamadı: id=" + idemHit.get()))));
         }
         PurchaseInvoice invoice = new PurchaseInvoice();
         invoice.setCompanyId(companyId);
@@ -236,7 +236,7 @@ public class PurchaseInvoiceController {
         PurchaseInvoice invoice = purchaseInvoiceRepository
                 .findById(id)
                 .filter(i -> companyId.equals(i.getCompanyId()))
-                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadi: id=" + id));
+                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadı: id=" + id));
         if (invoice.getStatus() != com.serp.domain.common.DocumentStatus.DRAFT) {
             throw new IllegalStateException("Sadece DRAFT durumundaki fatura duzenlenebilir: id=" + id);
         }
@@ -535,7 +535,7 @@ public class PurchaseInvoiceController {
         PurchaseInvoice invoice = purchaseInvoiceRepository
                 .findById(id)
                 .filter(i -> companyId.equals(i.getCompanyId()))
-                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadi: id=" + id));
+                .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadı: id=" + id));
         if (invoice.getStatus() != com.serp.domain.common.DocumentStatus.DRAFT) {
             throw new IllegalStateException("Sadece DRAFT durumundaki fatura silinebilir: id=" + id);
         }

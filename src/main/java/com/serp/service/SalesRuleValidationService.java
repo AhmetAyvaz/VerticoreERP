@@ -55,11 +55,11 @@ public class SalesRuleValidationService {
         }
         Customer customer = customerRepository
                 .findById(customerId)
-                .orElseThrow(() -> new IllegalArgumentException("Musteri bulunamadi: id=" + customerId));
+                .orElseThrow(() -> new IllegalArgumentException("Müşteri bulunamadı: id=" + customerId));
         if (customer.getRiskLimit() == null || customer.getRiskLimit().signum() <= 0) {
             return;
         }
-        // bkz. test.md SIS-06 - "acik faturalar" (onayli-ama-GIB-onayi-beklenen) terimi
+        // bkz. test.md SIS-06 - "açık faturalar" (onayli-ama-GIB-onayi-beklenen) terimi
         // ONCEDEN burada AYRICA ekleniyordu, ama customer.balance zaten fatura ONAY aninda
         // (GIB onayindan BAGIMSIZ - bkz. SalesInvoiceService#approve) guncelleniyor; yani bu
         // faturalar customer.getBalance()'in ICINDE zaten sayiliyordu - cift sayim. Kaldirildi.
@@ -73,11 +73,11 @@ public class SalesRuleValidationService {
                 .add(nz(newInvoiceGrandTotal))
                 .add(openOrders);
         if (projectedBalance.compareTo(customer.getRiskLimit()) > 0) {
-            String detail = "Musteri risk limiti asiliyor: limit=" + customer.getRiskLimit()
+            String detail = "Müşteri risk limiti asiliyor: limit=" + customer.getRiskLimit()
                     + ", tahmini bakiye=" + projectedBalance
                     + " (cari bakiye " + customer.getBalance()
                     + " + yeni belge " + nz(newInvoiceGrandTotal)
-                    + (openOrders.signum() > 0 ? " + acik siparisler " + openOrders : "") + ")";
+                    + (openOrders.signum() > 0 ? " + açık siparisler " + openOrders : "") + ")";
             if ("BLOCK".equals(action)) {
                 throw new BusinessRuleViolationException(detail);
             }
@@ -154,12 +154,12 @@ public class SalesRuleValidationService {
             // bkz. PROGRESS madde 131 (test.md GAP-06) - WARN_AND_ALLOW: engelleme yerine iz bırak.
             if ("WARN_AND_ALLOW".equals(policy)) {
                 warnAndAllowChannelService.warn(companyId, "OVERDUE_INVOICE_WARN",
-                        "Musterinin vadesi gecmis odenmemis faturasi var (policy=WARN_AND_ALLOW)",
+                        "Müşterinin vadesi gecmis odenmemis faturasi var (policy=WARN_AND_ALLOW)",
                         "Customer", customerId, null);
                 return;
             }
             throw new BusinessRuleViolationException(
-                    "Musterinin vadesi gecmis odenmemis faturasi var (policy=" + policy + ")");
+                    "Müşterinin vadesi gecmis odenmemis faturasi var (policy=" + policy + ")");
         }
     }
 
@@ -177,7 +177,7 @@ public class SalesRuleValidationService {
         if (!hasOverdueOpenNote) {
             return;
         }
-        String detail = "Taraf icin faturalandirma suresi (" + deadlineDays + " gun) gecmis acik irsaliye var";
+        String detail = "Taraf için faturalandirma suresi (" + deadlineDays + " gun) gecmis açık irsaliye var";
         if ("BLOCK_NEW_DN".equals(action)) {
             throw new BusinessRuleViolationException(detail + "; yeni irsaliye engellendi");
         }

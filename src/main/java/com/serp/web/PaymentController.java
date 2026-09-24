@@ -173,7 +173,7 @@ public class PaymentController {
                 ? null
                 : cashBankAccountRepository
                         .findById(request.getCashBankAccountId())
-                        .orElseThrow(() -> new BusinessRuleViolationException("Kasa/Banka/POS hesabi bulunamadi"));
+                        .orElseThrow(() -> new BusinessRuleViolationException("Kasa/Banka/POS hesabı bulunamadı"));
 
         ComputedAmounts computed = computeAmounts(companyId, request, paymentType, account);
 
@@ -309,9 +309,9 @@ public class PaymentController {
         Payment original = paymentRepository
                 .findById(id)
                 .filter(p -> companyId.equals(p.getCompanyId()))
-                .orElseThrow(() -> new BusinessRuleViolationException("Odeme bulunamadi: id=" + id));
+                .orElseThrow(() -> new BusinessRuleViolationException("Odeme bulunamadı: id=" + id));
         if (!"ACTIVE".equals(original.getStatus())) {
-            throw new BusinessRuleViolationException("Bu odeme zaten iptal edilmis: id=" + id);
+            throw new BusinessRuleViolationException("Bu odeme zaten iptal edilmiş: id=" + id);
         }
 
         original.setStatus("CANCELLED");
@@ -357,7 +357,7 @@ public class PaymentController {
                         companyId,
                         "NEGATIVE_CASH_BALANCE",
                         "Negatif Kasa Bakiyesi Mutabakat Ihtiyaci: hesap '" + account.getAccountName() + "' (id=" + account.getId()
-                                + ") iptal/ters kayit sonrasi bakiyesi " + newBalance + " oldu (odeme id=" + original.getId() + ").",
+                                + ") iptal/ters kayıt sonrasi bakiyesi " + newBalance + " oldu (odeme id=" + original.getId() + ").",
                         "CashBankAccount",
                         account.getId(),
                         CurrentUser.get().userId());
@@ -456,7 +456,7 @@ public class PaymentController {
 
         if ("KREDI_KARTI".equals(method) || "SANAL_POS".equals(method)) {
             if (account == null || account.getAccountType() != AccountType.POS) {
-                throw new BusinessRuleViolationException("Kredi Karti/Sanal POS icin bir POS karti secilmelidir");
+                throw new BusinessRuleViolationException("Kredi Karti/Sanal POS için bir POS karti seçilmelidir");
             }
             if (rate != null) {
                 throw new BusinessRuleViolationException(
@@ -464,7 +464,7 @@ public class PaymentController {
             }
             BigDecimal gross = nz(request.getGrossAmount());
             if (gross.compareTo(BigDecimal.ZERO) <= 0) {
-                throw new BusinessRuleViolationException("Brut Tutar sifirdan buyuk olmalidir");
+                throw new BusinessRuleViolationException("Brut Tutar sifirdan buyuk olmalıdır");
             }
             BigDecimal commissionRate = nz(account.getCommissionRate());
             BigDecimal commissionVatRate = nz(account.getCommissionVatRate());
@@ -486,7 +486,7 @@ public class PaymentController {
         if ("HAVALE_EFT".equals(method)) {
             BigDecimal amount = nz(request.getAmount());
             if (amount.compareTo(BigDecimal.ZERO) <= 0) {
-                throw new BusinessRuleViolationException("Tutar sifirdan buyuk olmalidir");
+                throw new BusinessRuleViolationException("Tutar sifirdan buyuk olmalıdır");
             }
             BigDecimal fee = nz(request.getBankFeeAmount());
             if (fee.compareTo(BigDecimal.ZERO) > 0) {
@@ -505,7 +505,7 @@ public class PaymentController {
         // NAKIT (veya tanimsiz/varsayilan) - dogrudan tutar kadar hareket.
         BigDecimal amount = nz(request.getAmount());
         if (amount.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new BusinessRuleViolationException("Tutar sifirdan buyuk olmalidir");
+            throw new BusinessRuleViolationException("Tutar sifirdan buyuk olmalıdır");
         }
         return new ComputedAmounts(amount, amount.multiply(sign), null, null, null, null, null, null, currency, rate);
     }

@@ -35,7 +35,7 @@ public class ConditionEvaluator {
         try {
             root = objectMapper.readTree(conditionJson);
         } catch (Exception e) {
-            throw new IllegalArgumentException("Gecersiz condition_json: " + conditionJson, e);
+            throw new IllegalArgumentException("Geçersiz condition_json: " + conditionJson, e);
         }
         return evaluateNode(root, context);
     }

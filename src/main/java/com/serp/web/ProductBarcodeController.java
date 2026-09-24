@@ -55,7 +55,7 @@ public class ProductBarcodeController {
             return Map.of("conflict", false);
         }
         ProductBarcode conflict = match.get();
-        String productName = productRepository.findById(conflict.getProductId()).map(Product::getProductName).orElse("bilinmeyen urun");
+        String productName = productRepository.findById(conflict.getProductId()).map(Product::getProductName).orElse("bilinmeyen ürün");
         return Map.of("conflict", true, "conflictingProductName", productName);
     }
 }

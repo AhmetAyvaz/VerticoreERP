@@ -128,7 +128,7 @@ class Madde186KitInvoiceCancelTest {
         Product product = new Product();
         product.setCompanyId(COMPANY);
         product.setStockCode("M186-" + (seq++));
-        product.setProductName(isKit ? "M186 Kit Urun" : "M186 Bilesen Urun");
+        product.setProductName(isKit ? "M186 Kit Ürün" : "M186 Bilesen Ürün");
         product.setUnit("ADET");
         product.setCurrentStock(BigDecimal.ZERO);
         product.setTrackingType(trackingType);
@@ -148,7 +148,7 @@ class Madde186KitInvoiceCancelTest {
         Customer customer = new Customer();
         customer.setCompanyId(COMPANY);
         customer.setCustomerCode("M186-CUS-" + (seq++));
-        customer.setCompanyName("Test Musteri M186");
+        customer.setCompanyName("Test Müşteri M186");
         return customerRepository.save(customer);
     }
 }

@@ -93,7 +93,7 @@ class ProductAccountStrictnessIntegrationTest {
 
     @Test
     void productForm_accountFields_createMappingRows_andReadBack() {
-        ProductDto request = productRequest("Hesapli Urun");
+        ProductDto request = productRequest("Hesapli Ürün");
         request.setStockAccountCode("153.90");
         request.setSalesAccountCode("600.01");
 
@@ -111,7 +111,7 @@ class ProductAccountStrictnessIntegrationTest {
 
     @Test
     void productForm_blankField_removesMapping_nullKeepsIt() {
-        ProductDto request = productRequest("Kaldirilan Urun");
+        ProductDto request = productRequest("Kaldirilan Ürün");
         request.setStockAccountCode("153.90");
         ProductDto saved = productController.create(request);
 
@@ -141,7 +141,7 @@ class ProductAccountStrictnessIntegrationTest {
 
     @Test
     void openingVoucher_withoutAccountMapping_isBlocked() {
-        ProductDto saved = productController.create(productRequest("Baglantisiz Urun"));
+        ProductDto saved = productController.create(productRequest("Baglantisiz Ürün"));
         Warehouse w = warehouse();
 
         assertThatThrownBy(() -> approveOpening(saved.getId(), w))
@@ -152,7 +152,7 @@ class ProductAccountStrictnessIntegrationTest {
 
     @Test
     void openingVoucher_usesTheProductsOwnStockAccount() {
-        ProductDto request = productRequest("Baglantili Urun");
+        ProductDto request = productRequest("Baglantili Ürün");
         request.setStockAccountCode("153.90");
         ProductDto saved = productController.create(request);
         Warehouse w = warehouse();
@@ -178,7 +178,7 @@ class ProductAccountStrictnessIntegrationTest {
         map.setTargetAccountCode("153.90");
         mappingService.create(COMPANY, map);
 
-        ProductDto request = productRequest("Kategorili Urun");
+        ProductDto request = productRequest("Kategorili Ürün");
         request.setCategoryId(category.getId());
         ProductDto saved = productController.create(request);
 
@@ -190,7 +190,7 @@ class ProductAccountStrictnessIntegrationTest {
 
     @Test
     void unusedProductRow_isNotCreatedForProductsWithoutFields() {
-        ProductDto saved = productController.create(productRequest("Alansiz Urun"));
+        ProductDto saved = productController.create(productRequest("Alansiz Ürün"));
 
         assertThat(mappingService.accountCodesForProduct(COMPANY, saved.getId())).isEmpty();
     }

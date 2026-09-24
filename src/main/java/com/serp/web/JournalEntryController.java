@@ -110,7 +110,7 @@ public class JournalEntryController {
         JournalEntry entry = journalEntryRepository
                 .findById(id)
                 .filter(e -> companyId.equals(e.getCompanyId()))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Yevmiye fisi bulunamadi: id=" + id));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Yevmiye fisi bulunamadı: id=" + id));
         return toDto(entry, companyId);
     }
 
@@ -175,7 +175,7 @@ public class JournalEntryController {
         JournalEntry entry = journalEntryRepository
                 .findById(id)
                 .filter(e -> companyId.equals(e.getCompanyId()))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Yevmiye fisi bulunamadi: id=" + id));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Yevmiye fisi bulunamadı: id=" + id));
         if (entry.getStatus() != JournalStatus.DRAFT) {
             throw new BusinessRuleViolationException("Yalnızca Taslak (DRAFT) durumundaki bir fiş postalanabilir: id=" + id);
         }
@@ -226,7 +226,7 @@ public class JournalEntryController {
         JournalEntry entry = journalEntryRepository
                 .findById(id)
                 .filter(e -> companyId.equals(e.getCompanyId()))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Yevmiye fisi bulunamadi: id=" + id));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Yevmiye fisi bulunamadı: id=" + id));
         assertEditableOrDeletable(entry);
         List<JournalEntryLineDto> validLines = validateLines(request, companyId);
         entry.setEntryDate(request.getEntryDate() == null ? entry.getEntryDate() : request.getEntryDate());
@@ -266,7 +266,7 @@ public class JournalEntryController {
         JournalEntry entry = journalEntryRepository
                 .findById(id)
                 .filter(e -> companyId.equals(e.getCompanyId()))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Yevmiye fisi bulunamadi: id=" + id));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Yevmiye fisi bulunamadı: id=" + id));
         assertEditableOrDeletable(entry);
         entry.setIsDeleted(true);
         journalEntryRepository.save(entry);
@@ -344,10 +344,10 @@ public class JournalEntryController {
         // ZORUNLU); yalnızca ACCT_ALLOW_UNBALANCED_JOURNAL AÇIKÇA true ise gevşetilir.
         boolean allowUnbalanced = systemParameterService.getBoolean(companyId, "ACCT_ALLOW_UNBALANCED_JOURNAL", false);
         if (!allowUnbalanced && totalDebit.compareTo(totalCredit) != 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Borc ve alacak toplamlari esit degil");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Borc ve alacak toplamlari esit değil");
         }
         if (totalDebit.signum() <= 0 && totalCredit.signum() <= 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Toplam tutar sifirdan buyuk olmalidir");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Toplam tutar sifirdan buyuk olmalıdır");
         }
         return validLines;
     }
@@ -407,7 +407,7 @@ public class JournalEntryController {
         JournalEntry original = journalEntryRepository
                 .findById(id)
                 .filter(e -> companyId.equals(e.getCompanyId()))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Yevmiye fisi bulunamadi: id=" + id));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Yevmiye fisi bulunamadı: id=" + id));
         if (original.getEntryType() == JournalEntryType.OTOMATIK) {
             throw new BusinessRuleViolationException(
                     "Bu yevmiye fişi resmi bir faturadan otomatik üretilmiştir; üzerinde manuel değişiklik yapılamaz. "

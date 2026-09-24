@@ -194,7 +194,7 @@ class WmsLotTrackingStagingTest {
         Product product = new Product();
         product.setCompanyId(COMPANY);
         product.setStockCode("LOTWMS-" + (seq++));
-        product.setProductName("Test Urun LOTWMS");
+        product.setProductName("Test Ürün LOTWMS");
         product.setUnit("ADET");
         product.setCurrentStock(BigDecimal.ZERO);
         product.setTrackingType(trackingType);

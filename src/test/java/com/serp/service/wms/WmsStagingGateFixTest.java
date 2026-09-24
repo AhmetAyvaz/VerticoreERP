@@ -428,7 +428,7 @@ class WmsStagingGateFixTest {
         Supplier supplier = new Supplier();
         supplier.setCompanyId(COMPANY);
         supplier.setSupplierCode(code + "-" + (seq++));
-        supplier.setCompanyName("Test Tedarikci " + code);
+        supplier.setCompanyName("Test Tedarikçi " + code);
         return supplierRepository.save(supplier);
     }
 
@@ -436,7 +436,7 @@ class WmsStagingGateFixTest {
         Customer customer = new Customer();
         customer.setCompanyId(COMPANY);
         customer.setCustomerCode(code + "-" + (seq++));
-        customer.setCompanyName("Test Musteri " + code);
+        customer.setCompanyName("Test Müşteri " + code);
         return customerRepository.save(customer);
     }
 }

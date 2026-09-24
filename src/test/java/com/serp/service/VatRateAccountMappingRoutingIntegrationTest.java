@@ -176,7 +176,7 @@ class VatRateAccountMappingRoutingIntegrationTest {
                 .filter(e -> invoiceId.equals(e.getSourceDocumentId())
                         && e.getSourceEvent() == PostingEventType.SALES_INVOICE_APPROVED)
                 .findFirst()
-                .orElseThrow(() -> new AssertionError("Yevmiye kaydi bulunamadi (source=" + invoiceId + ")"));
+                .orElseThrow(() -> new AssertionError("Yevmiye kaydi bulunamadı (source=" + invoiceId + ")"));
     }
 
     private void mockIntegratorSuccess() {
@@ -240,7 +240,7 @@ class VatRateAccountMappingRoutingIntegrationTest {
         Customer customer = new Customer();
         customer.setCompanyId(COMPANY_ID);
         customer.setCustomerCode(code);
-        customer.setCompanyName("Test Musteri " + code);
+        customer.setCompanyName("Test Müşteri " + code);
         return customerRepository.save(customer);
     }
 

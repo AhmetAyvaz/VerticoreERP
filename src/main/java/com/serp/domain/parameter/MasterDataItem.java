@@ -12,7 +12,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 /**
- * bkz. serp-spec.md ve PROGRESS.md madde 38 - "Sistem Tanimlamalari" (Master
+ * bkz. serp-spec.md ve PROGRESS.md madde 38 - "Sistem Tanımlamaları" (Master
  * Data) modulu. Musteri/Tedarikci Grubu, Vergi Dairesi, Para Birimi, KDV
  * Orani, Fatura Senaryosu, Fatura Tipi, Odeme Tipi gibi dropdown kaynaklarini
  * tek, jenerik bir tabloda tutar (category ile ayirt edilir) - field_definitions/

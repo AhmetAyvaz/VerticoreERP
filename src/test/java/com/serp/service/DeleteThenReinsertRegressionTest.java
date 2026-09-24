@@ -92,7 +92,7 @@ class DeleteThenReinsertRegressionTest {
     @Test
     void productUnits_canBeResavedUnchanged() {
         ProductDto request = new ProductDto();
-        request.setProductName("Reinsert Birim Urun " + (seq++));
+        request.setProductName("Reinsert Birim Ürün " + (seq++));
         request.setUnit("BR-0001");
         request.setSalesPrice(new BigDecimal("10"));
         request.setPurchasePrice(new BigDecimal("5"));
@@ -147,7 +147,7 @@ class DeleteThenReinsertRegressionTest {
         Product p = new Product();
         p.setCompanyId(COMPANY);
         p.setStockCode("RI-" + (seq++));
-        p.setProductName("Reinsert Urun " + seq);
+        p.setProductName("Reinsert Ürün " + seq);
         p.setUnit("ADET");
         p.setCurrentStock(BigDecimal.ZERO);
         return productRepository.save(p);

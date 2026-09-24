@@ -76,7 +76,7 @@ class ConsignmentInboundCostTest {
         supplier = new Supplier();
         supplier.setCompanyId(COMPANY);
         supplier.setSupplierCode("STK08-SUP-" + (seq++));
-        supplier.setCompanyName("STK08 Tedarikci");
+        supplier.setCompanyName("STK08 Tedarikçi");
         supplier = supplierRepository.save(supplier);
         // kendi malımız: 10 adet × 100
         voucher(StockVoucherType.OPENING, "IN", null, null, "10", "100");

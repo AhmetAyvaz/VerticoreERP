@@ -211,7 +211,7 @@ class Madde131PricingIntegrationTest {
         Customer c = new Customer();
         c.setCompanyId(COMPANY);
         c.setCustomerCode("M131-C-" + (seq++));
-        c.setCompanyName("Madde131 Musteri");
+        c.setCompanyName("Madde131 Müşteri");
         return customerRepository.saveAndFlush(c);
     }
 
@@ -219,7 +219,7 @@ class Madde131PricingIntegrationTest {
         Product p = new Product();
         p.setCompanyId(COMPANY);
         p.setStockCode("M131-P-" + (seq++));
-        p.setProductName("Madde131 Urun");
+        p.setProductName("Madde131 Ürün");
         p.setUnit("ADET");
         p.setSalesPrice(new BigDecimal(salesPrice));
         p.setPurchasePrice(new BigDecimal(salesPrice));

@@ -254,7 +254,7 @@ class ConsignmentMemoAccountTest {
         Product product = new Product();
         product.setCompanyId(COMPANY);
         product.setStockCode("STK05-" + (seq++));
-        product.setProductName("STK05 Konsinye Urun");
+        product.setProductName("STK05 Konsinye Ürün");
         product.setUnit("ADET");
         product.setCurrentStock(stock);
         product.setPurchasePrice(cost);
@@ -274,7 +274,7 @@ class ConsignmentMemoAccountTest {
         Customer customer = new Customer();
         customer.setCompanyId(COMPANY);
         customer.setCustomerCode("STK05-CUS-" + (seq++));
-        customer.setCompanyName("STK05 Musteri");
+        customer.setCompanyName("STK05 Müşteri");
         return customerRepository.save(customer);
     }
 
@@ -282,7 +282,7 @@ class ConsignmentMemoAccountTest {
         Supplier supplier = new Supplier();
         supplier.setCompanyId(COMPANY);
         supplier.setSupplierCode("STK05-SUP-" + (seq++));
-        supplier.setCompanyName("STK05 Tedarikci");
+        supplier.setCompanyName("STK05 Tedarikçi");
         return supplierRepository.save(supplier);
     }
 }

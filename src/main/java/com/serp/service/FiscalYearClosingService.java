@@ -162,11 +162,11 @@ public class FiscalYearClosingService {
      * package-private yapıldı. */
     void ensureProfitLossEquityAccounts(Long companyId) {
         ensureAccount(companyId, "5", "OZKAYNAKLAR", null, AccountLevel.GRUP);
-        ensureAccount(companyId, "59", "Donem Net Kari (Zarari)", "5", AccountLevel.SINIF);
-        ensureAccount(companyId, "590", "Donem Net Kari", "59", AccountLevel.ANA_HESAP);
-        ensureAccount(companyId, "590.01", "Donem Net Kari", "590", AccountLevel.ALT_HESAP);
-        ensureAccount(companyId, "591", "Donem Net Zarari (-)", "59", AccountLevel.ANA_HESAP);
-        ensureAccount(companyId, "591.01", "Donem Net Zarari", "591", AccountLevel.ALT_HESAP);
+        ensureAccount(companyId, "59", "Dönem Net Kari (Zarari)", "5", AccountLevel.SINIF);
+        ensureAccount(companyId, "590", "Dönem Net Kari", "59", AccountLevel.ANA_HESAP);
+        ensureAccount(companyId, "590.01", "Dönem Net Kari", "590", AccountLevel.ALT_HESAP);
+        ensureAccount(companyId, "591", "Dönem Net Zarari (-)", "59", AccountLevel.ANA_HESAP);
+        ensureAccount(companyId, "591.01", "Dönem Net Zarari", "591", AccountLevel.ALT_HESAP);
     }
 
     private void ensureAccount(Long companyId, String code, String name, String parentCode, AccountLevel level) {

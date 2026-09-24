@@ -9,7 +9,7 @@ import lombok.Setter;
  * bkz. docs/ui-patterns.md SS1 (Tek Form Kaynagi). Duzenleme yalnizca
  * "kurallari" degistirir - Ekran/Alan Adi/Kapsam/Tip (kimlik alanlari)
  * olusturma aninda sabitlenir, CustomerForm/SettingsParameterForm'daki
- * "en azindan Deger" oncekiyle ayni desen.
+ * "en azindan Değer" oncekiyle ayni desen.
  */
 @Getter
 @Setter

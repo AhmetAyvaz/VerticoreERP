@@ -146,7 +146,7 @@ class ProductAccountMappingPostingIntegrationTest {
         Product product = new Product();
         product.setCompanyId(COMPANY);
         product.setStockCode("PAM-COGS-" + (seq++));
-        product.setProductName("PAM COGS Test Urun");
+        product.setProductName("PAM COGS Test Ürün");
         product.setUnit("ADET");
         product.setCurrentStock(BigDecimal.ZERO);
         product = productRepository.save(product);
@@ -246,7 +246,7 @@ class ProductAccountMappingPostingIntegrationTest {
         return journalEntryRepository.findAll().stream()
                 .filter(e -> sourceDocumentId.equals(e.getSourceDocumentId()) && e.getSourceEvent() == eventType)
                 .findFirst()
-                .orElseThrow(() -> new AssertionError("Yevmiye kaydi bulunamadi: source=" + sourceDocumentId + " event=" + eventType));
+                .orElseThrow(() -> new AssertionError("Yevmiye kaydi bulunamadı: source=" + sourceDocumentId + " event=" + eventType));
     }
 
     private void mockGibSuccess() {
@@ -333,7 +333,7 @@ class ProductAccountMappingPostingIntegrationTest {
         Product p = new Product();
         p.setCompanyId(COMPANY);
         p.setStockCode("PAM-" + (seq++));
-        p.setProductName("PAM Test Urun " + seq);
+        p.setProductName("PAM Test Ürün " + seq);
         p.setUnit("ADET");
         p.setCurrentStock(new BigDecimal("50"));
         p.setCategoryId(categoryId);
@@ -351,7 +351,7 @@ class ProductAccountMappingPostingIntegrationTest {
         Customer c = new Customer();
         c.setCompanyId(COMPANY);
         c.setCustomerCode("PAM-" + (seq++));
-        c.setCompanyName("PAM Test Musteri " + seq);
+        c.setCompanyName("PAM Test Müşteri " + seq);
         return customerRepository.save(c);
     }
 
@@ -359,7 +359,7 @@ class ProductAccountMappingPostingIntegrationTest {
         Supplier s = new Supplier();
         s.setCompanyId(COMPANY);
         s.setSupplierCode("PAM-SUP-" + (seq++));
-        s.setCompanyName("PAM Test Tedarikci");
+        s.setCompanyName("PAM Test Tedarikçi");
         return supplierRepository.save(s);
     }
 

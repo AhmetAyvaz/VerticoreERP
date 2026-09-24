@@ -92,7 +92,7 @@ class Madde190StockTransferLotTest {
         Product product = new Product();
         product.setCompanyId(COMPANY);
         product.setStockCode("M190-" + (seq++));
-        product.setProductName("M190 Lot Urun");
+        product.setProductName("M190 Lot Ürün");
         product.setUnit("ADET");
         product.setCurrentStock(BigDecimal.ZERO);
         product.setTrackingType("LOT");

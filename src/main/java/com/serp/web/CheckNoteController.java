@@ -304,11 +304,11 @@ public class CheckNoteController {
      * yapılmıyordu). */
     private void postCollection(CheckNote checkNote, Long collectionCashBankAccountId) {
         if (collectionCashBankAccountId == null) {
-            throw new BusinessRuleViolationException("Tahsil Edildi icin 'Tahsilat/Odeme Bankasi' secilmelidir");
+            throw new BusinessRuleViolationException("Tahsil Edildi için 'Tahsilat/Odeme Bankasi' seçilmelidir");
         }
         CashBankAccount account = cashBankAccountRepository
                 .findById(collectionCashBankAccountId)
-                .orElseThrow(() -> new BusinessRuleViolationException("Tahsilat/Odeme Bankasi bulunamadi: id=" + collectionCashBankAccountId));
+                .orElseThrow(() -> new BusinessRuleViolationException("Tahsilat/Odeme Bankasi bulunamadı: id=" + collectionCashBankAccountId));
 
         Long companyId = checkNote.getCompanyId();
         String instrumentAccount = resolveInstrumentAccountCode(companyId, checkNote.getInstrumentType(), checkNote.getDirection());

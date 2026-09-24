@@ -50,7 +50,7 @@ public class FxDifferenceInvoiceService {
     public Result createSalesFxDifference(Long companyId, Long sourceInvoiceId, BigDecimal differenceTl, Long userId) {
         Invoice src = invoiceRepository.findById(sourceInvoiceId)
                 .filter(i -> companyId.equals(i.getCompanyId()))
-                .orElseThrow(() -> new IllegalArgumentException("Kaynak fatura bulunamadi: id=" + sourceInvoiceId));
+                .orElseThrow(() -> new IllegalArgumentException("Kaynak fatura bulunamadı: id=" + sourceInvoiceId));
         assertEnabled(companyId);
         BigDecimal net = differenceTl.abs().setScale(2, RoundingMode.HALF_UP);
         BigDecimal vatRate = dominantVatRate(src.getItems().stream().map(InvoiceItem::getVatRate).toList());
@@ -90,7 +90,7 @@ public class FxDifferenceInvoiceService {
     public Result createPurchaseFxDifference(Long companyId, Long sourceInvoiceId, BigDecimal differenceTl, Long userId) {
         PurchaseInvoice src = purchaseInvoiceRepository.findById(sourceInvoiceId)
                 .filter(i -> companyId.equals(i.getCompanyId()))
-                .orElseThrow(() -> new IllegalArgumentException("Kaynak fatura bulunamadi: id=" + sourceInvoiceId));
+                .orElseThrow(() -> new IllegalArgumentException("Kaynak fatura bulunamadı: id=" + sourceInvoiceId));
         assertEnabled(companyId);
         BigDecimal net = differenceTl.abs().setScale(2, RoundingMode.HALF_UP);
         BigDecimal vatRate = dominantVatRate(src.getItems().stream().map(PurchaseInvoiceItem::getVatRate).toList());

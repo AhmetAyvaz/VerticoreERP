@@ -118,7 +118,7 @@ class SystemParameterControllerValidationTest {
     @Test
     void deadParameters_areMarkedInactive_byV136() {
         authenticate();
-        // bkz. test.md FP-04 + V136 - kod akisinda okunmayan parametreler "Henuz Aktif Degil".
+        // bkz. test.md FP-04 + V136 - kod akisinda okunmayan parametreler "Henuz Aktif Değil".
         var byKey = controller.listAll().stream()
                 .collect(java.util.stream.Collectors.toMap(d -> d.getParamKey(), d -> d, (a, b) -> a));
 
@@ -126,7 +126,7 @@ class SystemParameterControllerValidationTest {
                 "ACCT_CORPORATE_TAX_RATE", "SALES_RETURN_DOCUMENT_MODE", "EFATURA_PROVIDER")) {
             if (byKey.containsKey(dead)) {
                 assertThat(byKey.get(dead).getIsActiveLogic())
-                        .as("%s olu parametre pasif olmali", dead)
+                        .as("%s olu parametre pasif olmalı", dead)
                         .isFalse();
             }
         }

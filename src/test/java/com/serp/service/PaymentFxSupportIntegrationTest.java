@@ -179,7 +179,7 @@ class PaymentFxSupportIntegrationTest {
         Customer c = new Customer();
         c.setCompanyId(COMPANY_ID);
         c.setCustomerCode("PFX-" + (seq++));
-        c.setCompanyName("PFX Test Musteri " + seq);
+        c.setCompanyName("PFX Test Müşteri " + seq);
         return customerRepository.save(c);
     }
 

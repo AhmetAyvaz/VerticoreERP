@@ -77,7 +77,7 @@ public class AuthController {
         User user = userRepository
                 .findByUsername(request.getUsername())
                 .filter(u -> Boolean.TRUE.equals(u.getIsActive()))
-                .orElseThrow(() -> new InvalidCredentialsException("Kullanici adi veya parola hatali"));
+                .orElseThrow(() -> new InvalidCredentialsException("Kullanıcı adi veya parola hatali"));
 
         String ip = clientIp(httpRequest);
 
@@ -88,7 +88,7 @@ public class AuthController {
 
         if (user.getPasswordHash() == null || !passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
             registerFailedAttempt(user, ip);
-            throw new InvalidCredentialsException("Kullanici adi veya parola hatali");
+            throw new InvalidCredentialsException("Kullanıcı adi veya parola hatali");
         }
 
         if (Boolean.TRUE.equals(user.getTotpEnabled())) {
@@ -244,7 +244,7 @@ public class AuthController {
         userRepository.save(user);
     }
 
-    /** bkz. "PARAMETRİK SMTP E-MAİL VE SMS AYARLARI MODÜLÜ" talimatı bölüm 3 - şifre sıfırlama
+    /** bkz. "PARAMETRİK SMTP E-MAİL VE SMS Ayarları MODÜLÜ" talimatı bölüm 3 - şifre sıfırlama
      * bağlantısı GERÇEKTEN e-postayla gönderilir (SMTP yapılandırılmamışsa sessizce yutulur -
      * admin yine de UserController#generateResetLink ile aynı bağlantıyı panelden üretebilir). */
     private void sendResetEmail(User user) {

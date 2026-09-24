@@ -134,7 +134,7 @@ class InactiveProductStockDocumentGuardTest {
         Product product = new Product();
         product.setCompanyId(COMPANY);
         product.setStockCode("M181-" + (seq++));
-        product.setProductName("Test Urun M181");
+        product.setProductName("Test Ürün M181");
         product.setUnit("ADET");
         product.setCurrentStock(BigDecimal.ZERO);
         product.setIsActive(isActive);
@@ -153,7 +153,7 @@ class InactiveProductStockDocumentGuardTest {
         Customer customer = new Customer();
         customer.setCompanyId(COMPANY);
         customer.setCustomerCode("M181-CUS-" + (seq++));
-        customer.setCompanyName("Test Musteri M181");
+        customer.setCompanyName("Test Müşteri M181");
         return customerRepository.save(customer);
     }
 }

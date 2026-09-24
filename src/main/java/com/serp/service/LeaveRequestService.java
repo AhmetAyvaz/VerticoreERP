@@ -52,7 +52,7 @@ public class LeaveRequestService {
             throw new BusinessRuleViolationException("Personel seçilmelidir");
         }
         Employee employee = employeeRepository.findById(request.getEmployeeId())
-                .orElseThrow(() -> new IllegalArgumentException("Personel bulunamadi: id=" + request.getEmployeeId()));
+                .orElseThrow(() -> new IllegalArgumentException("Personel bulunamadı: id=" + request.getEmployeeId()));
         if (request.getLeaveType() == null) {
             throw new BusinessRuleViolationException("İzin Türü seçilmelidir");
         }
@@ -138,9 +138,9 @@ public class LeaveRequestService {
     }
 
     private LeaveRequest decide(Long companyId, Long id, LeaveStatus newStatus) {
-        LeaveRequest leaveRequest = leaveRequestRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("İzin talebi bulunamadi: id=" + id));
+        LeaveRequest leaveRequest = leaveRequestRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("İzin talebi bulunamadı: id=" + id));
         if (!companyId.equals(leaveRequest.getCompanyId())) {
-            throw new IllegalArgumentException("İzin talebi bulunamadi: id=" + id);
+            throw new IllegalArgumentException("İzin talebi bulunamadı: id=" + id);
         }
         if (leaveRequest.getStatus() != LeaveStatus.BEKLIYOR) {
             throw new BusinessRuleViolationException("Yalnızca Bekliyor durumundaki talepler onaylanabilir/reddedilebilir");

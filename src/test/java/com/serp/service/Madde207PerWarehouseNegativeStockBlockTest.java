@@ -127,7 +127,7 @@ class Madde207PerWarehouseNegativeStockBlockTest {
         Product p = new Product();
         p.setCompanyId(COMPANY);
         p.setStockCode("M207-" + (seq++));
-        p.setProductName("M207 Test Urun");
+        p.setProductName("M207 Test Ürün");
         p.setUnit("ADET");
         p.setCurrentStock(BigDecimal.ZERO);
         return productRepository.save(p);

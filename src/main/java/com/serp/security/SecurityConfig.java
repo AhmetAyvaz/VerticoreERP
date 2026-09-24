@@ -62,7 +62,7 @@ public class SecurityConfig {
                         .authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .exceptionHandling(eh -> eh.authenticationEntryPoint((request, response, authException) ->
-                        response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Kimlik dogrulama gerekli")));
+                        response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Kimlik doğrulama gerekli")));
         return http.build();
     }
 

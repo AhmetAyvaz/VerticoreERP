@@ -201,7 +201,7 @@ public class PurchaseInvoiceService {
             return;
         }
         String action = systemParameterService.getString(companyId, "PURCH_INV_DUPLICATE_DOC_NO_ACTION", "WARN");
-        String message = "Bu tedarikciden '" + invoiceNumber + "' belge numarali fatura daha once girilmis.";
+        String message = "Bu tedarikçiden '" + invoiceNumber + "' belge numarali fatura daha once girilmis.";
         if ("BLOCK".equals(action)) {
             throw new BusinessRuleViolationException(message);
         }
@@ -222,7 +222,7 @@ public class PurchaseInvoiceService {
     public PurchaseInvoice approve(Long purchaseInvoiceId, Long approvedByUserId, Long targetWarehouseId) {
         PurchaseInvoice invoice = purchaseInvoiceRepository
                 .findById(purchaseInvoiceId)
-                .orElseThrow(() -> new IllegalArgumentException("Satin alma faturasi bulunamadi: id=" + purchaseInvoiceId));
+                .orElseThrow(() -> new IllegalArgumentException("Satin alma faturasi bulunamadı: id=" + purchaseInvoiceId));
         // bkz. GÖREV bölüm 11 (madde 63) - AYNI DRAFT/PENDING_APPROVAL kabulü (bkz.
         // SalesInvoiceService#approve AYNI yorum).
         if (invoice.getStatus() != DocumentStatus.DRAFT && invoice.getStatus() != DocumentStatus.PENDING_APPROVAL) {
@@ -407,7 +407,7 @@ public class PurchaseInvoiceService {
     public PurchaseInvoice rejectEfatura(Long purchaseInvoiceId, Long rejectedByUserId) {
         PurchaseInvoice invoice = purchaseInvoiceRepository
                 .findById(purchaseInvoiceId)
-                .orElseThrow(() -> new IllegalArgumentException("Satin alma faturasi bulunamadi: id=" + purchaseInvoiceId));
+                .orElseThrow(() -> new IllegalArgumentException("Satin alma faturasi bulunamadı: id=" + purchaseInvoiceId));
         if (!isCommercialProfile(invoice.getInvoiceProfile())) {
             throw new BusinessRuleViolationException("Yalnızca Ticari Fatura reddedilebilir; Temel Faturada alıcı yanıtı yoktur.");
         }
@@ -439,7 +439,7 @@ public class PurchaseInvoiceService {
     public PurchaseInvoice cancelApproved(Long purchaseInvoiceId, Long cancelledByUserId) {
         PurchaseInvoice invoice = purchaseInvoiceRepository
                 .findById(purchaseInvoiceId)
-                .orElseThrow(() -> new IllegalArgumentException("Satin alma faturasi bulunamadi: id=" + purchaseInvoiceId));
+                .orElseThrow(() -> new IllegalArgumentException("Satin alma faturasi bulunamadı: id=" + purchaseInvoiceId));
         if (invoice.getStatus() != DocumentStatus.APPROVED) {
             throw new IllegalStateException("Sadece APPROVED durumundaki fatura iptal edilebilir: id=" + purchaseInvoiceId);
         }
@@ -565,7 +565,7 @@ public class PurchaseInvoiceService {
     private void updateProductBuyPrice(PurchaseInvoice invoice, PurchaseInvoiceItem item) {
         Product product = productRepository
                 .findById(item.getProductId())
-                .orElseThrow(() -> new IllegalStateException("Urun bulunamadi: id=" + item.getProductId()));
+                .orElseThrow(() -> new IllegalStateException("Ürün bulunamadı: id=" + item.getProductId()));
         product.setPurchasePrice(lineUnitCostInTry(invoice, item));
         productRepository.save(product);
     }

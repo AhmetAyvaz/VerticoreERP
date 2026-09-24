@@ -161,7 +161,7 @@ class Madde191KitReservationAndVehicleLotTest {
         Product product = new Product();
         product.setCompanyId(COMPANY);
         product.setStockCode("M191-" + (seq++));
-        product.setProductName(isKit ? "M191 Kit Urun" : "M191 Test Urun");
+        product.setProductName(isKit ? "M191 Kit Ürün" : "M191 Test Ürün");
         product.setUnit("ADET");
         product.setCurrentStock(BigDecimal.ZERO);
         product.setQtyReserved(BigDecimal.ZERO);
@@ -182,7 +182,7 @@ class Madde191KitReservationAndVehicleLotTest {
         Customer customer = new Customer();
         customer.setCompanyId(COMPANY);
         customer.setCustomerCode("M191-CUS-" + (seq++));
-        customer.setCompanyName("Test Musteri M191");
+        customer.setCompanyName("Test Müşteri M191");
         customer.setBalance(BigDecimal.ZERO);
         return customerRepository.save(customer);
     }

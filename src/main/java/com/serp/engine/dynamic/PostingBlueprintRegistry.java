@@ -98,7 +98,7 @@ public class PostingBlueprintRegistry {
                 f.extraFieldAccount("source_account_code", PostingSide.CREDIT, AmountBasis.GRAND_TOTAL)));
 
         // bkz. PROGRESS madde 239 FAZ 1 - DepreciationService#postPeriod ARTIK HİÇBİR ZAMAN
-        // PostingRuleEngine'e düşmüyor (`posting_rules`'taki "Donem Sonu Amortisman Fisi" satırı
+        // PostingRuleEngine'e düşmüyor (`posting_rules`'taki "Dönem Sonu Amortisman Fisi" satırı
         // bu yüzden ÖLÜ/erişilemez - eski motorda BİLE aktif olarak kullanılmıyor, "Yevmiye
         // Otomasyonu" ekranında görünmesi yanıltıcı). Her varlığın KENDİ expenseAccount/
         // accumDeprAccount alanına göre çağıran zaten hesap bazında birleştiriyor - tek bileşen

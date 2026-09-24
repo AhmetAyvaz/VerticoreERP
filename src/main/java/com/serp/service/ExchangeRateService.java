@@ -47,7 +47,7 @@ public class ExchangeRateService {
         return exchangeRateRepository
                 .findLatestOnOrBefore(currencyCode.toUpperCase(), effectiveDate)
                 .orElseThrow(() -> new IllegalStateException(
-                        "Kur bulunamadi: " + currencyCode + " icin " + effectiveDate + " veya oncesinde hic kayit yok"));
+                        "Kur bulunamadı: " + currencyCode + " icin " + effectiveDate + " veya oncesinde hic kayıt yok"));
     }
 
     /** bkz. sınıf yorumu - {@code FX_RATE_POLICY}. Yalnızca {@code date} TAM OLARAK bugünse

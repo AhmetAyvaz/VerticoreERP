@@ -104,10 +104,10 @@ public class ChartOfAccountController {
         ChartOfAccount parent = chartOfAccountRepository
                 .findByCompanyIdAndAccountCode(companyId, request.getParentCode())
                 .orElseThrow(() -> new BusinessRuleViolationException(
-                        "Secilen Ust Hesap (" + request.getParentCode() + ") sistemde tanimli degil."));
+                        "Seçilen Ust Hesap (" + request.getParentCode() + ") sistemde tanımlı değil."));
         if (parent.getAccountLevel() != AccountLevel.ANA_HESAP) {
             throw new BusinessRuleViolationException(
-                    "Ust Hesap yalnizca bir Ana Hesap olabilir (secilen '" + request.getParentCode() + "' bir "
+                    "Ust Hesap yalnızca bir Ana Hesap olabilir (seçilen '" + request.getParentCode() + "' bir "
                             + (parent.getAccountLevel() == null ? "tanimsiz seviye" : parent.getAccountLevel()) + ").");
         }
 
@@ -139,7 +139,7 @@ public class ChartOfAccountController {
         ChartOfAccount account = chartOfAccountRepository
                 .findById(id)
                 .filter(a -> companyId.equals(a.getCompanyId()) && !Boolean.TRUE.equals(a.getIsDeleted()))
-                .orElseThrow(() -> new ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "Hesap bulunamadi: id=" + id));
+                .orElseThrow(() -> new ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "Hesap bulunamadı: id=" + id));
         if (request.getAccountName() != null && !request.getAccountName().isBlank()) {
             account.setAccountName(request.getAccountName().trim());
         }
@@ -169,7 +169,7 @@ public class ChartOfAccountController {
         ChartOfAccount account = chartOfAccountRepository
                 .findById(id)
                 .filter(a -> companyId.equals(a.getCompanyId()) && !Boolean.TRUE.equals(a.getIsDeleted()))
-                .orElseThrow(() -> new ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "Hesap bulunamadi: id=" + id));
+                .orElseThrow(() -> new ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND, "Hesap bulunamadı: id=" + id));
         assertDeletable(account, companyId);
         account.setIsDeleted(true);
         chartOfAccountRepository.save(account);
@@ -260,7 +260,7 @@ public class ChartOfAccountController {
             @RequestParam(defaultValue = "UPSERT") String mode) {
         Long companyId = CurrentUser.get().companyId();
         if (file.isEmpty()) {
-            throw new BusinessRuleViolationException("Dosya bos veya secilmedi.");
+            throw new BusinessRuleViolationException("Dosya bos veya seçilmedi.");
         }
         try {
             if (!dryRun && "RESET".equalsIgnoreCase(mode)) {

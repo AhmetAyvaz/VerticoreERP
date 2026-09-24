@@ -81,7 +81,7 @@ public class PostingRuleEngine {
         BigDecimal credit = sumSide(lines, PostingSide.CREDIT);
         if (debit.compareTo(credit) != 0) {
             throw new IllegalStateException(
-                    "posting_rule id=" + rule.getId() + " dengeli degil: borc=" + debit + " alacak=" + credit);
+                    "posting_rule id=" + rule.getId() + " dengeli değil: borc=" + debit + " alacak=" + credit);
         }
         // bkz. ERP Sistem Bütünlüğü Denetimi bulgusu (bölüm 3, gözlem) - "debit==credit==0 da
         // bu eşitliği geçer, sıfır tutarlı bir fiş sessizce üretilebilir" bulgusu İNCELENDİ; bu

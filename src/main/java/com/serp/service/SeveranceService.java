@@ -99,7 +99,7 @@ public class SeveranceService {
     public SeveranceCalculation calculate(Long companyId, Long userId, Request req) {
         Employee emp = employeeRepository.findById(req.employeeId())
                 .filter(e -> companyId.equals(e.getCompanyId()))
-                .orElseThrow(() -> new IllegalArgumentException("Personel bulunamadi: id=" + req.employeeId()));
+                .orElseThrow(() -> new IllegalArgumentException("Personel bulunamadı: id=" + req.employeeId()));
 
         LocalDate hire = emp.getHireDate();
         LocalDate exit = req.exitDate() != null ? req.exitDate()
@@ -265,7 +265,7 @@ public class SeveranceService {
     public SeveranceCalculation post(Long companyId, Long userId, Long id) {
         SeveranceCalculation s = severanceRepository.findById(id)
                 .filter(x -> companyId.equals(x.getCompanyId()))
-                .orElseThrow(() -> new IllegalArgumentException("Tazminat hesabi bulunamadi: id=" + id));
+                .orElseThrow(() -> new IllegalArgumentException("Tazminat hesabı bulunamadı: id=" + id));
         if ("POSTED".equals(s.getStatus())) {
             throw new BusinessRuleViolationException("Bu tazminat hesabı zaten finansa aktarıldı");
         }
@@ -324,7 +324,7 @@ public class SeveranceService {
     private JournalEntry postViaPayrollAccountMappings(Long companyId, Long userId, SeveranceCalculation s) {
         accountingPeriodLockService.assertNotLocked(companyId, s.getExitDate());
         Employee employee = employeeRepository.findById(s.getEmployeeId())
-                .orElseThrow(() -> new IllegalArgumentException("Personel bulunamadi: id=" + s.getEmployeeId()));
+                .orElseThrow(() -> new IllegalArgumentException("Personel bulunamadı: id=" + s.getEmployeeId()));
         Long deptDimId = employee.getDepartment() == null || employee.getDepartment().isBlank() ? null
                 : payrollAccountMappingResolverService.resolveDepartmentDimensionId(companyId, employee.getDepartment());
 

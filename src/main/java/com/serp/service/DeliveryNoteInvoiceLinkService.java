@@ -97,10 +97,10 @@ public class DeliveryNoteInvoiceLinkService {
                 continue;
             }
             DeliveryNote dn = deliveryNoteRepository.findById(dnId)
-                    .orElseThrow(() -> new BusinessRuleViolationException("Irsaliye bulunamadi: id=" + dnId));
+                    .orElseThrow(() -> new BusinessRuleViolationException("Irsaliye bulunamadı: id=" + dnId));
             if (dn.getStatus() != DeliveryNoteStatus.OPEN) {
                 throw new BusinessRuleViolationException(
-                        "Sadece Acik (OPEN) durumundaki irsaliyeler faturaya baglanabilir: id=" + dnId);
+                        "Sadece Açık (OPEN) durumundaki irsaliyeler faturaya baglanabilir: id=" + dnId);
             }
             dn.setStatus(DeliveryNoteStatus.INVOICED);
             deliveryNoteRepository.save(dn);
@@ -157,10 +157,10 @@ public class DeliveryNoteInvoiceLinkService {
                 continue;
             }
             DeliveryNote dn = deliveryNoteRepository.findById(dnId)
-                    .orElseThrow(() -> new BusinessRuleViolationException("Irsaliye bulunamadi: id=" + dnId));
+                    .orElseThrow(() -> new BusinessRuleViolationException("Irsaliye bulunamadı: id=" + dnId));
             if (dn.getStatus() != DeliveryNoteStatus.OPEN) {
                 throw new BusinessRuleViolationException(
-                        "Sadece Acik (OPEN) durumundaki irsaliyeler faturaya baglanabilir: id=" + dnId);
+                        "Sadece Açık (OPEN) durumundaki irsaliyeler faturaya baglanabilir: id=" + dnId);
             }
             boolean fullyConsumed = dn.getItems().stream().allMatch(dni -> {
                 BigDecimal inThisInvoice = invoice.getItems().stream()

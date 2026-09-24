@@ -321,7 +321,7 @@ class WmsStagingBehaviorScenarioTest {
         Product p = new Product();
         p.setCompanyId(COMPANY);
         p.setStockCode("WMS-SCN-" + (seq++));
-        p.setProductName("WMS Senaryo Urun");
+        p.setProductName("WMS Senaryo Ürün");
         p.setUnit("ADET");
         p.setSalesPrice(new BigDecimal("50"));
         p.setPurchasePrice(new BigDecimal("30"));
@@ -340,7 +340,7 @@ class WmsStagingBehaviorScenarioTest {
         Customer c = new Customer();
         c.setCompanyId(COMPANY);
         c.setCustomerCode("WMS-SCN-CUS-" + (seq++));
-        c.setCompanyName("WMS Senaryo Musteri");
+        c.setCompanyName("WMS Senaryo Müşteri");
         c.setBalance(BigDecimal.ZERO);
         return customerRepository.saveAndFlush(c);
     }
@@ -349,7 +349,7 @@ class WmsStagingBehaviorScenarioTest {
         Supplier s = new Supplier();
         s.setCompanyId(COMPANY);
         s.setSupplierCode("WMS-SCN-SUP-" + (seq++));
-        s.setCompanyName("WMS Senaryo Tedarikci");
+        s.setCompanyName("WMS Senaryo Tedarikçi");
         return supplierRepository.saveAndFlush(s);
     }
 }

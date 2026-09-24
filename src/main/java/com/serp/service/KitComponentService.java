@@ -143,14 +143,14 @@ public class KitComponentService {
     public void checkSufficiency(Long companyId, Long kitProductId, BigDecimal parentQty, boolean fromOrder) {
         for (ProductKitComponent comp : productKitComponentRepository.findByCompanyIdAndKitProductId(companyId, kitProductId)) {
             Product component = productRepository.findById(comp.getComponentProductId())
-                    .orElseThrow(() -> new IllegalArgumentException("Urun bulunamadi: id=" + comp.getComponentProductId()));
+                    .orElseThrow(() -> new IllegalArgumentException("Ürün bulunamadı: id=" + comp.getComponentProductId()));
             BigDecimal need = comp.getQuantity().multiply(parentQty);
             BigDecimal reserved = component.getQtyReserved() == null ? BigDecimal.ZERO : component.getQtyReserved();
             BigDecimal current = component.getCurrentStock() == null ? BigDecimal.ZERO : component.getCurrentStock();
             BigDecimal effective = fromOrder ? current : current.subtract(reserved);
             if (effective.compareTo(need) < 0) {
                 throw new BusinessRuleViolationException(
-                        component.getProductName() + " (kit bileseni) icin " + (fromOrder ? "" : "kullanilabilir ")
+                        component.getProductName() + " (kit bileseni) için " + (fromOrder ? "" : "kullanilabilir ")
                                 + "stok yetersiz (mevcut: " + effective + ", istenen: " + need + "). Fatura onaylanamadi.");
             }
         }
@@ -172,7 +172,7 @@ public class KitComponentService {
         BigDecimal totalCost = BigDecimal.ZERO;
         for (ProductKitComponent comp : productKitComponentRepository.findByCompanyIdAndKitProductId(companyId, kitProductId)) {
             Product component = productRepository.findById(comp.getComponentProductId())
-                    .orElseThrow(() -> new IllegalArgumentException("Urun bulunamadi: id=" + comp.getComponentProductId()));
+                    .orElseThrow(() -> new IllegalArgumentException("Ürün bulunamadı: id=" + comp.getComponentProductId()));
             BigDecimal compQty = comp.getQuantity().multiply(parentQty);
 
             var movement = stockMovementService.recordOut(companyId, component.getId(), warehouseId, movementType,
@@ -229,7 +229,7 @@ public class KitComponentService {
 
         for (ProductKitComponent comp : productKitComponentRepository.findByCompanyIdAndKitProductId(companyId, kitProductId)) {
             Product component = productRepository.findById(comp.getComponentProductId())
-                    .orElseThrow(() -> new IllegalArgumentException("Urun bulunamadi: id=" + comp.getComponentProductId()));
+                    .orElseThrow(() -> new IllegalArgumentException("Ürün bulunamadı: id=" + comp.getComponentProductId()));
             BigDecimal compQty = comp.getQuantity().multiply(parentQty);
 
             stockMovementService.recordIn(companyId, component.getId(), warehouseId, movementType,
@@ -272,13 +272,13 @@ public class KitComponentService {
         if ("SERIAL".equals(type)) {
             if (compQty.stripTrailingZeros().scale() > 0) {
                 throw new BusinessRuleViolationException(
-                        "Kit bileseni '" + component.getProductName() + "' icin gereken miktar (" + compQty
-                                + ") tam sayi degil - seri no takipli bilesende kesirli miktar desteklenmez.");
+                        "Kit bileseni '" + component.getProductName() + "' için gereken miktar (" + compQty
+                                + ") tam sayi değil - seri no takipli bilesende kesirli miktar desteklenmez.");
             }
             List<String> serials = selection == null ? null : selection.getSerialNumbers();
             if (serials == null || serials.size() != compQty.intValue()) {
                 throw new BusinessRuleViolationException(
-                        "Kit bileseni '" + component.getProductName() + "' icin iade edilen Seri No secimi zorunludur (gereken: "
+                        "Kit bileseni '" + component.getProductName() + "' için iade edilen Seri No secimi zorunludur (gereken: "
                                 + compQty + " adet).");
             }
             for (String serial : serials) {
@@ -296,14 +296,14 @@ public class KitComponentService {
             String lotNo = selection == null ? null : selection.getLotNo();
             if (lotNo == null || lotNo.isBlank()) {
                 throw new BusinessRuleViolationException(
-                        "Kit bileseni '" + component.getProductName() + "' icin iade edilen Lot/Parti No secimi zorunludur.");
+                        "Kit bileseni '" + component.getProductName() + "' için iade edilen Lot/Parti No secimi zorunludur.");
             }
             LocalDate expiryDate = null;
             if ("LOT_EXPIRY".equals(type)) {
                 expiryDate = stockLotRepository.findIdentity(companyId, component.getId(), warehouseId, lotNo, null)
                         .map(StockLot::getExpiryDate)
                         .orElseThrow(() -> new BusinessRuleViolationException(
-                                "'" + lotNo + "' lotu bulunamadi - SKT takipli bileşende var olmayan bir lota iade yapilamaz."));
+                                "'" + lotNo + "' lotu bulunamadı - SKT takipli bileşende var olmayan bir lota iade yapılamaz."));
             }
             StockLot restored = stockLotService.receive(companyId, component, warehouseId, compQty, lotNo, null,
                     null, expiryDate, null);
@@ -333,13 +333,13 @@ public class KitComponentService {
         if ("SERIAL".equals(type)) {
             if (compQty.stripTrailingZeros().scale() > 0) {
                 throw new BusinessRuleViolationException(
-                        "Kit bileseni '" + component.getProductName() + "' icin gereken miktar (" + compQty
-                                + ") tam sayi degil - seri no takipli bilesende kesirli miktar desteklenmez.");
+                        "Kit bileseni '" + component.getProductName() + "' için gereken miktar (" + compQty
+                                + ") tam sayi değil - seri no takipli bilesende kesirli miktar desteklenmez.");
             }
             List<String> serials = selection == null ? null : selection.getSerialNumbers();
             if (serials == null || serials.size() != compQty.intValue()) {
                 throw new BusinessRuleViolationException(
-                        "Kit bileseni '" + component.getProductName() + "' icin Seri No secimi zorunludur (gereken: " + compQty + " adet).");
+                        "Kit bileseni '" + component.getProductName() + "' için Seri No secimi zorunludur (gereken: " + compQty + " adet).");
             }
             for (String serial : serials) {
                 var consumed = stockLotService.issue(companyId, component, warehouseId, BigDecimal.ONE, null, serial);

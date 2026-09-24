@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
  * bkz. PROGRESS madde 241 FAZ 1 - "Dönem Sonu Amortisman Fişi" (DEPRECIATION_POSTED). {@code
  * DepreciationService#postPeriod} madde 239 FAZ 1'den beri {@code PostingRuleEngine}'i HİÇ
  * çağırmıyor (her zaman varlık bazında {@code preResolvedLines} inşa eder) - eski motorla
- * karşılaştırılacak CANLI bir yol yok (`posting_rules`'taki "Donem Sonu Amortisman Fisi" satırı
+ * karşılaştırılacak CANLI bir yol yok (`posting_rules`'taki "Dönem Sonu Amortisman Fisi" satırı
  * artık erişilemez/ölü). Bu yüzden bu test bir "taşıma" testi: {@code
  * Madde239DepreciationAccountRoutingTest#customAssetAccounts_...}'ün kanıtladığı GERÇEK, çok-
  * varlıklı, çok-hesaplı birleştirme şeklini kullanır, motorun bunu OLDUĞU GİBİ ilettiğini

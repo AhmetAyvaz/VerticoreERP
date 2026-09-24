@@ -57,7 +57,7 @@ public class GraphQlAuthInterceptor implements HandlerInterceptor {
     }
 
     private boolean reject(HttpServletResponse response) throws IOException {
-        response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Kimlik dogrulama gerekli (Authorization: Bearer <token>)");
+        response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Kimlik doğrulama gerekli (Authorization: Bearer <token>)");
         return false;
     }
 }

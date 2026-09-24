@@ -54,7 +54,7 @@ public class RabbitMqEventPublisher implements DomainEventPublisher {
             message.put("data", event.payload());
             rabbitTemplate.convertAndSend(RabbitMqConfig.EXCHANGE, event.type().name(), objectMapper.writeValueAsString(message));
         } catch (Exception e) {
-            log.warn("RabbitMQ'ya yayin yapilamadi (broker erisilemez olabilir): eventType={}, hata={}", event.type(), e.getMessage());
+            log.warn("RabbitMQ'ya yayin yapılamadı (broker erisilemez olabilir): eventType={}, hata={}", event.type(), e.getMessage());
         }
     }
 

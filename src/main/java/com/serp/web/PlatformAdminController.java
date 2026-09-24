@@ -75,14 +75,14 @@ public class PlatformAdminController {
     @GetMapping("/companies/{id}")
     public CompanyProfileDto getCompany(@PathVariable Long id) {
         requirePlatformAdmin();
-        Company c = companyRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Sirket bulunamadi: id=" + id));
+        Company c = companyRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Şirket bulunamadı: id=" + id));
         return toSummaryDto(c);
     }
 
     @PutMapping("/companies/{id}")
     public CompanyProfileDto updateCompany(@PathVariable Long id, @RequestBody CompanyProfileDto request) {
         requirePlatformAdmin();
-        Company c = companyRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Sirket bulunamadi: id=" + id));
+        Company c = companyRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Şirket bulunamadı: id=" + id));
         companyProfileService.applyRequest(c, request);
         Company saved = companyRepository.save(c);
         return toSummaryDto(saved);
@@ -110,7 +110,7 @@ public class PlatformAdminController {
     @PostMapping("/companies/{id}/reinvite-admin")
     public InviteLinkResponse reinviteAdmin(@PathVariable Long id) {
         requirePlatformAdmin();
-        companyRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Sirket bulunamadi: id=" + id));
+        companyRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Şirket bulunamadı: id=" + id));
         User pending = pendingInvite(id)
                 .orElseThrow(() -> new com.serp.service.BusinessRuleViolationException(
                         "Bu şirkette daveti bekleyen kullanıcı yok - yönetici şifresini zaten belirlemiş."));

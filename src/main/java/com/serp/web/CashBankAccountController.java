@@ -144,32 +144,32 @@ public class CashBankAccountController {
                         "currency", request.getCurrency() == null ? "" : request.getCurrency()));
 
         if (request.getAccountType() == null) {
-            throw new BusinessRuleViolationException("Hesap Tipi secilmelidir (Kasa/Banka/POS)");
+            throw new BusinessRuleViolationException("Hesap Tipi seçilmelidir (Kasa/Banka/POS)");
         }
         AccountType accountType = AccountType.valueOf(request.getAccountType());
 
         if (accountType == AccountType.BANKA) {
             if (blank(request.getBankName()) || blank(request.getIban())) {
-                throw new BusinessRuleViolationException("Banka icin Banka Adi ve IBAN zorunludur");
+                throw new BusinessRuleViolationException("Banka için Banka Adi ve IBAN zorunludur");
             }
         } else if (accountType == AccountType.POS) {
             if (request.getLinkedBankAccountId() == null) {
-                throw new BusinessRuleViolationException("POS icin Bagli Banka secilmelidir");
+                throw new BusinessRuleViolationException("POS için Bagli Banka seçilmelidir");
             }
             if (request.getCommissionRate() == null) {
-                throw new BusinessRuleViolationException("POS icin Komisyon Orani (%) zorunludur");
+                throw new BusinessRuleViolationException("POS için Komisyon Oranı (%) zorunludur");
             }
             if (request.getCommissionVatRate() == null) {
-                throw new BusinessRuleViolationException("POS icin Komisyon KDV Orani (%) zorunludur");
+                throw new BusinessRuleViolationException("POS için Komisyon KDV Oranı (%) zorunludur");
             }
             if (blank(request.getAccountCode())) {
-                throw new BusinessRuleViolationException("POS icin POS TDHP Kodu zorunludur");
+                throw new BusinessRuleViolationException("POS için POS TDHP Kodu zorunludur");
             }
             if (blank(request.getCommissionExpenseAccountCode())) {
-                throw new BusinessRuleViolationException("POS icin Komisyon Gider Kodu zorunludur");
+                throw new BusinessRuleViolationException("POS için Komisyon Gider Kodu zorunludur");
             }
             if (blank(request.getCommissionVatAccountCode())) {
-                throw new BusinessRuleViolationException("POS icin Komisyon KDV Kodu zorunludur");
+                throw new BusinessRuleViolationException("POS için Komisyon KDV Kodu zorunludur");
             }
         }
         return accountType;

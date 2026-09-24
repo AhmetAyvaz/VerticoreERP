@@ -190,7 +190,7 @@ class Madde132WithholdingTest {
         Customer c = new Customer();
         c.setCompanyId(COMPANY);
         c.setCustomerCode("M132-WH-" + (seq++));
-        c.setCompanyName("M132 Musteri");
+        c.setCompanyName("M132 Müşteri");
         return customerRepository.save(c);
     }
 

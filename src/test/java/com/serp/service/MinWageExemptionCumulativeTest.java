@@ -78,9 +78,10 @@ class MinWageExemptionCumulativeTest {
                 .filter(l -> empId.equals(l.getEmployeeId())).findFirst().orElseThrow();
 
         LocalDate at = LocalDate.of(YEAR, 9, 30);
-        BigDecimal minWage = new BigDecimal(systemParameterService.getString(COMPANY, "HR_MIN_WAGE_GROSS", "0"));
-        BigDecimal sgkRate = new BigDecimal(systemParameterService.getString(COMPANY, "HR_SGK_EMPLOYEE_RATE", "14"));
-        BigDecimal unempRate = new BigDecimal(systemParameterService.getString(COMPANY, "HR_UNEMPLOYMENT_EMPLOYEE_RATE", "1"));
+        BigDecimal minWage = payrollService.minWageGross(COMPANY, at);
+        var rates = payrollService.sgkRates(COMPANY, at);
+        BigDecimal sgkRate = rates.employee();
+        BigDecimal unempRate = rates.unemploymentEmployee();
         BigDecimal mwBase = minWage.subtract(pct(minWage, sgkRate)).subtract(pct(minWage, unempRate));
         String brackets = payrollService.incomeTaxBrackets(COMPANY, at);
 

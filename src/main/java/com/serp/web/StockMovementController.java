@@ -173,18 +173,18 @@ public class StockMovementController {
         for (StockOpeningLineDto line : request.getLines()) {
             Product product = productRepository
                     .findById(line.getProductId())
-                    .orElseThrow(() -> new IllegalArgumentException("Urun bulunamadi: id=" + line.getProductId()));
+                    .orElseThrow(() -> new IllegalArgumentException("Ürün bulunamadı: id=" + line.getProductId()));
             if (product.getProductType() != null
                     && productTypeRepository.existsByCompanyIdAndCodeIgnoreCaseAndIsServiceTrueAndIsDeletedFalse(
                             companyId, product.getProductType())) {
                 throw new BusinessRuleViolationException(
-                        product.getProductName() + " bir Hizmet urunudur, stok acilis fisine dahil edilemez.");
+                        product.getProductName() + " bir Hizmet ürünüdür, stok acilis fisine dahil edilemez.");
             }
             if (line.getWarehouseId() == null) {
-                throw new BusinessRuleViolationException(product.getProductName() + " icin depo secilmelidir.");
+                throw new BusinessRuleViolationException(product.getProductName() + " için depo seçilmelidir.");
             }
             if (line.getQuantity() == null || line.getQuantity().signum() <= 0) {
-                throw new BusinessRuleViolationException(product.getProductName() + " icin miktar sifirdan buyuk olmalidir.");
+                throw new BusinessRuleViolationException(product.getProductName() + " için miktar sifirdan buyuk olmalıdır.");
             }
             created.add(stockMovementService.recordIn(
                     companyId,

@@ -174,7 +174,7 @@ class ConsignmentSettlementTest {
         Product product = new Product();
         product.setCompanyId(COMPANY);
         product.setStockCode("KONS-" + (seq++));
-        product.setProductName("Test Urun KONS");
+        product.setProductName("Test Ürün KONS");
         product.setUnit("ADET");
         product.setCurrentStock(new BigDecimal("20"));
         product.setPurchasePrice(new BigDecimal("30"));
@@ -194,7 +194,7 @@ class ConsignmentSettlementTest {
         Customer customer = new Customer();
         customer.setCompanyId(COMPANY);
         customer.setCustomerCode("KONS-CUS-" + (seq++));
-        customer.setCompanyName("Test Musteri KONS");
+        customer.setCompanyName("Test Müşteri KONS");
         return customerRepository.save(customer);
     }
 }

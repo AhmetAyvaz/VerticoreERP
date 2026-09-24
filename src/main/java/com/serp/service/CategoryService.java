@@ -93,7 +93,7 @@ public class CategoryService {
     public CategoryDto update(Long companyId, Long id, CategoryDto request) {
         Category category = categoryRepository
                 .findByIdAndCompanyIdAndIsDeletedFalse(id, companyId)
-                .orElseThrow(() -> new IllegalArgumentException("Kategori bulunamadi: id=" + id));
+                .orElseThrow(() -> new IllegalArgumentException("Kategori bulunamadı: id=" + id));
 
         if (request.getName() != null && !request.getName().isBlank()) {
             String newName = request.getName().trim();
@@ -122,7 +122,7 @@ public class CategoryService {
     public CategoryDto reparent(Long companyId, Long id, Long newParentId) {
         Category category = categoryRepository
                 .findByIdAndCompanyIdAndIsDeletedFalse(id, companyId)
-                .orElseThrow(() -> new IllegalArgumentException("Kategori bulunamadi: id=" + id));
+                .orElseThrow(() -> new IllegalArgumentException("Kategori bulunamadı: id=" + id));
         Category saved = doReparent(companyId, category, newParentId);
         return list(companyId).stream().filter(c -> c.getId().equals(saved.getId())).findFirst().orElseThrow();
     }
@@ -161,7 +161,7 @@ public class CategoryService {
     public CategoryDto setStatus(Long companyId, Long id, boolean status) {
         Category category = categoryRepository
                 .findByIdAndCompanyIdAndIsDeletedFalse(id, companyId)
-                .orElseThrow(() -> new IllegalArgumentException("Kategori bulunamadi: id=" + id));
+                .orElseThrow(() -> new IllegalArgumentException("Kategori bulunamadı: id=" + id));
         category.setStatus(status);
         category.setUpdatedAt(LocalDateTime.now());
         categoryRepository.save(category);
@@ -194,7 +194,7 @@ public class CategoryService {
     public void delete(Long companyId, Long id) {
         Category category = categoryRepository
                 .findByIdAndCompanyIdAndIsDeletedFalse(id, companyId)
-                .orElseThrow(() -> new IllegalArgumentException("Kategori bulunamadi: id=" + id));
+                .orElseThrow(() -> new IllegalArgumentException("Kategori bulunamadı: id=" + id));
 
         if (categoryRepository.existsByCompanyIdAndParentIdAndIsDeletedFalse(companyId, id)) {
             throw new DeleteBlockedException(
@@ -202,7 +202,7 @@ public class CategoryService {
         }
         if (productRepository.existsByCompanyIdAndCategoryIdAndIsDeletedFalse(companyId, id)) {
             throw new DeleteBlockedException(
-                    "Bu kategoride aktif urunler bulunmaktadir. Kategori silinemez - bunun yerine Pasife Al kullanabilirsiniz.");
+                    "Bu kategoride aktif ürünler bulunmaktadir. Kategori silinemez - bunun yerine Pasife Al kullanabilirsiniz.");
         }
         if (categoryRepository.existsStockMovementForCategory(companyId, id)) {
             throw new DeleteBlockedException(
@@ -217,7 +217,7 @@ public class CategoryService {
     public CategoryRollupDto rollup(Long companyId, Long id) {
         categoryRepository
                 .findByIdAndCompanyIdAndIsDeletedFalse(id, companyId)
-                .orElseThrow(() -> new IllegalArgumentException("Kategori bulunamadi: id=" + id));
+                .orElseThrow(() -> new IllegalArgumentException("Kategori bulunamadı: id=" + id));
         List<Object[]> rows = categoryRepository.aggregateStockBySubtree(companyId, id);
         Object[] row = rows.isEmpty() ? new Object[] {BigDecimal.ZERO, 0L} : rows.get(0);
         BigDecimal totalStock = row[0] == null ? BigDecimal.ZERO : new BigDecimal(row[0].toString());
@@ -231,7 +231,7 @@ public class CategoryService {
         }
         return categoryRepository
                 .findByIdAndCompanyIdAndIsDeletedFalse(parentId, companyId)
-                .orElseThrow(() -> new IllegalArgumentException("Secilen ust kategori bulunamadi"));
+                .orElseThrow(() -> new IllegalArgumentException("Seçilen ust kategori bulunamadı"));
     }
 
     private void checkSiblingNameUnique(Long companyId, Long parentId, String name, Long excludeId) {
@@ -285,7 +285,7 @@ public class CategoryService {
         return dto;
     }
 
-    /** "/1/14/53/" -> "Gida > Mantar Urunleri > Taze Mantar" (ID'ler dinamik olarak isme cevrilir - bkz. GÖREV bölüm 3.A). */
+    /** "/1/14/53/" -> "Gida > Mantar Ürünleri > Taze Mantar" (ID'ler dinamik olarak isme cevrilir - bkz. GÖREV bölüm 3.A). */
     private String pathLabel(String path, Map<Long, String> nameById) {
         if (path == null || path.isBlank()) {
             return "";

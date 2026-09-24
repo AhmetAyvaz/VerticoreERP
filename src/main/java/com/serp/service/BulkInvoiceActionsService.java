@@ -77,7 +77,7 @@ public class BulkInvoiceActionsService {
         return runPerId(ids, (id, userId) -> {
             Invoice invoice = invoiceRepository
                     .findById(id)
-                    .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadi: id=" + id));
+                    .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadı: id=" + id));
             return invoice.getEfaturaStatus() == EfaturaStatus.NONE
                     ? salesInvoiceService.cancelBeforeGibSend(id, userId)
                     : salesInvoiceService.cancelApproved(id, userId);
@@ -119,11 +119,11 @@ public class BulkInvoiceActionsService {
             }
         }
         if (request.amount() == null || request.amount().compareTo(BigDecimal.ZERO) <= 0) {
-            throw new BusinessRuleViolationException("Tahsilat tutari sifirdan buyuk olmalidir");
+            throw new BusinessRuleViolationException("Tahsilat tutari sifirdan buyuk olmalıdır");
         }
         List<Invoice> invoices = invoiceRepository.findAllById(request.invoiceIds());
         if (invoices.size() != request.invoiceIds().size()) {
-            throw new BusinessRuleViolationException("Bir veya daha fazla fatura bulunamadi");
+            throw new BusinessRuleViolationException("Bir veya daha fazla fatura bulunamadı");
         }
         invoices.sort(Comparator.comparing(Invoice::getInvoiceDate));
 

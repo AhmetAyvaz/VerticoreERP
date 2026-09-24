@@ -105,7 +105,7 @@ public class ProductBarcodeUpsertService {
                     String productName = productRepository
                             .findById(conflict.getProductId())
                             .map(Product::getProductName)
-                            .orElse("bilinmeyen urun");
+                            .orElse("bilinmeyen ürün");
                     throw new BusinessRuleViolationException(
                             "Bu barkod (" + barcode + ") \"" + productName + "\" stok kartında zaten eşleştirilmiş!");
                 });

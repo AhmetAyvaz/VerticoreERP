@@ -123,7 +123,7 @@ class WarehouseLocationBalanceSyncTest {
         Product product = new Product();
         product.setCompanyId(COMPANY);
         product.setStockCode("LOCSYNC-" + (seq++));
-        product.setProductName("Test Urun LOCSYNC");
+        product.setProductName("Test Ürün LOCSYNC");
         product.setUnit("ADET");
         product.setCurrentStock(BigDecimal.ZERO);
         product.setPurchasePrice(BigDecimal.TEN);

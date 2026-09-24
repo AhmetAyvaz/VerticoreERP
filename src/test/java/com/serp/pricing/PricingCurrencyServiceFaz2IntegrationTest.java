@@ -82,6 +82,6 @@ class PricingCurrencyServiceFaz2IntegrationTest {
         LocalDate d = LocalDate.of(2000, 1, 1); // bu tarihten önce hiç kur yok
         assertThatThrownBy(() -> currency.rate(COMPANY, "USD", "TRY", d))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Kur bulunamadi");
+                .hasMessageContaining("Kur bulunamadı");
     }
 }

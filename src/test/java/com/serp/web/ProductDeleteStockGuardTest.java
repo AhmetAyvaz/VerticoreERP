@@ -104,7 +104,7 @@ class ProductDeleteStockGuardTest {
         Product product = new Product();
         product.setCompanyId(COMPANY);
         product.setStockCode("M177-" + (seq++));
-        product.setProductName("Test Urun M177");
+        product.setProductName("Test Ürün M177");
         product.setUnit("ADET");
         product.setCurrentStock(BigDecimal.ZERO);
         product.setPurchasePrice(BigDecimal.TEN);
