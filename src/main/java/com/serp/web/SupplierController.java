@@ -168,6 +168,7 @@ public class SupplierController {
         supplier.setCompanyId(companyId);
         supplier.setSupplierCode(supplierCode);
         supplier.setCompanyName(request.getCompanyName());
+        TaxNumberCheck.require(request.getTaxNumber());
         supplier.setTaxNumber(request.getTaxNumber());
         applyTaxOffice(supplier, companyId, request.getTaxOfficeId(), request.getTaxOffice());
         supplier.setEmail(request.getEmail());
@@ -233,6 +234,7 @@ public class SupplierController {
                     partyTaxNumberUniquenessService.assertSupplierTaxNumberUnique(companyId, request.getTaxNumber(), id);
                     requireAccountCode(request);
                     supplier.setCompanyName(request.getCompanyName());
+                    TaxNumberCheck.require(request.getTaxNumber());
                     supplier.setTaxNumber(request.getTaxNumber());
                     applyTaxOffice(supplier, companyId, request.getTaxOfficeId(), request.getTaxOffice());
                     supplier.setEmail(request.getEmail());

@@ -181,6 +181,7 @@ public class CustomerController {
         customer.setCompanyId(companyId);
         customer.setCustomerCode(customerCode);
         customer.setCompanyName(request.getCompanyName());
+        TaxNumberCheck.require(request.getTaxNumber());
         customer.setTaxNumber(request.getTaxNumber());
         applyTaxOffice(customer, companyId, request.getTaxOfficeId(), request.getTaxOffice());
         customer.setEmail(request.getEmail());
@@ -266,6 +267,7 @@ public class CustomerController {
                     validateCustomerPayload(request);
                     requireAccountCode(request);
                     customer.setCompanyName(request.getCompanyName());
+                    TaxNumberCheck.require(request.getTaxNumber());
                     customer.setTaxNumber(request.getTaxNumber());
                     applyTaxOffice(customer, companyId, request.getTaxOfficeId(), request.getTaxOffice());
                     customer.setEmail(request.getEmail());
