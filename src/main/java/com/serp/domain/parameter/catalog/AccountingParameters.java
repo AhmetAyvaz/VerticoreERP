@@ -22,7 +22,7 @@ final class AccountingParameters {
 
         of("ACCT_ALLOW_UNBALANCED_JOURNAL", ACCOUNTING, BOOLEAN, "false")
             .title("Dengesiz Fişe İzin Ver")
-            .desc("Borç ve alacak toplamı eşit olmayan bir yevmiye fişinin kaydedilmesine izin verilsin mi?")
+            .desc("ARTIK ETKİSİZ: borç ve alacak toplamı eşit olmayan fiş hiçbir durumda kaydedilmez (çift kayıt ilkesi). Parametre eski kayıtlar için tutuluyor.")
             .consumedBy("web.JournalEntryController").build(),
 
         of("ACCT_ALLOW_ZERO_AMOUNT_JOURNAL", ACCOUNTING, BOOLEAN, "true")

@@ -183,7 +183,7 @@ public class JournalEntryController {
         BigDecimal totalCredit = entry.getLines().stream().map(l -> nz(l.getCredit())).reduce(BigDecimal.ZERO, BigDecimal::add);
         // bkz. GÖREV bölüm 24/26 - validateLines() ile AYNI ACCT_ALLOW_UNBALANCED_JOURNAL
         // parametresi (savunmanın ikinci katmanı - postalama anında da tekrar kontrol edilir).
-        boolean allowUnbalanced = systemParameterService.getBoolean(companyId, "ACCT_ALLOW_UNBALANCED_JOURNAL", false);
+        boolean allowUnbalanced = false; // borç = alacak zorunlu (çift kayıt ilkesi); ACCT_ALLOW_UNBALANCED_JOURNAL artık etkisiz
         if ((!allowUnbalanced && totalDebit.compareTo(totalCredit) != 0)
                 || (totalDebit.signum() <= 0 && totalCredit.signum() <= 0)) {
             throw new BusinessRuleViolationException("Fiş dengesiz veya toplam sıfır - postalanamaz: id=" + id);
@@ -342,7 +342,7 @@ public class JournalEntryController {
         BigDecimal totalCredit = validLines.stream().map(l -> nz(l.getCredit())).reduce(BigDecimal.ZERO, BigDecimal::add);
         // bkz. GÖREV bölüm 24 - varsayılan (parametre tanımsızsa) davranış DEĞİŞMEDİ (denklik
         // ZORUNLU); yalnızca ACCT_ALLOW_UNBALANCED_JOURNAL AÇIKÇA true ise gevşetilir.
-        boolean allowUnbalanced = systemParameterService.getBoolean(companyId, "ACCT_ALLOW_UNBALANCED_JOURNAL", false);
+        boolean allowUnbalanced = false; // borç = alacak zorunlu (çift kayıt ilkesi); ACCT_ALLOW_UNBALANCED_JOURNAL artık etkisiz
         if (!allowUnbalanced && totalDebit.compareTo(totalCredit) != 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Borc ve alacak toplamlari esit değil");
         }
