@@ -174,6 +174,44 @@ class InboundEDocumentServiceIntegrationTest {
         assertThat(inv.getItems().get(0).getQuantity()).isEqualByComparingTo("4");
     }
 
+    @Autowired com.serp.repository.PurchaseInvoiceDeliveryNoteRepository purchaseInvoiceDeliveryNoteRepository;
+
+    @Test
+    void invoiceDespatchNumber_linksExistingOpenPurchaseDeliveryNote_soStockIsNotEnteredTwice() {
+        Supplier supplier = anySupplierWithTaxNumber();
+        Product product = anyProduct();
+        String uuid = UUID.randomUUID().toString();
+        String despatchNo = "IRS-AUTO-" + System.nanoTime();
+
+        com.serp.domain.deliverynote.DeliveryNote dn = new com.serp.domain.deliverynote.DeliveryNote();
+        dn.setCompanyId(COMPANY);
+        dn.setDirection(com.serp.domain.common.Direction.PURCHASE);
+        dn.setDeliveryNoteNumber(despatchNo);
+        dn.setPartyType(com.serp.domain.common.PartyType.SUPPLIER);
+        dn.setPartyId(supplier.getId());
+        dn.setDeliveryDate(LocalDate.now());
+        dn.setStatus(com.serp.domain.deliverynote.DeliveryNoteStatus.OPEN);
+        com.serp.domain.deliverynote.DeliveryNoteItem dni = new com.serp.domain.deliverynote.DeliveryNoteItem();
+        dni.setProductId(product.getId());
+        dni.setQuantity(new BigDecimal("4"));
+        dni.setUnitPrice(new BigDecimal("250.00"));
+        dni.setDeliveryNote(dn);
+        dn.getItems().add(dni);
+        Long dnId = deliveryNoteRepository.save(dn).getId();
+
+        String xml = invoiceUbl(uuid, supplier.getTaxNumber(), product.getStockCode()).replace(
+                "<cbc:IssueDate>", "<cac:DespatchDocumentReference><cbc:ID>" + despatchNo + "</cbc:ID><cbc:IssueDate>" + LocalDate.now() + "</cbc:IssueDate></cac:DespatchDocumentReference><cbc:IssueDate>");
+        when(integratorClient.fetchInboxXml(eq(COMPANY), any(), eq(uuid))).thenReturn(xml);
+        auth();
+
+        InboundEDocument doc = service.stageDocument(
+                COMPANY, InboundEDocumentKind.INVOICE, uuid, "UYUMSOFT", DocumentKind.PURCHASE_INVOICE);
+
+        assertThat(doc.getCreatedPurchaseInvoiceId()).isNotNull();
+        assertThat(purchaseInvoiceDeliveryNoteRepository.findByIdPurchaseInvoiceId(doc.getCreatedPurchaseInvoiceId()))
+                .anyMatch(j -> dnId.equals(j.getId().getDeliveryNoteId()));
+    }
+
     @Test
     void isIdempotentOnDuplicateUuid() {
         Supplier supplier = anySupplierWithTaxNumber();

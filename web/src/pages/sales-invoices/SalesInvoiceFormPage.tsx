@@ -214,6 +214,7 @@ export function SalesInvoiceFormPage() {
   // (sunucu hesaplar; kayıt sonrası okunur, salt-okunur özet satırı).
   const [basketCampaignDiscount, setBasketCampaignDiscount] = useState(0)
   // bkz. PROGRESS madde 135 ([TC-VERGI-052]) - konaklama vergisi (%2).
+  const [showAccommodation, setShowAccommodation] = useState(false)
   const [applyAccommodationTax, setApplyAccommodationTax] = useState(false)
   const accommodationRate = 2
   const [taxExemptionReasonCode, setTaxExemptionReasonCode] = useState('')
@@ -1503,6 +1504,10 @@ export function SalesInvoiceFormPage() {
                   <span>{money(totals.specialTax)}</span>
                 </div>
               )}
+              {!applyAccommodationTax && !showAccommodation && !isReadOnly && (
+                <button type="button" className="btn btn-link btn-sm" onClick={() => setShowAccommodation(true)}>+ Konaklama vergisi ekle</button>
+              )}
+              {(applyAccommodationTax || showAccommodation) && (
               <label className="doc-footer-row muted" style={{ gap: '0.5rem' }}>
                 <span>
                   <input type="checkbox" checked={applyAccommodationTax}
@@ -1510,6 +1515,7 @@ export function SalesInvoiceFormPage() {
                 </span>
                 <span>{money(totals.accAmount ?? 0)}</span>
               </label>
+              )}
               <div className="doc-footer-row">
                 <span>Hesaplanan KDV</span>
                 <span>{money(totals.vat)}</span>

@@ -10,6 +10,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface DeliveryNoteRepository extends JpaRepository<DeliveryNote, Long> {
+    /** Tedarikçinin irsaliye numarasıyla açık (faturalanmamış) gelen irsaliyeyi bulur (e-fatura XML'indeki irsaliye referansı için). */
+    java.util.List<DeliveryNote> findByCompanyIdAndDirectionAndPartyIdAndDeliveryNoteNumberAndStatusAndIsDeletedFalse(
+            Long companyId, com.serp.domain.common.Direction direction, Long partyId, String deliveryNoteNumber, DeliveryNoteStatus status);
+
     java.util.List<DeliveryNote> findByCompanyIdAndIsDeletedFalseOrderByIdDesc(Long companyId);
 
     List<DeliveryNote> findByPartyIdAndDirectionAndStatusAndDeliveryDateBefore(

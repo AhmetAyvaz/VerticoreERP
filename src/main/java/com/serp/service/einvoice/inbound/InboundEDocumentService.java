@@ -708,6 +708,18 @@ public class InboundEDocumentService {
                 + (inv.note() != null ? " — " + inv.note() : "")));
 
         populateItemsFromParsedInvoice(invoice, inv, companyId, supplierId, productMap);
+        String despatchNumber = blankNull(inv.despatchNumber());
+        var matchingNotes = despatchNumber == null ? List.<DeliveryNote>of()
+                : deliveryNoteRepository.findByCompanyIdAndDirectionAndPartyIdAndDeliveryNoteNumberAndStatusAndIsDeletedFalse(
+                        companyId, com.serp.domain.common.Direction.PURCHASE, supplierId, despatchNumber, DeliveryNoteStatus.OPEN);
+        if (matchingNotes.size() == 1) {
+            // Faturadaki irsaliye numarası kayıtlı gelen irsaliyeyle eşleşti: kalemler irsaliyeye bağlanır, stok ikinci kez girmez.
+            Long noteId = matchingNotes.get(0).getId();
+            invoice.getItems().forEach(it -> it.setSourceDespatchId(noteId));
+            PurchaseInvoice linked = purchaseInvoiceRepository.save(invoice);
+            deliveryNoteInvoiceLinkService.sync(linked);
+            return linked;
+        }
         return purchaseInvoiceRepository.save(invoice);
     }
 
