@@ -173,6 +173,7 @@ public class DeliveryNoteController {
     public ResponseEntity<DeliveryNoteDto> get(@PathVariable Long id) {
         return deliveryNoteRepository
                 .findById(id)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .map(dn -> ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null)))
                 .orElse(ResponseEntity.notFound().build());
     }
@@ -194,7 +195,7 @@ public class DeliveryNoteController {
                         .findFirst()
                         .ifPresent(link -> {
                             dto.setLinkedInvoiceId(link.getId().getInvoiceId());
-                            invoiceRepository.findById(link.getId().getInvoiceId()).ifPresent(inv -> dto.setLinkedInvoiceNumber(inv.getInvoiceNumber()));
+                            invoiceRepository.findById(link.getId().getInvoiceId()).filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId())).ifPresent(inv -> dto.setLinkedInvoiceNumber(inv.getInvoiceNumber()));
                         });
             } else {
                 purchaseInvoiceDeliveryNoteRepository.findByIdDeliveryNoteId(entity.getId()).stream()
@@ -203,6 +204,7 @@ public class DeliveryNoteController {
                             dto.setLinkedInvoiceId(link.getId().getPurchaseInvoiceId());
                             purchaseInvoiceRepository
                                     .findById(link.getId().getPurchaseInvoiceId())
+                                    .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                                     .ifPresent(inv -> dto.setLinkedInvoiceNumber(inv.getInvoiceNumber()));
                         });
             }
@@ -318,6 +320,7 @@ public class DeliveryNoteController {
         Long companyId = CurrentUser.get().companyId();
         DeliveryNote existing = deliveryNoteRepository
                 .findById(id)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .filter(dn -> companyId.equals(dn.getCompanyId()))
                 .orElseThrow(() -> new IllegalArgumentException("Irsaliye bulunamadı: id=" + id));
         String screenKey = existing.getDirection() == Direction.SALES ? "sales.delivery_notes.form" : "purchases.delivery_notes.form";
@@ -443,6 +446,7 @@ public class DeliveryNoteController {
         // dönüşümünde bu alan boş geldiğinden zincir onayı da böylece kırılmaz.
         Long companyId = CurrentUser.get().companyId();
         deliveryNoteRepository.findById(id)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .filter(dn -> companyId.equals(dn.getCompanyId()))
                 .filter(dn -> dn.getStatus() == DeliveryNoteStatus.OPEN && dn.getActualShipDate() == null)
                 .ifPresent(dn -> {
@@ -461,6 +465,7 @@ public class DeliveryNoteController {
         Long companyId = CurrentUser.get().companyId();
         deliveryNoteRepository
                 .findById(id)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .filter(dn -> companyId.equals(dn.getCompanyId()))
                 .filter(dn -> dn.getStatus() == DeliveryNoteStatus.OPEN)
                 .ifPresent(dn -> {
@@ -544,6 +549,7 @@ public class DeliveryNoteController {
         Long companyId = CurrentUser.get().companyId();
         DeliveryNote deliveryNote = deliveryNoteRepository
                 .findById(id)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .filter(dn -> companyId.equals(dn.getCompanyId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Irsaliye bulunamadı: id=" + id));
         if (deliveryNote.getStatus() != DeliveryNoteStatus.OPEN) {

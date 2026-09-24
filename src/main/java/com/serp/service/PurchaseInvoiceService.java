@@ -222,6 +222,7 @@ public class PurchaseInvoiceService {
     public PurchaseInvoice approve(Long purchaseInvoiceId, Long approvedByUserId, Long targetWarehouseId) {
         PurchaseInvoice invoice = purchaseInvoiceRepository
                 .findById(purchaseInvoiceId)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .orElseThrow(() -> new IllegalArgumentException("Satin alma faturasi bulunamadı: id=" + purchaseInvoiceId));
         // bkz. GÖREV bölüm 11 (madde 63) - AYNI DRAFT/PENDING_APPROVAL kabulü (bkz.
         // SalesInvoiceService#approve AYNI yorum).
@@ -424,6 +425,7 @@ public class PurchaseInvoiceService {
     public PurchaseInvoice rejectEfatura(Long purchaseInvoiceId, Long rejectedByUserId) {
         PurchaseInvoice invoice = purchaseInvoiceRepository
                 .findById(purchaseInvoiceId)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .orElseThrow(() -> new IllegalArgumentException("Satin alma faturasi bulunamadı: id=" + purchaseInvoiceId));
         if (!isCommercialProfile(invoice.getInvoiceProfile())) {
             throw new BusinessRuleViolationException("Yalnızca Ticari Fatura reddedilebilir; Temel Faturada alıcı yanıtı yoktur.");
@@ -457,6 +459,7 @@ public class PurchaseInvoiceService {
     public PurchaseInvoice cancelApproved(Long purchaseInvoiceId, Long cancelledByUserId) {
         PurchaseInvoice invoice = purchaseInvoiceRepository
                 .findById(purchaseInvoiceId)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .orElseThrow(() -> new IllegalArgumentException("Satin alma faturasi bulunamadı: id=" + purchaseInvoiceId));
         if (invoice.getStatus() != DocumentStatus.APPROVED) {
             throw new IllegalStateException("Sadece APPROVED durumundaki fatura iptal edilebilir: id=" + purchaseInvoiceId);

@@ -109,6 +109,7 @@ public class PurchaseInvoiceController {
     public ResponseEntity<PurchaseInvoiceDto> get(@PathVariable Long id) {
         return purchaseInvoiceRepository
                 .findById(id)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .map(i -> ResponseEntity.ok(enrich(purchaseInvoiceMapper.toDto(i))))
                 .orElse(ResponseEntity.notFound().build());
     }
@@ -202,6 +203,7 @@ public class PurchaseInvoiceController {
         var idemHit = idempotencyService.lookup(companyId, "PURCHASE_INVOICE_CREATE", idempotencyKey);
         if (idemHit.isPresent()) {
             return enrich(purchaseInvoiceMapper.toDto(purchaseInvoiceRepository.findById(idemHit.get())
+                    .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                     .orElseThrow(() -> new IllegalStateException("Idempotent fatura bulunamadı: id=" + idemHit.get()))));
         }
         PurchaseInvoice invoice = new PurchaseInvoice();
@@ -235,6 +237,7 @@ public class PurchaseInvoiceController {
         Long companyId = CurrentUser.get().companyId();
         PurchaseInvoice invoice = purchaseInvoiceRepository
                 .findById(id)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .filter(i -> companyId.equals(i.getCompanyId()))
                 .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadı: id=" + id));
         if (invoice.getStatus() != com.serp.domain.common.DocumentStatus.DRAFT) {
@@ -472,6 +475,7 @@ public class PurchaseInvoiceController {
         Long companyId = CurrentUser.get().companyId();
         return purchaseInvoiceRepository
                 .findById(id)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .filter(i -> companyId.equals(i.getCompanyId()))
                 .map(invoice -> {
                     if (invoice.getStatus() != com.serp.domain.common.DocumentStatus.DRAFT) {
@@ -493,6 +497,7 @@ public class PurchaseInvoiceController {
         }
         return purchaseInvoiceRepository
                 .findById(id)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .filter(i -> companyId.equals(i.getCompanyId()))
                 .map(invoice -> {
                     if (invoice.getStatus() != com.serp.domain.common.DocumentStatus.PENDING_APPROVAL) {
@@ -534,6 +539,7 @@ public class PurchaseInvoiceController {
         Long companyId = CurrentUser.get().companyId();
         PurchaseInvoice invoice = purchaseInvoiceRepository
                 .findById(id)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .filter(i -> companyId.equals(i.getCompanyId()))
                 .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadı: id=" + id));
         if (invoice.getStatus() != com.serp.domain.common.DocumentStatus.DRAFT) {

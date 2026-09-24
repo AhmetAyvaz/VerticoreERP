@@ -128,7 +128,7 @@ public class CheckNoteController {
 
     @GetMapping("/{id}")
     public ResponseEntity<CheckNoteDto> get(@PathVariable Long id) {
-        return checkNoteRepository.findById(id).map(c -> ResponseEntity.ok(toDto(c))).orElse(ResponseEntity.notFound().build());
+        return checkNoteRepository.findById(id).filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId())).map(c -> ResponseEntity.ok(toDto(c))).orElse(ResponseEntity.notFound().build());
     }
 
     @PostMapping
@@ -308,6 +308,7 @@ public class CheckNoteController {
         }
         CashBankAccount account = cashBankAccountRepository
                 .findById(collectionCashBankAccountId)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .orElseThrow(() -> new BusinessRuleViolationException("Tahsilat/Odeme Bankasi bulunamadı: id=" + collectionCashBankAccountId));
 
         Long companyId = checkNote.getCompanyId();
@@ -352,7 +353,7 @@ public class CheckNoteController {
         if (oldStatus == CheckStatus.TAHSIL_EDILDI) {
             reverseJournalEntry(checkNote, PostingEventType.CHECK_NOTE_COLLECTED, "İptal - Çek/Senet Tahsilatı");
             if (checkNote.getCashBankAccountId() != null) {
-                cashBankAccountRepository.findById(checkNote.getCashBankAccountId()).ifPresent(account -> {
+                cashBankAccountRepository.findById(checkNote.getCashBankAccountId()).filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId())).ifPresent(account -> {
                     BigDecimal delta = checkNote.getDirection() == CheckDirection.ALINAN ? tlAmount.negate() : tlAmount;
                     cashBankAccountRepository.applyBalanceDelta(account.getId(), delta);
                 });

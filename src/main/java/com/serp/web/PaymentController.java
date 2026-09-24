@@ -173,6 +173,7 @@ public class PaymentController {
                 ? null
                 : cashBankAccountRepository
                         .findById(request.getCashBankAccountId())
+                        .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                         .orElseThrow(() -> new BusinessRuleViolationException("Kasa/Banka/POS hesabı bulunamadı"));
 
         ComputedAmounts computed = computeAmounts(companyId, request, paymentType, account);
@@ -308,6 +309,7 @@ public class PaymentController {
         Long companyId = CurrentUser.get().companyId();
         Payment original = paymentRepository
                 .findById(id)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .filter(p -> companyId.equals(p.getCompanyId()))
                 .orElseThrow(() -> new BusinessRuleViolationException("Odeme bulunamadı: id=" + id));
         if (!"ACTIVE".equals(original.getStatus())) {
@@ -344,13 +346,14 @@ public class PaymentController {
             });
         }
 
-        CashBankAccount account = original.getCashBankAccountId() == null ? null : cashBankAccountRepository.findById(original.getCashBankAccountId()).orElse(null);
+        CashBankAccount account = original.getCashBankAccountId() == null ? null : cashBankAccountRepository.findById(original.getCashBankAccountId()).filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId())).orElse(null);
         if (account != null) {
             BigDecimal cashDelta = resolveCashDelta(original);
             // ters kayit -> orijinal delta'nin TERSI uygulanir (bkz. madde 131 - atomik UPDATE).
             // Istisna: bakiye engeli KONTROL EDILMEZ (bkz. GOREV bolum 5), yalnizca sonuc negatifse loglanir.
             cashBankAccountRepository.applyBalanceDelta(account.getId(), cashDelta.negate());
             BigDecimal newBalance = cashBankAccountRepository.findById(account.getId())
+                    .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                     .map(CashBankAccount::getCurrentBalance).orElse(BigDecimal.ZERO);
             if (newBalance.compareTo(BigDecimal.ZERO) < 0) {
                 auditLogService.critical(
@@ -603,13 +606,13 @@ public class PaymentController {
         java.time.LocalDate invoiceDate;
         BigDecimal grandTotal;
         if (partyType == PartyType.CUSTOMER) {
-            var invoice = invoiceRepository.findById(matchedInvoiceId).orElse(null);
+            var invoice = invoiceRepository.findById(matchedInvoiceId).filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId())).orElse(null);
             if (invoice == null) return null;
             currency = invoice.getCurrency();
             invoiceDate = invoice.getInvoiceDate();
             grandTotal = invoice.getGrandTotal();
         } else {
-            var invoice = purchaseInvoiceRepository.findById(matchedInvoiceId).orElse(null);
+            var invoice = purchaseInvoiceRepository.findById(matchedInvoiceId).filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId())).orElse(null);
             if (invoice == null) return null;
             currency = invoice.getCurrency();
             invoiceDate = invoice.getInvoiceDate();

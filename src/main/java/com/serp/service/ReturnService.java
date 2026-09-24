@@ -135,6 +135,7 @@ public class ReturnService {
     public CreditNote approve(Long creditNoteId, Long approvedByUserId) {
         CreditNote creditNote = creditNoteRepository
                 .findById(creditNoteId)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .orElseThrow(() -> new IllegalArgumentException("Iade belgesi bulunamadı: id=" + creditNoteId));
         if (creditNote.getStatus() != DocumentStatus.DRAFT) {
             throw new IllegalStateException("Sadece DRAFT durumundaki iade onaylanabilir: id=" + creditNoteId);

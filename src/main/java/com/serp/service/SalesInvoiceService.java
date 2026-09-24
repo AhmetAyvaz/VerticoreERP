@@ -182,6 +182,7 @@ public class SalesInvoiceService {
     public Invoice approve(Long invoiceId, Long approvedByUserId) {
         Invoice invoice = invoiceRepository
                 .findById(invoiceId)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadı: id=" + invoiceId));
         // bkz. GÖREV bölüm 11 (madde 63) - DRAFT (eski, tek adımlı çağrı - geriye dönük
         // uyumluluk) VEYA PENDING_APPROVAL'dan (yeni "Onaya Gönder" -> "Onayla" iki adımlı akış)
@@ -464,6 +465,7 @@ public class SalesInvoiceService {
     public Invoice sendToGib(Long invoiceId, Long sentByUserId) {
         Invoice invoice = invoiceRepository
                 .findById(invoiceId)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadı: id=" + invoiceId));
         if (invoice.getStatus() != DocumentStatus.APPROVED || invoice.getEfaturaStatus() != EfaturaStatus.NONE) {
             throw new IllegalStateException("Sadece Onaylandı/Gönderime Hazır (APPROVED+NONE) durumundaki fatura GİB'e gönderilebilir: id=" + invoiceId);
@@ -621,6 +623,7 @@ public class SalesInvoiceService {
     public Invoice sorgula(Long invoiceId, Long userId) {
         Invoice invoice = invoiceRepository
                 .findById(invoiceId)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadı: id=" + invoiceId));
         if (invoice.getEfaturaStatus() != EfaturaStatus.PENDING) {
             throw new IllegalStateException("Sadece Cevap Bekleniyor (PENDING) durumundaki fatura sorgulanabilir: id=" + invoiceId);
@@ -656,6 +659,7 @@ public class SalesInvoiceService {
     public Invoice confirmEfatura(Long invoiceId, Long confirmedByUserId) {
         Invoice invoice = invoiceRepository
                 .findById(invoiceId)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadı: id=" + invoiceId));
         if (invoice.getEfaturaStatus() != EfaturaStatus.PENDING) {
             throw new IllegalStateException(
@@ -882,6 +886,7 @@ public class SalesInvoiceService {
     public Invoice rejectEfatura(Long invoiceId, Long rejectedByUserId) {
         Invoice invoice = invoiceRepository
                 .findById(invoiceId)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadı: id=" + invoiceId));
         if (invoice.getEfaturaStatus() != EfaturaStatus.PENDING) {
             throw new IllegalStateException(
@@ -975,6 +980,7 @@ public class SalesInvoiceService {
     public Invoice cancelBeforeGibSend(Long invoiceId, Long cancelledByUserId) {
         Invoice invoice = invoiceRepository
                 .findById(invoiceId)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadı: id=" + invoiceId));
         if (invoice.getStatus() != DocumentStatus.APPROVED || invoice.getEfaturaStatus() != EfaturaStatus.NONE) {
             throw new IllegalStateException(
@@ -1030,6 +1036,7 @@ public class SalesInvoiceService {
     public Invoice cancelApproved(Long invoiceId, Long cancelledByUserId) {
         Invoice invoice = invoiceRepository
                 .findById(invoiceId)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadı: id=" + invoiceId));
         if (invoice.getStatus() != DocumentStatus.APPROVED) {
             throw new IllegalStateException("Sadece APPROVED durumundaki fatura iptal edilebilir: id=" + invoiceId);

@@ -175,6 +175,7 @@ public class DeliveryNoteService {
     public DeliveryNote cancel(Long deliveryNoteId) {
         DeliveryNote deliveryNote = deliveryNoteRepository
                 .findById(deliveryNoteId)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .orElseThrow(() -> new IllegalArgumentException("Irsaliye bulunamadı: id=" + deliveryNoteId));
         if (deliveryNote.getStatus() != DeliveryNoteStatus.OPEN) {
             throw new IllegalStateException("Sadece OPEN durumundaki irsaliye iptal edilebilir: id=" + deliveryNoteId);
@@ -233,6 +234,7 @@ public class DeliveryNoteService {
     public DeliveryNote update(Long deliveryNoteId, DeliveryNote updated) {
         DeliveryNote existing = deliveryNoteRepository
                 .findById(deliveryNoteId)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .orElseThrow(() -> new IllegalArgumentException("Irsaliye bulunamadı: id=" + deliveryNoteId));
         if (existing.getStatus() != DeliveryNoteStatus.OPEN) {
             throw new IllegalStateException("Sadece OPEN durumundaki irsaliye duzenlenebilir: id=" + deliveryNoteId);
@@ -451,7 +453,7 @@ public class DeliveryNoteService {
     // =========================================================================================
 
     private DeliveryNote get(Long id) {
-        return deliveryNoteRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Irsaliye bulunamadı: id=" + id));
+        return deliveryNoteRepository.findById(id).filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId())).orElseThrow(() -> new IllegalArgumentException("Irsaliye bulunamadı: id=" + id));
     }
 
     /** bkz. kullanıcının E-Dönüşüm master promptu bölüm 3 - "TASLAK: [Kaydet]" / "KAYDEDILDI:

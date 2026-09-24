@@ -109,7 +109,7 @@ public class ReturnController {
     @GetMapping("/{id}")
     @Transactional(readOnly = true)
     public ResponseEntity<CreditNoteDto> get(@PathVariable Long id) {
-        return creditNoteRepository.findById(id).map(cn -> ResponseEntity.ok(toDto(cn))).orElse(ResponseEntity.notFound().build());
+        return creditNoteRepository.findById(id).filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId())).map(cn -> ResponseEntity.ok(toDto(cn))).orElse(ResponseEntity.notFound().build());
     }
 
     /**
@@ -130,6 +130,7 @@ public class ReturnController {
         if ("SALES".equals(direction)) {
             Invoice invoice = invoiceRepository
                     .findById(originalInvoiceId)
+                    .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                     .filter(i -> companyId.equals(i.getCompanyId()))
                     .orElseThrow(() -> new BusinessRuleViolationException("Orijinal fatura bulunamadı: id=" + originalInvoiceId));
             dto.setInvoiceNumber(invoice.getInvoiceNumber());
@@ -157,6 +158,7 @@ public class ReturnController {
         } else if ("PURCHASE".equals(direction)) {
             PurchaseInvoice invoice = purchaseInvoiceRepository
                     .findById(originalInvoiceId)
+                    .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                     .filter(i -> companyId.equals(i.getCompanyId()))
                     .orElseThrow(() -> new BusinessRuleViolationException("Orijinal fatura bulunamadı: id=" + originalInvoiceId));
             dto.setInvoiceNumber(invoice.getInvoiceNumber());
@@ -191,9 +193,9 @@ public class ReturnController {
         String currency = null;
         if (originalInvoiceId != null) {
             if (direction == Direction.SALES) {
-                currency = invoiceRepository.findById(originalInvoiceId).map(Invoice::getCurrency).orElse(null);
+                currency = invoiceRepository.findById(originalInvoiceId).filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId())).map(Invoice::getCurrency).orElse(null);
             } else {
-                currency = purchaseInvoiceRepository.findById(originalInvoiceId).map(PurchaseInvoice::getCurrency).orElse(null);
+                currency = purchaseInvoiceRepository.findById(originalInvoiceId).filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId())).map(PurchaseInvoice::getCurrency).orElse(null);
             }
         }
         if (currency == null || currency.isBlank()) {
@@ -304,11 +306,13 @@ public class ReturnController {
         if (direction == Direction.SALES) {
             invoiceRepository
                     .findById(originalInvoiceId)
+                    .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                     .filter(i -> companyId.equals(i.getCompanyId()))
                     .ifPresent(inv -> inv.getItems().forEach(it -> soldByProduct.merge(it.getProductId(), it.getQuantity(), BigDecimal::add)));
         } else {
             purchaseInvoiceRepository
                     .findById(originalInvoiceId)
+                    .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                     .filter(i -> companyId.equals(i.getCompanyId()))
                     .ifPresent(inv -> inv.getItems().forEach(it -> soldByProduct.merge(it.getProductId(), it.getQuantity(), BigDecimal::add)));
         }
@@ -337,12 +341,14 @@ public class ReturnController {
         if (direction == Direction.SALES) {
             invoiceRepository
                     .findById(originalInvoiceId)
+                    .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                     .filter(i -> companyId.equals(i.getCompanyId()))
                     .ifPresent(inv -> inv.getItems().forEach(it ->
                             maxUnitPriceByProduct.merge(it.getProductId(), it.getUnitPrice(), BigDecimal::max)));
         } else {
             purchaseInvoiceRepository
                     .findById(originalInvoiceId)
+                    .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                     .filter(i -> companyId.equals(i.getCompanyId()))
                     .ifPresent(inv -> inv.getItems().forEach(it ->
                             maxUnitPriceByProduct.merge(it.getProductId(), it.getUnitPrice(), BigDecimal::max)));

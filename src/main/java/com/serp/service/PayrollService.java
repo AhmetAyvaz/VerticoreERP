@@ -118,6 +118,7 @@ public class PayrollService {
     /** bkz. UI Standardizasyon turu (İK modülü Faz 1) - "Dönem Detayı" sayfası için tekil yükleme. */
     public PayrollPeriod getPeriod(Long companyId, Long id) {
         PayrollPeriod period = payrollPeriodRepository.findById(id)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .orElseThrow(() -> new IllegalArgumentException("Bordro dönemi bulunamadı: id=" + id));
         if (!companyId.equals(period.getCompanyId())) {
             throw new IllegalArgumentException("Bordro dönemi bulunamadı: id=" + id);
@@ -657,7 +658,7 @@ public class PayrollService {
 
     @Transactional
     public PayrollPeriod postToFinance(Long companyId, Long periodId, Long actingUserId) {
-        PayrollPeriod period = payrollPeriodRepository.findById(periodId).orElseThrow(() -> new IllegalArgumentException("Bordro dönemi bulunamadı: id=" + periodId));
+        PayrollPeriod period = payrollPeriodRepository.findById(periodId).filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId())).orElseThrow(() -> new IllegalArgumentException("Bordro dönemi bulunamadı: id=" + periodId));
         if (!companyId.equals(period.getCompanyId())) {
             throw new IllegalArgumentException("Bordro dönemi bulunamadı: id=" + periodId);
         }

@@ -67,6 +67,7 @@ public class StockTransferController {
         Long companyId = CurrentUser.get().companyId();
         return stockTransferRepository
                 .findById(id)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .filter(t -> companyId.equals(t.getCompanyId()))
                 .map(t -> ResponseEntity.ok(toDto(t)))
                 .orElse(ResponseEntity.notFound().build());

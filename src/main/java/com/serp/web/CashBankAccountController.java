@@ -73,7 +73,7 @@ public class CashBankAccountController {
 
     @GetMapping("/{id}")
     public ResponseEntity<CashBankAccountDto> get(@PathVariable Long id) {
-        return cashBankAccountRepository.findById(id).map(a -> ResponseEntity.ok(toDto(a))).orElse(ResponseEntity.notFound().build());
+        return cashBankAccountRepository.findById(id).filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId())).map(a -> ResponseEntity.ok(toDto(a))).orElse(ResponseEntity.notFound().build());
     }
 
     @PostMapping
@@ -94,6 +94,7 @@ public class CashBankAccountController {
         AccountType accountType = validateAndResolveType(request);
         return cashBankAccountRepository
                 .findById(id)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .map(account -> {
                     applyRequest(companyId, account, request, accountType);
                     return ResponseEntity.ok(toDto(cashBankAccountRepository.save(account)));
@@ -114,6 +115,7 @@ public class CashBankAccountController {
     public ResponseEntity<Void> delete(@PathVariable Long id, @RequestParam(defaultValue = "false") boolean force) {
         return cashBankAccountRepository
                 .findById(id)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .map(account -> {
                     if (account.getCurrentBalance() != null && account.getCurrentBalance().compareTo(BigDecimal.ZERO) != 0) {
                         throw new BusinessRuleViolationException(
@@ -260,7 +262,7 @@ public class CashBankAccountController {
         dto.setCurrentBalance(account.getCurrentBalance());
         dto.setLinkedBankAccountId(account.getLinkedBankAccountId());
         if (account.getLinkedBankAccountId() != null) {
-            cashBankAccountRepository.findById(account.getLinkedBankAccountId()).ifPresent(bank -> dto.setLinkedBankAccountName(bank.getAccountName()));
+            cashBankAccountRepository.findById(account.getLinkedBankAccountId()).filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId())).ifPresent(bank -> dto.setLinkedBankAccountName(bank.getAccountName()));
         }
         dto.setCommissionRate(account.getCommissionRate());
         dto.setCommissionVatRate(account.getCommissionVatRate());

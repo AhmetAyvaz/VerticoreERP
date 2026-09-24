@@ -71,8 +71,8 @@ public class InternalTransferController {
         dto.setExchangeRate(transfer.getExchangeRate());
         dto.setDescription(transfer.getDescription());
         dto.setStatus(transfer.getStatus() == null ? null : transfer.getStatus().name());
-        CashBankAccount source = cashBankAccountRepository.findById(transfer.getSourceAccountId()).orElse(null);
-        CashBankAccount target = cashBankAccountRepository.findById(transfer.getTargetAccountId()).orElse(null);
+        CashBankAccount source = cashBankAccountRepository.findById(transfer.getSourceAccountId()).filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId())).orElse(null);
+        CashBankAccount target = cashBankAccountRepository.findById(transfer.getTargetAccountId()).filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId())).orElse(null);
         dto.setSourceAccountName(source == null ? null : source.getAccountName());
         dto.setTargetAccountName(target == null ? null : target.getAccountName());
         return dto;

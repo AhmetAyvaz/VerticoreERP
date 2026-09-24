@@ -118,7 +118,7 @@ public class StockCountingService {
     }
 
     public StockCounting getById(Long companyId, Long id) {
-        StockCounting counting = stockCountingRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Sayim bulunamadı: id=" + id));
+        StockCounting counting = stockCountingRepository.findById(id).filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId())).orElseThrow(() -> new IllegalArgumentException("Sayim bulunamadı: id=" + id));
         if (!companyId.equals(counting.getCompanyId())) {
             throw new IllegalArgumentException("Sayim bulunamadı: id=" + id);
         }

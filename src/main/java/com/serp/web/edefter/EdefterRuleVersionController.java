@@ -134,6 +134,7 @@ public class EdefterRuleVersionController {
     public RuleVersionDto deactivate(@PathVariable Long id) {
         var u = CurrentUser.get();
         EdefterRuleVersion r = repository.findById(id)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .orElseThrow(() -> EdefterException.notFound("RULE_VERSION_NOT_FOUND", "Kural versiyonu bulunamadı: " + id));
         if (r.getCompanyId() == null) {
             User user = userRepository.findById(u.userId()).orElseThrow();

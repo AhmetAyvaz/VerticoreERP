@@ -144,10 +144,10 @@ public class PosReceiptController {
         dto.setChangeAmount(receipt.getChangeAmount());
         dto.setCashAccountId(receipt.getCashAccountId());
         dto.setCashAccountName(
-                receipt.getCashAccountId() == null ? null : cashBankAccountRepository.findById(receipt.getCashAccountId()).map(CashBankAccount::getAccountName).orElse(null));
+                receipt.getCashAccountId() == null ? null : cashBankAccountRepository.findById(receipt.getCashAccountId()).filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId())).map(CashBankAccount::getAccountName).orElse(null));
         dto.setCardAccountId(receipt.getCardAccountId());
         dto.setCardAccountName(
-                receipt.getCardAccountId() == null ? null : cashBankAccountRepository.findById(receipt.getCardAccountId()).map(CashBankAccount::getAccountName).orElse(null));
+                receipt.getCardAccountId() == null ? null : cashBankAccountRepository.findById(receipt.getCardAccountId()).filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId())).map(CashBankAccount::getAccountName).orElse(null));
         dto.setCashPaymentId(receipt.getCashPaymentId());
         dto.setCardPaymentId(receipt.getCardPaymentId());
         dto.setNetTotal(receipt.getNetTotal());
@@ -157,7 +157,7 @@ public class PosReceiptController {
         dto.setStatus(receipt.getStatus() == null ? null : receipt.getStatus().name());
         dto.setInvoiceStatus(receipt.getInvoiceStatus() == null ? null : receipt.getInvoiceStatus().name());
         dto.setInvoiceId(receipt.getInvoiceId());
-        dto.setInvoiceNumber(receipt.getInvoiceId() == null ? null : invoiceRepository.findById(receipt.getInvoiceId()).map(Invoice::getInvoiceNumber).orElse(null));
+        dto.setInvoiceNumber(receipt.getInvoiceId() == null ? null : invoiceRepository.findById(receipt.getInvoiceId()).filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId())).map(Invoice::getInvoiceNumber).orElse(null));
         dto.setItems(posReceiptService.itemsOf(receipt.getId()).stream().map(this::toItemDto).toList());
         dto.setPaidAmount(receipt.getPaidAmount());
         dto.setOpenAmount(receipt.getOpenAmount());

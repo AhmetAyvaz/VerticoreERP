@@ -138,7 +138,7 @@ public class LeaveRequestService {
     }
 
     private LeaveRequest decide(Long companyId, Long id, LeaveStatus newStatus) {
-        LeaveRequest leaveRequest = leaveRequestRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("İzin talebi bulunamadı: id=" + id));
+        LeaveRequest leaveRequest = leaveRequestRepository.findById(id).filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId())).orElseThrow(() -> new IllegalArgumentException("İzin talebi bulunamadı: id=" + id));
         if (!companyId.equals(leaveRequest.getCompanyId())) {
             throw new IllegalArgumentException("İzin talebi bulunamadı: id=" + id);
         }

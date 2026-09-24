@@ -47,6 +47,7 @@ public class CashBankAccountResolverService {
         }
         return cashBankAccountRepository
                 .findById(accountId)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .orElseThrow(() -> new IllegalStateException("'" + paramLabel(paramKey) + "' parametresinde "
                         + "seçili Kasa/Banka kartı artık mevcut değil (silinmiş olabilir). Sistem > Kontrol "
                         + "Paneli ekranından bu parametreyi geçerli bir karta yeniden ayarlayın."));

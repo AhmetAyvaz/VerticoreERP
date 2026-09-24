@@ -114,6 +114,7 @@ public class BalanceOffsetController {
         if (partyType == PartyType.CUSTOMER) {
             var invoice = invoiceRepository
                     .findById(request.invoiceId())
+                    .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                     .filter(i -> companyId.equals(i.getCompanyId()))
                     .orElseThrow(() -> new BusinessRuleViolationException("Fatura bulunamadı: id=" + request.invoiceId()));
             if (invoice.getStatus() != DocumentStatus.APPROVED) {
@@ -127,6 +128,7 @@ public class BalanceOffsetController {
         } else {
             var invoice = purchaseInvoiceRepository
                     .findById(request.invoiceId())
+                    .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                     .filter(i -> companyId.equals(i.getCompanyId()))
                     .orElseThrow(() -> new BusinessRuleViolationException("Fatura bulunamadı: id=" + request.invoiceId()));
             if (invoice.getStatus() != DocumentStatus.APPROVED) {
@@ -212,8 +214,8 @@ public class BalanceOffsetController {
         }
 
         String newStatus = partyType == PartyType.CUSTOMER
-                ? invoiceRepository.findById(request.invoiceId()).map(i -> i.getPaymentStatus()).orElse(null)
-                : purchaseInvoiceRepository.findById(request.invoiceId()).map(i -> i.getPaymentStatus()).orElse(null);
+                ? invoiceRepository.findById(request.invoiceId()).filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId())).map(i -> i.getPaymentStatus()).orElse(null)
+                : purchaseInvoiceRepository.findById(request.invoiceId()).filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId())).map(i -> i.getPaymentStatus()).orElse(null);
 
         return new OffsetResponse(saved.getId(), saved.getPaymentNumber(), saved.getJournalEntryId(), newStatus, amount);
     }

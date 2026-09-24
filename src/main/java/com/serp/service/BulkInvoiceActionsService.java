@@ -77,6 +77,7 @@ public class BulkInvoiceActionsService {
         return runPerId(ids, (id, userId) -> {
             Invoice invoice = invoiceRepository
                     .findById(id)
+                    .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                     .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadı: id=" + id));
             return invoice.getEfaturaStatus() == EfaturaStatus.NONE
                     ? salesInvoiceService.cancelBeforeGibSend(id, userId)
