@@ -206,6 +206,10 @@ public class PayrollService {
         BigDecimal unempEmployerRate = param(companyId, at, "HR_UNEMPLOYMENT_EMPLOYER_RATE", "2");
         BigDecimal stampTaxRate = param(companyId, at, "HR_STAMP_TAX_RATE", "0.759");
         BigDecimal minWageGross = param(companyId, at, "HR_MIN_WAGE_GROSS", "0");
+        if (minWageGross.signum() <= 0 || sgkCeiling.signum() <= 0) {
+            // Parametresiz dönemde sessizce 0 alınıp yanlış bordro üretilmesin.
+            throw new BusinessRuleViolationException(year + " yılı için Asgari Ücret ve SGK Tavanı tanımlı değil: İnsan Kaynakları > Yıl-Bazlı Bordro Parametreleri ekranından girin.");
+        }
         BigDecimal besRate = "DAHIL".equalsIgnoreCase(employee.getBesStatus())
                 ? param(companyId, at, "HR_BES_RATE", "3") : BigDecimal.ZERO;
         String brackets = paramStr(companyId, at, "HR_INCOME_TAX_BRACKETS", "");

@@ -72,3 +72,6 @@ Mobil uygulama, araç satış (van sales), kampanya motorunun iç kuralları, e-
 
 ## Uygulama durumu
 - ✅ A1 TenantGuard (7c1ba6d) · A2 GraphQL oturum/kullanıcı aktifliği (RBAC modül düzeyinde zaten vardı; rapordaki "RBAC yok" ifadesi yanlıştı) · A3 üretimde varsayılan JWT anahtarı engeli (SERP_ENV=prod) · B1 TCMB döviz alış kuru · B2 yıl sonu kapanışında 370 vergi karşılığı (oran ACCT_CORPORATE_TAX_RATE)
+- ✅ A4 dosya yükleme allowlist+10 MB+personel belgesi şirket kontrolü · A5 CSV kaçışı · A6 e-posta önizleme süzgeci · A7 SSRF (üretimde iç ağ/http yasak) · A8 ürün-şirket doğrulaması · B3 ödemede fişsiz kayıt yok · B4 dengesiz fiş her zaman engelli · B7 maliyet yedeği ürün ortalama/alış · B8 VKN/TCKN sağlama · C2 GİB numara çakışması · C3 kısmi kabulde uydurma miktar yok (alıcı miktarı girilir) · E1 parametresiz bordro dönemi hata verir
+- ↩ C1 IssueTime: bilinçli deterministik tasarım (yeniden gönderimde XML değişmesin), **değiştirilmedi** · C4 iade tipli onay engeli geri alındı (karar bekliyor)
+- ⏳ Yapılmayanlar: A9 zamanlanmış iş kilidi, A3 belirteç localStorage, B5 amortisman mali-yıl mantığı, B6 Ba-Bs ekranı (yalnız yardım uyarısı), B9 çek 102, D1 WMS toplama/paketleme, D2 stok değerleme testleri, F1 işlevsiz parametreler (varsayılan gizli), F2 form balonu/alert-prompt, C5/C6.
