@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { useEffect, useState } from 'react'
 import { CreditCard, Undo2, Zap } from 'lucide-react'
 import { apiClient } from '../../api/client'
@@ -86,7 +87,7 @@ export function MealTicketReconciliationPage() {
       showNotification({ type: 'error', title: 'Eksik Bilgi', message: 'Firma ve hakediş bankası seçilmelidir.' })
       return
     }
-    if (!window.confirm(`${from} - ${to} dönemi için mutabakat fişi kesilsin mi?`)) return
+    if (!await confirmDialog(`${from} - ${to} dönemi için mutabakat fişi kesilsin mi?`)) return
     setBusy(true)
     try {
       const r = await apiClient.post<Settlement>('/api/finance/meal-tickets/settle', { providerId, from, to, bankAccountId })
@@ -106,7 +107,7 @@ export function MealTicketReconciliationPage() {
   }
 
   const reverse = async (id: number) => {
-    if (!window.confirm('Bu mutabakat ters kayıtla geri alınsın mı? Bileşenler yeniden mutabakata açılır.')) return
+    if (!await confirmDialog('Bu mutabakat ters kayıtla geri alınsın mı? Bileşenler yeniden mutabakata açılır.')) return
     try {
       await apiClient.post(`/api/finance/meal-tickets/settlements/${id}/reverse`)
       showNotification({ type: 'success', title: 'Geri Alındı', message: 'Ters mutabakat fişi oluşturuldu.' })

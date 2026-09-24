@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { ChevronRight, Printer } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -109,7 +110,7 @@ export function WarehouseLocationsPage() {
   const openEdit = (loc: WarehouseLocation) => setSingleModal({ mode: 'edit', parentId: loc.parentId ?? null, location: loc })
 
   const onDelete = async (loc: WarehouseLocation) => {
-    if (!window.confirm(`${loc.code} lokasyonu silinsin mi?`)) return
+    if (!await confirmDialog(`${loc.code} lokasyonu silinsin mi?`)) return
     try {
       await apiClient.delete(`/api/inventory/warehouse-locations/${loc.id}`)
       showNotification({ type: 'success', title: 'Silindi', message: `${loc.code} lokasyonu silindi.` })

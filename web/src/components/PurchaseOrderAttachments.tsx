@@ -1,3 +1,4 @@
+import { confirmDialog } from './ConfirmDialog'
 import { useRef, useState } from 'react'
 import { apiClient } from '../api/client'
 import { Download, Paperclip, Trash2, Upload } from 'lucide-react'
@@ -35,7 +36,7 @@ export function PurchaseOrderAttachments({
   }
 
   const remove = async (id: number) => {
-    if (!window.confirm('Bu ek dosya silinsin mi?')) return
+    if (!await confirmDialog('Bu ek dosya silinsin mi?')) return
     await apiClient.delete(`/api/purchases/orders/attachments/${id}`)
     onChange(attachments.filter((a) => a.id !== id))
   }

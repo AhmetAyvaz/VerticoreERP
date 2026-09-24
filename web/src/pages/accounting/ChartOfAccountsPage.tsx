@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { BookOpen, ChevronDown, ChevronRight, Download, Pencil, Trash2, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
@@ -179,7 +180,7 @@ export function ChartOfAccountsPage() {
   }
 
   const onDelete = async (a: ChartOfAccount) => {
-    if (!window.confirm(`${a.accountCode} - ${a.accountName} silinsin mi?`)) return
+    if (!await confirmDialog(`${a.accountCode} - ${a.accountName} silinsin mi?`)) return
     try {
       await apiClient.delete(`/api/accounting/chart-of-accounts/${a.id}`)
       showNotification({ type: 'success', title: 'Hesap Silindi', message: `${a.accountCode} - ${a.accountName} silindi.` })

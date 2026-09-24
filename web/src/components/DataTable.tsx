@@ -1,3 +1,5 @@
+import { confirmDialog } from './ConfirmDialog'
+import { displayCellText } from '../utils/date'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { CalendarRange, Search, SlidersHorizontal } from 'lucide-react'
 import {
@@ -45,6 +47,8 @@ export interface ColumnDef<T> {
   render?: (row: T) => ReactNode
   filterType?: FilterType
   enumOptions?: string[]
+  /** enumOptions kodlarının ekranda görünen Türkçe karşılığı (verilmezse kodun kendisi gösterilir). */
+  enumLabels?: Record<string, string>
   /** Ust arama kutusuna dahil mi (varsayilan: filterType === 'text'). */
   searchable?: boolean
   /** CSS Grid track genisligi (varsayilan: '1fr'). Sabit genislik icin orn. '140px'.
@@ -700,7 +704,7 @@ export function DataTable<T>({
                   <option value="">{col.header}</option>
                   {col.enumOptions?.map((opt) => (
                     <option key={opt} value={opt}>
-                      {opt}
+                      {col.enumLabels?.[opt] ?? opt}
                     </option>
                   ))}
                 </select>
@@ -935,10 +939,10 @@ export function DataTable<T>({
                 )}
                 {col.filterType === 'enum' && (
                   <select value={(filters[col.key] as string) ?? ''} onChange={(e) => updateFilter(col.key, e.target.value)}>
-                    <option value="">(tumu)</option>
+                    <option value="">(tümü)</option>
                     {col.enumOptions?.map((opt) => (
                       <option key={opt} value={opt}>
-                        {opt}
+                        {col.enumLabels?.[opt] ?? opt}
                       </option>
                     ))}
                   </select>
@@ -1043,7 +1047,7 @@ export function DataTable<T>({
                       style={tdStyle(col.key)}
                       title={cellText.length > 12 ? cellText : undefined}
                     >
-                      {col.render ? col.render(row) : cellText || '-'}
+                      {col.render ? col.render(row) : displayCellText(cellText) || '-'}
                     </div>
                   )
                 })}
@@ -1147,7 +1151,7 @@ export async function deleteWithConfirm(deleteFn: (force: boolean) => Promise<vo
   } catch (err: any) {
     const data = err?.response?.data
     if (err?.response?.status === 409 && data?.needsConfirmation) {
-      const confirmed = window.confirm(data.message ?? 'Bu kayıtla ilişkili hareketler var. Yine de silmek istiyor musunuz?')
+      const confirmed = await confirmDialog(data.message ?? 'Bu kayıtla ilişkili hareketler var. Yine de silmek istiyor musunuz?')
       if (!confirmed) return false
       try {
         await deleteFn(true)

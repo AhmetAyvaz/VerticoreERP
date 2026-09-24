@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { useEffect, useMemo, useState } from 'react'
 import { Coins, Zap, Undo2 } from 'lucide-react'
 import { apiClient } from '../../api/client'
@@ -64,7 +65,7 @@ export function FxRevaluationPage() {
   }
 
   const createAndPost = async () => {
-    if (!window.confirm(`${valuationDate} degerleme fişi oluşturulup finansa aktarılsın mi?`)) return
+    if (!await confirmDialog(`${valuationDate} degerleme fişi oluşturulup finansa aktarılsın mi?`)) return
     setBusy(true)
     try {
       const created = await apiClient.post<FxRun>('/api/accounting/fx-revaluation/runs', { valuationDate })
@@ -85,7 +86,7 @@ export function FxRevaluationPage() {
   }
 
   const reverse = async (runId: number) => {
-    if (!window.confirm('Bu degerleme koşusu ters kayıtla geri alınsın mi?')) return
+    if (!await confirmDialog('Bu degerleme koşusu ters kayıtla geri alınsın mi?')) return
     try {
       await apiClient.post(`/api/accounting/fx-revaluation/runs/${runId}/reverse`)
       showNotification({ type: 'success', title: 'Geri Alındı', message: 'Ters degerleme fişi oluşturuldu.' })

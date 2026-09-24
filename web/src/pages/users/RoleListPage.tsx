@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { apiClient } from '../../api/client'
@@ -132,7 +133,7 @@ export function RoleListPage() {
   }
 
   const deleteRole = async (role: AppRole) => {
-    if (!window.confirm(`${role.name} rolü silinsin mi?`)) return
+    if (!await confirmDialog(`${role.name} rolü silinsin mi?`)) return
     try {
       await apiClient.delete(`/api/roles/${role.id}`)
       showNotification({ type: 'success', title: 'Rol Silindi', message: `${role.name} rolü silindi.` })

@@ -196,6 +196,7 @@ export function JournalEntryListPage() {
       accessor: (e) => e.status ?? '-',
       filterType: 'enum',
       enumOptions: ['DRAFT', 'POSTED', 'CANCELLED'],
+      enumLabels: STATUS_LABELS,
       render: (e) => <span className={`status-badge ${STATUS_BADGE_CLASS[e.status ?? ''] ?? 'status-default'}`}>{STATUS_LABELS[e.status ?? ''] ?? e.status}</span>,
     },
   ]

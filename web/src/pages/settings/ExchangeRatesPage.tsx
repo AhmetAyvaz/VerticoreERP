@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { Ban, CalendarSearch, Coins, Plus, RefreshCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { apiClient } from '../../api/client'
@@ -6,7 +7,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 import { useSystemSettings } from '../../layout/SystemSettingsContext'
 import { DateField } from '../../components/DateField'
-import { todayLocalDate } from '../../utils/date'
+import { displayCellText, todayLocalDate } from '../../utils/date'
 import { IfPageAction } from '../../components/PermissionGuard'
 
 interface CurrencyRow {
@@ -105,7 +106,7 @@ export function ExchangeRatesPage() {
   }
 
   const untrack = async (c: CurrencyRow) => {
-    if (!window.confirm(`${c.code} (${c.name}) kullanımdan kaldırılsın mı? Geçmiş kayıtlar korunur.`)) return
+    if (!await confirmDialog(`${c.code} (${c.name}) kullanımdan kaldırılsın mı? Geçmiş kayıtlar korunur.`)) return
     try {
       const { data } = await apiClient.post<{ message?: string }>(`/api/exchange-rates/currencies/${c.code}/untrack`)
       showNotification({ type: 'info', title: 'Pasife Alındı', message: data.message ?? 'Para birimi pasife alındı.' })
@@ -191,7 +192,7 @@ export function ExchangeRatesPage() {
                 <tr key={c.id}>
                   <td><strong>{c.code}</strong></td>
                   <td>{c.name}</td>
-                  <td>{c.rateDate ?? <span style={{ color: 'var(--color-text-muted)' }}>henüz çekilmedi</span>}</td>
+                  <td>{c.rateDate ? displayCellText(c.rateDate) : <span style={{ color: 'var(--color-text-muted)' }}>henüz çekilmedi</span>}</td>
                   <td style={{ textAlign: 'right' }}>{fmt(c.forexBuying)}</td>
                   <td style={{ textAlign: 'right' }}>{fmt(c.forexSelling)}</td>
                   <td style={{ textAlign: 'right' }}>{fmt(c.banknoteBuying)}</td>
@@ -220,7 +221,7 @@ export function ExchangeRatesPage() {
               {history.length === 0 && <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>Kayıt yok.</td></tr>}
               {history.map((r) => (
                 <tr key={r.id}>
-                  <td>{r.rateDate}</td><td>{r.currencyCode}</td>
+                  <td>{displayCellText(r.rateDate)}</td><td>{r.currencyCode}</td>
                   <td style={{ textAlign: 'right' }}>{fmt(r.buyingRate)}</td>
                   <td style={{ textAlign: 'right' }}>{fmt(r.sellingRate)}</td>
                   <td style={{ textAlign: 'right' }}>{fmt(r.effectiveBuying)}</td>

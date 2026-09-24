@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { AlertOctagon, CheckCircle2, ChevronDown, ChevronRight, ClipboardCheck, Hourglass, TrendingDown, TrendingUp, Users, Zap } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -73,7 +74,7 @@ export function StockCountingDiffAnalysisPage() {
 
   const cancel = async () => {
     if (!counting) return
-    if (!window.confirm('Bu sayım iptal edilsin mi?')) return
+    if (!await confirmDialog('Bu sayım iptal edilsin mi?')) return
     await apiClient.post(`/api/inventory/counting/${counting.id}/cancel`)
     navigate('/inventory/counting/list')
   }

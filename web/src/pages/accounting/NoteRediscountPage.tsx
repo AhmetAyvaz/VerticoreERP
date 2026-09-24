@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { useEffect, useState } from 'react'
 import { Percent, Zap, Undo2 } from 'lucide-react'
 import { apiClient } from '../../api/client'
@@ -58,7 +59,7 @@ export function NoteRediscountPage() {
   }
 
   const createAndPost = async () => {
-    if (!window.confirm(`${valuationDate} reeskont fişi oluşturulup finansa aktarılsın mı?`)) return
+    if (!await confirmDialog(`${valuationDate} reeskont fişi oluşturulup finansa aktarılsın mı?`)) return
     setBusy(true)
     try {
       const created = await apiClient.post<RediscountRun>('/api/accounting/note-rediscount/runs', {
@@ -82,7 +83,7 @@ export function NoteRediscountPage() {
   }
 
   const reverse = async (runId: number) => {
-    if (!window.confirm('Bu reeskont koşusu ters kayıtla (ertesi gün) geri alınsın mı?')) return
+    if (!await confirmDialog('Bu reeskont koşusu ters kayıtla (ertesi gün) geri alınsın mı?')) return
     try {
       await apiClient.post(`/api/accounting/note-rediscount/runs/${runId}/reverse`)
       showNotification({ type: 'success', title: 'Geri Alındı', message: 'Ters reeskont fişi oluşturuldu.' })

@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { AlertTriangle, Ban, CreditCard, Eye, FileText, Moon, ReceiptText, Wallet } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { apiClient } from '../../api/client'
@@ -60,7 +61,7 @@ export function PosReceiptsPage({ embedded = false }: { embedded?: boolean }) {
   }, [receipts])
 
   const cancelReceipt = async (r: PosReceipt) => {
-    if (!window.confirm(`${r.receiptNumber} numaralı fiş iptal edilsin mi? Stok geri eklenecek ve tahsilat ters kayıtla düşülecektir.`)) return
+    if (!await confirmDialog(`${r.receiptNumber} numaralı fiş iptal edilsin mi? Stok geri eklenecek ve tahsilat ters kayıtla düşülecektir.`)) return
     try {
       await apiClient.post(`/api/sales/pos-receipts/${r.id}/cancel`)
       if (r.cashPaymentId) await apiClient.post(`/api/finance/payments/${r.cashPaymentId}/cancel`)

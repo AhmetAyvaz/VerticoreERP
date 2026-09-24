@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -78,7 +79,7 @@ export function PayrollPeriodDetailPage() {
 
   const postToFinance = async () => {
     if (!period?.id) return
-    if (!window.confirm(`${period.periodYear}-${String(period.periodMonth).padStart(2, '0')} dönemi Finansa tahakkuk ettirilsin mi? Bu işlem GERİ ALINAMAZ.`)) return
+    if (!await confirmDialog(`${period.periodYear}-${String(period.periodMonth).padStart(2, '0')} dönemi Finansa tahakkuk ettirilsin mi? Bu işlem GERİ ALINAMAZ.`)) return
     try {
       const res = await apiClient.post<PayrollPeriod>(`/api/hr/payroll/periods/${period.id}/post-to-finance`)
       setPeriod(res.data)

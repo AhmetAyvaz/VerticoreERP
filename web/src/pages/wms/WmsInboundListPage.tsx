@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { ChevronDown, FileSpreadsheet, PackageCheck, Printer, Trash2, XCircle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -56,7 +57,7 @@ export function WmsInboundListPage() {
   }, [])
 
   const deleteHeader = async (h: WmsInboundHeader) => {
-    if (!h.id || !window.confirm(`${h.inboundNo} silinsin mi?`)) return
+    if (!h.id || !await confirmDialog(`${h.inboundNo} silinsin mi?`)) return
     setBusyId(h.id)
     try {
       await apiClient.delete(`/api/wms/inbound/${h.id}`)
@@ -166,7 +167,7 @@ export function WmsInboundListPage() {
                 type="button"
                 title="İptal Et"
                 onClick={async () => {
-                  if (!window.confirm(`${h.inboundNo} iptal edilsin mi? Ters stok hareketi oluşturulur.`)) return
+                  if (!await confirmDialog(`${h.inboundNo} iptal edilsin mi? Ters stok hareketi oluşturulur.`)) return
                   await apiClient.post(`/api/wms/inbound/${h.id}/cancel`)
                   load()
                 }}

@@ -1,3 +1,5 @@
+import { displayCellText } from '../../utils/date'
+import { statusLabel } from '../../components/StatusBadge'
 import { AlertTriangle, BookLock, Eye, FastForward, FilePlus2, Info, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { apiClient } from '../../api/client'
@@ -599,7 +601,7 @@ export function EdefterPage() {
                   <div style={{ fontSize: '0.72rem', color: overdue ? 'var(--color-danger, #dc2626)' : 'var(--color-text-muted)', marginTop: '0.3rem', fontWeight: overdue ? 700 : 400 }}>
                     {p.journalEntryCount} fiş
                     {p.startJournalNumber ? ` · No ${p.startJournalNumber}-${p.endJournalNumber}` : ''}
-                    {p.submissionDeadline ? ` · Son: ${p.submissionDeadline}${overdue ? ' (SÜRESİ GEÇTİ)' : ''}` : ''}
+                    {p.submissionDeadline ? ` · Son: ${displayCellText(p.submissionDeadline)}${overdue ? ' (SÜRESİ GEÇTİ)' : ''}` : ''}
                   </div>
                 </button>
               )
@@ -640,14 +642,14 @@ export function EdefterPage() {
               </div>
 
               <dl style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem 1.5rem', marginTop: '0.75rem', fontSize: '0.85rem' }}>
-                <Field label="Muhasebe Dönemi" value={selected.accountingPeriodStatus} />
-                <Field label="e-Defter Kilidi" value={selected.edefterLockStatus} />
+                <Field label="Muhasebe Dönemi" value={statusLabel(selected.accountingPeriodStatus)} />
+                <Field label="e-Defter Kilidi" value={statusLabel(selected.edefterLockStatus)} />
                 <Field label="Fiş Sayısı" value={String(selected.journalEntryCount)} />
                 <Field label="Borç / Alacak" value={`${money(selected.totalDebit)} / ${money(selected.totalCredit)}`} />
                 <Field label="Müteselsil No" value={selected.startJournalNumber ? `${selected.startJournalNumber} – ${selected.endJournalNumber}` : '—'} />
                 <Field
                   label="Yükleme Son Tarihi"
-                  value={selected.submissionDeadline ? `${selected.submissionDeadline}${isOverdue(selected) ? ' — SÜRESİ GEÇTİ' : ''}` : '—'}
+                  value={selected.submissionDeadline ? `${displayCellText(selected.submissionDeadline)}${isOverdue(selected) ? ' — SÜRESİ GEÇTİ' : ''}` : '—'}
                   danger={isOverdue(selected)}
                 />
               </dl>

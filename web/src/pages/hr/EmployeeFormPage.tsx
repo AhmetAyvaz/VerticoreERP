@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { Download, Eye, MapPin, Paperclip, Trash2, Upload, User, Wallet } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -147,7 +148,7 @@ export function EmployeeFormPage() {
 
   const deleteDocument = async (docId?: number) => {
     if (!docId) return
-    if (!window.confirm('Bu dosya silinsin mi?')) return
+    if (!await confirmDialog('Bu dosya silinsin mi?')) return
     await apiClient.delete(`/api/hr/documents/${docId}`)
     setDocuments((prev) => prev.filter((d) => d.id !== docId))
   }

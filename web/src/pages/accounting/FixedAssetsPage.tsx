@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { useEffect, useMemo, useState } from 'react'
 import { Building, Zap } from 'lucide-react'
 import { apiClient } from '../../api/client'
@@ -114,7 +115,7 @@ export function FixedAssetsPage() {
   }
 
   const runDepreciation = async () => {
-    if (!window.confirm(`${runYear}-${String(runMonth).padStart(2, '0')} dönemi amortisman fişi oluşturulsun mu?`)) return
+    if (!await confirmDialog(`${runYear}-${String(runMonth).padStart(2, '0')} dönemi amortisman fişi oluşturulsun mu?`)) return
     try {
       const r = await apiClient.post<{ journalEntryId: number; entryNumber: string }>(
         '/api/accounting/fixed-assets/depreciation-run',

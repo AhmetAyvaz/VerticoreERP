@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { CalendarRange, Lock, LockOpen, Unlock } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
@@ -45,8 +46,8 @@ export function FiscalYearListPage() {
 
   const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-  const onClose = (fy: FiscalYear) => {
-    if (!window.confirm(`${fy.startDate} - ${fy.endDate} Mali Yılı kapatılsın mı? Normal kullanıcılar bu tarih aralığında değişiklik yapamayacak.`)) return
+  const onClose = async (fy: FiscalYear) => {
+    if (!await confirmDialog(`${fy.startDate} - ${fy.endDate} Mali Yılı kapatılsın mı? Normal kullanıcılar bu tarih aralığında değişiklik yapamayacak.`)) return
     withError(async () => {
       const res = await apiClient.post<FiscalYear>(`/api/accounting/fiscal-years/${fy.id}/close`)
       if (res.data.closingEntryNumber) {
@@ -66,14 +67,14 @@ export function FiscalYearListPage() {
       }
     }, 'Mali Yıl kapatılamadı')
   }
-  const onLock = (fy: FiscalYear) => {
-    if (!window.confirm(`${fy.startDate} - ${fy.endDate} Mali Yılı kilitlensin mi? Hiçbir kayıt değiştirilemeyecek/postalanamayacak.`)) return
+  const onLock = async (fy: FiscalYear) => {
+    if (!await confirmDialog(`${fy.startDate} - ${fy.endDate} Mali Yılı kilitlensin mi? Hiçbir kayıt değiştirilemeyecek/postalanamayacak.`)) return
     withError(async () => {
       await apiClient.post(`/api/accounting/fiscal-years/${fy.id}/lock`)
     }, 'Mali Yıl kilitlenemedi')
   }
-  const onReopen = (fy: FiscalYear) => {
-    if (!window.confirm(`${fy.startDate} - ${fy.endDate} Mali Yılı yeniden açılsın (OPEN) mı?`)) return
+  const onReopen = async (fy: FiscalYear) => {
+    if (!await confirmDialog(`${fy.startDate} - ${fy.endDate} Mali Yılı yeniden açılsın (OPEN) mı?`)) return
     withError(async () => {
       await apiClient.post(`/api/accounting/fiscal-years/${fy.id}/reopen`)
     }, 'Mali Yıl yeniden açılamadı')
@@ -98,6 +99,7 @@ export function FiscalYearListPage() {
       accessor: (fy) => fy.status ?? '-',
       filterType: 'enum',
       enumOptions: ['OPEN', 'CLOSED', 'LOCKED'],
+      enumLabels: STATUS_LABELS,
       render: (fy) => <span className={`status-badge ${STATUS_BADGE_CLASS[fy.status ?? ''] ?? 'status-default'}`}>{STATUS_LABELS[fy.status ?? ''] ?? fy.status}</span>,
     },
   ]

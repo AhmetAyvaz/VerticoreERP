@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { ScanLine } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -101,7 +102,7 @@ export function WmsInboundProcessPage() {
     } catch (err) {
       const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
       const isOverReceipt = message?.includes('fazla okutma engellendi')
-      if (isOverReceipt && window.confirm(`${message}\n\nDepoya gerçekten fazla mal geldiyse "Tamam" ile fazla kabulü onaylayın.`)) {
+      if (isOverReceipt && await confirmDialog(`${message}\n\nDepoya gerçekten fazla mal geldiyse "Tamam" ile fazla kabulü onaylayın.`)) {
         try {
           const res = await apiClient.post<WmsInboundHeader>(`/api/wms/inbound/${id}/scan`, { barcode, allowOverReceipt: true })
           setHeader(res.data)

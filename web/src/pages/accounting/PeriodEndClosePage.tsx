@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { useEffect, useMemo, useState } from 'react'
 import { CalendarCheck, Undo2, Zap } from 'lucide-react'
 import { apiClient } from '../../api/client'
@@ -40,7 +41,7 @@ export function PeriodEndClosePage() {
   }
 
   const act = async (path: string, label: string) => {
-    if (!window.confirm(`${year}-${String(month).padStart(2, '0')} — ${label} fişi oluşturulsun mu?`)) return
+    if (!await confirmDialog(`${year}-${String(month).padStart(2, '0')} — ${label} fişi oluşturulsun mu?`)) return
     try {
       await apiClient.post(`/api/accounting/period-end/${path}`, { year, month })
       showNotification({ type: 'success', title: 'Oluşturuldu', message: `${label} fişi oluşturuldu.` })
@@ -53,7 +54,7 @@ export function PeriodEndClosePage() {
   }
 
   const reverse = async (id: number) => {
-    if (!window.confirm('Bu kapanış koşusu ters kayıtla geri alınsın mı?')) return
+    if (!await confirmDialog('Bu kapanış koşusu ters kayıtla geri alınsın mı?')) return
     try {
       await apiClient.post(`/api/accounting/period-end/runs/${id}/reverse`)
       showNotification({ type: 'success', title: 'Geri Alındı', message: 'Ters kayıt fişi oluşturuldu.' })

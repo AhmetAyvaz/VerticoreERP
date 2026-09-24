@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { ArrowLeft, CheckCircle2, Lock, Printer, RotateCcw, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -50,8 +51,8 @@ export function JournalEntryDetailPage() {
 
   const onSaved = () => navigate('/accounting/journal-entries')
 
-  const onPost = () => {
-    if (!entry || !window.confirm(`${entry.entryNumber} numaralı fiş POSTALANSIN mı? Postalandıktan sonra doğrudan düzenlenemez/silinemez, yalnızca Ters Kayıt (Storno) ile düzeltilebilir.`)) return
+  const onPost = async () => {
+    if (!entry || !await confirmDialog(`${entry.entryNumber} numaralı fiş POSTALANSIN mı? Postalandıktan sonra doğrudan düzenlenemez/silinemez, yalnızca Ters Kayıt (Storno) ile düzeltilebilir.`)) return
     apiClient
       .post(`/api/accounting/journal-entries/${entry.id}/post`)
       .then(() => {
@@ -61,8 +62,8 @@ export function JournalEntryDetailPage() {
       .catch((err) => showNotification({ type: 'error', title: 'Fiş Postalanamadı', message: err.response?.data?.message ?? 'Fiş postalanamadı' }))
   }
 
-  const onReverse = () => {
-    if (!entry || !window.confirm(`${entry.entryNumber} numaralı fişin Ters Kaydı (Storno) oluşturulsun mu?`)) return
+  const onReverse = async () => {
+    if (!entry || !await confirmDialog(`${entry.entryNumber} numaralı fişin Ters Kaydı (Storno) oluşturulsun mu?`)) return
     apiClient
       .post(`/api/accounting/journal-entries/${entry.id}/reverse`)
       .then(() => {
@@ -72,8 +73,8 @@ export function JournalEntryDetailPage() {
       .catch((err) => showNotification({ type: 'error', title: 'Ters Kayıt Oluşturulamadı', message: err.response?.data?.message ?? 'Ters kayıt (Storno) oluşturulamadı' }))
   }
 
-  const onDelete = () => {
-    if (!entry || !window.confirm(`${entry.entryNumber} numaralı yevmiye fişi silinsin mi?`)) return
+  const onDelete = async () => {
+    if (!entry || !await confirmDialog(`${entry.entryNumber} numaralı yevmiye fişi silinsin mi?`)) return
     apiClient
       .delete(`/api/accounting/journal-entries/${entry.id}`)
       .then(() => {

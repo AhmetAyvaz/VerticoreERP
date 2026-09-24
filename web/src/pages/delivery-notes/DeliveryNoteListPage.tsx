@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -163,15 +164,15 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
     }
   }
 
-  const cancel = (note: DeliveryNote) => {
-    if (!window.confirm(`${note.deliveryNoteNumber} numaralı irsaliye iptal edilsin mi? Stok otomatik olarak geri alınacak.`)) return
+  const cancel = async (note: DeliveryNote) => {
+    if (!await confirmDialog(`${note.deliveryNoteNumber} numaralı irsaliye iptal edilsin mi? Stok otomatik olarak geri alınacak.`)) return
     withError(async () => {
       await apiClient.post(`/api/delivery-notes/${note.id}/cancel`)
     }, 'İrsaliye iptal edilemedi', `${note.deliveryNoteNumber} numaralı irsaliye iptal edildi.`)
   }
 
-  const onDelete = (note: DeliveryNote) => {
-    if (!window.confirm(`${note.deliveryNoteNumber} numaralı irsaliye silinsin mi?`)) return
+  const onDelete = async (note: DeliveryNote) => {
+    if (!await confirmDialog(`${note.deliveryNoteNumber} numaralı irsaliye silinsin mi?`)) return
     withError(async () => {
       await apiClient.delete(`/api/delivery-notes/${note.id}`)
     }, 'İrsaliye silinemedi', `${note.deliveryNoteNumber} numaralı irsaliye silindi.`)

@@ -27,3 +27,14 @@ export function addDaysIso(isoDate: string, days: number): string {
   const day = String(dt.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
 }
+
+const ISO_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?)?$/
+
+/** `yyyy-MM-dd` / `yyyy-MM-ddTHH:mm[:ss]` metnini `dd.MM.yyyy` / `dd.MM.yyyy HH:mm` yapar; tarih
+ * olmayan metni olduğu gibi döndürür (Date parse edilmez → saat dilimi kayması olmaz). */
+export function displayCellText(text: string): string {
+  const m = ISO_DATE_TIME.exec(text)
+  if (!m) return text
+  const date = `${m[3]}.${m[2]}.${m[1]}`
+  return m[4] ? `${date} ${m[4]}:${m[5]}` : date
+}

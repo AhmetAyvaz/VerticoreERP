@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { CheckCircle2, FileText, Link2, Mail, Pencil, Printer, Save, ShoppingCart, Trash2, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -105,7 +106,7 @@ export function OfferListPage({
   }
 
   const act = async (o: Offer, action: string, confirmMsg?: string) => {
-    if (confirmMsg && !window.confirm(confirmMsg)) return
+    if (confirmMsg && !await confirmDialog(confirmMsg)) return
     try {
       if (action === 'convert-to-order') {
         const res = await apiClient.post<{ id: number }>(`${base}/${o.id}/convert-to-order`, {})

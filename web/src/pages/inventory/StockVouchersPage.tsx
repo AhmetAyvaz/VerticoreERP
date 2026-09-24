@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { Ban, CheckCircle2, Eye, Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -61,8 +62,8 @@ export function StockVouchersPage() {
 
   const act = async (v: StockVoucher, action: 'approve' | 'cancel' | 'delete') => {
     if (!v.id) return
-    if (action === 'cancel' && !window.confirm(`${v.voucherNo} iptal edilsin mi? Ters stok hareketi ve ters yevmiye oluşturulur.`)) return
-    if (action === 'delete' && !window.confirm(`${v.voucherNo} TASLAK fişi silinsin mi?`)) return
+    if (action === 'cancel' && !await confirmDialog(`${v.voucherNo} iptal edilsin mi? Ters stok hareketi ve ters yevmiye oluşturulur.`)) return
+    if (action === 'delete' && !await confirmDialog(`${v.voucherNo} TASLAK fişi silinsin mi?`)) return
     setBusyId(v.id)
     try {
       if (action === 'delete') await apiClient.delete(`/api/inventory/vouchers/${v.id}`)

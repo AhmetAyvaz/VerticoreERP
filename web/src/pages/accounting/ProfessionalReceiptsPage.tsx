@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { Ban, ChevronDown, CheckCircle2, FileScan, FileSpreadsheet, Pencil, Printer, ReceiptText, Search, Send } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -80,7 +81,7 @@ export function ProfessionalReceiptsPage() {
   }
 
   const cancel = async (id: number) => {
-    if (!window.confirm('Bu makbuz ters kayıtla iptal edilsin mi?')) return
+    if (!await confirmDialog('Bu makbuz ters kayıtla iptal edilsin mi?')) return
     setBusyId(id)
     try {
       await apiClient.post(`/api/accounting/professional-receipts/${id}/cancel`)

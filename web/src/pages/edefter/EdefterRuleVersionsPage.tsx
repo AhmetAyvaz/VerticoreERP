@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { ScrollText } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { edefterApi, type EdefterRuleVersion } from '../../api/edefter'
@@ -34,7 +35,7 @@ export function EdefterRuleVersionsPage() {
   useEffect(load, [])
 
   const deactivate = async (r: EdefterRuleVersion) => {
-    if (!window.confirm(`"${r.ruleCode}" (${r.version}) versiyonunu pasife almak istediğinize emin misiniz? Kayıt silinmez, yalnızca artık geçerli sürüm olarak kullanılmaz.`)) return
+    if (!await confirmDialog(`"${r.ruleCode}" (${r.version}) versiyonunu pasife almak istediğinize emin misiniz? Kayıt silinmez, yalnızca artık geçerli sürüm olarak kullanılmaz.`)) return
     try {
       await edefterApi.deactivateRuleVersion(r.id)
       showNotification({ type: 'success', title: 'Pasife Alındı', message: `${r.ruleCode} (${r.version})` })

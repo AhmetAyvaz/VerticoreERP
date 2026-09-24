@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -63,7 +64,7 @@ export function PurchaseRequisitionListPage() {
   }
 
   const doDelete = async (id: number) => {
-    if (!window.confirm('Bu taslak talep silinsin mi?')) return
+    if (!await confirmDialog('Bu taslak talep silinsin mi?')) return
     const ok = await deleteWithConfirm(() => apiClient.delete(`/api/purchases/requisitions/${id}`))
     if (ok) load()
   }

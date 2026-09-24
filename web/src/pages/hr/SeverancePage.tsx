@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { useEffect, useMemo, useState } from 'react'
 import { Calculator, Landmark, Zap } from 'lucide-react'
 import { apiClient } from '../../api/client'
@@ -61,7 +62,7 @@ export function SeverancePage() {
 
   const postToFinance = async (id?: number) => {
     if (!id) return
-    if (!window.confirm('Bu tazminat hesabı Finansa (yevmiye) aktarılsın mi? Bu işlem GERI ALINAMAZ.')) return
+    if (!await confirmDialog('Bu tazminat hesabı Finansa (yevmiye) aktarılsın mi? Bu işlem GERI ALINAMAZ.')) return
     try {
       const res = await apiClient.post<SeveranceCalc>(`/api/hr/severance/${id}/post`)
       if (result?.id === id) setResult(res.data)

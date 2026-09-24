@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { CheckCircle2, ChevronDown, Clock, Plus, Repeat, RotateCcw, ShieldCheck, Wallet, XCircle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -128,7 +129,7 @@ export function PaymentListPage() {
   const checkAccounts = accounts.filter((a) => a.accountType !== 'POS')
 
   const onCancelPayment = async (id?: number) => {
-    if (!id || !window.confirm('Bu ödeme iptal edilsin mi? Ters kayıt atılacak.')) return
+    if (!id || !await confirmDialog('Bu ödeme iptal edilsin mi? Ters kayıt atılacak.')) return
     try {
       await apiClient.post(`/api/finance/payments/${id}/cancel`)
       showNotification({ type: 'success', title: 'Ödeme İptal Edildi', message: 'Ödeme iptal edildi, ters kayıt oluşturuldu.' })

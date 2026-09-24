@@ -1,3 +1,4 @@
+import { displayCellText } from '../../utils/date'
 import { FileSpreadsheet, Printer, ScrollText } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { apiClient } from '../../api/client'
@@ -103,7 +104,7 @@ export function JournalBookPage() {
                 <tr key={line.sequenceNo}>
                   <td>{line.sequenceNo}</td>
                   <td>{line.entryNumber}</td>
-                  <td>{line.entryDate}</td>
+                  <td>{displayCellText(line.entryDate)}</td>
                   <td>{line.entryType ?? '-'}</td>
                   <td>{line.accountCode}</td>
                   <td>{line.accountName}</td>

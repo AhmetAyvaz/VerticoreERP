@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { ChevronRight, ListTree, Plus } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
@@ -78,7 +79,7 @@ export function CategoryTreePage() {
     } catch (err: any) {
       const message = err?.response?.data?.message ?? 'Kategori silinemedi.'
       if (err?.response?.status === 409) {
-        const wantsDeactivate = window.confirm(message + '\n\nBunun yerine Pasife almak ister misiniz?')
+        const wantsDeactivate = await confirmDialog(message + '\n\nBunun yerine Pasife almak ister misiniz?')
         if (wantsDeactivate) {
           await apiClient.put(`${API_BASE}/${category.id}/status`, { status: false })
           load()

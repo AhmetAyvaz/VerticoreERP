@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -230,15 +231,15 @@ export function PurchaseInvoiceListPage() {
     }
   }
 
-  const onCancel = (invoice: PurchaseInvoice) => {
-    if (!window.confirm(`${invoice.invoiceNumber} numaralı fatura iptal edilsin mi? Stok ve cari bakiye otomatik ters kayıtla düzeltilecek.`)) return
+  const onCancel = async (invoice: PurchaseInvoice) => {
+    if (!await confirmDialog(`${invoice.invoiceNumber} numaralı fatura iptal edilsin mi? Stok ve cari bakiye otomatik ters kayıtla düzeltilecek.`)) return
     withError(async () => {
       await apiClient.post(`/api/purchases/invoices/${invoice.id}/cancel`)
     }, 'Fatura iptal edilemedi', `${invoice.invoiceNumber} numaralı fatura iptal edildi.`)
   }
 
-  const onCancelBeforeGib = (invoice: PurchaseInvoice) => {
-    if (!window.confirm(`${invoice.invoiceNumber} numaralı fatura iptal edilsin mi?`)) return
+  const onCancelBeforeGib = async (invoice: PurchaseInvoice) => {
+    if (!await confirmDialog(`${invoice.invoiceNumber} numaralı fatura iptal edilsin mi?`)) return
     withError(async () => {
       await apiClient.post(`/api/purchases/invoices/${invoice.id}/cancel-before-gib`)
     }, 'Fatura iptal edilemedi', `${invoice.invoiceNumber} numaralı fatura iptal edildi.`)
@@ -246,8 +247,8 @@ export function PurchaseInvoiceListPage() {
 
   const onMailSend = () => window.alert('E-posta gönderimi bu sürümde simüle edilmemiştir (gerçek e-posta entegrasyonu Faz 2 kapsamındadır).')
 
-  const onDelete = (invoice: PurchaseInvoice) => {
-    if (!window.confirm(`${invoice.invoiceNumber} numaralı taslak fatura silinsin mi?`)) return
+  const onDelete = async (invoice: PurchaseInvoice) => {
+    if (!await confirmDialog(`${invoice.invoiceNumber} numaralı taslak fatura silinsin mi?`)) return
     withError(async () => {
       await apiClient.delete(`/api/purchases/invoices/${invoice.id}`)
     }, 'Fatura silinemedi', `${invoice.invoiceNumber} numaralı fatura silindi.`)

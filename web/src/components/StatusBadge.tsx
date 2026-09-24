@@ -1,19 +1,30 @@
 const LABELS: Record<string, string> = {
   DRAFT: 'Taslak',
-  APPROVED: 'Onaylandi',
+  APPROVED: 'Onaylandı',
   CANCELLED: 'İptal Edildi',
-  OPEN: 'Acik',
-  INVOICED: 'Faturalandi',
+  OPEN: 'Açık',
+  INVOICED: 'Faturalandı',
   PENDING: 'Beklemede',
-  RECONCILED: 'Mutabik',
+  RECONCILED: 'Mutabık',
   DISCREPANCY_FLAGGED: 'Fark Tespit Edildi',
   DISCREPANCY_CORRECTED: 'Fark Düzeltildi',
-  PORTFOYDE: 'Portfoyde',
+  PORTFOYDE: 'Portföyde',
   TAHSILDE: 'Tahsilde',
   TAHSIL_EDILDI: 'Tahsil Edildi',
   CIRO_EDILDI: 'Ciro Edildi',
   KARSILIKSIZ: 'Karşılıksız',
   IADE_EDILDI: 'İade Edildi',
+  POSTED: 'Kesinleşti',
+  CLOSED: 'Kapalı',
+  LOCKED: 'Kilitli',
+  UNLOCKED: 'Kilitli Değil',
+  ACTIVE: 'Aktif',
+  INACTIVE: 'Pasif',
+}
+
+/** Durum kodunun ekranda görünen Türkçe karşılığı (kod bilinmiyorsa kodun kendisi). */
+export function statusLabel(status?: string | null): string {
+  return status ? LABELS[status] ?? status : '—'
 }
 
 // bkz. index.css - her key icin ozel bir .status-xxx renk kurali var;

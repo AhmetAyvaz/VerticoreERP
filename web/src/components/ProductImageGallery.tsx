@@ -1,3 +1,4 @@
+import { confirmDialog } from './ConfirmDialog'
 import { ArrowLeft, ArrowRight, Star, Trash2, Upload } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { apiClient } from '../api/client'
@@ -101,7 +102,7 @@ export function ProductImageGallery({
   }
 
   const onDelete = async (img: ProductImage) => {
-    if (!window.confirm('Bu resim silinsin mi?')) return
+    if (!await confirmDialog('Bu resim silinsin mi?')) return
     if (isLocal) {
       const next = (pending ?? []).filter((p) => p.tempId !== img.id)
       if (img.isPrimary && next.length > 0) next[0] = { ...next[0], isPrimary: true }

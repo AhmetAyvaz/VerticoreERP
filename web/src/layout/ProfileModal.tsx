@@ -1,3 +1,4 @@
+import { confirmDialog } from '../components/ConfirmDialog'
 import { useEffect, useState } from 'react'
 import { LogOut, ShieldCheck, ShieldOff, Smartphone } from 'lucide-react'
 import { apiClient } from '../api/client'
@@ -161,7 +162,7 @@ function SecurityTab({ me, onChanged }: { me: AppUser; onChanged: () => void }) 
   }
 
   const disableTotp = async () => {
-    if (!window.confirm('2FA kapatılsın mı? Hesabınızın güvenliği azalacaktır.')) return
+    if (!await confirmDialog('2FA kapatılsın mı? Hesabınızın güvenliği azalacaktır.')) return
     await apiClient.post('/api/users/me/totp/disable')
     showNotification({ type: 'success', title: '2FA Devre Dışı Bırakıldı', message: 'İki adımlı doğrulama kapatıldı.' })
     onChanged()

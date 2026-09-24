@@ -84,6 +84,7 @@ import { NotificationProvider } from './NotificationContext'
 import { SystemSettingsProvider } from './SystemSettingsContext'
 import { TopBar } from './TopBar'
 import { ToastContainer } from '../components/ToastContainer'
+import { ConfirmHost } from '../components/ConfirmDialog'
 
 const MODULE_LABELS: Record<string, string> = {
   SALES: 'Satış',
@@ -751,6 +752,7 @@ export function AppLayout() {
         </div>
       </div>
       <ToastContainer />
+      <ConfirmHost />
     </AppSelectionProvider>
     </SystemSettingsProvider>
     </NotificationProvider>
