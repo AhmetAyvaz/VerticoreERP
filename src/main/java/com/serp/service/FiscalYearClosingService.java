@@ -58,6 +58,7 @@ public class FiscalYearClosingService {
     private final JournalEntryRepository journalEntryRepository;
     private final DocumentNumberGenerator documentNumberGenerator;
     private final ResilientJournalNumberService resilientJournalNumberService;
+    private final SystemParameterService systemParameterService;
 
     public FiscalYearClosingService(
             FiscalYearService fiscalYearService,
@@ -65,7 +66,9 @@ public class FiscalYearClosingService {
             ChartOfAccountRepository chartOfAccountRepository,
             JournalEntryRepository journalEntryRepository,
             DocumentNumberGenerator documentNumberGenerator,
-            ResilientJournalNumberService resilientJournalNumberService) {
+            ResilientJournalNumberService resilientJournalNumberService,
+            SystemParameterService systemParameterService) {
+        this.systemParameterService = systemParameterService;
         this.fiscalYearService = fiscalYearService;
         this.profitLossCalculationService = profitLossCalculationService;
         this.chartOfAccountRepository = chartOfAccountRepository;
@@ -146,7 +149,23 @@ public class FiscalYearClosingService {
         equityLine.setAccountCode(targetAltHesapCode);
         equityLine.setDescription(profit ? "Dönem Net Kârı Aktarımı" : "Dönem Net Zararı Aktarımı");
         if (profit) {
-            equityLine.setCredit(netResult);
+            // Dönem kârı vergi karşılığı (ACCT_CORPORATE_TAX_RATE, TDHP 370): 590'a vergi sonrası kâr aktarılır.
+            // Matrah muhasebe kârı kabul edilen tahmini karşılıktır (KKEG/geçmiş yıl zararı mahsubu beyanname aşamasında).
+            BigDecimal taxRate = systemParameterService.getBigDecimal(companyId, "ACCT_CORPORATE_TAX_RATE", BigDecimal.ZERO);
+            BigDecimal tax = taxRate.signum() > 0
+                    ? netResult.multiply(taxRate).divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP) : BigDecimal.ZERO;
+            if (tax.signum() > 0) {
+                ensureAccount(companyId, "3", "KISA VADELI YABANCI KAYNAKLAR", null, AccountLevel.GRUP);
+                ensureAccount(companyId, "37", "Borc ve Gider Karsiliklari", "3", AccountLevel.SINIF);
+                ensureAccount(companyId, "370", "Donem Kari Vergi ve Diger Yasal Yukumluluk Karsiliklari", "37", AccountLevel.ANA_HESAP);
+                ensureAccount(companyId, "370.01", "Donem Kari Vergi Karsiligi", "370", AccountLevel.ALT_HESAP);
+                JournalEntryLine taxLine = new JournalEntryLine();
+                taxLine.setAccountCode("370.01");
+                taxLine.setDescription("Dönem kârı vergi karşılığı (%" + taxRate.stripTrailingZeros().toPlainString() + ")");
+                taxLine.setCredit(tax);
+                entry.addLine(taxLine);
+            }
+            equityLine.setCredit(netResult.subtract(tax));
         } else {
             equityLine.setDebit(netResult.negate());
         }

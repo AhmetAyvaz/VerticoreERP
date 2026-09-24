@@ -45,8 +45,8 @@ final class AccountingParameters {
             .consumedBy("web.PaymentController").build(),
 
         of("ACCT_CORPORATE_TAX_RATE", ACCOUNTING, DECIMAL, "25").title("Kurumlar Vergisi Oranı").unit("%").range("0", "100")
-            .desc("Kurumlar vergisi oranı % - dönem sonu 691 (Vergi Karşılığı) tahakkukunda kullanılır. (Henüz iş mantığına bağlı değil.)")
-            .consumedBy().build(),
+            .desc("Kurumlar vergisi oranı % - yıl sonu kapanışında dönem kârından 370 (Vergi Karşılığı) ayrılır; 590'a vergi sonrası kâr aktarılır.")
+            .consumedBy("service.FiscalYearClosingService").build(),
 
         of("ACCT_LOCK_DATE", ACCOUNTING, STRING, "").title("Muhasebe Kilit Tarihi").regex(CatalogRegex.DATE_OR_EMPTY)
             .desc("Bu tarihte veya öncesinde tarihli yevmiye fişi girilemez/değiştirilemez/iptal edilemez. Boş = kilit yok.")
