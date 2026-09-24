@@ -32,7 +32,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ThreadLocalRandom;
 import org.hibernate.Hibernate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -800,9 +799,6 @@ public class DeliveryNoteService {
         return applyPartialAcceptance(dn);
     }
 
-    private static final List<String> QUARANTINE_REASONS =
-            List.of("Taşıma sırasında hasar gördü", "Ambalaj hasarlı teslim edildi", "Eksik teslim edildi", "Ürün bozuk/kırık geldi");
-
     /** bkz. sınıf yorumu - "Sorgula" simülasyonu: Tam Red - "Mal Geri Dönüyor". Çıkışı yapılmış
      * stok SATILABİLİR stoğa değil Karantina'ya (bkz. StockMovementService#recordToQuarantine)
      * döner; SATIN ALMA (Direction.PURCHASE) yönünde ise (biz GÖNDEREN değil ALAN taraf
@@ -815,7 +811,7 @@ public class DeliveryNoteService {
             for (DeliveryNoteItem item : dn.getItems()) {
                 item.setRejectedQuantity(item.getQuantity());
                 item.setAcceptedQuantity(BigDecimal.ZERO);
-                item.setRejectionReason(randomQuarantineReason());
+                item.setRejectionReason("Alıcı tarafından reddedildi");
                 stockMovementService.recordToQuarantine(
                         dn.getCompanyId(), item.getProductId(), dn.getWarehouseId(),
                         StockMovementType.IRSALIYE_RED_KARANTINA, dn.getId(), baseUnitQuantity(item), item.getUnitPrice());
@@ -833,47 +829,54 @@ public class DeliveryNoteService {
      * KESINLESTI - bkz. {@link #resolveAccepted}) - EN AZ 1 kalemde gerçek bir eksik olacak
      * şekilde rastgele kalem(ler) seçilir, o kalemlerin %10-%50'si arası eksik/hasarlı sayılır;
      * fark (SALES yönünde) tek bir ACID transaction içinde Karantina'ya yazılır. */
+    /** Entegratör kısmi kabul durumunu bildirir ama kalem miktarlarını vermez; miktar UYDURULMAZ. Kalemler tam kabul görünür,
+     * gerçek miktarlar alıcının irsaliye yanıtına bakılarak {@link #recordBuyerQuantities} ile girilir. */
     private DeliveryNote applyPartialAcceptance(DeliveryNote dn) {
-        List<DeliveryNoteItem> items = dn.getItems();
-        ThreadLocalRandom random = ThreadLocalRandom.current();
-        // bkz. sınıf yorumu - en az 1 kalem GERÇEKTEN eksik/hasarlı sayılmalı (aksi halde Kısmi
-        // Kabul, Tam Kabul'den ayırt edilemezdi); kalan kalemler için %50 ihtimalle de eksik olabilir.
-        int guaranteedShortIndex = items.isEmpty() ? -1 : random.nextInt(items.size());
-        for (int i = 0; i < items.size(); i++) {
-            DeliveryNoteItem item = items.get(i);
-            boolean isShort = i == guaranteedShortIndex || random.nextBoolean();
-            BigDecimal accepted;
-            BigDecimal rejected;
-            if (isShort) {
-                BigDecimal shortRatio = BigDecimal.valueOf(0.10 + random.nextDouble() * 0.40).setScale(4, RoundingMode.HALF_UP);
-                rejected = item.getQuantity().multiply(shortRatio).setScale(3, RoundingMode.HALF_UP);
-                if (rejected.signum() <= 0) rejected = BigDecimal.ONE.min(item.getQuantity());
-                accepted = item.getQuantity().subtract(rejected);
-            } else {
-                accepted = item.getQuantity();
-                rejected = BigDecimal.ZERO;
+        for (DeliveryNoteItem item : dn.getItems()) {
+            item.setAcceptedQuantity(item.getQuantity());
+            item.setRejectedQuantity(BigDecimal.ZERO);
+            item.setRejectionReason(null);
+        }
+        return deliveryNoteRepository.save(dn);
+    }
+
+    /** Satış irsaliyesinde kısmi kabul sonrası alıcının bildirdiği gerçek kabul miktarlarını işler: reddedilen fark karantinaya alınır,
+     * bağlı siparişte sevk miktarı düşer. Yalnızca bir kez (miktar henüz girilmemişken) yapılabilir. */
+    @Transactional
+    public DeliveryNote recordBuyerQuantities(Long id, java.util.Map<Long, BigDecimal> acceptedByItemId, String reason) {
+        DeliveryNote dn = get(id);
+        if (dn.getDirection() != Direction.SALES || dn.getState() != DeliveryNoteState.KISMI_ONAYLANDI) {
+            throw new BusinessRuleViolationException("Kabul miktarları yalnızca Kısmi Onaylı giden irsaliyede girilir.");
+        }
+        if (dn.getItems().stream().anyMatch(it -> nz(it.getRejectedQuantity()).signum() > 0)) {
+            throw new BusinessRuleViolationException("Bu irsaliyenin kabul miktarları zaten girilmiş.");
+        }
+        boolean any = false;
+        for (DeliveryNoteItem item : dn.getItems()) {
+            BigDecimal accepted = acceptedByItemId.getOrDefault(item.getId(), item.getQuantity());
+            if (accepted.signum() < 0 || accepted.compareTo(item.getQuantity()) > 0) {
+                throw new BusinessRuleViolationException("Kabul edilen miktar 0 ile irsaliye miktarı arasında olmalıdır.");
             }
+            BigDecimal rejected = item.getQuantity().subtract(accepted);
             item.setAcceptedQuantity(accepted);
             item.setRejectedQuantity(rejected);
-            item.setRejectionReason(rejected.signum() > 0 ? randomQuarantineReason() : null);
-            if (dn.getDirection() == Direction.SALES && rejected.signum() > 0) {
-                stockMovementService.recordToQuarantine(
-                        dn.getCompanyId(), item.getProductId(), dn.getWarehouseId(),
-                        StockMovementType.KISMI_KABUL_KARANTINA, dn.getId(),
-                        rejected.multiply(item.getUnitMultiplier() == null ? BigDecimal.ONE : item.getUnitMultiplier()),
-                        item.getUnitPrice());
+            item.setRejectionReason(rejected.signum() > 0 ? (reason == null || reason.isBlank() ? "Alıcı eksik/hasarlı bildirdi" : reason) : null);
+            if (rejected.signum() > 0) {
+                any = true;
+                BigDecimal multiplier = item.getUnitMultiplier() == null ? BigDecimal.ONE : item.getUnitMultiplier();
+                stockMovementService.recordToQuarantine(dn.getCompanyId(), item.getProductId(), dn.getWarehouseId(),
+                        StockMovementType.KISMI_KABUL_KARANTINA, dn.getId(), rejected.multiply(multiplier), item.getUnitPrice());
             }
         }
+        if (!any) {
+            throw new BusinessRuleViolationException("Kısmi kabul için en az bir kalemde reddedilen miktar olmalıdır.");
+        }
         DeliveryNote saved = deliveryNoteRepository.save(dn);
-        // bkz. PROGRESS madde 129 BUG-4 - GİB KISMİ RED: bağlı sipariş(ler)de YALNIZCA reddedilen
-        // miktar kadar dispatched_quantity geri düşer + rezervasyon yeniden kurulur.
         orderFulfillmentService.onDeliveryNotePartiallyRejected(saved);
+        Hibernate.initialize(saved.getItems());
         return saved;
     }
 
-    private String randomQuarantineReason() {
-        return QUARANTINE_REASONS.get(ThreadLocalRandom.current().nextInt(QUARANTINE_REASONS.size()));
-    }
 
     /** bkz. GÖREV bölüm 3 "Aksiyon Detayları" - "REDDEDILDI (Yeni İrsaliye Oluştur)": eski
      * reddedilen belge DEĞİŞTİRİLMEDEN kopyalanır, {@code originalDeliveryNoteId} ilişkisi

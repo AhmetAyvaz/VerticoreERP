@@ -126,6 +126,7 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
   // bkz. bölüm 13 - "Hatalı/Eksik Listesi" Drawer'ı (700px).
   const [discrepancyNote, setDiscrepancyNote] = useState<DeliveryNote | null>(null)
   const [receiptNote, setReceiptNote] = useState<DeliveryNote | null>(null)
+  const [buyerMode, setBuyerMode] = useState(false)
   const [receiptAccepted, setReceiptAccepted] = useState<Record<number, string>>({})
   // bkz. PROGRESS madde 118 bölüm 4 - ortak "Bağlı Belgeler" zincir drawer'ı.
   const [chainDrawer, setChainDrawer] = useState<{ type: string; id: number } | null>(null)
@@ -134,12 +135,13 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
   const submitReceipt = async (decision: 'ACCEPT' | 'PARTIAL' | 'REJECT') => {
     if (!receiptNote?.id) return
     try {
-      await apiClient.post(`/api/delivery-notes/${receiptNote.id}/receipt-response`, {
-        decision,
+      await apiClient.post(`/api/delivery-notes/${receiptNote.id}/${buyerMode ? 'buyer-quantities' : 'receipt-response'}`, {
+        decision: buyerMode ? 'Alıcı eksik/hasarlı bildirdi' : decision,
         items: receiptNote.items.map((it) => ({ itemId: it.id, acceptedQuantity: Number(receiptAccepted[it.id ?? 0] ?? it.quantity) })),
       })
       showNotification({ type: 'success', title: 'Yanıt kaydedildi', message: `${receiptNote.deliveryNoteNumber} numaralı irsaliyeye alıcı yanıtı verildi.` })
       setReceiptNote(null)
+      setBuyerMode(false)
       load()
     } catch (err: any) {
       showNotification({ type: 'error', title: 'Hata', message: err.response?.data?.message ?? 'Yanıt kaydedilemedi' })
@@ -667,6 +669,11 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
                * kadarını faturalar) + Eksik/Hata Listesini Gör. */}
               {state === 'KISMI_ONAYLANDI' && (
                 <>
+                  {direction === 'SALES' && n.items.every((it) => !(it.rejectedQuantity ?? 0)) && (
+                    <button type="button" title="Alıcının Kabul Ettiği Miktarları Gir" onClick={() => { setReceiptAccepted({}); setBuyerMode(true); setReceiptNote(n) }}>
+                      <ListChecks size={16} />
+                    </button>
+                  )}
                   <button type="button" title="Eksik/Hata Listesini Gör" onClick={() => setDiscrepancyNote(n)}>
                     <ListChecks size={16} />
                   </button>
@@ -803,7 +810,7 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
         </Drawer>
       )}
       {receiptNote && (
-        <Drawer width="700px" title={`Alıcı Yanıtı - ${receiptNote.deliveryNoteNumber}`} onClose={() => setReceiptNote(null)}>
+        <Drawer width="700px" title={`Alıcı Yanıtı - ${receiptNote.deliveryNoteNumber}`} onClose={() => { setReceiptNote(null); setBuyerMode(false) }}>
           <div className="table-scroll-x">
             <table className="items-table">
               <thead>
@@ -830,9 +837,15 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
             </table>
           </div>
           <div style={{ display: 'flex', gap: 'var(--space-2)', marginTop: 'var(--space-3)' }}>
+            {buyerMode ? (
+              <button type="button" className="btn btn-primary" onClick={() => submitReceipt('PARTIAL')}>Miktarları Kaydet</button>
+            ) : (
+              <>
             <button type="button" className="btn btn-primary" onClick={() => submitReceipt('ACCEPT')}>Tam Kabul</button>
             <button type="button" className="btn btn-secondary" onClick={() => submitReceipt('PARTIAL')}>Girilen Miktarlarla Kısmi Kabul</button>
             <button type="button" className="btn btn-danger" onClick={() => submitReceipt('REJECT')}>Tamamını Reddet</button>
+              </>
+            )}
           </div>
         </Drawer>
       )}

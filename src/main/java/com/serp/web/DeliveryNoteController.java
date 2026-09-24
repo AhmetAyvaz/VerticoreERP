@@ -503,6 +503,17 @@ public class DeliveryNoteController {
 
     public record ReceiptResponseRequest(String decision, java.util.List<ReceiptItemAnswer> items) {}
 
+    /** Giden irsaliyede kısmi kabul sonrası alıcının bildirdiği gerçek kabul miktarları. */
+    @PostMapping("/{id}/buyer-quantities")
+    public ResponseEntity<DeliveryNoteDto> buyerQuantities(@PathVariable Long id, @RequestBody ReceiptResponseRequest body) {
+        java.util.Map<Long, java.math.BigDecimal> accepted = new java.util.HashMap<>();
+        if (body.items() != null) {
+            body.items().forEach(i -> accepted.put(i.itemId(), i.acceptedQuantity()));
+        }
+        DeliveryNote dn = deliveryNoteService.recordBuyerQuantities(id, accepted, body.decision());
+        return ResponseEntity.ok(enrich(deliveryNoteMapper.toDto(dn), dn, null));
+    }
+
     /** Gelen (alış) irsaliyede alıcı yanıtı: ACCEPT / PARTIAL (kalem bazında kabul miktarı) / REJECT. */
     @PostMapping("/{id}/receipt-response")
     public ResponseEntity<DeliveryNoteDto> receiptResponse(@PathVariable Long id, @RequestBody ReceiptResponseRequest body) {

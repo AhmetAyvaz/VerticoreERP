@@ -369,7 +369,7 @@ public final class ApiPermissionResolver {
         return switch (last) {
             case "approve", "reject-approval", "complete", "dispatch", "close", "lock", "reopen" -> Action.APPROVE;
             case "cancel", "cancel-before-gib" -> Action.CANCEL;
-            case "send-to-gib", "sorgula", "gib-status", "receipt-response" -> Action.SEND_GIB;
+            case "send-to-gib", "sorgula", "gib-status", "receipt-response", "buyer-quantities" -> Action.SEND_GIB;
             case "send", "send-email" -> Action.SEND;
             case "submit", "submit-for-approval", "revert-to-draft" -> Action.SUBMIT;
             case "accept" -> Action.ACCEPT;

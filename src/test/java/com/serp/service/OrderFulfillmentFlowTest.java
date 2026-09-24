@@ -169,6 +169,11 @@ class OrderFulfillmentFlowTest {
 
         deliveryNoteService.receiveWebhookStatus(dn.getId(), "PARTIAL");
         boundary();
+        // entegratör miktar vermez; gerçek kabul miktarını alıcı yanıtından kullanıcı girer (uydurma yok)
+        Long dnItemId = deliveryNoteRepository.findById(dn.getId()).orElseThrow().getItems().get(0).getId();
+        assertThat(nz(deliveryNoteRepository.findById(dn.getId()).orElseThrow().getItems().get(0).getRejectedQuantity())).isEqualByComparingTo("0");
+        deliveryNoteService.recordBuyerQuantities(dn.getId(), java.util.Map.of(dnItemId, new BigDecimal("35")), "Hasarlı");
+        boundary();
 
         DeliveryNote partial = deliveryNoteRepository.findById(dn.getId()).orElseThrow();
         assertThat(partial.getState()).isEqualTo(DeliveryNoteState.KISMI_ONAYLANDI);
