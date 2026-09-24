@@ -111,8 +111,17 @@ public class StockMovementService {
         // göre motordan gelir (FIFO katman tüketir); çağıranın verdiği unitCost (son alış /
         // satır snapshot) yalnızca fallback.
         BigDecimal engineCost = stockCostService.consumeOutbound(companyId, productId, warehouseId, quantity);
-        BigDecimal effectiveCost = (engineCost != null && engineCost.signum() > 0) ? engineCost : unitCost;
+        BigDecimal effectiveCost = (engineCost != null && engineCost.signum() > 0) ? engineCost : fallbackCost(productId, unitCost);
         return save(companyId, productId, warehouseId, movementType, sourceDocumentId, BigDecimal.ZERO, quantity, effectiveCost, effectiveCost);
+    }
+
+    /** Maliyet motoru değer vermezse: ürün kartındaki ortalama maliyet, yoksa alış fiyatı; ancak hiçbiri yoksa çağıranın verdiği tutar
+     * (çağıranlar çoğunlukla SATIŞ fiyatı geçtiğinden kâr sıfır görünmesin diye son çare olarak kullanılır). */
+    private BigDecimal fallbackCost(Long productId, BigDecimal callerValue) {
+        return productRepository.findById(productId)
+                .map(p -> p.getMovingAvgCost() != null && p.getMovingAvgCost().signum() > 0 ? p.getMovingAvgCost()
+                        : p.getPurchasePrice() != null && p.getPurchasePrice().signum() > 0 ? p.getPurchasePrice() : callerValue)
+                .orElse(callerValue);
     }
 
     /** test.md STK-08 - mülkiyeti bizde OLMAYAN mal (tedarikçinin konsinye emanet malı) girişi: miktar (ürün + depo)
@@ -179,6 +188,9 @@ public class StockMovementService {
     private void adjustProductStock(Long companyId, Long productId, Long warehouseId, BigDecimal delta) {
         Product product = productRepository.findByIdForUpdate(productId).orElseThrow(
                 () -> new IllegalStateException("Ürün bulunamadı: id=" + productId));
+        if (companyId != null && product.getCompanyId() != null && !companyId.equals(product.getCompanyId())) {
+            throw new IllegalStateException("Ürün bulunamadı: id=" + productId);
+        }
         BigDecimal newStock = product.getCurrentStock().add(delta);
 
         // bkz. PROGRESS madde 207 - canlı bulgu: bu kontrol eskiden HER ZAMAN ürünün ŞİRKET

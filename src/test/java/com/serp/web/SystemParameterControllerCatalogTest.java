@@ -111,7 +111,7 @@ class SystemParameterControllerCatalogTest {
     void deadParameterFlaggedUnbound() {
         authenticate();
         var acc = catalogController.list("ACCOUNTING");
-        var corp = acc.stream().filter(e -> e.getParamKey().equals("ACCT_CORPORATE_TAX_RATE")).findFirst().orElseThrow();
+        var corp = acc.stream().filter(e -> e.getParamKey().equals("ACCT_SUB_ACCOUNT_LENGTH_RULE")).findFirst().orElseThrow();
         assertThat(corp.isBound()).isFalse();
         assertThat(corp.getConsumedBy()).isEmpty();
     }
