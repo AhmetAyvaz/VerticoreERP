@@ -72,6 +72,7 @@ public class IntegrationConfigService {
         c.setTestMode(req.isTestMode());
         c.setLastHealthStatus("UNKNOWN");
         c.setCreatedBy(userId);
+        assertSafeUrls(req.getValues());
         applyValues(c, def, req.getValues(), Map.of());
         return toDto(repository.saveAndFlush(c));
     }
@@ -90,8 +91,19 @@ public class IntegrationConfigService {
         c.setTestMode(req.isTestMode());
         c.setUpdatedBy(userId);
         c.setUpdatedAt(LocalDateTime.now());
+        assertSafeUrls(req.getValues());
         applyValues(c, def, req.getValues(), currentDecryptedValues(c));
         return toDto(repository.saveAndFlush(c));
+    }
+
+    private static void assertSafeUrls(Map<String, String> values) {
+        if (values != null) {
+            values.forEach((key, value) -> {
+                if (key != null && key.toLowerCase().endsWith("url")) {
+                    UrlSafety.assertAllowed(value);
+                }
+            });
+        }
     }
 
     @Transactional
