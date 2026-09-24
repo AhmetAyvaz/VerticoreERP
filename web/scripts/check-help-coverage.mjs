@@ -7,7 +7,7 @@ const app = readFileSync('src/App.tsx', 'utf8')
 const routes = []
 for (const m of app.matchAll(/<Route\s+path="([^"]+)"\s+element=\{([\s\S]*?)\}\s*\/>/g)) {
   const [, path, element] = m
-  if (path.startsWith('/') || path === '*') continue // giriş/davet/sıfırlama ve catch-all
+  if (path.startsWith('/') || path.includes('*')) continue // giriş/davet/sıfırlama ve catch-all
   if (/<Navigate/.test(element)) continue // yönlendirmeler sayfa değil
   routes.push('/' + path)
 }
