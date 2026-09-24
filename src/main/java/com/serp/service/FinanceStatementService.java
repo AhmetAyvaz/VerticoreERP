@@ -56,7 +56,7 @@ public class FinanceStatementService {
 
     private CashBankBalanceRowDto toBalanceRow(Long companyId, CashBankAccount a, LocalDate asOfDate) {
         BigDecimal balance = a.getCurrentBalance() == null ? BigDecimal.ZERO : a.getCurrentBalance();
-        BigDecimal rate = exchangeRateService.sellingRateInTry(companyId, a.getCurrency(), asOfDate);
+        BigDecimal rate = exchangeRateService.buyingRateInTry(companyId, a.getCurrency(), asOfDate);
         String detail = a.getAccountType() != null && "BANKA".equals(a.getAccountType().name()) ? nzText(a.getIban()) : "-";
         return new CashBankBalanceRowDto(
                 a.getId(),

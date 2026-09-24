@@ -84,7 +84,7 @@ public class TaxDeclarationService {
             LocalDate docDate = r[4] == null ? from : ((java.sql.Date) r[4]).toLocalDate();
             BigDecimal tryAmount = "TRY".equalsIgnoreCase(currency)
                     ? net
-                    : net.multiply(exchangeRateService.sellingRateInTry(companyId, currency, docDate))
+                    : net.multiply(exchangeRateService.buyingRateInTry(companyId, currency, docDate))
                             .setScale(2, java.math.RoundingMode.HALF_UP);
             String key = (taxNumber != null && !taxNumber.isBlank()) ? "V:" + taxNumber.trim() : "N:" + name;
             BaBsRow cur = byParty.get(key);

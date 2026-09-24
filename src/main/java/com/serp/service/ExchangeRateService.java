@@ -61,7 +61,7 @@ public class ExchangeRateService {
         return "PREVIOUS_DAY_FIXED".equals(policy) ? date.minusDays(1) : date;
     }
 
-    /** bkz. PROGRESS madde 135 ([TC-DOVIZ-002/003/008]) - döviz alış kuru (ihracat tahsilatı, VUK
+    /** Belge, ödeme ve değerleme dönüşümlerinin tek kuru: TCMB döviz alış kuru (VUK 280 dönem sonu değerlemesi, KDV matrahı dönüşümü; ihracat tahsilatı). bkz. PROGRESS madde 135 ([TC-DOVIZ-002/003/008]) - VUK
      * 280 alacak değerlemesi). Kayıtta yoksa satış kuruna düşülür. */
     public BigDecimal buyingRateInTry(Long companyId, String currencyCode, LocalDate date) {
         if (currencyCode == null || "TRY".equalsIgnoreCase(currencyCode)) {

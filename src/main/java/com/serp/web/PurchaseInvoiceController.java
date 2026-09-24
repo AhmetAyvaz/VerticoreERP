@@ -307,7 +307,7 @@ public class PurchaseInvoiceController {
         // desen (SalesInvoiceController.java) - dövizli fatura → fatura tarihindeki TCMB satış
         // kuru snapshot'ı (raporlar/dönem-sonu değerleme için).
         if (invoice.getCurrency() != null && !"TRY".equals(invoice.getCurrency())) {
-            invoice.setExchangeRate(exchangeRateService.sellingRateInTry(companyId, invoice.getCurrency(), invoice.getInvoiceDate()));
+            invoice.setExchangeRate(exchangeRateService.buyingRateInTry(companyId, invoice.getCurrency(), invoice.getInvoiceDate()));
         } else {
             invoice.setExchangeRate(null);
         }

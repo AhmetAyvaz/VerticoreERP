@@ -966,7 +966,7 @@ public class SalesInvoiceService {
         if (invoice.getCurrency() == null || "TRY".equalsIgnoreCase(invoice.getCurrency())) {
             return invoice.getGrandTotal();
         }
-        BigDecimal rate = exchangeRateService.sellingRateInTry(invoice.getCompanyId(), invoice.getCurrency(), invoice.getInvoiceDate());
+        BigDecimal rate = exchangeRateService.buyingRateInTry(invoice.getCompanyId(), invoice.getCurrency(), invoice.getInvoiceDate());
         return invoice.getGrandTotal().multiply(rate).setScale(2, java.math.RoundingMode.HALF_UP);
     }
 

@@ -62,7 +62,7 @@ class PurchaseInvoiceForeignCurrencyCostTest {
         Warehouse warehouse = persistWarehouse();
 
         LocalDate invoiceDate = LocalDate.now();
-        BigDecimal rate = exchangeRateService.sellingRateInTry(COMPANY, "USD", invoiceDate);
+        BigDecimal rate = exchangeRateService.buyingRateInTry(COMPANY, "USD", invoiceDate);
 
         PurchaseInvoice invoice = new PurchaseInvoice();
         invoice.setCompanyId(COMPANY);

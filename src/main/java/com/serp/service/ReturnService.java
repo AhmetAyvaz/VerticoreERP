@@ -127,7 +127,7 @@ public class ReturnService {
         if (creditNote.getCurrency() == null || "TRY".equalsIgnoreCase(creditNote.getCurrency())) {
             return creditNote.getGrandTotal();
         }
-        BigDecimal rate = exchangeRateService.sellingRateInTry(creditNote.getCompanyId(), creditNote.getCurrency(), creditNote.getCreditNoteDate());
+        BigDecimal rate = exchangeRateService.buyingRateInTry(creditNote.getCompanyId(), creditNote.getCurrency(), creditNote.getCreditNoteDate());
         return creditNote.getGrandTotal().multiply(rate).setScale(2, java.math.RoundingMode.HALF_UP);
     }
 

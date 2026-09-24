@@ -93,7 +93,7 @@ public class InternalTransferService {
         // (iptal/ters kayıtta AYNI kur TEKRAR kullanılır - bkz. #journalTlAmount, canlı kur
         // SORULMAZ, tam simetrik reversal garanti edilir).
         BigDecimal rate = "TRY".equals(sourceCurrency) ? null
-                : exchangeRateService.sellingRateInTry(companyId, sourceCurrency, resolvedTransferDate);
+                : exchangeRateService.buyingRateInTry(companyId, sourceCurrency, resolvedTransferDate);
         BigDecimal targetNativeDelta = crossCurrency ? targetAmount : amount;
 
         InternalTransfer transfer = new InternalTransfer();

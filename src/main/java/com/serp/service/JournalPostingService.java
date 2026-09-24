@@ -89,7 +89,7 @@ public class JournalPostingService {
         // bkz. PROGRESS madde 131 (test.md LOGIC-06) - kur tarihi: storno fişlerinde orijinal
         // belge tarihi (fxRateDate), diğerlerinde fiş tarihi (entryDate).
         BigDecimal exchangeRate = isForeignCurrency
-                ? exchangeRateService.sellingRateInTry(context.getCompanyId(), context.getCurrency(), context.effectiveFxRateDate())
+                ? exchangeRateService.buyingRateInTry(context.getCompanyId(), context.getCurrency(), context.effectiveFxRateDate())
                 : null;
         PostingContext effectiveContext = isForeignCurrency
                 ? context.toBuilder()

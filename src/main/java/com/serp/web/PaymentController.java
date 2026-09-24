@@ -454,7 +454,7 @@ public class PaymentController {
         BigDecimal rate = null;
         if (account != null && account.getCurrency() != null && !"TRY".equalsIgnoreCase(account.getCurrency())) {
             currency = account.getCurrency().toUpperCase();
-            rate = exchangeRateService.sellingRateInTry(companyId, currency, request.getPaymentDate());
+            rate = exchangeRateService.buyingRateInTry(companyId, currency, request.getPaymentDate());
         }
 
         if ("KREDI_KARTI".equals(method) || "SANAL_POS".equals(method)) {
@@ -621,7 +621,7 @@ public class PaymentController {
         if (currency == null || "TRY".equalsIgnoreCase(currency)) {
             return null;
         }
-        BigDecimal rate = exchangeRateService.sellingRateInTry(companyId, currency, invoiceDate);
+        BigDecimal rate = exchangeRateService.buyingRateInTry(companyId, currency, invoiceDate);
         BigDecimal bookedTl = grandTotal.multiply(rate).setScale(2, RoundingMode.HALF_UP);
         BigDecimal difference = collectedTl.subtract(bookedTl);
         if (difference.signum() == 0) {

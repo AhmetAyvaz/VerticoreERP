@@ -341,7 +341,7 @@ public class FxRevaluationService {
     /** Kur bulunamazsa (tarih seyrek kur tablosunun öncesinde) o kalemi atla, patlatma. */
     private BigDecimal safeRate(Long companyId, String currency, LocalDate date) {
         try {
-            return exchangeRateService.sellingRateInTry(companyId, currency, date);
+            return exchangeRateService.buyingRateInTry(companyId, currency, date);
         } catch (RuntimeException ex) {
             return null;
         }

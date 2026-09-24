@@ -482,7 +482,7 @@ public class SalesInvoiceController {
         invoice.setEarsivShipmentDate(request.getEarsivShipmentDate());
         // Dövizli fatura → fatura tarihindeki TCMB satış kuru snapshot'ı (raporlar TL karşılığı için).
         if (invoice.getCurrency() != null && !"TRY".equals(invoice.getCurrency())) {
-            invoice.setExchangeRate(exchangeRateService.sellingRateInTry(companyId, invoice.getCurrency(), request.getInvoiceDate()));
+            invoice.setExchangeRate(exchangeRateService.buyingRateInTry(companyId, invoice.getCurrency(), request.getInvoiceDate()));
         } else {
             invoice.setExchangeRate(null);
         }
