@@ -186,6 +186,7 @@ export function JournalEntryListPage() {
     {
       key: 'total',
       header: 'Tutar',
+      width: '140px',
       accessor: (e) => e.totalAmount ?? 0,
       filterType: 'numberRange',
       render: (e) => <strong>{money(e.totalAmount)}</strong>,
@@ -193,6 +194,7 @@ export function JournalEntryListPage() {
     {
       key: 'status',
       header: 'Durum',
+      width: '120px',
       accessor: (e) => e.status ?? '-',
       filterType: 'enum',
       enumOptions: ['DRAFT', 'POSTED', 'CANCELLED'],
