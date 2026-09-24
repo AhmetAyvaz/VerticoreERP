@@ -117,9 +117,9 @@ public class EdefterPeriodService {
 
     private void applyDeadline(EdefterPeriod p) {
         String taxpayerType = systemParameterService.getString(p.getCompanyId(), "EDEFTER_TAXPAYER_TYPE", "CORPORATE");
-        UploadPreference pref = fiscalYearRepository.findById(p.getFiscalYearId())
-                .map(FiscalYear::getUploadPreference).orElse(UploadPreference.MONTHLY);
-        var d = deadlineProvider.compute(p.getCompanyId(), taxpayerType, pref == null ? UploadPreference.MONTHLY : pref, p.getEndDate());
+        FiscalYear fy = fiscalYearRepository.findById(p.getFiscalYearId()).orElseThrow();
+        UploadPreference pref = fy.getUploadPreference() == null ? UploadPreference.MONTHLY : fy.getUploadPreference();
+        var d = deadlineProvider.compute(p.getCompanyId(), taxpayerType, pref, p.getEndDate(), fy.getEndDate());
         p.setSubmissionDeadline(d.deadline());
         p.setDeadlineRuleVersion(d.ruleVersion());
     }

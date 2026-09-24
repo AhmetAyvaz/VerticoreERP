@@ -108,11 +108,11 @@ class EdefterPeriodF3IntegrationTest {
 
         assertThat(updated.getUploadPreference()).isEqualTo(UploadPreference.TAX_PERIOD_BASED);
         assertThat(updated.getPreferenceEffectiveDate()).isEqualTo(LocalDate.of(2030, 3, 1));
-        // deadline'lar yeniden hesaplandı (taxPeriodExtraMonths=0 seed'de, o yüzden değer AYNI kalabilir
-        // ama alan doldurulmuş olmalı ve çağrı hatasız dönmeli)
+        // Ocak dönemi: aylık = 4. ayın 14'ü (14.05), geçici vergi bazlı = Mart çeyreği + 3 ay (14.06)
         LocalDate deadlineAfter = periodRepository
                 .findByCompanyIdAndFiscalYearIdOrderByPeriodMonthAsc(COMPANY, fy.getId()).get(0).getSubmissionDeadline();
-        assertThat(deadlineAfter).isNotNull().isEqualTo(deadlineBefore);
+        assertThat(deadlineBefore).isEqualTo(LocalDate.of(2030, 5, 14));
+        assertThat(deadlineAfter).isEqualTo(LocalDate.of(2030, 6, 14));
     }
 
     @Test

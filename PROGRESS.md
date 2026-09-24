@@ -6844,6 +6844,7 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     Service` bağımlılığı nedeniyle motor zaten inert olduğundan ayrı, açıkça istenirse ele
     alınacak bir adım olarak bırakıldı).
 
+- [x] **madde 244 — e-Defter berat son tarih formülü düzeltildi (V243)** — eski iskelet (dönem sonu + 3 ay, ayın son günü) GİB takvimiyle uyumsuzdu. Yeni `DEADLINE_FORMULA` `v1-2026` (`TR_EDEFTER_BERAT`): aylık = 4. ayın 14/10'u, geçici vergi bazlı = çeyrek sonu + 3 ay, hesap dönemi son ayı kurumlar +5 / gelir vergisi +4, hafta sonu ve şirket `public_holidays` tatilinde ilk iş günü. Mükellef tipi artık hesapta. Sirküler ile verilen tek seferlik uzatmalar formülde YOK. Test: `EdefterDeadlineRuleProviderTest` (NES 2026 tablosu).
 - [x] **madde 243 — Kapanış planında bulunan yeni bulgular (STK-08, IK-06)** — kullanıcı talimatı: ikisi de düzeltilip
       canlıya alınsın.
   - [x] STK-08 konsinye giriş maliyeti — **KAPANDI**. Kök neden: CONSIGNMENT/IN fişi `applyIn` → `recordIn` →
