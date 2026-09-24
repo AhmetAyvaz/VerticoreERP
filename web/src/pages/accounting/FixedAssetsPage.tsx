@@ -189,11 +189,6 @@ export function FixedAssetsPage() {
         </div>
 
         <h4 style={{ marginTop: 'var(--space-4)' }}>Hesaplar (opsiyonel)</h4>
-        <p className="form-hint" style={{ marginTop: 0 }}>
-          Boş bırakılırsa varsayılan hesaplar (255.01 / 257.01 / 770.20) kullanılır. Bu varlığa
-          özel bir hesap seçerseniz, Dönem Sonu Amortisman Fişi'nde bu varlığın payı - aynı
-          hesabı paylaşan diğer varlıklarla birlikte - kendi hesabına düşer.
-        </p>
         <div className="form-grid-2">
           <label>
             Varlık Hesabı (255.xx)

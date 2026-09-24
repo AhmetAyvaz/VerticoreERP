@@ -194,10 +194,6 @@ function ProductTypeForm({ productType, onSaved }: { productType?: ProductType; 
             <input type="checkbox" checked={isService} onChange={(e) => setIsService(e.target.checked)} />
             Hizmet Ürünü (Stok Takibi Yapılmaz)
           </label>
-          <span className="form-hint" style={{ display: 'block', marginTop: '0.2rem' }}>
-            İşaretlenirse bu tipteki ürünler fatura/irsaliye/siparişte stok hareketi üretmez ve kritik
-            stok / sayım / depo raporlarında alarm vermez.
-          </span>
         </div>
         <label className="field-checkbox form-col-span-2">
           <input type="checkbox" checked={status} onChange={(e) => setStatus(e.target.checked)} />

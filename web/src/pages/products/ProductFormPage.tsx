@@ -647,7 +647,6 @@ export function ProductFormPage() {
                 Minimum Satış Fiyatı (KDV Hariç)
                 <input type="number" min={0} step="0.01" value={minimumSalePrice}
                   onChange={(e) => setMinimumSalePrice(e.target.value)} placeholder="Sınır yok" />
-                <span className="form-hint">Bu fiyatin altina satis, PRICING_MIN_PRICE_ACTION parametresine gore uyarilir/engellenir.</span>
               </label>
               <label>
                 Minimum Alış Fiyatı (KDV Hariç)
@@ -658,7 +657,6 @@ export function ProductFormPage() {
                 Minimum Kar Marji (%)
                 <input type="number" min={0} max={100} step="0.01" value={minimumMarginPercent}
                   onChange={(e) => setMinimumMarginPercent(e.target.value)} placeholder="Sınır yok" />
-                <span className="form-hint">Satis fiyati - maliyet marji bu yuzdenin altindaysa PRICING_MARGIN_ACTION uygulanir.</span>
               </label>
               <label>
                 Para Birimi
@@ -887,7 +885,7 @@ export function ProductFormPage() {
             flat
             icon={Link2}
             title="Muhasebe Hesap Bağlantısı"
-            description="Bu ürünün yevmiye kayıtlarında hangi hesaplardan hareket edeceği (bkz. Muhasebe > Kurulum > Stok Hesap Bağlantısı). Kaydedince Stok Hesap Bağlantısı listesine otomatik yazılır. Boş bırakabilirsiniz; ancak bağlantısı (ürün ya da kategori) olmayan bir ürünle hesap gerektiren belge onaylanamaz - bağlantıyı sonradan buradan ya da Stok Hesap Bağlantısı ekranından ekleyebilirsiniz."
+            helpKey="product.accounts"
           >
             <div className="form-grid-flow">
               <label className="form-col-span-2">

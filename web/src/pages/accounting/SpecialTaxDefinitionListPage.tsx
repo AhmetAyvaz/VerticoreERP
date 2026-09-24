@@ -202,9 +202,6 @@ function SpecialTaxDefinitionForm({
           Maktu Tutar (ana birim başına)
           <input type="number" min={0} step="0.0001" value={fixedAmount} onChange={(e) => setFixedAmount(e.target.value)} />
         </label>
-        <span className="form-hint form-col-span-2">
-          İkisi de kullanılabilir - ÖTV/ÖİV tutarı = net tutar × nispi oran% + ana birim miktarı × maktu tutar (KDV matrahına dahil edilir).
-        </span>
         <label className="form-col-span-2">
           Muhasebe Hesap Kodu
           <AccountOrTokenPicker
@@ -214,11 +211,6 @@ function SpecialTaxDefinitionForm({
             onChange={setAccountCode}
             placeholder="Boş bırakılırsa varsayılan 360.05 kullanılır..."
           />
-          <span className="form-hint">
-            Opsiyonel - bu vergiye tabi kalemlerin yevmiye kaydında kullanılacağı hesap (bkz.
-            Muhasebe &gt; Kurulum &gt; Vergi Hesap Bağlantısı). Boş bırakılırsa tüm ÖTV/ÖİV'ler
-            varsayılan 360.05 hesabına yazılmaya devam eder.
-          </span>
         </label>
         <label className="field-checkbox form-col-span-2">
           <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />

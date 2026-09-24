@@ -91,7 +91,6 @@ export function AuditLogListPage() {
       <PageHeader
         breadcrumb={['Kullanıcı Yönetimi', 'İşlemler', 'Denetim İzi ve Güvenlik Hareket Logları']}
         title="Denetim İzi ve Güvenlik Hareket Logları"
-        subtitle="Değiştirilemez (append-only) sistem/güvenlik hareket günlüğü."
         badge={{ icon: History, text: `Son ${logs.length} Kayıt` }}
       />
       <DataTable

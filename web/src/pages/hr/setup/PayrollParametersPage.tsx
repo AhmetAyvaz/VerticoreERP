@@ -75,9 +75,6 @@ export function PayrollParametersPage() {
           </IfPageAction>
         }
       />
-      <p className="form-hint" style={{ marginTop: 0 }}>
-        Geçmiş versiyonlar denetim kaydı gibi salt-okunurdur - yalnızca yeni bir versiyon eklenebilir ya da (hatalıysa) silinebilir.
-      </p>
       <DataTable
         rows={rows}
         columns={columns}

@@ -236,11 +236,6 @@ export function PayrollPeriodDetailPage() {
         </button>
       </div>
 
-      <p className="form-hint" style={{ marginTop: 0 }}>
-        Yasal brütten hesap: SGK İşçi %14 + İşsizlik %1, kümülatif artan-oranlı gelir vergisi, damga vergisi %0,759,
-        asgari ücret gelir/damga vergisi istisnası, engellilik indirimi ve BES otomatik katılım kesintisi dahildir.
-        Fazla mesai saatleri Puantaj ekranından da beslenebilir. Bir satırı düzenlemek için kalem ikonuna tıklayın.
-      </p>
 
       <DataTable
         rows={lines}
@@ -438,11 +433,6 @@ function PayrollLineDetailModal({
             <Plus size={14} /> Ekle
           </button>
         </div>
-      )}
-      {itemDefinitions.length === 0 && (
-        <p className="form-hint" style={{ marginTop: 0 }}>
-          Henüz tanımlı bir bordro kalemi yok - İK &gt; Kurulum &gt; Bordro Kalem Tanımları'ndan yeni bir tip ekleyebilirsiniz.
-        </p>
       )}
 
       <form onSubmit={onSubmit}>

@@ -440,10 +440,6 @@ export function ChartOfAccountsPage() {
       {editing && (
         <Modal title={`Hesabı Düzenle - ${editing.accountCode}`} onClose={() => setEditing(null)}>
           <form onSubmit={onEditSave}>
-            <p className="form-hint">
-              Hesap Kodu/Üst Hesap/Seviye değiştirilemez (hiyerarşi bütünlüğü için) - yalnızca Hesap Adı ve Aktif/Pasif durumu
-              düzenlenebilir.
-            </p>
             <div className="form-grid-2">
               <label className="form-col-span-2">
                 Hesap Adı

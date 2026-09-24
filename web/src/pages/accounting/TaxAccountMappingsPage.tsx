@@ -185,11 +185,6 @@ export function TaxAccountMappingsPage() {
           </IfPageAction>
         }
       />
-      <p className="form-hint" style={{ marginTop: 0 }}>
-        Bir KDV taban+oranı ya da bir ÖTV/ÖİV tanımı için özel bir hesap kodu tanımlar -
-        tanımlamazsanız hiçbir şey değişmez (KDV formülle, ÖTV varsayılan 360.05'e yazılmaya
-        devam eder).
-      </p>
       <DataTable
         rows={rows}
         columns={columns}

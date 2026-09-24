@@ -207,10 +207,6 @@ export function PriceListDetailPage() {
               <label>
                 Öncelik
                 <input type="number" value={priority} onChange={(e) => setPriority(e.target.value)} />
-                <span className="form-hint">
-                  Küçük sayı daha yüksek önceliğe sahiptir (örn. 1 &gt; 10). Aynı ürün için birden fazla
-                  aktif liste varsa önceliği yüksek olan kullanılır.
-                </span>
               </label>
               <label>
                 Geçerlilik Başlangıç
@@ -261,7 +257,7 @@ export function PriceListDetailPage() {
           <FormSectionCard
             icon={ListTree}
             title={`Fiyat Listesi (${rows.length})`}
-            description="Varsayılan kademe (Min 1 – Maks ∞) tüm miktarlar için geçerlidir. Miktara göre farklı fiyat vermek isterseniz satırın yanındaki katman simgesinden Min./Maks. Miktar aralığını açıp 'Bu Ürüne Kademe Ekle' ile aynı ürüne AYRI birim fiyatlı ek aralıklar tanımlayın (örn. 1-5 → 100, 6-10 → 90, 11-50 → 80) - son aralığın Maks. Miktarı boş (∞) bırakılırsa o, aralığın ötesindeki tüm miktarlar için genel fiyat olur."
+            helpKey="pricing.priceListTiers"
           >
             <div style={{ overflowX: 'auto' }}>
               <table className="items-table" style={{ minWidth: '820px', marginTop: 0 }}>

@@ -122,10 +122,6 @@ export function AccountMappingRuleListPage() {
           </IfPageAction>
         }
       />
-      <p className="form-hint" style={{ marginTop: 0 }}>
-        Bir cari ya da cari grubu için özel bir hesap kodu tanımlar - tanımlamazsanız hiçbir şey
-        değişmez (satış/alış faturaları bugünkü gibi 120.01/320.01'e yazılmaya devam eder).
-      </p>
       <UnmatchedPartyDefaultsSection accounts={accounts} />
       <DataTable
         rows={rows}
@@ -324,10 +320,6 @@ function UnmatchedPartyDefaultsSection({ accounts }: { accounts: ChartOfAccount[
   return (
     <div className="card" style={{ marginBottom: '1rem' }}>
       <strong>Eşleşmeyen cariler hangi hesaba yazılsın?</strong>
-      <p className="form-hint" style={{ marginTop: '0.25rem' }}>
-        Bu iki hesap yalnızca Kur Değerlemesi'nde kullanılır: bir cari için yukarıdaki tabloda
-        özel bir eşleştirme TANIMLI DEĞİLSE, kambiyo kârı/zararı bu varsayılan hesaba yazılır.
-      </p>
       <div className="form-grid-2" style={{ marginTop: '0.5rem' }}>
         <label>
           Alıcılar (Müşteri) Varsayılanı

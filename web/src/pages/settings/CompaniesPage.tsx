@@ -202,7 +202,6 @@ export function CompaniesPage() {
       <PageHeader
         breadcrumb={['Sistem', 'Şirketler']}
         title="Şirketler"
-        subtitle="Platform genelindeki tüm şirketler. Yeni bir şirket, mevcut şirketin (roller, hesap planı, parametreler, numaratörler) şablonundan otomatik kurulur."
         actions={
           <button type="button" className="btn btn-primary" onClick={() => setModalOpen(true)}>
             <Plus size={14} /> Yeni Şirket

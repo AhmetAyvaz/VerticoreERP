@@ -367,7 +367,7 @@ export function SupplierFormPage() {
             flat
             icon={Mail}
             title="İletişim"
-            description="Bu cariyle iletişim kurulacak, amaca göre siniflandirilmis (Genel/Fatura/Muhasebe/Lojistik) e-posta/telefon kanallari."
+            helpKey="party.communication"
           >
             <PartyCommunicationChannelManager value={communicationChannels} onChange={setCommunicationChannels} />
           </FormSectionCard>
@@ -377,7 +377,7 @@ export function SupplierFormPage() {
             ref={addressesCardRef}
             icon={MapPin}
             title="Adres Bilgileri"
-            description="Bir cari için birden fazla adres tanımlanabilir. Fatura ve Sevkiyat için ayrı ayrı varsayılan adres seçilebilir."
+            helpKey="party.addresses"
           >
             <PartyAddressManager value={addresses} onChange={setAddresses} />
           </FormSectionCard>
@@ -387,7 +387,7 @@ export function SupplierFormPage() {
             ref={contactsCardRef}
             icon={Users}
             title="İletişim Kisileri"
-            description="Bu cariyle iletisimde olan kisiler (Finans Sorumlusu, Satın Alma, Depo, Genel Müdür vb.)."
+            helpKey="party.contacts"
           >
             <PartyContactManager value={contacts} onChange={setContacts} />
           </FormSectionCard>
@@ -397,7 +397,7 @@ export function SupplierFormPage() {
             ref={bankAccountsCardRef}
             icon={CreditCard}
             title="Finans & Banka"
-            description="Bir cari için birden fazla banka hesabı/IBAN tanımlanabilir; biri Varsayılan Hesap olarak işaretlenir."
+            helpKey="party.banks"
           >
             <PartyBankAccountManager value={bankAccounts} onChange={setBankAccounts} />
             <div className="form-grid-flow" style={{ marginTop: 'var(--space-4)' }}>

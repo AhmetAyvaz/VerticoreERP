@@ -142,10 +142,6 @@ export function ExchangeRatesPage() {
 
       {dateSyncOpen && (
         <Modal title="Belirli Tarih İçin Kur Çek" onClose={() => setDateSyncOpen(false)}>
-          <p className="form-hint" style={{ marginTop: 0 }}>
-            Geçmiş bir tarihe ait TCMB kuru eksikse (senkronizasyon o gün çalışmamış olabilir)
-            burada o tarihi elle çekebilirsiniz.
-          </p>
           <label>
             Tarih
             <DateField value={dateSyncDate} onChange={(e) => setDateSyncDate(e.target.value)} required />
@@ -165,10 +161,6 @@ export function ExchangeRatesPage() {
 
       <div className="card">
         <h3 style={{ margin: '0 0 0.75rem' }}>Takip Edilen Para Birimleri</h3>
-        <p className="form-hint" style={{ marginTop: 0 }}>
-          Kurlar TCMB günlük bülteninden otomatik çekilir. O günün kuru yoksa (hafta sonu / tatil /
-          15:30 öncesi) belge oluştururken en son geçerli kur kullanılır — işlem asla kilitlenmez.
-        </p>
         <div className="report-table-scroll">
           <table className="items-table">
             <thead>

@@ -113,12 +113,6 @@ export function PayrollItemDefinitionsPage() {
           </IfPageAction>
         }
       />
-      <p className="form-hint" style={{ marginTop: 0 }}>
-        Yemek/Yol yardımı dışında (İkramiye, Erzak Yardımı, Bayram İkramiyesi vb.) yeni bir kazanç
-        ya da kesinti TİPİ burada tanımlanır - tanımladıktan sonra Bordro Dönem Detayı'nda bir
-        satırın "Kalem Ekle" bölümünden o ayki bordroya eklenebilir. Kesinti kalemleri her zaman
-        net'ten düşer, SGK/Gelir Vergisi matrahını etkilemez (Avans Kesintisi İLE AYNI mantık).
-      </p>
       <DataTable
         rows={rows}
         columns={columns}
@@ -224,11 +218,6 @@ function PayrollItemDefinitionForm({ definition, accounts, onSaved }: { definiti
               onChange={(e) => setExemptDailyCapParamKey(e.target.value)}
               placeholder="Örn: HR_MEAL_EXEMPT_DAILY"
             />
-            <span className="form-hint">
-              Yıl-Bazlı Bordro Parametreleri'nde (İK &gt; Kurulum) tanımlı bir günlük tutar
-              parametresinin anahtarı - günlük tavan × çalışılan gün kadarı istisna, kalanı brüte
-              eklenir (Yemek/Yol Yardımı İLE AYNI mantık).
-            </span>
           </label>
         )}
         <label className="form-col-span-2">
@@ -240,11 +229,6 @@ function PayrollItemDefinitionForm({ definition, accounts, onSaved }: { definiti
             onChange={setAccountCode}
             placeholder="Boş bırakılırsa bordronun genel hesaplarına gömülü kalır..."
           />
-          <span className="form-hint">
-            Doldurulursa bu kalemin tutarı, Finansa Tahakkuk Ettirilirken doğrudan bu hesaba
-            yazılır (Personel Hesap Bağlantısı motoru) - boş bırakılırsa bugünkü gibi bordronun
-            genel gider/kesinti hesaplarının içinde görünmeye devam eder.
-          </span>
         </label>
         <label className="field-checkbox form-col-span-2">
           <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />

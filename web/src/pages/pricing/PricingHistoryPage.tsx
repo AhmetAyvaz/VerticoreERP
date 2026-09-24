@@ -178,10 +178,6 @@ function ExpiredDefinitionsTab() {
 
   return (
     <div>
-      <p className="form-hint" style={{ marginTop: 0 }}>
-        Geçerlilik tarihi geçmiş fiyat listesi, cari anlaşma ve kampanyalar buraya taşınır. "Yeniden Kullan" ile yeni bir
-        başlangıç/bitiş tarihi belirleyip kaydı tekrar kendi aktif listesine döndürebilirsiniz.
-      </p>
       <DataTable
         rows={rows}
         columns={columns}

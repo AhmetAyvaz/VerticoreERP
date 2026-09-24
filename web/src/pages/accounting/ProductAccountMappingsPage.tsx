@@ -118,11 +118,6 @@ export function ProductAccountMappingsPage() {
           </IfPageAction>
         }
       />
-      <p className="form-hint" style={{ marginTop: 0 }}>
-        Belirli bir ürün ya da ürün kategorisi için satış/alış yevmiye kayıtlarında kullanılacak
-        600 (Satış Geliri) / 621 (STMM Gider) / 153 (Stok) hesabını override eder - tanımlamazsanız
-        hiçbir şey değişmez (bugünkü gibi ürünün KDV oranına göre otomatik hesaba düşer).
-      </p>
       <DataTable
         rows={rows}
         columns={columns}

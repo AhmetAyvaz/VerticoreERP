@@ -56,7 +56,7 @@ export const ACCOUNTING_SETUP_PAGES: HelpEntry[] = [
     title: 'Özel Vergi Listesi (ÖTV / ÖİV)',
     summary: ['Özel tüketim vergisi (ÖTV) ve özel iletişim vergisi (ÖİV) tanımlarının tutulduğu listedir. Her tanımın nispi oranı (%) ve/veya maktu tutarı (₺/birim) ile muhasebe hesabı vardır. Ürün formunda "ÖTV/ÖİV’ye Tabi Ürün" işaretlenip bu tanım seçilince belgelerde ÖTV otomatik hesaplanır ve yevmiyede seçilen hesaba (varsayılan 360.05) yazılır.'],
     steps: ['"+ Yeni Özel Vergi Tanımı" ile kod, vergi adı, GİB liste no (I / II-A / III / IV), nispi oran ve/veya maktu tutarı girin.', 'İsterseniz muhasebe hesap kodunu seçin (boşsa 360.05).'],
-    fields: [{ name: 'Kod / Vergi Adı *', meaning: 'Tanımın kısa kodu (ör. OTV-I) ve adı.' }, { name: 'GİB Liste No', meaning: 'ÖTV listesi (I, II-A, III, IV).' }, { name: 'Nispi Oran / Maktu Tutar', meaning: 'Bedel üzerinden yüzde ve/veya birim başına sabit tutar.' }, { name: 'Muhasebe Hesap Kodu', meaning: 'Bu verginin yazılacağı hesap; boşsa varsayılan 360.05.' }],
+    fields: [{ name: 'Hesaplama formülü', meaning: 'ÖTV/ÖİV tutarı = net tutar × nispi oran % + ana birim miktarı × maktu tutar; ikisi birlikte de kullanılabilir ve KDV matrahına dahil edilir.' }, { name: 'Kod / Vergi Adı *', meaning: 'Tanımın kısa kodu (ör. OTV-I) ve adı.' }, { name: 'GİB Liste No', meaning: 'ÖTV listesi (I, II-A, III, IV).' }, { name: 'Nispi Oran / Maktu Tutar', meaning: 'Bedel üzerinden yüzde ve/veya birim başına sabit tutar.' }, { name: 'Muhasebe Hesap Kodu', meaning: 'Bu verginin yazılacağı hesap; boşsa varsayılan 360.05.' }],
     links: [{ title: 'İlgili ekranlar', items: [{ label: 'Ürün Formu', to: '/inventory/products/new', note: 'Ürünün ÖTV tanımı.' }, { label: 'Vergi Hesap Bağlantısı', to: '/accounting/setup/tax-account-mappings', note: 'ÖTV hesap eşleştirmeleri.' }] }],
   },
   {
@@ -66,6 +66,7 @@ export const ACCOUNTING_SETUP_PAGES: HelpEntry[] = [
     steps: ['"+ Yeni Eşleştirme" ile cari tipini (müşteri/tedarikçi), boyutu (tek cari veya cari grubu), cariyi veya grubu ve hedef hesabı seçin.', 'Sayfanın altında "Eşleşmeyen cariler hangi hesaba yazılsın?" için varsayılan alıcı/satıcı hesaplarını belirleyin.'],
     fields: [{ name: 'Cari Tipi', meaning: 'Müşteri veya Tedarikçi.' }, { name: 'Boyut Tipi', meaning: 'Cari (tek) veya Cari Grubu.' }, { name: 'Hedef Hesap', meaning: 'Bu cari/grup için yevmiyede kullanılacak 120/320 alt hesabı.' }, { name: 'Durum', meaning: 'Pasif kural uygulanmaz.' }],
     links: [{ title: 'İlgili ekranlar', items: [{ label: 'Müşteri Formu', to: '/sales/customers/new', note: 'Hesap kodu buradan da elle seçilebilir.' }, { label: 'Tek Düzen Hesap Planı', to: '/accounting/chart-of-accounts', note: 'Hedef hesap seçenekleri.' }] }],
+    warnings: ['Kur değerlemesinde kullanılan kambiyo kârı/zararı hesapları için: bir cariye özel eşleştirme yoksa kambiyo bu varsayılan hesaba yazılır.', 'Kural tanımlamazsanız hiçbir şey değişmez; satış/alış faturaları varsayılan 120.01/320.01 hesabına yazılmaya devam eder.'],
     glossary: MAPPING_GLOSSARY,
   },
   {
@@ -99,7 +100,7 @@ export const ACCOUNTING_SETUP_PAGES: HelpEntry[] = [
     title: 'Personel Hesap Bağlantısı',
     summary: ['Bordro yevmiyesinde maaş gideri, SGK, vergi ve avans gibi kalemlerin hangi hesaplara yazılacağını personel, departman veya şirket geneli için belirleyen kurallardır. Örneğin bir departmanın maaşı 720 Direkt İşçilik’e, diğerinin 770 Genel Yönetim Giderleri’ne yazılabilir.'],
     steps: ['"+ Yeni Eşleştirme" ile boyutu (Personel, Departman veya Şirket Geneli), hesap rolünü ve hedef hesabı seçin.'],
-    fields: [{ name: 'Boyut Tipi', meaning: 'Personel, Departman veya Şirket Geneli.' }, { name: 'Hesap Rolü', meaning: 'Maaş gideri, SGK, avans mahsubu, SGK teşvik geliri gibi bordro kalemleri.' }, { name: 'Hedef Hesap', meaning: 'Yevmiyede kullanılacak hesap.' }],
+    fields: [{ name: 'Şirket Geneli', meaning: 'Belirli personel/departman seçilmez; rolün şirketin TÜM personeli için varsayılan hesabını değiştirir (kişi veya departmana özel eşleştirme varsa o önce uygulanır).' }, { name: 'Boyut Tipi', meaning: 'Personel, Departman veya Şirket Geneli.' }, { name: 'Hesap Rolü', meaning: 'Maaş gideri, SGK, avans mahsubu, SGK teşvik geliri gibi bordro kalemleri.' }, { name: 'Hedef Hesap', meaning: 'Yevmiyede kullanılacak hesap.' }],
     links: [{ title: 'İlgili ekranlar', items: [{ label: 'Aylık Bordro', to: '/hr/operations/payroll', note: 'Bordro onayında yevmiye bu hesaplarla kesilir.' }] }],
     glossary: MAPPING_GLOSSARY,
   },

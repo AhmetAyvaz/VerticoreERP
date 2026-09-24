@@ -264,7 +264,7 @@ export function EmployeeFormPage() {
             flat
             icon={Wallet}
             title="Bordro Bilgileri (Yasal)"
-            description="Brutten hesap motoru için: maas tipi, brüt maas, engellilik derecesi, BES durumu, medeni hal ve cocuk sayısı. bkz. PROGRESS madde 132."
+            helpKey="employee.payroll"
           >
             <div className="form-grid-flow">
               <label>
@@ -377,7 +377,7 @@ export function EmployeeFormPage() {
             flat
             icon={MapPin}
             title="İletişim & Adres Bilgileri"
-            description="Personelin ikametgah, is veya acil durum adresleri - birden fazla adres eklenebilir."
+            helpKey="employee.addresses"
           >
             <EmployeeAddressManager value={addresses} onChange={setAddresses} />
           </FormSectionCard>
@@ -386,7 +386,7 @@ export function EmployeeFormPage() {
             flat
             icon={Paperclip}
             title="Ekli Dosyalar"
-            description="Ehliyet, Kimlik Fotokopisi, Is Sözleşmesi, Adli Sicil Kaydı vb. - hem yeni ekleme hem duzenleme sırasında yuklenebilir."
+            helpKey="employee.documents"
           >
             <div style={{ display: 'flex', gap: '0.5rem', marginBottom: 'var(--space-3)', alignItems: 'flex-end' }}>
               <label>

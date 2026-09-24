@@ -96,11 +96,6 @@ export function CashBankAccountMappingsPage() {
         title="Banka/Kasa Hesap Bağlantısı"
         badge={{ icon: Landmark, text: `Toplam: ${rows.length} Hesap` }}
       />
-      <p className="form-hint" style={{ marginTop: 0 }}>
-        Tüm Kasa/Banka/POS kartlarının muhasebe hesap kodunu tek yerden görüp düzenleyin - burada
-        yapılan değişiklik ilgili Kasa/Banka Kartı'nda da aynen görünür (aynı kayıt). Diğer kart
-        bilgileri (IBAN, komisyon oranı vb.) hâlâ Finans &gt; Kasa/Banka Tanımlama'dan yönetilir.
-      </p>
       <DataTable
         rows={rows}
         columns={columns}

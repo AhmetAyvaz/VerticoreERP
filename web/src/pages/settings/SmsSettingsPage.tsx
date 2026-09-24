@@ -90,11 +90,6 @@ export function SmsSettingsPage() {
         title="SMS Ayarları"
         badge={{ icon: MessageSquare, text: currentApiBaseUrl ? 'Yapılandırıldı' : 'Yapılandırılmadı' }}
       />
-      <p className="form-hint" style={{ marginBottom: '1rem' }}>
-        Davet linkleri, şifre sıfırlama ve 2FA OTP kodları bu ayarlar üzerinden SMS ile
-        gönderilebilir. API Base URL boş bırakılırsa hiçbir SMS gönderilmez (gönderim aksiyonları
-        "yapılandırılmadı" hatası döner).
-      </p>
 
       <div className="form-grid-2" style={{ maxWidth: '640px' }}>
         <label className="form-col-span-2">

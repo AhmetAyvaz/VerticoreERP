@@ -119,13 +119,6 @@ export function PayrollAccountMappingsPage() {
           </IfPageAction>
         }
       />
-      <p className="form-hint" style={{ marginTop: 0 }}>
-        Bir personel, bir departman ya da şirket geneli için, bordronun belirli bir hesap rolünün
-        (Personel Gideri, Personele Borçlar, SGK payları, vergi kesintileri, Avans Mahsubu, SGK
-        Teşvik Geliri vb.) sistemdeki hesabını tanımlar. Öncelik: Personel-özel → Departman-özel →
-        Şirket Geneli → hiçbiri tanımlı değilse sistemin kod içi varsayılanı. Hiçbir şey
-        tanımlamazsanız Finansa Tahakkuk Ettir bugünkü gibi çalışmaya devam eder.
-      </p>
       <DataTable
         rows={rows}
         columns={columns}
@@ -260,13 +253,6 @@ function PayrollAccountMappingForm({
               />
             )}
           </label>
-        )}
-        {dimensionType === 'SIRKET' && (
-          <div className="form-col-span-2 form-hint" style={{ marginTop: 0 }}>
-            Şirket Geneli seçildiğinde belirli bir personel/departman seçilmez - bu, rolün
-            şirketinizin TÜM personeli için varsayılan hesabını değiştirir (kişi/departman-özel
-            eşleştirmeler yine önceliklidir).
-          </div>
         )}
         <label className="form-col-span-2">
           Hedef Hesap Kodu <span style={{ color: 'var(--color-danger)' }}>*</span>

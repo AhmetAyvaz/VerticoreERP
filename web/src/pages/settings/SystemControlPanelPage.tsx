@@ -100,7 +100,6 @@ export function SystemControlPanelPage() {
       <PageHeader
         breadcrumb={['Sistem', 'Kontrol Paneli']}
         title="Sistem Kontrol Paneli"
-        subtitle="Tüm ERP modüllerinin operasyonel iş kurallarını, kısıtlamalarını ve çalışma politikalarını tek merkezden yönetin."
         actions={
           activeTab === 'COMPANY_SETUP' || advancedCount === 0 ? undefined : (
             <button type="button" className="btn btn-secondary" onClick={() => setShowAdvanced((v) => !v)}>

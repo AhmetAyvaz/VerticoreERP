@@ -78,7 +78,6 @@ export function CompanyProfilePage() {
       <PageHeader
         breadcrumb={viewingOtherCompanyId ? ['Sistem', 'Şirketler', form.name || '...'] : ['Sistem', 'Şirket Profili']}
         title={viewingOtherCompanyId ? form.name || 'Şirket Profili' : 'Şirket Profili'}
-        subtitle="Bu bilgiler GİB'e gönderilen tüm e-Fatura/e-Arşiv/e-İrsaliye/e-SMM belgelerinde satıcı (bizim firmamız) kimliği olarak kullanılır."
         actions={
           <>
             {/* bkz. sınıf yorumu - "Şirketler"e kendi sidebar kaydından ulaşılır (madde 160
@@ -131,7 +130,7 @@ export function CompanyProfilePage() {
           </div>
         </FormSectionCard>
 
-        <FormSectionCard icon={MapPin} title="Adres" description="GİB UBL-TR PostalAddress (StreetName/CitySubdivisionName/CityName/Country) alanları.">
+        <FormSectionCard icon={MapPin} title="Adres" helpKey="company.address">
           <div className="form-grid-3">
             <label className="form-col-span-3">
               Açık Adres
@@ -191,7 +190,7 @@ export function CompanyProfilePage() {
           </div>
         </FormSectionCard>
 
-        <FormSectionCard icon={Building2} title="Logo" description="e-Belge resmi görsel/PDF çıktısında kullanılır (boşsa VertiCore ürün logosu kullanılır).">
+        <FormSectionCard icon={Building2} title="Logo" helpKey="company.logo">
           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
             {form.logoDataUri ? (
               <img src={form.logoDataUri} alt="Şirket logosu" style={{ height: 64, maxWidth: 220, objectFit: 'contain', border: '1px solid var(--color-border)', borderRadius: 6, padding: 4 }} />

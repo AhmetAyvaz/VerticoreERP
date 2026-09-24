@@ -33,7 +33,6 @@ export function SecuritySettingsPage() {
       <PageHeader
         breadcrumb={['Kullanıcı Yönetimi', 'İşlemler', 'Şifre Politikası ve Güvenlik Ayarları']}
         title="Şifre Politikası ve Güvenlik Ayarları"
-        subtitle="Şifre karmaşıklığı, brüte-force koruması, 2FA ve oturum güvenliği kurallarını yönetin."
         badge={{ icon: KeyRound, text: `${securityParams.length} Parametre` }}
       />
       {loading ? (

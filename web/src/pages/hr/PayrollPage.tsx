@@ -217,9 +217,6 @@ export function PayrollPage() {
               </select>
             </label>
           </div>
-          <p className="form-hint">
-            Bu dönem için zaten bir kayıt varsa doğrudan açılır; yoksa aktif personelden yeni bir dönem oluşturulur.
-          </p>
           <div className="card-actions">
             <button type="button" className="btn btn-primary" onClick={createOrOpen} disabled={creating}>
               {creating ? 'Oluşturuluyor…' : 'Oluştur / Aç'}

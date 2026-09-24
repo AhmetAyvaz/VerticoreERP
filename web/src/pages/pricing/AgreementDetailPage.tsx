@@ -308,10 +308,6 @@ export function AgreementDetailPage() {
             <label>
               Öncelik
               <input type="number" value={priority} onChange={(e) => setPriority(e.target.value)} disabled={readOnly} />
-              <span className="form-hint">
-                Küçük sayı daha yüksek önceliğe sahiptir (örn. 1 &gt; 10). Aynı ürün/kapsam için birden
-                fazla anlaşma kuralı eşleşirse önceliği yüksek olan uygulanır.
-              </span>
             </label>
             <label>
               Geçerlilik Başlangıç
@@ -353,7 +349,7 @@ export function AgreementDetailPage() {
           <FormSectionCard
             icon={Table2}
             title={`Anlaşma Fiyat/İskonto Listesi (${rows.length})`}
-            description="Her satır bir fiyat/iskonto kuralıdır. KAPSAM ile kuralın hangi ürünlere uygulanacağını, KURAL TİPİ ile de nasıl bir fiyat etkisi olacağını belirlersiniz. Boş bırakırsanız kural TÜM ürünlere uygulanır."
+            helpKey="pricing.agreementRules"
           >
           <div style={{ overflowX: 'auto' }}>
             <table className="items-table" style={{ minWidth: '980px', marginTop: 0 }}>

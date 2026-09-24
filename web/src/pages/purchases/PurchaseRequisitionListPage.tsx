@@ -120,7 +120,6 @@ export function PurchaseRequisitionListPage() {
       <PageHeader
         breadcrumb={['Satın Alma Yönetimi', 'İşlemler', 'Satınalma Talepleri']}
         title="Satınalma Talepleri"
-        subtitle="Departmanların ihtiyaç talepleri — tedarikçi/maliyet bilgisi olmadan girilir, onaylandıktan sonra siparişe dönüştürülür."
         badge={{ icon: ClipboardList, text: `${pending} onay bekliyor / ${rows.length} toplam` }}
         actions={
           <IfPageAction action="CREATE">

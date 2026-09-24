@@ -2,7 +2,7 @@ import type { HelpEntry } from '../types'
 
 const PRICING_GLOSSARY = [
   { term: 'Fiyat Motoru', meaning: 'Teklif, sipariş, fatura ve POS’ta bir ürünün fiyatını otomatik bulan sistem. Önce en uygun kuralı seçer, sonra iskonto zincirini uygular, son olarak minimum fiyat/marj kontrolü yapar.' },
-  { term: 'Öncelik', meaning: 'Birden fazla kural uyuyorsa büyük öncelik değeri kazanır. Aynı öncelikte belirsizlik olursa sistem hata verir; bu yüzden kurallar çakışmamalıdır.' },
+  { term: 'Öncelik', meaning: 'Fiyat listesi ve cari anlaşmalarda BÜYÜK öncelik değeri kazanır; aynı kapsam ve önceliğe sahip iki kural belirsizlik hatası verir. Kampanyalarda ise küçük sayı önce uygulanır.' },
   { term: 'Bedelsiz (FOC)', meaning: 'Numune/promosyon: satır bedelsizdir, fiyat bilinçli olarak 0’dır.' },
 ]
 
@@ -74,7 +74,7 @@ export const PRICING_PAGES: HelpEntry[] = [
     title: 'Kampanya Formu ve Canlı Simülatör',
     summary: ['Kampanyayı tanımladığınız ve kaydetmeden gerçek bir sepetle test edebildiğiniz formdur. Kampanya KOŞULLAR (ne zaman tetiklenir) ve ÖDÜLLER (ne verilir) satırlarından oluşur; hiç koşul yoksa kampanya tüm ürünlere uygulanır.'],
     steps: ['Kampanya adı, türü, öncelik, başlangıç/bitiş tarihi ve kullanım limitini girin.', '"Koşul Ekle" ile hedefi (ürün, kategori, müşteri grubu…) ve değerlendirme tipini seçin.', '"Ödül Ekle" ile bu koşul sağlanınca verilecek indirim veya hediyeyi tanımlayın.', '"Canlı Simülatör"de sepete ürün ekleyip "Simüle Et" diyerek sonucu (indirim, KDV dahil) görün; sonra kaydedin.'],
-    fields: [{ name: 'Öncelik', meaning: 'Birden fazla kampanya uyuyorsa sıralama.' }, { name: 'Kullanım Limiti / Sayısı', meaning: 'En fazla kaç kez kullanılabileceği ve şimdiye dek kullanılan.' }, { name: 'Diğer indirimlerle birleşir (Stackable)', meaning: 'İşaretliyse diğer kampanya/anlaşma indirimleriyle birlikte uygulanır.' }, { name: 'Simülatör', meaning: 'Kampanyayı kaydetmeden test eder; "hiçbir satıra uygulanmadı" derse koşulları gözden geçirin.' }],
+    fields: [{ name: 'Öncelik', meaning: 'Kampanyalarda küçük sayı önce uygulanır (1, 10’dan önce). Birleşmeyen (non-stackable) kampanyalardan biri seçilirken önce müşteriye en yüksek indirimi sağlayan tercih edilir.' }, { name: 'Ödül: Hangi Ürün İndirim Alacak?', meaning: 'İndirim ve Hediye sekmesinde yukarıda seçtiğiniz tetikleyici ürünün DIŞINDA bir ürün seçin. 201cSepete başka ürün eklenince tetiklenen201d koşulunda bu alan indirimin hangi ürünün satırına uygulanacağını belirtir.' }, { name: 'Kullanım Limiti / Sayısı', meaning: 'En fazla kaç kez kullanılabileceği ve şimdiye dek kullanılan.' }, { name: 'Diğer indirimlerle birleşir (Stackable)', meaning: 'İşaretliyse diğer kampanya/anlaşma indirimleriyle birlikte uygulanır.' }, { name: 'Simülatör', meaning: 'Kampanyayı kaydetmeden test eder; "hiçbir satıra uygulanmadı" derse koşulları gözden geçirin.' }],
     warnings: ['Simülatör kaydedilmemiş taslağı test eder; kaydetmeden çıkarsanız kampanya oluşmaz.'],
   },
   {

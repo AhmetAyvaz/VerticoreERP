@@ -216,9 +216,7 @@ export function CashBankAccountFormPage() {
             flat
             icon={Link2}
             title="Muhasebe Hesap Bağlantısı"
-            description={
-              'Bu kartın yevmiye kayıtlarında kullanılacağı muhasebe hesapları (bkz. Muhasebe > Kurulum > Banka/Kasa Hesap Bağlantısı).'
-            }
+            helpKey="cashbank.accounts"
           >
             <div className="card-field-grid">
               <label>

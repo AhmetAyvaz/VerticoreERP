@@ -358,10 +358,6 @@ export function WarehouseFormPage() {
               </label>
               {hasInboundStaging && (
                 <>
-                  <p className="form-hint form-col-span-2">
-                    Giriş irsaliyesi veya alış faturası kesildiğinde Mal Kabul listesine taslak düşer; stok, depo
-                    görevlisi kabulü tamamlayınca artar.
-                  </p>
                   <label>
                     Giriş Kayıt Türü
                     <select value={inboundEntryType} onChange={(e) => setInboundEntryType(e.target.value as 'MANUAL' | 'BARCODE')}>
@@ -375,12 +371,6 @@ export function WarehouseFormPage() {
                 <input type="checkbox" checked={hasOutboundStaging} onChange={(e) => setHasOutboundStaging(e.target.checked)} />
                 Çıkışta Sevkiyat Zemini Var mı?
               </label>
-              {hasOutboundStaging && (
-                <p className="form-hint form-col-span-2">
-                  Çıkış irsaliyesi veya satış faturası kesildiğinde Sevkiyat listesine taslak düşer; stok, depo
-                  görevlisi sevkiyatı onaylayınca düşer.
-                </p>
-              )}
             </div>
           </FormSectionCard>
 

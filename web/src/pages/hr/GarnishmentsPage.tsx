@@ -114,10 +114,6 @@ export function GarnishmentsPage() {
           </IfPageAction>
         }
       />
-      <p className="form-hint" style={{ marginTop: 0 }}>
-        Net maaşın 1/4'ünden fazlası haczedilemez (İİK 83). NAFAKA dosyaları bu sınırdan istisnadır ve önceliklidir.
-        Kesinti bordroda otomatik hesaplanır; dosya bakiyesi tahakkukta düşülür, biten dosya kapanır.
-      </p>
       <DataTable
         rows={rows}
         columns={columns}

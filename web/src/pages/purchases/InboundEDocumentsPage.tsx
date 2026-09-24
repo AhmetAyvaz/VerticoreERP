@@ -266,7 +266,6 @@ export function InboundEDocumentsPage() {
       <PageHeader
         breadcrumb={['Satın Alma Yönetimi', 'İşlemler', 'Gelen e-Belgeler']}
         title="Gelen e-Belgeler"
-        subtitle="Entegratör gelen kutusundan çekilen e-Fatura / e-Arşiv / e-İrsaliye belgelerini gözden geçirip içe aktarın."
         badge={{ icon: FileScan, text: `${pendingCount} bekleyen / ${rows.length} toplam` }}
         actions={
           <button type="button" className="btn-primary" onClick={doPoll} disabled={polling}>

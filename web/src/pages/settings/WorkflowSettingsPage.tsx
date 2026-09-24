@@ -341,10 +341,6 @@ function TransitionForm({
               </option>
             ))}
           </select>
-          <span className="form-hint">
-            Seçilirse bu geçiş yalnızca ilgili onay kuralı tamamlandığında yapılabilir (bkz. Sistem &gt; Onay
-            Kuralları).
-          </span>
         </label>
         <label className="form-col-span-2">
           Yan Etkiler (bilgi amaçlı, virgülle)

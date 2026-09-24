@@ -143,11 +143,6 @@ export function ConsignmentSettlementPage({ direction }: { direction: 'OUT' | 'I
       <PageHeader
         breadcrumb={['Stok Yönetimi', 'İşlemler', isOut ? 'Konsinye Sat' : 'Konsinye Al']}
         title={isOut ? 'Konsinye Sat' : 'Konsinye Al'}
-        subtitle={
-          isOut
-            ? 'Müşteride bekleyen (henüz faturalanmamış) konsinye malı için Satış Faturası oluşturur - depo stoğu tekrar düşmez, yalnızca konsinye bakiyesi kapanır.'
-            : 'Bizde bekleyen (henüz faturalanmamış, tedarikçiden CONSIGNMENT/Giriş ile fiilen alınmış) konsinye malı için Satın Alma Faturası oluşturur - depo stoğu tekrar artmaz, yalnızca konsinye bakiyesi kapanır.'
-        }
       />
 
       <div className="card" style={{ marginBottom: 'var(--space-4)' }}>

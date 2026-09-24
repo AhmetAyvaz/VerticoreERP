@@ -287,11 +287,6 @@ export function CampaignFormPage() {
                 <label>
                   Öncelik
                   <input type="number" min={1} value={priority} onChange={(e) => setPriority(e.target.value)} />
-                  <span className="form-hint">
-                    Küçük sayı daha yüksek önceliğe sahiptir (örn. 1 &gt; 10). Birleşmeyen (non-stackable)
-                    kampanyalardan biri seçilirken önce müşteriye en yüksek indirimi sağlayan, eşitlikte
-                    önceliği yüksek olan uygulanır.
-                  </span>
                 </label>
                 <label>
                   Başlangıç Tarihi <span style={{ color: 'var(--color-danger)' }}>*</span>
@@ -351,10 +346,6 @@ export function CampaignFormPage() {
           </FormSectionCard>
 
           <FormSectionCard icon={Megaphone} title="3. İndirim ve Hediye">
-              <p className="form-hint" style={{ marginTop: 0 }}>
-                Her ödül satırı önce "Bu koşul sağlanınca ne verilecek?" sorusunu sorar - yalnızca seçilen
-                ödül türünün alanı açılır.
-              </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                 {rewards.map((row) => (
                   <RewardRowEditor
@@ -672,12 +663,6 @@ function ConditionRowEditor({
               />
             </label>
           )}
-          {evalKind === 'TRIGGER' && (
-            <p className="form-hint" style={{ marginTop: '0.5rem', marginBottom: 0 }}>
-              İndirim ve Hediye sekmesinde ödülün "Hangi Ürün İndirim Alacak?" alanına yukarıda seçtiğiniz
-              tetikleyici ürünün DIŞINDA bir ürün seçin.
-            </p>
-          )}
         </div>
         <button type="button" className="btn-icon" onClick={onRemove} title="Koşulu Sil">
           <Trash2 size={15} />
@@ -784,13 +769,6 @@ function RewardRowEditor({
               </>
             )}
           </div>
-          {hasGift && (hasRate || hasAmount) && (
-            <p className="form-hint" style={{ marginTop: '0.4rem', marginBottom: 0 }}>
-              Bir koşulda "Sepete Başka Ürün Eklenince Tetiklenen" seçiliyse, bu alan yukarıdaki indirimin HANGİ
-              ürünün satırına uygulanacağını belirtir (Kaç Adet alanı bu durumda kullanılmaz). Aksi halde normal
-              bir hediye ürün + miktarı olarak yorumlanır.
-            </p>
-          )}
         </div>
         <button type="button" className="btn-icon" onClick={onRemove} title="Ödülü Sil">
           <Trash2 size={15} />
