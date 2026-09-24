@@ -245,7 +245,8 @@ public class CheckNoteController {
     @PatchMapping("/{id}/status")
     @Transactional
     public ResponseEntity<CheckNoteDto> updateStatus(
-            @PathVariable Long id, @RequestParam String status, @RequestParam(required = false) Long collectionCashBankAccountId) {
+            @PathVariable Long id, @RequestParam String status, @RequestParam(required = false) Long collectionCashBankAccountId,
+            @RequestParam(required = false) Long endorseeSupplierId) {
         Long companyId = CurrentUser.get().companyId();
         return checkNoteRepository
                 .findByIdForUpdate(id)
@@ -263,6 +264,8 @@ public class CheckNoteController {
 
                     if (newStatus == CheckStatus.TAHSIL_EDILDI) {
                         postCollection(checkNote, collectionCashBankAccountId);
+                    } else if (newStatus == CheckStatus.CIRO_EDILDI) {
+                        postEndorsement(checkNote, endorseeSupplierId);
                     } else if (newStatus == CheckStatus.KARSILIKSIZ || newStatus == CheckStatus.IADE_EDILDI) {
                         reverseAndReinstate(checkNote, oldStatus);
                     }
@@ -271,6 +274,28 @@ public class CheckNoteController {
                     return ResponseEntity.ok(toDto(checkNoteRepository.save(checkNote)));
                 })
                 .orElse(ResponseEntity.notFound().build());
+    }
+
+    /** Ciro: alınan çek/senet tedarikçiye devredilir - 320 (tedarikçi hesabı) BORÇ / 101-121 ALACAK; tedarikçi borcu azalır. */
+    private void postEndorsement(CheckNote checkNote, Long supplierId) {
+        if (checkNote.getDirection() != CheckDirection.ALINAN) {
+            throw new BusinessRuleViolationException("Yalnızca alınan çek/senet ciro edilebilir.");
+        }
+        if (supplierId == null) {
+            throw new BusinessRuleViolationException("Ciro için çekin devredildiği tedarikçi seçilmelidir.");
+        }
+        Long companyId = checkNote.getCompanyId();
+        supplierRepository.findById(supplierId).filter(sp -> companyId.equals(sp.getCompanyId()))
+                .orElseThrow(() -> new BusinessRuleViolationException("Tedarikçi bulunamadı: id=" + supplierId));
+        String instrumentAccount = resolveInstrumentAccountCode(companyId, checkNote.getInstrumentType(), checkNote.getDirection());
+        String supplierAccount = accountMappingResolverService.resolveOverride(companyId, PartyType.SUPPLIER, supplierId, partyAccountCode(PartyType.SUPPLIER));
+        BigDecimal tlAmount = tlAmount(checkNote);
+        JournalEntry entry = financeJournalPostingService.post(companyId, java.time.LocalDate.now(), PostingEventType.CHECK_NOTE_ENDORSED,
+                checkNote.getId(), "Çek/Senet Cirosu", CurrentUser.get().userId(),
+                List.of(Line.debitParty(supplierAccount, tlAmount, PartyType.SUPPLIER, supplierId), Line.credit(instrumentAccount, tlAmount)));
+        checkNote.setEndorsedSupplierId(supplierId);
+        checkNote.setEndorsementJournalEntryId(entry.getId());
+        applyPartyBalanceDelta(PartyType.SUPPLIER, supplierId, tlAmount.negate());
     }
 
     /** bkz. sınıf yorumu "Tahsilat/Ödeme" - ALINAN: [Seçilen Kasa/Banka] BORÇ / [101/121]

@@ -101,6 +101,8 @@ export function PaymentListPage() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [accounts, setAccounts] = useState<CashBankAccount[]>([])
   const [collectingCheck, setCollectingCheck] = useState<PaymentRow | null>(null)
+  const [endorsingCheck, setEndorsingCheck] = useState<PaymentRow | null>(null)
+  const [endorseeSupplierId, setEndorseeSupplierId] = useState<number | ''>('')
   const [collectionAccountId, setCollectionAccountId] = useState('')
   const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
   const [bulkOpen, setBulkOpen] = useState(false)
@@ -145,12 +147,32 @@ export function PaymentListPage() {
       setCollectionAccountId('')
       return
     }
+    if (status === 'CIRO_EDILDI') {
+      setEndorsingCheck(row)
+      setEndorseeSupplierId('')
+      return
+    }
     try {
       await apiClient.patch(`/api/finance/checks/${realCheckNoteId(row)}/status`, null, { params: { status } })
       showNotification({ type: 'success', title: 'Durum Güncellendi', message: `Çek/Senet durumu ${CHECK_STATUS_LABELS[status]} olarak güncellendi.` })
       load()
     } catch (err: any) {
       showNotification({ type: 'error', title: 'Durum Güncellenemedi', message: err.response?.data?.message ?? 'Çek/Senet durumu güncellenemedi' })
+    }
+  }
+
+  const confirmEndorsement = async () => {
+    if (!endorsingCheck || !endorseeSupplierId) return
+    try {
+      await apiClient.patch(`/api/finance/checks/${realCheckNoteId(endorsingCheck)}/status`, null, {
+        params: { status: 'CIRO_EDILDI', endorseeSupplierId },
+      })
+      showNotification({ type: 'success', title: 'Ciro İşlendi', message: 'Çek/Senet tedarikçiye ciro edildi; yevmiye ve tedarikçi bakiyesi güncellendi.' })
+      setEndorsingCheck(null)
+      load()
+    } catch (err) {
+      const message = (err as { response?: { data?: { message?: string } } }).response?.data?.message ?? 'Ciro işlenemedi'
+      showNotification({ type: 'error', title: 'Ciro İşlenemedi', message })
     }
   }
 
@@ -184,6 +206,10 @@ export function PaymentListPage() {
   }
   const runBulkCheckStatus = async (status: string) => {
     setBulkOpen(false)
+    if (status === 'CIRO_EDILDI') {
+      showNotification({ type: 'warning', title: 'Ciro Tek Tek Yapılır', message: 'Ciro için her çekte tedarikçi seçilmesi gerekir; lütfen satırdan tek tek ciro edin.' })
+      return
+    }
     if (selectedRows.some((r) => !isCheckRow(r))) {
       showNotification({ type: 'error', title: 'Geçersiz Seçim', message: 'Seçilen kayıtlar arasında Çek/Senet harici ödeme tipleri bulunmaktadır.' })
       return
@@ -370,6 +396,24 @@ export function PaymentListPage() {
         </Modal>
       )}
 
+      {endorsingCheck && (
+        <Modal title={`Ciro Et - #${Math.abs(endorsingCheck.id ?? 0)}`} onClose={() => setEndorsingCheck(null)}>
+          <p className="form-hint">{money(endorsingCheck.amount)} tutarındaki çek/senet seçtiğiniz tedarikçiye devredilir: tedarikçi borcu bu tutar kadar azalır, 101/121 hesabı kapanır.</p>
+          <label>
+            Ciro Edilen Tedarikçi
+            <select value={endorseeSupplierId} onChange={(e) => setEndorseeSupplierId(e.target.value ? Number(e.target.value) : '')}>
+              <option value="">Seçiniz</option>
+              {suppliers.map((sp) => (
+                <option key={sp.id} value={sp.id}>{sp.companyName}</option>
+              ))}
+            </select>
+          </label>
+          <div className="card-actions" style={{ marginTop: '1rem' }}>
+            <button type="button" className="btn btn-primary" disabled={!endorseeSupplierId} onClick={confirmEndorsement}>Ciroyu Onayla</button>
+            <button type="button" className="btn btn-secondary" onClick={() => setEndorsingCheck(null)}>Vazgeç</button>
+          </div>
+        </Modal>
+      )}
       {collectingCheck && (
         // bkz. AUDIT_REPORT.md v5 bulgu 3.2 - VERILEN yönünde (kendi verdiğimiz çek/senedin
         // bankaca tahsil edilmesi) para hesaptan ÇIKAR, ALINAN'da GİRER - metin yöne göre değişir.

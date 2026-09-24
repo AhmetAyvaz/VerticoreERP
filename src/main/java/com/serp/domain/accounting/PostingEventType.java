@@ -49,6 +49,9 @@ public enum PostingEventType {
     /** Ay sonu KDV mahsup fişi (391/191 kapanışı, 360.02/190.01); {@code sourceDocumentId} = yıl*100+ay. */
     VAT_MONTH_END_SETTLED,
 
+    /** Alınan çek/senedin tedarikçiye cirosu: 320 borç / 101-121 alacak; {@code sourceDocumentId} = checks_notes.id. */
+    CHECK_NOTE_ENDORSED,
+
     /** Sayım farkı: noksan 197 (+191 KDV düzeltmesi), fazla 397 (VUK). Yevmiye Otomasyonu kurallarıdır (V248). */
     STOCK_COUNT_SHORTAGE_APPROVED,
     STOCK_COUNT_SHORTAGE_CANCELLED,

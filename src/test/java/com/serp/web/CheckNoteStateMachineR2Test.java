@@ -78,20 +78,43 @@ class CheckNoteStateMachineR2Test {
         Long bank = cashBankAccountRepository.findAll().stream()
                 .filter(a -> COMPANY.equals(a.getCompanyId())).findFirst().orElseThrow().getId();
 
-        controller.updateStatus(cn.getId(), "TAHSIL_EDILDI", bank);
-        assertThatThrownBy(() -> controller.updateStatus(cn.getId(), "TAHSIL_EDILDI", bank))
+        controller.updateStatus(cn.getId(), "TAHSIL_EDILDI", bank, null);
+        assertThatThrownBy(() -> controller.updateStatus(cn.getId(), "TAHSIL_EDILDI", bank, null))
                 .hasMessageContaining("aynı duruma geçiş");
     }
 
     @Test
     void terminalStatus_blocksFurtherTransition() {
         CheckNote cn = portfolioCheck();
-        controller.updateStatus(cn.getId(), "KARSILIKSIZ", null);
-        assertThatThrownBy(() -> controller.updateStatus(cn.getId(), "IADE_EDILDI", null))
+        controller.updateStatus(cn.getId(), "KARSILIKSIZ", null, null);
+        assertThatThrownBy(() -> controller.updateStatus(cn.getId(), "IADE_EDILDI", null, null))
                 .hasMessageContaining("Geçersiz çek/senet durum geçişi");
         // cari bakiye tam olarak bir kez geri yüklenmiş olmalı (kabul -5000, karşılıksız +5000 = 0)
         CheckNote reloaded = checkNoteRepository.findById(cn.getId()).orElseThrow();
         assertThat(customerRepository.findById(reloaded.getPartyId()).orElseThrow().getBalance())
                 .isEqualByComparingTo("0.00");
+    }
+
+    @Autowired com.serp.repository.SupplierRepository supplierRepository;
+
+    @Test
+    void endorsement_movesCheckToSupplier_reducesSupplierDebt_andRequiresSupplier() {
+        CheckNote cn = portfolioCheck();
+        assertThatThrownBy(() -> controller.updateStatus(cn.getId(), "CIRO_EDILDI", null, null))
+                .hasMessageContaining("tedarikçi");
+
+        com.serp.domain.purchase.Supplier s = new com.serp.domain.purchase.Supplier();
+        s.setCompanyId(COMPANY);
+        s.setSupplierCode("R2CIRO-" + System.nanoTime());
+        s.setCompanyName("Ciro Tedarikçi");
+        s.setBalance(new BigDecimal("8000.00"));
+        Long supplierId = supplierRepository.save(s).getId();
+
+        controller.updateStatus(cn.getId(), "CIRO_EDILDI", null, supplierId);
+
+        CheckNote reloaded = checkNoteRepository.findById(cn.getId()).orElseThrow();
+        assertThat(reloaded.getEndorsedSupplierId()).isEqualTo(supplierId);
+        assertThat(reloaded.getEndorsementJournalEntryId()).isNotNull();
+        assertThat(supplierRepository.findById(supplierId).orElseThrow().getBalance()).isEqualByComparingTo("3000.00");
     }
 }

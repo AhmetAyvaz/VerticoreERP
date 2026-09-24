@@ -84,4 +84,11 @@ public class CheckNote {
     /** TAHSIL_EDILDI virman fisinin id'si (izlenebilirlik). */
     @Column(name = "journal_entry_id")
     private Long journalEntryId;
+
+    /** Ciro edildiyse çekin devredildiği tedarikçi ve ciro yevmiyesi (V249). */
+    @Column(name = "endorsed_supplier_id")
+    private Long endorsedSupplierId;
+
+    @Column(name = "endorsement_journal_entry_id")
+    private Long endorsementJournalEntryId;
 }
