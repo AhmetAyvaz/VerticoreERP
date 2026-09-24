@@ -1,5 +1,5 @@
 import { BarChart3, ChevronDown, ChevronRight, FileSpreadsheet, Percent, Printer, TrendingUp, Users, Wallet, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Bar, BarChart, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { apiClient } from '../../api/client'
@@ -361,7 +361,7 @@ export function B2bSalesAnalysisPage() {
             </thead>
             <tbody>
               {(data?.rows ?? []).map((row) => (
-                <>
+                <Fragment key={row.customerId}>
                   <tr key={row.customerId} style={{ cursor: 'pointer' }} onClick={() => toggleRow(row)}>
                     <td>
                       {expandedId === row.customerId ? <ChevronDown size={13} /> : <ChevronRight size={13} />}{' '}
@@ -423,7 +423,7 @@ export function B2bSalesAnalysisPage() {
                       </td>
                     </tr>
                   )}
-                </>
+                </Fragment>
               ))}
               {(!data || data.rows.length === 0) && (
                 <tr>

@@ -217,8 +217,12 @@ export function PosTerminalPage() {
         })
         setCustomers((prev) => [...prev, created.data])
         setCustomer((prev) => prev ?? created.data)
-      } catch {
-        // Sessizce yut - kullanici Cari Listesi'nden elle secebilir.
+      } catch (err) {
+        showNotification({
+          type: 'error',
+          title: 'Perakende Müşteri Oluşturulamadı',
+          message: `${(err as { response?: { data?: { message?: string } } }).response?.data?.message ?? 'Bilinmeyen hata'} — Müşteri Listesi'nden elle ekleyebilir veya satış için bir müşteri seçebilirsiniz.`,
+        })
       }
     })
   }
@@ -438,7 +442,7 @@ export function PosTerminalPage() {
             <br />Lütfen Açılış Kasası (Bozuk Para) Tutarını Girerek Vardiyayı Başlatın.
           </p>
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-end' }}>
-            <label style={{ color: '#fff' }}>Açılış Kasası<br />
+            <label style={{ color: 'inherit' }}>Açılış Kasası<br />
               <input type="number" value={openFloat} onChange={(e) => setOpenFloat(e.target.value)} autoFocus />
             </label>
             <button type="button" className="btn btn-primary" onClick={startShift}>

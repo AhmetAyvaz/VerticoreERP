@@ -6845,6 +6845,12 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
     alınacak bir adım olarak bırakıldı).
 
 - [x] **madde 244 — e-Defter berat son tarih formülü düzeltildi (V243)** — eski iskelet (dönem sonu + 3 ay, ayın son günü) GİB takvimiyle uyumsuzdu. Yeni `DEADLINE_FORMULA` `v1-2026` (`TR_EDEFTER_BERAT`): aylık = 4. ayın 14/10'u, geçici vergi bazlı = çeyrek sonu + 3 ay, hesap dönemi son ayı kurumlar +5 / gelir vergisi +4, hafta sonu ve şirket `public_holidays` tatilinde ilk iş günü. Mükellef tipi artık hesapta. Sirküler ile verilen tek seferlik uzatmalar formülde YOK. Test: `EdefterDeadlineRuleProviderTest` (NES 2026 tablosu).
+- [ ] **madde 245 — Kullanıcı gözüyle iyileştirme turu + her sayfaya (i) bilgi sistemi** (plan: `.claude/plans/wobbly-mapping-giraffe.md`; kullanıcı kararları: yardım metinleri kodda modül bazlı dosyalarda, statik yazılar kalkar dinamik mesajlar kalır, menü grupları değişmez)
+  - [x] Faz 0 — Açılış yönlendirmesi (`HomeRedirect`: menüdeki ilk erişilebilir ekran; Muhasebeci/Depo artık "Erişim Reddedildi" görmüyor), POS perakende müşteri hatası artık bildirimle gösteriliyor + "Açılış Kasası" etiketi görünür, B2B analiz React key uyarısı. Konsinye Sat/Al'da buton olmaması bilinçli (önce cari seçilir).
+  - [ ] Faz 1 — Türkçe karakter (47 dosya), durum etiketi haritası, tarih biçimi, ConfirmDialog/EmptyState
+  - [ ] Faz 2 — (i) altyapısı (`web/src/help/`, HelpButton/Drawer/HelpFlow, kapsam denetimi, statik yazıların kaldırılması)
+  - [ ] Faz 3 — Yardım içerikleri (modül modül: Satış → Satın Alma → Stok/WMS → Fiyat → Finans → Muhasebe+e-Defter → Sistem → İK → Kullanıcı)
+  - [ ] Faz 4 — e-Defter adım çubuğu/boş dönem uyarısı, Kontrol Paneli sadeleştirme, kural ekranı yetkisi, rol yetki önerileri
 - [x] **madde 243 — Kapanış planında bulunan yeni bulgular (STK-08, IK-06)** — kullanıcı talimatı: ikisi de düzeltilip
       canlıya alınsın.
   - [x] STK-08 konsinye giriş maliyeti — **KAPANDI**. Kök neden: CONSIGNMENT/IN fişi `applyIn` → `recordIn` →
