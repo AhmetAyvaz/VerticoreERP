@@ -202,6 +202,19 @@ public class EInvoiceIntegratorClient {
         return uyumsoftClient.sendDocumentResponse(ctx, invoiceId, approved ? "Approved" : "Declined", reason);
     }
 
+    /** Gelen e-İrsaliyeye alıcı yanıtı (kabul/kısmi kabul/red); {@link #respondToInvoice} ile aynı tanımsız/desteklenmez davranışı. */
+    public IntegratorSendResult respondToDespatch(Long companyId, String inboxDespatchId, String localId, String note,
+            java.time.LocalDateTime actualDelivery, java.util.List<UyumsoftEInvoiceClient.ReceiptLine> lines) {
+        IntegrationContext ctx = activeContext(companyId);
+        if (ctx == null) {
+            return IntegratorSendResult.notConfigured();
+        }
+        if (!UyumsoftEInvoiceClient.PROVIDER_CODE.equals(ctx.providerCode())) {
+            return new IntegratorSendResult(false, null, null, "Bu entegratör alıcı yanıtı göndermeyi desteklemiyor.");
+        }
+        return uyumsoftClient.sendReceiptAdvice(ctx, inboxDespatchId, localId, note, actualDelivery, lines);
+    }
+
     private static int elapsedMs(long startNanos) {
         return (int) ((System.nanoTime() - startNanos) / 1_000_000);
     }

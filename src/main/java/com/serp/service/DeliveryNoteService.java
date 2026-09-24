@@ -23,6 +23,7 @@ import com.serp.repository.ProductRepository;
 import com.serp.repository.SupplierRepository;
 import com.serp.service.einvoice.EInvoiceIntegratorClient;
 import com.serp.service.einvoice.UblXmlBuilder;
+import com.serp.service.einvoice.UyumsoftEInvoiceClient;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -80,6 +81,7 @@ public class DeliveryNoteService {
     private final OrderReferenceValidator orderReferenceValidator;
     private final KitComponentService kitComponentService;
     private final com.serp.repository.InvoiceRepository invoiceRepository;
+    private final com.serp.repository.InboundEDocumentRepository inboundEDocumentRepository;
     private final com.serp.repository.PurchaseInvoiceRepository purchaseInvoiceRepository;
     private final SystemParameterService systemParameterService;
 
@@ -108,8 +110,10 @@ public class DeliveryNoteService {
             KitComponentService kitComponentService,
             com.serp.repository.InvoiceRepository invoiceRepository,
             com.serp.repository.PurchaseInvoiceRepository purchaseInvoiceRepository,
-            SystemParameterService systemParameterService) {
+            SystemParameterService systemParameterService,
+            com.serp.repository.InboundEDocumentRepository inboundEDocumentRepository) {
         this.kitComponentService = kitComponentService;
+        this.inboundEDocumentRepository = inboundEDocumentRepository;
         this.invoiceRepository = invoiceRepository;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.systemParameterService = systemParameterService;
@@ -506,6 +510,10 @@ public class DeliveryNoteService {
         return deliveryNoteRepository.save(dn);
     }
 
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+
     private static void assertSalesDirection(DeliveryNote dn, String message) {
         if (dn.getDirection() != Direction.SALES) {
             throw new BusinessRuleViolationException(message);
@@ -548,10 +556,29 @@ public class DeliveryNoteService {
                 }
             }
         }
+        sendReceiptAdviceToSupplier(dn, reject);
         dn.setState(reject ? DeliveryNoteState.GIB_REDDEDILDI : anyRejected ? DeliveryNoteState.KISMI_ONAYLANDI : DeliveryNoteState.GIB_ONAYLANDI);
         DeliveryNote saved = deliveryNoteRepository.save(dn);
         Hibernate.initialize(saved.getItems());
         return saved;
+    }
+
+    /** Entegratörden gelen (içe aktarılmış) irsaliyeyse alıcı yanıtı tedarikçiye iletilir; elle girilmiş irsaliyede yalnızca yerel kayıt tutulur.
+     * Entegratör tanımlı değilse yerel işlem sürer, tanımlı ama iletim başarısızsa işlem geri alınır. */
+    private void sendReceiptAdviceToSupplier(DeliveryNote dn, boolean reject) {
+        if (dn.getEttn() == null || inboundEDocumentRepository.findByCompanyIdAndIntegratorUuid(dn.getCompanyId(), dn.getEttn()).isEmpty()) {
+            return;
+        }
+        java.util.List<UyumsoftEInvoiceClient.ReceiptLine> lines = new java.util.ArrayList<>();
+        int no = 1;
+        for (DeliveryNoteItem it : dn.getItems()) {
+            lines.add(new UyumsoftEInvoiceClient.ReceiptLine(String.valueOf(no++), nz(it.getAcceptedQuantity()), nz(it.getRejectedQuantity())));
+        }
+        var result = eInvoiceIntegratorClient.respondToDespatch(dn.getCompanyId(), dn.getEttn(), dn.getDeliveryNoteNumber(),
+                reject ? "Alıcı tarafından reddedildi" : null, java.time.LocalDateTime.now(), lines);
+        if (result != null && !result.success() && !EInvoiceIntegratorClient.NOT_CONFIGURED_MSG.equals(result.errorMessage())) {
+            throw new BusinessRuleViolationException("İrsaliye yanıtı tedarikçiye iletilemedi: " + result.errorMessage());
+        }
     }
 
     /** bkz. kullanıcının "GİB'e Gönder... tam bir UBL-TR 2.1 XML paketleme motoru...

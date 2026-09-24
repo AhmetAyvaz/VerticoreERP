@@ -420,6 +420,36 @@ public class UyumsoftEInvoiceClient {
         return s != null ? s : (body == null ? "" : body);
     }
 
+    /** Gelen e-İrsaliyeye alıcı yanıtı (WSDL {@code SendReceiptAdvice}); miktarlar alıcının girdiği gerçek değerlerdir. */
+    public IntegratorSendResult sendReceiptAdvice(IntegrationContext ctx, String inboxDespatchId, String localId, String note,
+            java.time.LocalDateTime actualDelivery, java.util.List<ReceiptLine> lines) {
+        long t0 = System.nanoTime();
+        Route route = routeFor(ctx, DocumentKind.DESPATCH_ADVICE, null).withOperation("SendReceiptAdvice");
+        StringBuilder l = new StringBuilder();
+        for (ReceiptLine x : lines) {
+            l.append("<tem:ReceiptAdviceLineInfos><tem:LineId>").append(xmlEscape(x.lineId())).append("</tem:LineId>")
+                    .append("<tem:ReceivedQuantity>").append(x.received().toPlainString()).append("</tem:ReceivedQuantity>")
+                    .append("<tem:RejectedQuantity>").append(x.rejected().toPlainString()).append("</tem:RejectedQuantity>")
+                    .append("<tem:ShortQuantity>").append(x.rejected().toPlainString()).append("</tem:ShortQuantity>")
+                    .append("<tem:OversupplyQuantity>0</tem:OversupplyQuantity></tem:ReceiptAdviceLineInfos>");
+        }
+        String now = java.time.LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString();
+        String body = "<tem:SendReceiptAdvice><tem:receiptAdvices><tem:ReceiptAdviceInfo>"
+                + "<tem:LocalDocumentId>" + xmlEscape(localId) + "</tem:LocalDocumentId>"
+                + "<tem:InboxDespatchId>" + xmlEscape(inboxDespatchId) + "</tem:InboxDespatchId>"
+                + "<tem:Note>" + xmlEscape(note == null ? "" : note) + "</tem:Note>"
+                + "<tem:ActualDeliveryDate>" + actualDelivery.truncatedTo(java.time.temporal.ChronoUnit.SECONDS) + "</tem:ActualDeliveryDate>"
+                + l + "<tem:IssueDate>" + now + "</tem:IssueDate>"
+                + "</tem:ReceiptAdviceInfo></tem:receiptAdvices></tem:SendReceiptAdvice>";
+        HttpCall resp = call(ctx, route, body);
+        IntegratorSendResult r = parseSend(resp, route, localId);
+        logExchange(ctx, "RECEIPT_ADVICE", route, body, resp, r.success(), r.errorMessage(), t0);
+        return r;
+    }
+
+    /** İrsaliye yanıtı satırı: {@code lineId} = gelen irsaliyedeki satır no (1'den). */
+    public record ReceiptLine(String lineId, java.math.BigDecimal received, java.math.BigDecimal rejected) {}
+
     /** Gelen (alış) ticari faturaya alıcı uygulama yanıtı: WSDL {@code SendDocumentResponse} (DocumentResponseInfo:
      * InvoiceId, ResponseStatus = Approved/Declined/Return, Reason). */
     public IntegratorSendResult sendDocumentResponse(IntegrationContext ctx, String invoiceId, String status, String reason) {
