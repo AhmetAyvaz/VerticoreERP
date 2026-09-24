@@ -9,10 +9,9 @@ function toRegex(route: string): RegExp {
 }
 
 // Parametresiz (daha özel) desenler önce denenir.
-const COMPILED = [...PAGE_HELP]
-  .filter((e): e is HelpEntry & { route: string } => !!e.route)
+const COMPILED = PAGE_HELP.flatMap((e) => [e.route, ...(e.alsoRoutes ?? [])].filter((r): r is string => !!r).map((route) => ({ route, regex: toRegex(route), entry: e })))
+  // Parametresiz (daha özel) desenler önce denenir.
   .sort((a, b) => (a.route.split(':').length - b.route.split(':').length) || b.route.length - a.route.length)
-  .map((e) => ({ regex: toRegex(e.route), entry: e }))
 
 const SECTIONS = new Map(SECTION_HELP.filter((e) => e.key).map((e) => [e.key as string, e]))
 

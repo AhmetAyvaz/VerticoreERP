@@ -37,6 +37,8 @@ export interface HelpLinkGroup {
 export interface HelpEntry {
   /** Yalnızca sayfa kayıtlarında: eşleşecek rota deseni (ör. `/sales/customers/:id/edit`). */
   route?: string
+  /** Aynı içeriği paylaşan ek rotalar (ör. yeni/düzenle formu aynı rehberi kullanır). */
+  alsoRoutes?: string[]
   /** Yalnızca bölüm kayıtlarında: `FormSectionCard helpKey` anahtarı. */
   key?: string
   title: string

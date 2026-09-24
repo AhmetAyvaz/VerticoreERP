@@ -145,8 +145,7 @@ export const SALES_INVOICE_PAGES: HelpEntry[] = [
     whenToUse: [
       'Yeni bir satış faturası kesmek için (listede "+ Fatura Oluştur").',
       'Kaydedilmiş ama onaylanmamış bir faturayı düzeltmek için (listede "Düzenle").',
-      'Bir sipariş veya irsaliyeyi faturaya dönüştürmek için ("Belge Çağır" ile).',
-      'Önceki bir faturayı iade etmek için (Fatura Tipi = İade).',
+      'Bir sipariş veya irsaliyeyi faturaya dönüştürmek için ("Belge Çağır" ile). Mal iadesi için bu formu değil, listedeki "İade Et" akışını kullanın.',
     ],
     steps: [
       'Müşteriyi seçin. Müşterinin bakiyesi ve risk limiti altta bir özet kartında görünür; vade tarihi müşteri kartındaki vadeye göre önerilir.',
@@ -174,7 +173,7 @@ export const SALES_INVOICE_PAGES: HelpEntry[] = [
       { name: 'Fatura Tarihi', meaning: 'Fatura kesim tarihi. Yasal olarak bugünden en fazla 7 gün geriye seçilebilir. Yevmiye fişi bu tarihle kaydedilir.' },
       { name: 'Vade Tarihi', meaning: 'Ödemenin bekleneceği tarih. Müşteri kartındaki standart vadeden farklı seçerseniz uyarı alırsınız (kayıt engellenmez). Yaşlandırma raporu bu tarihe göre çalışır.' },
       { name: 'Fatura Senaryosu', meaning: 'Temel / Ticari / e-Arşiv (bkz. terimler). Müşteri e-Fatura mükellefi değilse e-Arşiv zorunludur.' },
-      { name: 'Fatura Tipi', meaning: 'Satış, İade, İstisna vb. "İade" seçilirse iade edilen orijinal faturayı seçmeniz zorunludur (GİB şartı).' },
+      { name: 'Fatura Tipi', meaning: 'Satış, İade, İstisna vb. "İade" seçilirse iade edilen orijinal faturayı seçmeniz zorunludur (GİB şartı). Bu seçim yalnızca GİB’e giden belgenin türünü belirler; stok ve müşteri bakiyesini kendisi tersine ÇEVİRMEZ. Malı geri alıp stoğa girmek için listedeki "İade Et" akışını kullanın.' },
       { name: 'İade Edilen Fatura *', meaning: 'Yalnızca Fatura Tipi İade iken çıkar: bu müşterinin onaylanmış faturalarından hangisinin iade edildiği.' },
       { name: 'Not / Açıklama', meaning: 'Fatura üzerinde görünen serbest not.' },
       { name: 'Ürün *', meaning: 'Satılan ürün. Seçince birim, fiyat, KDV ve varsa kampanya/anlaşma fiyatı otomatik gelir. Fiyatı elle değiştirirseniz "Manuel Fiyat" rozeti çıkar ve gerekçe yazmanız zorunlu olur.' },
@@ -203,12 +202,11 @@ export const SALES_INVOICE_PAGES: HelpEntry[] = [
       },
     ],
     example: {
-      title: 'Örnek: iadeli fatura kesmek',
+      title: 'Örnek: müşteri 2 adedi iade ediyor',
       steps: [
-        'Daha önce onaylanmış 1.080 TL\'lik faturanın 2 adedi hasarlı çıktı ve müşteri iade ediyor.',
-        'Yeni fatura formunu açın, müşteriyi seçin, Fatura Tipi\'ni "İade" yapın.',
-        '"İade Edilen Fatura" listesinden orijinal faturayı seçin (zorunlu), iade edilen ürünü ve 2 adet miktarı girin.',
-        'Kaydedip onayladığınızda stok geri artar ve müşteri bakiyesi iade tutarı kadar azalır.',
+        'Onaylanmış ve GİB’de kesinleşmiş 1.080 TL’lik faturanın 2 adedi hasarlı çıktı.',
+        'Bu formda yeni fatura açmayın. Giden Faturalar listesinde o faturanın satırında "İade Et" simgesine basın; iade ekranı orijinal faturayla açılır.',
+        'İade edilecek miktarı (en fazla satılan miktar) ve nedenini girip onaylayın. Stok 2 adet artar, müşteri bakiyesi iade tutarı kadar azalır, satış ve maliyet yevmiyesinin tersi atılır (bkz. "İade Formu" rehberi).',
       ],
     },
     settings: [

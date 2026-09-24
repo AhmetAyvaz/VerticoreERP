@@ -346,7 +346,7 @@ export function PurchaseTransactionsPage() {
       // bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR HİYERARŞİSİ DÜZELTMELERİ" master promptu
       // bölüm 3 - unvan/isim linki KALDIRILDI, düz metin.
       key: 'party',
-      header: 'Tedarikci',
+      header: 'Tedarikçi',
       accessor: (r) => r.party,
       filterType: 'text',
     },
@@ -390,7 +390,7 @@ export function PurchaseTransactionsPage() {
         return <span className={`status-badge ${badge.colorClass}`}>{badge.label}</span>
       },
     },
-    { key: 'date', header: 'Islem Tarihi', accessor: (r) => r.date, filterType: 'dateRange', render: (r) => formatDateTR(r.date) },
+    { key: 'date', header: 'İşlem Tarihi', accessor: (r) => r.date, filterType: 'dateRange', render: (r) => formatDateTR(r.date) },
     { key: 'warehouseName', header: 'Hedef Depo', accessor: (r) => r.warehouseName, filterType: 'text', width: '140px' },
     {
       key: 'grandAmount',
@@ -404,8 +404,8 @@ export function PurchaseTransactionsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Satın Alma Yönetimi', 'Raporlar', 'Satin Alma Hareketleri']}
-        title="Satin Alma Hareketleri"
+        breadcrumb={['Satın Alma Yönetimi', 'Raporlar', 'Satın Alma Hareketleri']}
+        title="Satın Alma Hareketleri"
         badge={{ icon: TrendingUp, text: `Toplam: ${rows.length} Hareket` }}
         actions={<SummaryToggleButton collapsed={summaryCollapsed} onToggle={() => setSummaryCollapsed((v) => !v)} />}
       />
@@ -417,7 +417,7 @@ export function PurchaseTransactionsPage() {
             <span className="kpi-card-icon kpi-card-icon-blue">
               <TrendingUp size={18} />
             </span>
-            Toplam Islem Hacmi
+            Toplam İşlem Hacmi
           </div>
           <div className="kpi-card-value">{money(kpi.totalVolume)}</div>
         </div>
@@ -426,7 +426,7 @@ export function PurchaseTransactionsPage() {
             <span className="kpi-card-icon kpi-card-icon-yellow">
               <Hourglass size={18} />
             </span>
-            Aktif/Acik Islem Sayisi
+            Aktif/Açık İşlem Sayısı
           </div>
           <div className="kpi-card-value">{kpi.openCount}</div>
         </div>
@@ -444,7 +444,7 @@ export function PurchaseTransactionsPage() {
             <span className="kpi-card-icon kpi-card-icon-red">
               <XCircle size={18} />
             </span>
-            Iptal/Red Sayisi
+            İptal/Red Sayısı
           </div>
           <div className="kpi-card-value">{kpi.cancelledCount}</div>
         </div>
@@ -455,12 +455,12 @@ export function PurchaseTransactionsPage() {
         rows={rows}
         columns={columns}
         getRowId={(r) => `${r.type}-${r.number}`}
-        searchPlaceholder="Evrak No, Urun Adi veya Cari Unvani ile ara..."
+        searchPlaceholder="Evrak No, Ürün Adı veya Cari Unvanı ile ara..."
         renderRowActions={(r) => (
           <>
             {/* bkz. PROGRESS madde 144/5 - Satın Alma Hareketleri salt-okunur gözlem raporu;
              * gömülü "Onayla" aksiyonu (ve onApprove dinamiği) kaldırıldı. */}
-            <button type="button" className="icon-btn" title="Bagli Evraklar" onClick={() => setTraceRow(r)}>
+            <button type="button" className="icon-btn" title="Bağlı Evraklar" onClick={() => setTraceRow(r)}>
               <Link2 size={15} />
             </button>
           </>

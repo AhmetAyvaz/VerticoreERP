@@ -369,7 +369,7 @@ export function SalesTransactionsPage() {
       // bkz. "TABLO, LİNK STİLLERİ VE SIDEBAR HİYERARŞİSİ DÜZELTMELERİ" master promptu
       // bölüm 3 - unvan/isim linki KALDIRILDI, düz metin.
       key: 'party',
-      header: 'Musteri (Cari)',
+      header: 'Müşteri (Cari)',
       accessor: (r) => r.party,
       filterType: 'text',
     },
@@ -433,8 +433,8 @@ export function SalesTransactionsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Satış Yönetimi', 'Raporlar', 'Satis Hareketleri']}
-        title="Satis Hareketleri"
+        breadcrumb={['Satış Yönetimi', 'Raporlar', 'Satış Hareketleri']}
+        title="Satış Hareketleri"
         badge={{ icon: TrendingUp, text: `Toplam: ${rows.length} Hareket` }}
         actions={<SummaryToggleButton collapsed={summaryCollapsed} onToggle={() => setSummaryCollapsed((v) => !v)} />}
       />
@@ -446,7 +446,7 @@ export function SalesTransactionsPage() {
             <span className="kpi-card-icon kpi-card-icon-blue">
               <TrendingUp size={18} />
             </span>
-            Toplam Islem Hacmi
+            Toplam İşlem Hacmi
           </div>
           <div className="kpi-card-value">{money(kpi.totalVolume)}</div>
         </div>
@@ -455,7 +455,7 @@ export function SalesTransactionsPage() {
             <span className="kpi-card-icon kpi-card-icon-yellow">
               <Hourglass size={18} />
             </span>
-            Aktif/Acik Islem Sayisi
+            Aktif/Açık İşlem Sayısı
           </div>
           <div className="kpi-card-value">{kpi.openCount}</div>
         </div>
@@ -473,7 +473,7 @@ export function SalesTransactionsPage() {
             <span className="kpi-card-icon kpi-card-icon-red">
               <XCircle size={18} />
             </span>
-            Iptal/Red Sayisi
+            İptal/Red Sayısı
           </div>
           <div className="kpi-card-value">{kpi.cancelledCount}</div>
         </div>
@@ -484,13 +484,13 @@ export function SalesTransactionsPage() {
         rows={rows}
         columns={columns}
         getRowId={(r) => `${r.type}-${r.number}`}
-        searchPlaceholder="Evrak No, Urun Adi veya Cari Unvani ile ara..."
+        searchPlaceholder="Evrak No, Ürün Adı veya Cari Unvanı ile ara..."
         renderRowActions={(r) => (
           <>
             {/* bkz. PROGRESS madde 144/4 - Satış Hareketleri salt-okunur bir gözlem raporudur;
              * gömülü "Onayla" aksiyonu (ve onApprove dinamiği) kaldırıldı. Onaylama ilgili
              * belge ekranından yapılır. */}
-            <button type="button" className="icon-btn" title="Bagli Evraklar" onClick={() => setTraceRow(r)}>
+            <button type="button" className="icon-btn" title="Bağlı Evraklar" onClick={() => setTraceRow(r)}>
               <Link2 size={15} />
             </button>
           </>

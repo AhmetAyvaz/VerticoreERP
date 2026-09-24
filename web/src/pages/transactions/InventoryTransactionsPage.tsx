@@ -183,7 +183,7 @@ export function InventoryTransactionsPage() {
     },
     {
       key: 'product',
-      header: 'Stok Kodu & Urun Adi',
+      header: 'Stok Kodu & Ürün Adı',
       accessor: (m) => `${m.productStockCode ?? ''} ${m.productName ?? ''}`,
       filterType: 'text',
       render: (m) => (
@@ -238,7 +238,7 @@ export function InventoryTransactionsPage() {
     },
     {
       key: 'relatedDocumentNumber',
-      header: 'Ilgili Belge No',
+      header: 'İlgili Belge No',
       accessor: (m) => m.relatedDocumentNumber ?? '-',
       filterType: 'text',
       width: '150px',
@@ -276,7 +276,7 @@ export function InventoryTransactionsPage() {
             <span className="kpi-card-icon kpi-card-icon-blue">
               <TrendingUp size={18} />
             </span>
-            Toplam Islem Hacmi
+            Toplam İşlem Hacmi
           </div>
           <div className="kpi-card-value">{money(kpi.totalVolume)}</div>
         </div>
@@ -285,7 +285,7 @@ export function InventoryTransactionsPage() {
             <span className="kpi-card-icon kpi-card-icon-green">
               <ArrowDownLeft size={18} />
             </span>
-            Depoya Giren Hareket Sayisi
+            Depoya Giren Hareket Sayısı
           </div>
           <div className="kpi-card-value">{kpi.inboundCount}</div>
         </div>
@@ -294,7 +294,7 @@ export function InventoryTransactionsPage() {
             <span className="kpi-card-icon kpi-card-icon-orange">
               <TrendingDown size={18} />
             </span>
-            Depodan Cikan Hareket Tutari
+            Depodan Çıkan Hareket Tutarı
           </div>
           <div className="kpi-card-value">{money(kpi.outboundAmount)}</div>
         </div>
@@ -303,7 +303,7 @@ export function InventoryTransactionsPage() {
             <span className="kpi-card-icon kpi-card-icon-red">
               <XCircle size={18} />
             </span>
-            Iptal/Red Sayisi
+            İptal/Red Sayısı
           </div>
           <div className="kpi-card-value">{kpi.cancelledCount}</div>
         </div>
@@ -314,9 +314,9 @@ export function InventoryTransactionsPage() {
         rows={movements}
         columns={columns}
         getRowId={(m) => m.id!}
-        searchPlaceholder="Evrak No, Urun Adi veya Cari Unvani ile ara..."
+        searchPlaceholder="Evrak No, Ürün Adı veya Cari Unvanı ile ara..."
         renderRowActions={(m) => (
-          <button type="button" className="icon-btn" title="Bagli Evraklar" onClick={() => setTraceRow(m)}>
+          <button type="button" className="icon-btn" title="Bağlı Evraklar" onClick={() => setTraceRow(m)}>
             <Link2 size={15} />
           </button>
         )}

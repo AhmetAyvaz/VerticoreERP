@@ -42,7 +42,7 @@ export function AccountingTransactionsPage() {
   const columns: ColumnDef<Row>[] = [
     {
       key: 'entryNumber',
-      header: 'Fis No',
+      header: 'Fiş No',
       accessor: (r) => r.entryNumber,
       filterType: 'text',
       width: '150px',
@@ -58,8 +58,8 @@ export function AccountingTransactionsPage() {
     },
     { key: 'entryDate', header: 'Tarih', accessor: (r) => r.entryDate, filterType: 'text' },
     { key: 'entryType', header: 'Tip', accessor: (r) => r.entryType, filterType: 'enum', enumOptions: ['TAHSIL', 'TEDIYE', 'MAHSUP', 'OTOMATIK'] },
-    { key: 'description', header: 'Aciklama', accessor: (r) => r.description, filterType: 'text' },
-    { key: 'totalDebit', header: 'Toplam Borc', accessor: (r) => r.totalDebit, render: (r) => r.totalDebit.toFixed(2), filterType: 'numberRange' },
+    { key: 'description', header: 'Açıklama', accessor: (r) => r.description, filterType: 'text' },
+    { key: 'totalDebit', header: 'Toplam Borç', accessor: (r) => r.totalDebit, render: (r) => r.totalDebit.toFixed(2), filterType: 'numberRange' },
     { key: 'totalCredit', header: 'Toplam Alacak', accessor: (r) => r.totalCredit, render: (r) => r.totalCredit.toFixed(2), filterType: 'numberRange' },
   ]
 
@@ -71,7 +71,7 @@ export function AccountingTransactionsPage() {
         // /accounting/transactions -> /accounting/reports/transactions, madde 90'ın
         // Satış/Satın Alma/Stok Hareketleri'nde kullandığı AYNI "rota adı REPORTS'a
         // otomatik yerleştirir" mekanizması).
-        breadcrumb={['Muhasebe Yonetimi', 'Raporlar', 'Muhasebe Hareketleri']}
+        breadcrumb={['Muhasebe Yönetimi', 'Raporlar', 'Muhasebe Hareketleri']}
         title="Muhasebe Hareketleri"
         badge={{ icon: Repeat, text: `Toplam: ${rows.length} Hareket` }}
       />

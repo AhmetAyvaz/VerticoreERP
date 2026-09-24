@@ -13,9 +13,14 @@ for (const m of app.matchAll(/<Route\s+path="([^"]+)"\s+element=\{([\s\S]*?)\}\s
 }
 
 const dir = 'src/help/content'
-const patterns = readdirSync(dir)
-  .filter((f) => f.endsWith('.ts'))
-  .flatMap((f) => [...readFileSync(join(dir, f), 'utf8').matchAll(/route:\s*'([^']+)'/g)].map((m) => m[1]))
+const patterns = []
+for (const f of readdirSync(dir).filter((x) => x.endsWith('.ts'))) {
+  const src = readFileSync(join(dir, f), 'utf8')
+  for (const m of src.matchAll(/route:\s*'([^']+)'/g)) patterns.push(m[1])
+  for (const m of src.matchAll(/alsoRoutes:\s*\[([^\]]*)\]/g)) {
+    for (const x of m[1].matchAll(/'([^']+)'/g)) patterns.push(x[1])
+  }
+}
 const compiled = patterns.map((p) => new RegExp(`^${p.replace(/:[A-Za-z]+/g, '[^/]+')}/?$`))
 
 const missing = routes.filter((r) => !compiled.some((re) => re.test(r.replace(/:[A-Za-z]+/g, 'x'))))
