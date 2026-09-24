@@ -720,6 +720,9 @@ export interface Supplier {
   lastTransactionDate?: string
 }
 
+/** Depoda stok hareketini (WMS fişini) hangi belgenin doğuracağı. */
+export type WmsTrigger = 'DELIVERY_NOTE' | 'INVOICE' | 'FIRST_DOCUMENT'
+
 export interface Warehouse {
   id?: number
   companyId?: number
@@ -743,12 +746,12 @@ export interface Warehouse {
   isLocationRequired?: boolean
   hasInboundStaging?: boolean
   /** ORDER | INVOICE */
-  inboundTriggerType?: 'ORDER' | 'INVOICE'
+  inboundTriggerType?: WmsTrigger
   /** MANUAL | BARCODE */
   inboundEntryType?: 'MANUAL' | 'BARCODE'
   hasOutboundStaging?: boolean
   /** ORDER | INVOICE */
-  outboundTriggerType?: 'ORDER' | 'INVOICE'
+  outboundTriggerType?: WmsTrigger
 }
 
 // bkz. "DEPO TRANSFER FİŞİ MİMARİSİ VE STOK BUTONLARI UI STANDARTLAŞTIRMASI" master promptu.

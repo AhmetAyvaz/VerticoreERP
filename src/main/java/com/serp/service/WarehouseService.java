@@ -188,6 +188,6 @@ public class WarehouseService {
      * ("İrsaliye/Fatura kesildiğinde") çevrilir; geçersiz değerler {@code valueOf} hatası vermeye devam eder. */
     private static WmsTriggerType toTrigger(String value) {
         WmsTriggerType type = WmsTriggerType.valueOf(value.trim());
-        return type == WmsTriggerType.ORDER ? WmsTriggerType.INVOICE : type;
+        return type == WmsTriggerType.ORDER ? WmsTriggerType.FIRST_DOCUMENT : type;
     }
 }

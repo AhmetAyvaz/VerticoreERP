@@ -10,6 +10,12 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
+    /** İrsaliyeye bağlı OLMAYAN onaylı bir fatura bu sipariş kalemlerinden birini zaten içeriyor mu (stok fatura ile hareket etmiş olabilir). */
+    @Query("SELECT COUNT(it) > 0 FROM InvoiceItem it JOIN it.invoice i WHERE it.sourceOrderItemId IN :orderItemIds "
+            + "AND i.status = com.serp.domain.common.DocumentStatus.APPROVED "
+            + "AND NOT EXISTS (SELECT 1 FROM InvoiceDeliveryNote l WHERE l.id.invoiceId = i.id)")
+    boolean existsApprovedDirectInvoiceForOrderItems(@Param("orderItemIds") java.util.Collection<Long> orderItemIds);
+
     java.util.List<Invoice> findByCompanyIdAndIsDeletedFalseOrderByIdDesc(Long companyId);
 
     /** bkz. PROGRESS madde 131 (test.md CODE-02). */

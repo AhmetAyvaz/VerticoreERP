@@ -7619,3 +7619,8 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
       - [ ] Faz 2 — Depo dropdown'ı (İrsaliye onayı / Fatura onayı / İlk gelen belge / Mal kabul-sevkiyat) + sipariş kalemi bazlı çift hareket kontrolü.
       - [ ] Faz 3 — Alış irsaliyesi: GİB'e Gönder kaldır, alıcı yanıtı (7 gün), rastgele kısmi kabul, alış red karantinası.
       - [ ] Faz 4 — POS çift stok doğrulaması + ödeme tipi; Faz 5 — Bordro 2026 parametreleri; Faz 6 — KDV ay sonu kapanış; Faz 7 — diğer açık bulgular.
+      - [x] **Faz 2 — Depo bazlı stok belgesi kuralı (V245):** `WmsTriggerType` = DELIVERY_NOTE / INVOICE / FIRST_DOCUMENT
+        (eski INVOICE verisi bugünkü davranışı olan FIRST_DOCUMENT'a taşındı). Depo formunda Mal Kabul/Sevkiyat zemini
+        işaretliyken "Fişi hangi belge doğursun?" listesi; `WmsStagingGateService.invoiceDeferred/invoiceSkipsStock`
+        satış+alış faturası, iptal ve sipariş köprüsü kararlarını tek noktadan verir; irsaliye önce/fatura önce çift hareket
+        engeli (`DeliveryNoteService.assertNoDoubleMovementWithInvoice`). Testler: WMS/Madde19x/PurchaseInvoice* + 3 yeni test.

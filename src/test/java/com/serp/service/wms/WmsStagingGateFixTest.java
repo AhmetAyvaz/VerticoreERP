@@ -310,6 +310,74 @@ class WmsStagingGateFixTest {
         return productRepository.save(product);
     }
 
+    @Test
+    void deliveryNoteOnlyRule_directPurchaseInvoiceNeitherMovesStockNorCreatesWmsDraft() {
+        Product p = persistProduct("WMSFIX-RULE-DN", BigDecimal.ZERO);
+        Warehouse w = persistWarehouse(true, false);
+        w.setInboundTriggerType(com.serp.domain.wms.WmsTriggerType.DELIVERY_NOTE);
+        warehouseRepository.save(w);
+        Supplier supplier = persistSupplier("WMSFIX-RULE-DN");
+
+        PurchaseInvoice invoice = new PurchaseInvoice();
+        invoice.setCompanyId(COMPANY);
+        invoice.setInvoiceNumber("WMSFIX-KURAL-" + (seq++));
+        invoice.setSupplierId(supplier.getId());
+        invoice.setWarehouseId(w.getId());
+        invoice.setInvoiceDate(LocalDate.now());
+        invoice.setStatus(DocumentStatus.DRAFT);
+        invoice.setEfaturaStatus(EfaturaStatus.NONE);
+        invoice.setCurrency("TRY");
+        invoice.setNetTotal(new BigDecimal("500"));
+        invoice.setVatTotal(new BigDecimal("100"));
+        invoice.setGrandTotal(new BigDecimal("600"));
+        PurchaseInvoiceItem item = new PurchaseInvoiceItem();
+        item.setProductId(p.getId());
+        item.setQuantity(new BigDecimal("5"));
+        item.setUnitPrice(new BigDecimal("100"));
+        item.setVatRate(new BigDecimal("20"));
+        item.setPurchaseInvoice(invoice);
+        invoice.getItems().add(item);
+        PurchaseInvoice saved = purchaseInvoiceRepository.save(invoice);
+
+        purchaseInvoiceService.approve(saved.getId(), 1L);
+
+        assertThat(productRepository.findById(p.getId()).orElseThrow().getCurrentStock()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(documentRelationRepository.findByRelatedDocumentTypeAndRelatedDocumentId(
+                DocumentChainService.PURCHASE_INVOICE, saved.getId())).isEmpty();
+    }
+
+    @Test
+    void invoiceOnlyRule_deliveryNoteApproveNeitherMovesStockNorCreatesWmsDraft() {
+        Product p = persistProduct("WMSFIX-RULE-INV", new BigDecimal("30"));
+        Warehouse w = persistWarehouse(false, true);
+        w.setOutboundTriggerType(com.serp.domain.wms.WmsTriggerType.INVOICE);
+        warehouseRepository.save(w);
+        Customer customer = persistCustomer("WMSFIX-RULE-INV");
+
+        DeliveryNote dn = new DeliveryNote();
+        dn.setCompanyId(COMPANY);
+        dn.setDirection(Direction.SALES);
+        dn.setDeliveryNoteNumber("WMSFIX-KURAL-DN-" + (seq++));
+        dn.setPartyType(PartyType.CUSTOMER);
+        dn.setPartyId(customer.getId());
+        dn.setWarehouseId(w.getId());
+        dn.setDeliveryDate(LocalDate.now());
+        DeliveryNoteItem item = new DeliveryNoteItem();
+        item.setProductId(p.getId());
+        item.setQuantity(new BigDecimal("8"));
+        item.setUnitPrice(new BigDecimal("100"));
+        item.setDeliveryNote(dn);
+        dn.getItems().add(item);
+        DeliveryNote saved = deliveryNoteService.create(dn);
+
+        deliveryNoteService.submitForApproval(saved.getId());
+        deliveryNoteService.approve(saved.getId());
+
+        assertThat(productRepository.findById(p.getId()).orElseThrow().getCurrentStock()).isEqualByComparingTo("30");
+        assertThat(documentRelationRepository.findByRelatedDocumentTypeAndRelatedDocumentId(
+                DocumentChainService.DELIVERY_NOTE, saved.getId())).isEmpty();
+    }
+
     private Warehouse persistWarehouse(boolean hasInboundStaging, boolean hasOutboundStaging) {
         Warehouse warehouse = new Warehouse();
         warehouse.setCompanyId(COMPANY);

@@ -61,7 +61,7 @@ class WmsAutoDraftUnitMultiplierTest {
         w.setWarehouseName("UnitMult Depo " + (seq++));
         w.setWarehouseType(WarehouseType.FIXED);
         w.setHasInboundStaging(true);
-        w.setInboundTriggerType(WmsTriggerType.INVOICE);
+        w.setInboundTriggerType(WmsTriggerType.FIRST_DOCUMENT);
         w = warehouseRepository.save(w);
 
         DeliveryNote dn = new DeliveryNote();

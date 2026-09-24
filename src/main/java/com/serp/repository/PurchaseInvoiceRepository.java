@@ -9,6 +9,12 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface PurchaseInvoiceRepository extends JpaRepository<PurchaseInvoice, Long> {
+    /** İrsaliyeye bağlı OLMAYAN onaylı bir alış faturası bu sipariş kalemlerinden birini zaten içeriyor mu. */
+    @Query("SELECT COUNT(it) > 0 FROM PurchaseInvoiceItem it JOIN it.purchaseInvoice i WHERE it.sourceOrderItemId IN :orderItemIds "
+            + "AND i.status = com.serp.domain.common.DocumentStatus.APPROVED "
+            + "AND NOT EXISTS (SELECT 1 FROM PurchaseInvoiceDeliveryNote l WHERE l.id.purchaseInvoiceId = i.id)")
+    boolean existsApprovedDirectInvoiceForOrderItems(@Param("orderItemIds") java.util.Collection<Long> orderItemIds);
+
     java.util.List<com.serp.domain.purchase.PurchaseInvoice> findByCompanyIdAndIsDeletedFalseOrderByIdDesc(Long companyId);
 
     java.util.List<com.serp.domain.purchase.PurchaseInvoice> findByCompanyIdOrderByIdDesc(Long companyId);

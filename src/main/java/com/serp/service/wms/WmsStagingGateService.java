@@ -54,18 +54,39 @@ public class WmsStagingGateService {
         return warehouseRepository.findByIdAndCompanyIdAndIsDeletedFalse(warehouseId, companyId).orElse(null);
     }
 
-    /** bkz. sınıf yorumu - {@link WmsAutoDraftListener}'daki AYNI koşul (giriş yönü). */
+    /** Girişte Mal Kabul zemini açık mı (belge türünden bağımsız; irsaliye/iade/stok fişi için). */
     public boolean isInboundDeferred(Warehouse warehouse) {
-        return warehouse != null
-                && Boolean.TRUE.equals(warehouse.getHasInboundStaging())
-                && warehouse.getInboundTriggerType() == WmsTriggerType.INVOICE;
+        return warehouse != null && Boolean.TRUE.equals(warehouse.getHasInboundStaging());
     }
 
-    /** bkz. sınıf yorumu - {@link WmsAutoDraftListener}'daki AYNI koşul (çıkış yönü). */
+    /** Çıkışta Sevkiyat zemini açık mı (belge türünden bağımsız). */
     public boolean isOutboundDeferred(Warehouse warehouse) {
+        return warehouse != null && Boolean.TRUE.equals(warehouse.getHasOutboundStaging());
+    }
+
+    private static WmsTriggerType trigger(Warehouse warehouse, boolean inbound) {
+        return inbound ? warehouse.getInboundTriggerType() : warehouse.getOutboundTriggerType();
+    }
+
+    /** Faturanın stoğu WMS fişine ertelemesi: zemin açıkken kural INVOICE ise her fatura, FIRST_DOCUMENT ise
+     * irsaliyeye bağlı olmayan fatura WMS fişi doğurur; DELIVERY_NOTE kuralında fatura stok
+     * hareketi üretmez ({@link #invoiceSkipsStock}). */
+    public boolean invoiceDeferred(Warehouse warehouse, boolean inbound, boolean fromDeliveryNote) {
+        if (warehouse == null || !(inbound ? isInboundDeferred(warehouse) : isOutboundDeferred(warehouse))) {
+            return false;
+        }
+        return switch (trigger(warehouse, inbound)) {
+            case INVOICE -> true;
+            case FIRST_DOCUMENT, ORDER -> !fromDeliveryNote;
+            case DELIVERY_NOTE -> false;
+        };
+    }
+
+    /** Zemin açık ve kural DELIVERY_NOTE ise stok yalnız irsaliyeyle hareket eder; fatura hareket üretmez. */
+    public boolean invoiceSkipsStock(Warehouse warehouse, boolean inbound) {
         return warehouse != null
-                && Boolean.TRUE.equals(warehouse.getHasOutboundStaging())
-                && warehouse.getOutboundTriggerType() == WmsTriggerType.INVOICE;
+                && (inbound ? isInboundDeferred(warehouse) : isOutboundDeferred(warehouse))
+                && trigger(warehouse, inbound) == WmsTriggerType.DELIVERY_NOTE;
     }
 
     /** bkz. sınıf yorumu - İrsaliye kaynaklı akışta taslak {@link WmsAutoDraftListener}'da zaten

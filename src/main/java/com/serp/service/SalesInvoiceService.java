@@ -208,12 +208,12 @@ public class SalesInvoiceService {
         //     ON_SAVE bu build'de ON_APPROVE gibi ele alınır - taslak = yan etkisiz).
         String deductMoment = systemParameterService.getString(
                 invoice.getCompanyId(), "SALES_INV_STOCK_DEDUCT_MOMENT", "ON_APPROVE");
-        boolean skipDirectStock = "ON_DELIVERY_NOTE".equals(deductMoment);
+        var wmsWarehouse = wmsStagingGateService.findWarehouse(invoice.getCompanyId(), invoice.getWarehouseId());
+        boolean skipDirectStock = "ON_DELIVERY_NOTE".equals(deductMoment) || wmsStagingGateService.invoiceSkipsStock(wmsWarehouse, false);
         // bkz. WmsStagingGateService sınıf yorumu - depoda "Çıkışta Sevkiyat Zemini Var mı?"
         // işaretliyse, İrsaliyesiz (doğrudan) bir fatura bile stoğu KENDİSİ azaltamaz; bu daha
         // önce checkbox'ı tamamen etkisiz bırakan BUG idi (canlı depo testi, bkz. sohbet geçmişi).
-        var wmsWarehouse = wmsStagingGateService.findWarehouse(invoice.getCompanyId(), invoice.getWarehouseId());
-        boolean deferredToWms = !fromDeliveryNote && !skipDirectStock && wmsStagingGateService.isOutboundDeferred(wmsWarehouse);
+        boolean deferredToWms = !skipDirectStock && wmsStagingGateService.invoiceDeferred(wmsWarehouse, false, fromDeliveryNote);
         if (!fromDeliveryNote && !skipDirectStock && !deferredToWms) {
             // bkz. PROGRESS.md madde 40 - GÖREV bölüm 3.B.2 "izin verilmiyorsa... engellensin":
             // bu on-kontrol artik INV_ALLOW_NEGATIVE_STOCK parametresini okur; yalnizca BLOCK
@@ -1143,9 +1143,9 @@ public class SalesInvoiceService {
         // bkz. #approve'daki AYNI karar - deferredToWms ise stok bu faturanın kendi FATURA_CIKIS
         // hareketiyle değil, ilişkili WMS Sevkiyat fişiyle azalmıştı (veya taslak hâlâ PENDING'se
         // hiç azalmamıştı); reversal da simetrik olarak WMS tarafına devredilir.
-        boolean deferredToWms = !fromDeliveryNote && wmsStagingGateService.isOutboundDeferred(
-                wmsStagingGateService.findWarehouse(invoice.getCompanyId(), invoice.getWarehouseId()));
-        if (!fromDeliveryNote && !deferredToWms) {
+        var reverseWarehouse = wmsStagingGateService.findWarehouse(invoice.getCompanyId(), invoice.getWarehouseId());
+        boolean deferredToWms = wmsStagingGateService.invoiceDeferred(reverseWarehouse, false, fromDeliveryNote);
+        if (!fromDeliveryNote && !deferredToWms && !wmsStagingGateService.invoiceSkipsStock(reverseWarehouse, false)) {
             for (InvoiceItem item : invoice.getItems()) {
                 // bkz. PROGRESS madde 173 - Konsinye Sat kalemi iptalde depoya GERİ ALINMAZ (hiç
                 // oradan çıkmamıştı) - kapatılan miktar konsinye bakiyesine geri eklenir (müşteride
@@ -1348,8 +1348,8 @@ public class SalesInvoiceService {
      * staging açık depoda hiç serbest bırakılmamış bir rezervasyon üzerine fazladan bir tane daha
      * eklenir (çift rezervasyon). */
     private boolean isOutboundStockDeferredToWms(Invoice invoice, boolean fromDeliveryNote) {
-        return !fromDeliveryNote && wmsStagingGateService.isOutboundDeferred(
-                wmsStagingGateService.findWarehouse(invoice.getCompanyId(), invoice.getWarehouseId()));
+        return wmsStagingGateService.invoiceDeferred(
+                wmsStagingGateService.findWarehouse(invoice.getCompanyId(), invoice.getWarehouseId()), false, fromDeliveryNote);
     }
 
     /** bkz. PROGRESS madde 184 - kit-dışı SERIAL takipli kalemde miktar>1 için virgülle ayrılmış

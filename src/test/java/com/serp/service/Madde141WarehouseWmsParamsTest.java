@@ -37,10 +37,10 @@ class Madde141WarehouseWmsParamsTest {
         Warehouse w = warehouseService.create(COMPANY, req);
         assertThat(w.getIsLocationRequired()).isFalse();
         assertThat(w.getHasInboundStaging()).isFalse();
-        assertThat(w.getInboundTriggerType()).isEqualTo(WmsTriggerType.INVOICE);
+        assertThat(w.getInboundTriggerType()).isEqualTo(WmsTriggerType.FIRST_DOCUMENT);
         assertThat(w.getInboundEntryType()).isEqualTo(WmsEntryType.MANUAL);
         assertThat(w.getHasOutboundStaging()).isFalse();
-        assertThat(w.getOutboundTriggerType()).isEqualTo(WmsTriggerType.INVOICE);
+        assertThat(w.getOutboundTriggerType()).isEqualTo(WmsTriggerType.FIRST_DOCUMENT);
     }
 
     @Test
@@ -63,7 +63,7 @@ class Madde141WarehouseWmsParamsTest {
         assertThat(reloaded.getInboundEntryType()).isEqualTo(WmsEntryType.BARCODE);
         assertThat(reloaded.getHasOutboundStaging()).isTrue();
         // ORDER (Sipariş Onaylandığında) hiç uygulanmadığından kaldırıldı: gelen ORDER değeri INVOICE olarak kaydedilir.
-        assertThat(reloaded.getOutboundTriggerType()).isEqualTo(WmsTriggerType.INVOICE);
+        assertThat(reloaded.getOutboundTriggerType()).isEqualTo(WmsTriggerType.FIRST_DOCUMENT);
     }
 
     @Test

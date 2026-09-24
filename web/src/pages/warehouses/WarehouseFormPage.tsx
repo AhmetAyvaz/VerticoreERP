@@ -6,7 +6,7 @@ import { apiClient } from '../../api/client'
 import { useNotification } from '../../layout/NotificationContext'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
-import type { TrDistrict, TrProvince, Warehouse, WarehouseLocation } from '../../api/types'
+import type { TrDistrict, TrProvince, Warehouse, WarehouseLocation, WmsTrigger } from '../../api/types'
 
 /** bkz. UI/UX yeniden tasarım paketi madde 4 - "Sorumlu Ad Soyad" artık serbest metin değil,
  * personel listesinden seçilir (OrderFormPage.tsx'teki AYNI `/api/users` deseni). */
@@ -72,6 +72,8 @@ export function WarehouseFormPage() {
   const [hasInboundStaging, setHasInboundStaging] = useState(false)
   const [inboundEntryType, setInboundEntryType] = useState<'MANUAL' | 'BARCODE'>('MANUAL')
   const [hasOutboundStaging, setHasOutboundStaging] = useState(false)
+  const [inboundTrigger, setInboundTrigger] = useState<WmsTrigger>('FIRST_DOCUMENT')
+  const [outboundTrigger, setOutboundTrigger] = useState<WmsTrigger>('FIRST_DOCUMENT')
   const { showNotification } = useNotification()
   const [saving, setSaving] = useState(false)
   const [loaded, setLoaded] = useState(!id)
@@ -111,6 +113,8 @@ export function WarehouseFormPage() {
         setHasInboundStaging(w.hasInboundStaging ?? false)
         setInboundEntryType(w.inboundEntryType ?? 'MANUAL')
         setHasOutboundStaging(w.hasOutboundStaging ?? false)
+        setInboundTrigger(w.inboundTriggerType ?? 'FIRST_DOCUMENT')
+        setOutboundTrigger(w.outboundTriggerType ?? 'FIRST_DOCUMENT')
         setLoaded(true)
       })
       apiClient
@@ -163,11 +167,10 @@ export function WarehouseFormPage() {
       isActive,
       isLocationRequired,
       hasInboundStaging,
-      // Tetikleme yalnızca "İrsaliye/Fatura kesildiğinde" çalışır (Sipariş tetiklemesi kaldırıldı).
-      inboundTriggerType: 'INVOICE',
+      inboundTriggerType: inboundTrigger,
       inboundEntryType,
       hasOutboundStaging,
-      outboundTriggerType: 'INVOICE',
+      outboundTriggerType: outboundTrigger,
     }
     setSaving(true)
     try {
@@ -360,6 +363,14 @@ export function WarehouseFormPage() {
               {hasInboundStaging && (
                 <>
                   <label>
+                    Mal Kabul Fişini Hangi Belge Doğursun?
+                    <select value={inboundTrigger} onChange={(e) => setInboundTrigger(e.target.value as WmsTrigger)}>
+                      <option value="FIRST_DOCUMENT">İlk gelen belge (irsaliye ya da fatura)</option>
+                      <option value="DELIVERY_NOTE">Yalnız irsaliye</option>
+                      <option value="INVOICE">Yalnız fatura</option>
+                    </select>
+                  </label>
+                  <label>
                     Giriş Kayıt Türü
                     <select value={inboundEntryType} onChange={(e) => setInboundEntryType(e.target.value as 'MANUAL' | 'BARCODE')}>
                       <option value="MANUAL">Manuel Adet Girişi</option>
@@ -372,6 +383,16 @@ export function WarehouseFormPage() {
                 <input type="checkbox" checked={hasOutboundStaging} onChange={(e) => setHasOutboundStaging(e.target.checked)} />
                 Çıkışta Sevkiyat Zemini Var mı?
               </label>
+              {hasOutboundStaging && (
+                <label>
+                  Sevkiyat Fişini Hangi Belge Doğursun?
+                  <select value={outboundTrigger} onChange={(e) => setOutboundTrigger(e.target.value as WmsTrigger)}>
+                    <option value="FIRST_DOCUMENT">İlk gelen belge (irsaliye ya da fatura)</option>
+                    <option value="DELIVERY_NOTE">Yalnız irsaliye</option>
+                    <option value="INVOICE">Yalnız fatura</option>
+                  </select>
+                </label>
+              )}
             </div>
           </FormSectionCard>
 

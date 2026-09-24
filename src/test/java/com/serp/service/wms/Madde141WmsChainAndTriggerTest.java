@@ -63,9 +63,9 @@ class Madde141WmsChainAndTriggerTest {
         w.setWarehouseName("M141Trig Depo " + (seq++));
         w.setWarehouseType(WarehouseType.FIXED);
         w.setHasInboundStaging(inboundStaging);
-        w.setInboundTriggerType(WmsTriggerType.INVOICE);
+        w.setInboundTriggerType(WmsTriggerType.FIRST_DOCUMENT);
         w.setHasOutboundStaging(outboundStaging);
-        w.setOutboundTriggerType(WmsTriggerType.INVOICE);
+        w.setOutboundTriggerType(WmsTriggerType.FIRST_DOCUMENT);
         return warehouseRepository.save(w);
     }
 

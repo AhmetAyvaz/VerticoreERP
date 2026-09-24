@@ -91,7 +91,7 @@ public class Warehouse {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "inbound_trigger_type", nullable = false, length = 10)
-    private WmsTriggerType inboundTriggerType = WmsTriggerType.INVOICE;
+    private WmsTriggerType inboundTriggerType = WmsTriggerType.FIRST_DOCUMENT;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "inbound_entry_type", nullable = false, length = 10)
@@ -102,5 +102,5 @@ public class Warehouse {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "outbound_trigger_type", nullable = false, length = 10)
-    private WmsTriggerType outboundTriggerType = WmsTriggerType.INVOICE;
+    private WmsTriggerType outboundTriggerType = WmsTriggerType.FIRST_DOCUMENT;
 }

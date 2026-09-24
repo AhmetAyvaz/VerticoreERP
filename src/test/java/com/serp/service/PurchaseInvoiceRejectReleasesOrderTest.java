@@ -45,6 +45,7 @@ class PurchaseInvoiceRejectReleasesOrderTest {
 
     @Autowired PurchaseOrderToInvoiceService purchaseOrderToInvoiceService;
     @Autowired PurchaseInvoiceService purchaseInvoiceService;
+    @Autowired DeliveryNoteService deliveryNoteService;
     @Autowired PurchaseOrderRepository purchaseOrderRepository;
     @Autowired PurchaseInvoiceRepository purchaseInvoiceRepository;
     @Autowired SupplierRepository supplierRepository;
@@ -138,6 +139,63 @@ class PurchaseInvoiceRejectReleasesOrderTest {
         PurchaseInvoice approved = purchaseInvoiceService.approve(id, 1L);
         assertThat(approved.getEfaturaStatus()).isEqualTo(com.serp.domain.common.EfaturaStatus.CONFIRMED);
         assertThat(supplierRepository.findById(supplier.getId()).orElseThrow().getBalance()).isEqualByComparingTo("120");
+    }
+
+    @Test
+    void deliveryNoteAfterDirectInvoiceForSameOrderItem_isBlockedToAvoidDoubleStockEntry() {
+        Supplier supplier = persistSupplier("PIR-DBL");
+        Product product = persistProduct("PIR-DBL");
+        Warehouse warehouse = persistWarehouse();
+
+        PurchaseOrder order = new PurchaseOrder();
+        order.setCompanyId(COMPANY);
+        order.setSupplierId(supplier.getId());
+        order.setWarehouseId(warehouse.getId());
+        order.setOrderDate(LocalDate.now());
+        order.setCreatedAt(java.time.LocalDateTime.now());
+        order.setUpdatedAt(java.time.LocalDateTime.now());
+        order.setStatus(PurchaseOrderStatus.APPROVED);
+        order.setOrderNumber("SAS-PIR-DBL-" + (seq++));
+        order.setCurrency("TRY");
+        PurchaseOrderItem item = new PurchaseOrderItem();
+        item.setProductId(product.getId());
+        item.setQuantity(new BigDecimal("15"));
+        item.setUnitPrice(new BigDecimal("20"));
+        item.setVatRate(new BigDecimal("20"));
+        item.setOrder(order);
+        order.getItems().add(item);
+        PurchaseOrder saved = purchaseOrderRepository.save(order);
+        Long itemId = saved.getItems().get(0).getId();
+
+        OrderConversionRequest req = new OrderConversionRequest();
+        req.setDocumentDate(LocalDate.now());
+        OrderConversionRequest.Line line = new OrderConversionRequest.Line();
+        line.setOrderItemId(itemId);
+        line.setQuantity(new BigDecimal("15"));
+        req.getLines().add(line);
+        PurchaseInvoice invoice = purchaseOrderToInvoiceService.convert(COMPANY, 1L, saved.getId(), req);
+        purchaseInvoiceService.approve(invoice.getId(), 1L);
+
+        com.serp.domain.deliverynote.DeliveryNote dn = new com.serp.domain.deliverynote.DeliveryNote();
+        dn.setCompanyId(COMPANY);
+        dn.setDirection(com.serp.domain.common.Direction.PURCHASE);
+        dn.setDeliveryNoteNumber("PIR-DBL-DN-" + (seq++));
+        dn.setPartyType(com.serp.domain.common.PartyType.SUPPLIER);
+        dn.setPartyId(supplier.getId());
+        dn.setWarehouseId(warehouse.getId());
+        dn.setDeliveryDate(LocalDate.now());
+        com.serp.domain.deliverynote.DeliveryNoteItem dnItem = new com.serp.domain.deliverynote.DeliveryNoteItem();
+        dnItem.setProductId(product.getId());
+        dnItem.setQuantity(new BigDecimal("15"));
+        dnItem.setUnitPrice(new BigDecimal("20"));
+        dnItem.setSourceOrderItemId(itemId);
+        dnItem.setDeliveryNote(dn);
+        dn.getItems().add(dnItem);
+        com.serp.domain.deliverynote.DeliveryNote savedDn = deliveryNoteService.create(dn);
+        deliveryNoteService.submitForApproval(savedDn.getId());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> deliveryNoteService.approve(savedDn.getId()))
+                .hasMessageContaining("ikinci kez");
     }
 
     private Supplier persistSupplier(String code) {

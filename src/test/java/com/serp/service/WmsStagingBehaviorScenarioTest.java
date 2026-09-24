@@ -82,7 +82,7 @@ class WmsStagingBehaviorScenarioTest {
 
     @Test
     void hicbirBayrakYok_cikisIrsaliyesiStoguHemenDuser_listeyeGelmez() {
-        Warehouse w = warehouse(false, false, WmsTriggerType.INVOICE, false, WmsTriggerType.INVOICE);
+        Warehouse w = warehouse(false, false, WmsTriggerType.FIRST_DOCUMENT, false, WmsTriggerType.FIRST_DOCUMENT);
         Product p = productWithStock(w, "100");
 
         DeliveryNote dn = irsaliyeKesildi(Direction.SALES, w, p, "10");
@@ -94,7 +94,7 @@ class WmsStagingBehaviorScenarioTest {
 
     @Test
     void sadeceSevkiyatZemini_INVOICE_cikisOnceSevkiyatListesineDuser_sevkedilinceStokDuser() {
-        Warehouse w = warehouse(false, false, WmsTriggerType.INVOICE, true, WmsTriggerType.INVOICE);
+        Warehouse w = warehouse(false, false, WmsTriggerType.FIRST_DOCUMENT, true, WmsTriggerType.FIRST_DOCUMENT);
         Product p = productWithStock(w, "100");
 
         DeliveryNote dn = irsaliyeKesildi(Direction.SALES, w, p, "10");
@@ -128,7 +128,7 @@ class WmsStagingBehaviorScenarioTest {
         req.setHasOutboundStaging(true);
         req.setOutboundTriggerType("ORDER");
         Warehouse w = warehouseService.create(COMPANY, req);
-        assertThat(w.getOutboundTriggerType()).isEqualTo(WmsTriggerType.INVOICE);
+        assertThat(w.getOutboundTriggerType()).isEqualTo(WmsTriggerType.FIRST_DOCUMENT);
         Product p = productWithStock(w, "100");
 
         DeliveryNote dn = irsaliyeKesildi(Direction.SALES, w, p, "10");
@@ -140,7 +140,7 @@ class WmsStagingBehaviorScenarioTest {
 
     @Test
     void sadeceMalKabulZemini_INVOICE_girisOnceMalKabulListesineDuser_onaylaninca_stokArtar() {
-        Warehouse w = warehouse(false, true, WmsTriggerType.INVOICE, false, WmsTriggerType.INVOICE);
+        Warehouse w = warehouse(false, true, WmsTriggerType.FIRST_DOCUMENT, false, WmsTriggerType.FIRST_DOCUMENT);
         Product p = productWithStock(w, "100");
 
         DeliveryNote dn = irsaliyeKesildi(Direction.PURCHASE, w, p, "25");
@@ -160,7 +160,7 @@ class WmsStagingBehaviorScenarioTest {
 
     @Test
     void sadeceMalKabulZemini_cikisIrsaliyesi_etkilenmez_stokHemenDuser_sevkiyatListesineGelmez() {
-        Warehouse w = warehouse(false, true, WmsTriggerType.INVOICE, false, WmsTriggerType.INVOICE);
+        Warehouse w = warehouse(false, true, WmsTriggerType.FIRST_DOCUMENT, false, WmsTriggerType.FIRST_DOCUMENT);
         Product p = productWithStock(w, "100");
 
         DeliveryNote dn = irsaliyeKesildi(Direction.SALES, w, p, "10");
@@ -172,7 +172,7 @@ class WmsStagingBehaviorScenarioTest {
 
     @Test
     void sadeceSevkiyatZemini_girisIrsaliyesi_etkilenmez_stokHemenArtar_malKabulListesineGelmez() {
-        Warehouse w = warehouse(false, false, WmsTriggerType.INVOICE, true, WmsTriggerType.INVOICE);
+        Warehouse w = warehouse(false, false, WmsTriggerType.FIRST_DOCUMENT, true, WmsTriggerType.FIRST_DOCUMENT);
         Product p = productWithStock(w, "100");
 
         DeliveryNote dn = irsaliyeKesildi(Direction.PURCHASE, w, p, "25");
@@ -184,7 +184,7 @@ class WmsStagingBehaviorScenarioTest {
 
     @Test
     void ikisiBirden_girisVeCikisIkisiDeZemindenGecer() {
-        Warehouse w = warehouse(false, true, WmsTriggerType.INVOICE, true, WmsTriggerType.INVOICE);
+        Warehouse w = warehouse(false, true, WmsTriggerType.FIRST_DOCUMENT, true, WmsTriggerType.FIRST_DOCUMENT);
         Product p = productWithStock(w, "100");
 
         DeliveryNote giris = irsaliyeKesildi(Direction.PURCHASE, w, p, "5");
@@ -199,12 +199,12 @@ class WmsStagingBehaviorScenarioTest {
 
     @Test
     void sadeceLokasyonTakibi_stokAkisiniDegistirmez_amaLokasyonEklemeyiAcar() {
-        Warehouse kapali = warehouse(false, false, WmsTriggerType.INVOICE, false, WmsTriggerType.INVOICE);
+        Warehouse kapali = warehouse(false, false, WmsTriggerType.FIRST_DOCUMENT, false, WmsTriggerType.FIRST_DOCUMENT);
         assertThatThrownBy(() -> warehouseLocationService.save(COMPANY, lokasyon(kapali)))
                 .isInstanceOf(BusinessRuleViolationException.class)
                 .hasMessageContaining("Lokasyon Takibi");
 
-        Warehouse acik = warehouse(true, false, WmsTriggerType.INVOICE, false, WmsTriggerType.INVOICE);
+        Warehouse acik = warehouse(true, false, WmsTriggerType.FIRST_DOCUMENT, false, WmsTriggerType.FIRST_DOCUMENT);
         assertThat(warehouseLocationService.save(COMPANY, lokasyon(acik)).getId()).isNotNull();
 
         // Lokasyon takibi TEK başına zemin/staging açmaz: çıkış irsaliyesi stoğu hemen düşürür.

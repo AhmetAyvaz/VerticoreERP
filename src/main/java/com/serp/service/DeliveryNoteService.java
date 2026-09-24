@@ -79,6 +79,9 @@ public class DeliveryNoteService {
     // habersizdi, pasif bir ürünle doğrudan onaylanabilen bir irsaliye oluşturulabiliyordu.
     private final OrderReferenceValidator orderReferenceValidator;
     private final KitComponentService kitComponentService;
+    private final com.serp.repository.InvoiceRepository invoiceRepository;
+    private final com.serp.repository.PurchaseInvoiceRepository purchaseInvoiceRepository;
+    private final SystemParameterService systemParameterService;
 
     private static final String DOC_TYPE = "DELIVERY_NOTE";
 
@@ -102,8 +105,14 @@ public class DeliveryNoteService {
             com.serp.service.wms.WmsStagingGateService wmsStagingGateService,
             WarehouseLocationService warehouseLocationService,
             OrderReferenceValidator orderReferenceValidator,
-            KitComponentService kitComponentService) {
+            KitComponentService kitComponentService,
+            com.serp.repository.InvoiceRepository invoiceRepository,
+            com.serp.repository.PurchaseInvoiceRepository purchaseInvoiceRepository,
+            SystemParameterService systemParameterService) {
         this.kitComponentService = kitComponentService;
+        this.invoiceRepository = invoiceRepository;
+        this.purchaseInvoiceRepository = purchaseInvoiceRepository;
+        this.systemParameterService = systemParameterService;
         this.eDocumentDetailService = eDocumentDetailService;
         this.workflowEngine = workflowEngine;
         this.stockLotService = stockLotService;
@@ -253,6 +262,31 @@ public class DeliveryNoteService {
      * stok hareketi üretilmez, stok yalnızca WMS Kabul/Sevkiyat tamamlandığında oluşur (taslak
      * WMS fişi zaten {@link com.serp.service.wms.WmsAutoDraftListener}'da bu İrsaliye
      * oluşturulduğu anda doğmuştur). */
+    /** Fatura önce geldi ve stoğu zaten hareket ettirdiyse aynı sipariş kalemi için irsaliye ikinci hareket üretmez: onay engellenir. */
+    private void assertNoDoubleMovementWithInvoice(DeliveryNote dn) {
+        var warehouse = wmsStagingGateService.findWarehouse(dn.getCompanyId(), dn.getWarehouseId());
+        boolean sales = dn.getDirection() == Direction.SALES;
+        boolean staged = sales ? wmsStagingGateService.isOutboundDeferred(warehouse) : wmsStagingGateService.isInboundDeferred(warehouse);
+        var rule = warehouse == null ? null : sales ? warehouse.getOutboundTriggerType() : warehouse.getInboundTriggerType();
+        if (staged && rule != com.serp.domain.wms.WmsTriggerType.FIRST_DOCUMENT) {
+            return;
+        }
+        boolean invoiceMovesStock = sales
+                ? !"ON_DELIVERY_NOTE".equals(systemParameterService.getString(dn.getCompanyId(), "SALES_INV_STOCK_DEDUCT_MOMENT", "ON_APPROVE"))
+                : systemParameterService.getBoolean(dn.getCompanyId(), "PURCH_INV_AUTO_STOCK_ENTRY", true);
+        var orderItemIds = dn.getItems().stream().map(DeliveryNoteItem::getSourceOrderItemId)
+                .filter(java.util.Objects::nonNull).toList();
+        if (!invoiceMovesStock || orderItemIds.isEmpty()) {
+            return;
+        }
+        boolean covered = sales ? invoiceRepository.existsApprovedDirectInvoiceForOrderItems(orderItemIds)
+                : purchaseInvoiceRepository.existsApprovedDirectInvoiceForOrderItems(orderItemIds);
+        if (covered) {
+            throw new BusinessRuleViolationException("Bu siparişin kalemleri için stok hareketi daha önce irsaliyesiz onaylanan bir faturayla yapılmış; "
+                    + "irsaliye onaylanırsa stok ikinci kez hareket eder. Faturayı iptal edip irsaliyeden yeniden oluşturun.");
+        }
+    }
+
     private boolean isStockDeferredToWms(DeliveryNote dn) {
         Warehouse warehouse = wmsStagingGateService.findWarehouse(dn.getCompanyId(), dn.getWarehouseId());
         return dn.getDirection() == Direction.SALES
@@ -432,6 +466,7 @@ public class DeliveryNoteService {
      * (sendToGib) stoğu TEKRAR etkilemez. */
     @Transactional
     public DeliveryNote approve(Long id) {
+        assertNoDoubleMovementWithInvoice(get(id));
         DeliveryNote saved = transitionTo(id, DeliveryNoteState.ONAYLANDI);
         applyStock(saved);
         // bkz. PROGRESS madde 116 bölüm 10/11/18 - bağlı sipariş varsa: satışta rezervasyon

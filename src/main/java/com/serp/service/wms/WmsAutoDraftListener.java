@@ -102,7 +102,7 @@ public class WmsAutoDraftListener implements DomainEventPublisher {
         switch (dn.getDirection()) {
             case PURCHASE -> {
                 // bkz. sınıf yorumu - PURCHASE yönü (mal bize GELİYOR) = Mal Kabul.
-                if (Boolean.TRUE.equals(warehouse.getHasInboundStaging()) && warehouse.getInboundTriggerType() == WmsTriggerType.INVOICE) {
+                if (Boolean.TRUE.equals(warehouse.getHasInboundStaging()) && warehouse.getInboundTriggerType() != WmsTriggerType.INVOICE) {
                     WmsInboundHeader draft = new WmsInboundHeader();
                     draft.setWarehouseId(warehouse.getId());
                     draft.setPartyType(dn.getPartyType());
@@ -117,7 +117,7 @@ public class WmsAutoDraftListener implements DomainEventPublisher {
             }
             case SALES -> {
                 // bkz. sınıf yorumu - SALES yönü (mal bizden ÇIKIYOR) = Sevkiyat.
-                if (Boolean.TRUE.equals(warehouse.getHasOutboundStaging()) && warehouse.getOutboundTriggerType() == WmsTriggerType.INVOICE) {
+                if (Boolean.TRUE.equals(warehouse.getHasOutboundStaging()) && warehouse.getOutboundTriggerType() != WmsTriggerType.INVOICE) {
                     WmsOutboundHeader draft = new WmsOutboundHeader();
                     draft.setWarehouseId(warehouse.getId());
                     draft.setPartyType(dn.getPartyType());

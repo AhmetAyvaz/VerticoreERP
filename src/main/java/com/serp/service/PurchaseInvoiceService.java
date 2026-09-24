@@ -282,9 +282,9 @@ public class PurchaseInvoiceService {
         // işaretliyse, İrsaliyesiz (doğrudan) bir fatura bile stoğu KENDİSİ artıramaz; bu daha
         // önce checkbox'ı tamamen etkisiz bırakan BUG idi (çift depo testi, bkz. sohbet geçmişi).
         var warehouse = wmsStagingGateService.findWarehouse(invoice.getCompanyId(), invoice.getWarehouseId());
-        boolean deferredToWms = !fromDeliveryNote && wmsStagingGateService.isInboundDeferred(warehouse);
+        boolean deferredToWms = wmsStagingGateService.invoiceDeferred(warehouse, true, fromDeliveryNote);
 
-        if (!fromDeliveryNote && autoStockEntry && !deferredToWms) {
+        if (!fromDeliveryNote && autoStockEntry && !deferredToWms && !wmsStagingGateService.invoiceSkipsStock(warehouse, true)) {
             for (PurchaseInvoiceItem item : invoice.getItems()) {
                 // bkz. PROGRESS madde 194 - canlı bulgu (bug-hunting fork'u, 23. tur): "Konsinye
                 // Al" - bu kalem, tedarikçide daha önce CONSIGNMENT/IN Stok Fişi ile fiilen depoya
@@ -459,10 +459,9 @@ public class PurchaseInvoiceService {
         // bkz. #confirmEfatura'daki AYNI karar - deferredToWms ise stok bu faturanın kendi
         // FATURA_GIRIS hareketiyle değil, ilişkili WMS Mal Kabul fişiyle artmıştı (veya taslak
         // hâlâ PENDING'se hiç artmamıştı); reversal da simetrik olarak WMS tarafına devredilir.
-        boolean deferredToWms = !fromDeliveryNote
-                && wmsStagingGateService.isInboundDeferred(
-                        wmsStagingGateService.findWarehouse(invoice.getCompanyId(), invoice.getWarehouseId()));
-        if (!fromDeliveryNote && autoStockEntry && !deferredToWms) {
+        var reverseWarehouse = wmsStagingGateService.findWarehouse(invoice.getCompanyId(), invoice.getWarehouseId());
+        boolean deferredToWms = wmsStagingGateService.invoiceDeferred(reverseWarehouse, true, fromDeliveryNote);
+        if (!fromDeliveryNote && autoStockEntry && !deferredToWms && !wmsStagingGateService.invoiceSkipsStock(reverseWarehouse, true)) {
             for (PurchaseInvoiceItem item : invoice.getItems()) {
                 // bkz. PROGRESS madde 194 - "Konsinye Al" simetriği: bu kalemde depo stoğuna hiç
                 // DOKUNULMAMIŞTI (settleConsignmentItem), iptalde de dokunulmaz - yalnızca
@@ -687,11 +686,11 @@ public class PurchaseInvoiceService {
      * bu durumda `false` (ertelenmemiş, mevcut/eski davranış) döner; depo atandıktan sonraki
      * confirmEfatura'nın KENDİ `deferredToWms` hesaplaması zaten doğru çalışır. */
     private boolean isInboundStockDeferredToWms(PurchaseInvoice invoice, boolean fromDeliveryNote) {
-        if (fromDeliveryNote || invoice.getWarehouseId() == null) {
+        if (invoice.getWarehouseId() == null) {
             return false;
         }
-        return wmsStagingGateService.isInboundDeferred(
-                wmsStagingGateService.findWarehouse(invoice.getCompanyId(), invoice.getWarehouseId()));
+        return wmsStagingGateService.invoiceDeferred(
+                wmsStagingGateService.findWarehouse(invoice.getCompanyId(), invoice.getWarehouseId()), true, fromDeliveryNote);
     }
 
     /** bkz. PROGRESS madde 115 QA bulgusu (FINDING-26) - alış faturası kalemlerini KDV oranına
