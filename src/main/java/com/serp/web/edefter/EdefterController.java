@@ -20,6 +20,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -44,6 +45,8 @@ public class EdefterController {
 
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.repository.CompanyRepository companyRepository;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.edefter.EdefterInventoryService inventoryService;
 
     public EdefterController(
             EdefterPeriodService periodService,
@@ -255,6 +258,16 @@ public class EdefterController {
         return ResponseEntity.ok()
                 .header("Content-Disposition", "attachment; filename=\"" + vkn + "-" + period.getPeriodYear() + String.format("%02d", period.getPeriodMonth()) + "-edefter.zip\"")
                 .header("Content-Type", "application/zip").body(bos.toByteArray());
+    }
+
+    /** Envanter Defteri + Beratı: seçilen tarihteki bilanço bakiyelerinden, yerel imzayla imzalı zip (VKN-YYYYMM-E/EB-000000.xml). */
+    @GetMapping("/inventory/export")
+    public ResponseEntity<byte[]> inventoryExport(@RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate date) {
+        var u = CurrentUser.get();
+        byte[] zip = inventoryService.exportSignedZip(u.companyId(), date);
+        return ResponseEntity.ok()
+                .header("Content-Disposition", "attachment; filename=\"envanter-" + date + ".zip\"")
+                .header("Content-Type", "application/zip").body(zip);
     }
 
     /** spec §51 - Download. */

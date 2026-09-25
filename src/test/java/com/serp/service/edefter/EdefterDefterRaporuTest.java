@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 /** Defter Raporu (mizan): ana hesap başına D ve C satırı; imzasız kurallardan, imzalanınca resmî XSD + tüm Schematron'dan geçer. */
 class EdefterDefterRaporuTest {
 
-    private static Company company() {
+    static Company company() {
         Company c = new Company();
         c.setName("Demo Ticaret A.Ş.");
         c.setTaxNumber("1234567890");
