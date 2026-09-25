@@ -403,6 +403,7 @@ public class WmsInboundService {
                 .findByCompanyIdAndWarehouseIdAndCode(companyId, h.getWarehouseId(), STAGING_CODE)
                 .map(WarehouseLocation::getId)
                 .orElseThrow(() -> new BusinessRuleViolationException("Bu depoda Mal Kabul Zemini lokasyonu bulunamadı."));
+        warehouseLocationService.assertCapacity(companyId, targetLocationId, qty);
         warehouseLocationService.adjustBalance(companyId, stagingLocationId, item.getProductId(), qty.negate());
         warehouseLocationService.adjustBalance(companyId, targetLocationId, item.getProductId(), qty);
 

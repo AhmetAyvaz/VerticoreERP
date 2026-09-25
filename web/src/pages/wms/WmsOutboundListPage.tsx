@@ -1,5 +1,6 @@
 import { confirmDialog } from '../../components/ConfirmDialog'
-import { Ban, ChevronDown, FileSpreadsheet, Printer, Trash2, Truck } from 'lucide-react'
+import { Ban, ChevronDown, FileSpreadsheet, ListChecks, Printer, Trash2, Truck } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { useEffect, useRef, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { Driver, Warehouse, WmsOutboundHeader } from '../../api/types'
@@ -12,10 +13,13 @@ import { SearchableSelect } from '../../components/SearchableSelect'
 import { useNotification } from '../../layout/NotificationContext'
 import { exportRowsAsCsv } from '../../utils/reportExport'
 
-const STATUS_LABEL: Record<string, string> = { PENDING: 'BEKLEMEDE', STAGED: 'HAZIRLANDI', DISPATCHED: 'SEVK EDİLDİ', CANCELLED: 'İPTAL' }
+const STATUS_LABEL: Record<string, string> = { PENDING: 'BEKLEMEDE', STAGED: 'HAZIRLANDI', PICKING: 'TOPLANIYOR', PICKED: 'TOPLANDI', PACKED: 'PAKETLENDİ', DISPATCHED: 'SEVK EDİLDİ', CANCELLED: 'İPTAL' }
 const STATUS_BADGE: Record<string, string> = {
   PENDING: 'status-badge-amber',
   STAGED: 'status-badge-blue',
+  PICKING: 'status-badge-blue',
+  PICKED: 'status-badge-blue',
+  PACKED: 'status-badge-blue',
   DISPATCHED: 'status-badge-green',
   CANCELLED: 'status-badge-gray',
 }
@@ -34,6 +38,7 @@ const STATUS_BADGE: Record<string, string> = {
  */
 export function WmsOutboundListPage() {
   const { showNotification } = useNotification()
+  const navigate = useNavigate()
   const [rows, setRows] = useState<WmsOutboundHeader[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [drivers, setDrivers] = useState<Driver[]>([])
@@ -53,6 +58,24 @@ export function WmsOutboundListPage() {
     apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((r) => setWarehouses(r.data))
     apiClient.get<Driver[]>('/api/inventory/drivers').then((r) => setDrivers(r.data)).catch(() => {})
   }, [])
+
+  // Aynı depodaki tüm BEKLEMEDEki sevkiyatları (ilk bekleyenin deposu) tek toplama dalgasında birleştirir.
+  const createWave = async () => {
+    const pending = rows.filter((r) => r.status === 'PENDING')
+    if (pending.length === 0) {
+      showNotification({ type: 'info', title: 'Dalga', message: 'Beklemede sevkiyat yok.' })
+      return
+    }
+    const same = pending.filter((r) => r.warehouseId === pending[0].warehouseId)
+    if (!(await confirmDialog(`${same.length} bekleyen sevkiyat (${pending[0].warehouseName ?? 'depo'}) tek dalgada toplanacak. Devam edilsin mi?`))) return
+    try {
+      const r = await apiClient.post<{ id: number }>('/api/wms/outbound/waves', { outboundIds: same.map((x) => x.id) })
+      navigate(`/wms/picking/wave/${r.data.id}`)
+    } catch (err) {
+      const e = err as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'Dalga Oluşturulamadı', message: e.response?.data?.message ?? 'İşlem tamamlanamadı.' })
+    }
+  }
 
   const openDispatch = (h: WmsOutboundHeader) => {
     setDispatchTarget(h)
@@ -145,6 +168,7 @@ export function WmsOutboundListPage() {
         subtitle={`${rows.filter((r) => r.status === 'PENDING').length} beklemede`}
         actions={
           <div className="no-print" style={{ display: 'flex', gap: '0.5rem' }}>
+            <button type="button" className="btn btn-secondary" onClick={createWave}>Bekleyenleri Dalgaya Al</button>
             <button ref={actionsRef} type="button" className="btn btn-secondary" onClick={() => setActionsOpen((v) => !v)}>
               İşlemler <ChevronDown size={14} />
             </button>
@@ -169,6 +193,30 @@ export function WmsOutboundListPage() {
         emptyMessage="Henüz Sevkiyat fişi yok. Kayıtlar Sipariş/İrsaliye üzerinden otomatik oluşur."
         renderRowActions={(h) => (
           <div style={{ display: 'flex', gap: '0.25rem', justifyContent: 'center' }}>
+            {['PENDING', 'PICKING', 'PICKED', 'PACKED'].includes(h.status ?? '') && (
+              <button type="button" className="icon-btn" title="Toplama / Paketleme" onClick={() => navigate(`/wms/picking/${h.id}`)}>
+                <ListChecks size={16} />
+              </button>
+            )}
+            {['PICKED', 'PACKED'].includes(h.status ?? '') && (
+              <button type="button" className="icon-btn" title="Sevk Et" onClick={() => openDispatch(h)}>
+                <Truck size={16} />
+              </button>
+            )}
+            {['PICKING', 'PICKED', 'PACKED'].includes(h.status ?? '') && (
+              <button
+                type="button"
+                className="icon-btn"
+                title="İptal Et (toplanan mal raflara döner)"
+                onClick={async () => {
+                  if (!await confirmDialog(`${h.outboundNo} iptal edilsin mi? Toplanan mal raflara geri döner.`)) return
+                  await apiClient.post(`/api/wms/outbound/${h.id}/cancel`)
+                  load()
+                }}
+              >
+                <Ban size={16} />
+              </button>
+            )}
             {h.status === 'PENDING' && (
               <>
                 {/* bkz. yönerge madde 1.4 / E - "Sevk Et" metin butonu → ikon-only + tooltip. */}

@@ -817,6 +817,8 @@ export interface WarehouseLocation {
   /** ZONE | AISLE | RACK | CABINET | DRAWER | BIN */
   locationType: string
   isPickable?: boolean
+  /** Azami toplam miktar; boş = sınırsız (politika: Lokasyon Kapasite Politikası). */
+  maxCapacityQty?: number | null
   isActive?: boolean
   /** bkz. UI/UX Yeniden Tasarım Paketi madde 13 - aktif/taranan barkod. */
   barcode?: string | null
@@ -3076,6 +3078,8 @@ export interface WmsOutboundItem {
   unit?: string
   expectedQty: number
   shippedQty?: number
+  pickedQty?: number
+  packedQty?: number
   /** bkz. PROGRESS madde 168 - kullanıcı önceden belirtmişse taşınır (boşsa sevk tamamlanınca
    * FEFO ile seçilir); sevk sonrası fiilen tüketilen lotla üzerine yazılır. */
   lotNo?: string
@@ -3094,7 +3098,8 @@ export interface WmsOutboundHeader {
   driverId?: number
   driverName?: string
   vehiclePlate?: string
-  status?: 'PENDING' | 'STAGED' | 'DISPATCHED' | 'CANCELLED'
+  status?: 'PENDING' | 'STAGED' | 'PICKING' | 'PICKED' | 'PACKED' | 'DISPATCHED' | 'CANCELLED'
+  waveId?: number
   notes?: string
   createdAt?: string
   dispatchedAt?: string

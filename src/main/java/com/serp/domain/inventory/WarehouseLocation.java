@@ -36,6 +36,10 @@ public class WarehouseLocation {
     @Column(name = "is_pickable", nullable = false)
     private Boolean isPickable = true;
 
+    /** Lokasyona konabilecek azami toplam miktar (boş = sınırsız); politika: WMS_CAPACITY_POLICY. */
+    @Column(name = "max_capacity_qty", precision = 18, scale = 3)
+    private java.math.BigDecimal maxCapacityQty;
+
     @Column(name = "is_active", nullable = false)
     private Boolean isActive = true;
 

@@ -4,6 +4,11 @@ package com.serp.domain.wms;
 public enum WmsOutboundStatus {
     PENDING,
     STAGED,
+    /** Toplama listesi açıldı, mal raflardan toplanıyor. */
+    PICKING,
+    /** Toplama tamam (sevke/paketlemeye hazır). */
+    PICKED,
+    PACKED,
     DISPATCHED,
     CANCELLED
 }

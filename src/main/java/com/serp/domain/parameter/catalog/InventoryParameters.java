@@ -17,6 +17,29 @@ final class InventoryParameters {
     private static final String DELETE_ACTION = "BLOCK,WARN_AND_ALLOW,ALLOW";
 
     static final List<ParameterDefinition> LIST = List.of(
+        of("WMS_CAPACITY_POLICY", INVENTORY, ENUM, "WARN_AND_ALLOW").enumOpts("BLOCK,WARN_AND_ALLOW,OFF")
+            .title("Lokasyon Kapasite Politikası").scopes(ScopeType.COMPANY, ScopeType.WAREHOUSE)
+            .desc("Lokasyon kapasitesi aşıldığında yerleştirme: engelle (BLOCK), uyarıp izin ver (WARN_AND_ALLOW) veya kontrol yok (OFF). Depo bazında ezilebilir.")
+            .consumedBy("service.wms.WmsInboundService").build(),
+
+        of("WMS_PICK_REQUIRED", INVENTORY, BOOLEAN, "false").title("Toplama Zorunlu mu?").scopes(ScopeType.COMPANY, ScopeType.WAREHOUSE)
+            .desc("Açıksa sevkiyat önce toplama (pick list) sonra sevk edilir; kapalıysa doğrudan sevk edilir.")
+            .consumedBy("service.wms.WmsPickingService", "service.wms.WmsOutboundService").build(),
+
+        of("WMS_SHORT_PICK_POLICY", INVENTORY, ENUM, "BLOCK").enumOpts("BLOCK,ALLOW_PARTIAL")
+            .title("Eksik Toplama Politikası").scopes(ScopeType.COMPANY, ScopeType.WAREHOUSE)
+            .desc("Toplamada eksik bulunan miktar için: BLOCK = eksikle tamamlanamaz, ALLOW_PARTIAL = toplanan kadarı sevk edilir.")
+            .consumedBy("service.wms.WmsPickingService").build(),
+
+        of("WMS_PICK_STRATEGY", INVENTORY, ENUM, "FEFO").enumOpts("FEFO,FIFO,LIFO")
+            .title("Toplama Stratejisi").scopes(ScopeType.COMPANY, ScopeType.WAREHOUSE)
+            .desc("Toplama sırası: FEFO/FIFO = en eski girişli raftan başla, LIFO = en yeni girişli raftan başla. Lot tüketimi her durumda SKT'ye göre (FEFO) yapılır.")
+            .consumedBy("service.wms.WmsPickingService").build(),
+
+        of("WMS_PACK_REQUIRED", INVENTORY, BOOLEAN, "false").title("Paketleme Zorunlu mu?").scopes(ScopeType.COMPANY, ScopeType.WAREHOUSE)
+            .desc("Açıksa toplanan mal paketlenmeden (koli/etiket) sevk edilemez.")
+            .consumedBy("service.wms.WmsPickingService", "service.wms.WmsOutboundService").build(),
+
         of("INV_ALLOW_NEGATIVE_STOCK", INVENTORY, ENUM, "WARN_AND_ALLOW").enumOpts("ALLOW,WARN_AND_ALLOW,BLOCK")
             .title("Negatif Stok Politikası").scopes(ScopeType.COMPANY, ScopeType.WAREHOUSE)
             .desc("Stokta yeterli ürün olmadığında satış/çıkış işlemine: izin ver, uyarıp izin ver, ya da tamamen engelle. Depo bazında ezilebilir.")

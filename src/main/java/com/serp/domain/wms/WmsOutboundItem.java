@@ -55,4 +55,10 @@ public class WmsOutboundItem {
      * onayında DEĞİL - staging açık depoda ikisi farklı anlardır). */
     @Column(name = "source_order_item_id")
     private Long sourceOrderItemId;
+
+    @Column(name = "picked_qty", nullable = false, precision = 18, scale = 3)
+    private BigDecimal pickedQty = BigDecimal.ZERO;
+
+    @Column(name = "packed_qty", nullable = false, precision = 18, scale = 3)
+    private BigDecimal packedQty = BigDecimal.ZERO;
 }

@@ -340,6 +340,7 @@ function LocationForm({
   const [code, setCode] = useState(location?.code ?? '')
   const [locationType, setLocationType] = useState(location?.locationType ?? 'BIN')
   const [isPickable, setIsPickable] = useState(location?.isPickable ?? true)
+  const [maxCapacity, setMaxCapacity] = useState(location?.maxCapacityQty != null ? String(location.maxCapacityQty) : '')
   const [saving, setSaving] = useState(false)
 
   // bkz. canlı bulgu (kullanıcı) - yalnızca seçili Tip'ten daha "sığ" (üst seviye) lokasyonlar
@@ -370,6 +371,7 @@ function LocationForm({
         code: code.trim(),
         locationType,
         isPickable,
+        maxCapacityQty: maxCapacity.trim() === '' ? null : Number(maxCapacity),
       }
       const res = await apiClient.post<WarehouseLocation>('/api/inventory/warehouse-locations', payload)
       showNotification({ type: 'success', title: 'Kaydedildi', message: `${code.trim()} lokasyonu kaydedildi.` })
@@ -414,6 +416,10 @@ function LocationForm({
               {TYPE_LABEL[locationType]} tipi için bu depoda uygun bir üst lokasyon yok - kök olarak eklenecek.
             </span>
           )}
+        </label>
+        <label>
+          Azami Kapasite (adet, boş = sınırsız)
+          <input type="number" min={0} step="0.001" value={maxCapacity} onChange={(e) => setMaxCapacity(e.target.value)} />
         </label>
         <label className="field-checkbox form-col-span-2">
           <input type="checkbox" checked={isPickable} onChange={(e) => setIsPickable(e.target.checked)} />

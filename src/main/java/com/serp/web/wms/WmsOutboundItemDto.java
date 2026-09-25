@@ -13,6 +13,8 @@ import lombok.Setter;
 public class WmsOutboundItemDto {
     private Long id;
     private Long productId;
+    private java.math.BigDecimal pickedQty;
+    private java.math.BigDecimal packedQty;
     private String productName;
     private String unit;
     private BigDecimal expectedQty;

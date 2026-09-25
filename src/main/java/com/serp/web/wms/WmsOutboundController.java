@@ -28,6 +28,7 @@ public class WmsOutboundController {
     private final ProductRepository productRepository;
     private final DriverRepository driverRepository;
     private final DocumentChainService documentChainService;
+    private final com.serp.service.wms.WmsPickingService pickingService;
 
     public WmsOutboundController(
             WmsOutboundService service,
@@ -36,7 +37,9 @@ public class WmsOutboundController {
             SupplierRepository supplierRepository,
             ProductRepository productRepository,
             DriverRepository driverRepository,
-            DocumentChainService documentChainService) {
+            DocumentChainService documentChainService,
+            com.serp.service.wms.WmsPickingService pickingService) {
+        this.pickingService = pickingService;
         this.service = service;
         this.warehouseRepository = warehouseRepository;
         this.customerRepository = customerRepository;
@@ -99,6 +102,84 @@ public class WmsOutboundController {
         return toDto(service.cancel(CurrentUser.get().companyId(), id));
     }
 
+    // ─────────────────────────────── toplama / paketleme / dalga ───────────────────────────────
+
+    @PostMapping("/{id}/start-picking")
+    public WmsOutboundHeaderDto startPicking(@PathVariable Long id) {
+        return toDto(pickingService.startPicking(CurrentUser.get().companyId(), id));
+    }
+
+    @GetMapping("/{id}/pick-lines")
+    public List<Map<String, Object>> pickLines(@PathVariable Long id) {
+        Long companyId = CurrentUser.get().companyId();
+        return pickingService.pickLines(companyId, id).stream().map(l -> {
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("id", l.getId());
+            m.put("outboundItemId", l.getOutboundItemId());
+            m.put("locationId", l.getLocationId());
+            m.put("qty", l.getQty());
+            m.put("pickedQty", l.getPickedQty());
+            return m;
+        }).toList();
+    }
+
+    @PostMapping("/pick-lines/{lineId}/confirm-pick")
+    public Map<String, Object> confirmPick(@PathVariable Long lineId, @RequestBody Map<String, Object> body) {
+        var line = pickingService.confirmPick(CurrentUser.get().companyId(), lineId, new java.math.BigDecimal(body.get("pickedQty").toString()));
+        return Map.of("id", line.getId(), "pickedQty", line.getPickedQty());
+    }
+
+    @PostMapping("/{id}/complete-picking")
+    public WmsOutboundHeaderDto completePicking(@PathVariable Long id) {
+        return toDto(pickingService.completePicking(CurrentUser.get().companyId(), id));
+    }
+
+    @GetMapping("/{id}/packages")
+    public List<Map<String, Object>> packages(@PathVariable Long id) {
+        return pickingService.packages(CurrentUser.get().companyId(), id).stream().map(p -> {
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("id", p.getId());
+            m.put("packageNo", p.getPackageNo());
+            m.put("weightKg", p.getWeightKg());
+            m.put("notes", p.getNotes());
+            m.put("items", p.getItems().stream().map(i -> Map.of("outboundItemId", i.getOutboundItemId(), "qty", i.getQty())).toList());
+            return m;
+        }).toList();
+    }
+
+    /** Gövde: {weightKg?, notes?, items: [{outboundItemId, qty}]}. */
+    @PostMapping("/{id}/packages")
+    public Map<String, Object> addPackage(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        Map<Long, java.math.BigDecimal> qty = new java.util.LinkedHashMap<>();
+        for (Object o : (List<?>) body.get("items")) {
+            Map<?, ?> row = (Map<?, ?>) o;
+            qty.put(Long.valueOf(row.get("outboundItemId").toString()), new java.math.BigDecimal(row.get("qty").toString()));
+        }
+        java.math.BigDecimal weight = body.get("weightKg") == null || body.get("weightKg").toString().isBlank()
+                ? null : new java.math.BigDecimal(body.get("weightKg").toString());
+        var pkg = pickingService.addPackage(CurrentUser.get().companyId(), id, weight, (String) body.get("notes"), qty);
+        return Map.of("id", pkg.getId(), "packageNo", pkg.getPackageNo());
+    }
+
+    @PostMapping("/{id}/complete-packing")
+    public WmsOutboundHeaderDto completePacking(@PathVariable Long id) {
+        return toDto(pickingService.completePacking(CurrentUser.get().companyId(), id));
+    }
+
+    /** Gövde: {outboundIds: [..]} - aynı depodaki bekleyen sevkiyatları tek toplama dalgasında birleştirir. */
+    @PostMapping("/waves")
+    public Map<String, Object> createWave(@RequestBody Map<String, Object> body) {
+        var principal = CurrentUser.get();
+        List<Long> ids = ((List<?>) body.get("outboundIds")).stream().map(o -> Long.valueOf(o.toString())).toList();
+        var wave = pickingService.createWave(principal.companyId(), principal.userId(), ids);
+        return Map.of("id", wave.getId(), "waveNo", wave.getWaveNo());
+    }
+
+    @GetMapping("/waves/{waveId}/tasks")
+    public List<com.serp.service.wms.WmsPickingService.WaveTask> waveTasks(@PathVariable Long waveId) {
+        return pickingService.waveTasks(CurrentUser.get().companyId(), waveId);
+    }
+
     // ─────────────────────────────── mapping ───────────────────────────────
 
     private WmsOutboundHeaderDto toDto(WmsOutboundHeader h) {
@@ -119,6 +200,7 @@ public class WmsOutboundController {
         dto.setNotes(h.getNotes());
         dto.setCreatedAt(h.getCreatedAt());
         dto.setDispatchedAt(h.getDispatchedAt());
+        dto.setWaveId(h.getWaveId());
         dto.setItems(h.getItems().stream().map(this::toItemDto).toList());
         try {
             dto.setRelatedDocuments(documentChainService.relatedSummary(h.getCompanyId(), "WMS_OUTBOUND", h.getId()));
@@ -130,6 +212,8 @@ public class WmsOutboundController {
     private WmsOutboundItemDto toItemDto(WmsOutboundItem it) {
         WmsOutboundItemDto dto = new WmsOutboundItemDto();
         dto.setId(it.getId());
+        dto.setPickedQty(it.getPickedQty());
+        dto.setPackedQty(it.getPackedQty());
         dto.setProductId(it.getProductId());
         productRepository.findById(it.getProductId()).ifPresent(p -> {
             dto.setProductName(p.getProductName());

@@ -55,6 +55,7 @@ public class WmsOutboundService {
     private final StockLotService stockLotService;
     private final OrderReferenceValidator orderReferenceValidator;
     private final OrderFulfillmentService orderFulfillmentService;
+    private final WmsPickingService pickingService;
 
     public WmsOutboundService(
             WmsOutboundHeaderRepository headerRepository,
@@ -69,7 +70,9 @@ public class WmsOutboundService {
             ProductRepository productRepository,
             StockLotService stockLotService,
             OrderReferenceValidator orderReferenceValidator,
-            OrderFulfillmentService orderFulfillmentService) {
+            OrderFulfillmentService orderFulfillmentService,
+            WmsPickingService pickingService) {
+        this.pickingService = pickingService;
         this.headerRepository = headerRepository;
         this.itemRepository = itemRepository;
         this.documentRelationRepository = documentRelationRepository;
@@ -158,7 +161,15 @@ public class WmsOutboundService {
     @Transactional
     public WmsOutboundHeader dispatch(Long companyId, Long id, Long driverId, String vehiclePlate) {
         WmsOutboundHeader h = get(companyId, id);
-        requirePending(h);
+        boolean picked = h.getStatus() == WmsOutboundStatus.PICKED || h.getStatus() == WmsOutboundStatus.PACKED;
+        if (!picked) {
+            requirePending(h);
+            if (pickingService.pickRequired(companyId, h.getWarehouseId())) {
+                throw new BusinessRuleViolationException("Bu depoda sevkten önce toplama gerekir: önce 'Toplamayı Başlat' ile toplama listesini tamamlayın.");
+            }
+        } else if (h.getStatus() == WmsOutboundStatus.PICKED && pickingService.packRequired(companyId, h.getWarehouseId())) {
+            throw new BusinessRuleViolationException("Bu depoda sevkten önce paketleme (koli) gerekir.");
+        }
         if (driverId != null) {
             Driver driver = driverRepository.findById(driverId)
                     .orElseThrow(() -> new BusinessRuleViolationException("Şoför bulunamadı: id=" + driverId));
@@ -176,7 +187,11 @@ public class WmsOutboundService {
                 : null;
 
         for (WmsOutboundItem it : h.getItems()) {
-            it.setShippedQty(it.getExpectedQty());
+            it.setShippedQty(picked ? it.getPickedQty() : it.getExpectedQty());
+            if (it.getShippedQty().signum() <= 0) {
+                itemRepository.save(it); // toplanamayan kalem sevk edilmez
+                continue;
+            }
             stockMovementService.recordOut(companyId, it.getProductId(), h.getWarehouseId(),
                     StockMovementType.WMS_SEVKIYAT, h.getId(), it.getShippedQty(), BigDecimal.ZERO);
             // bkz. PROGRESS madde 168 - canlı bulgu: lot/seri/SKT takipli ürünlerde bu çağrı eskiden
@@ -195,6 +210,13 @@ public class WmsOutboundService {
             itemRepository.save(it);
             if (stagingLocationId != null) {
                 warehouseLocationService.adjustBalance(companyId, stagingLocationId, it.getProductId(), it.getShippedQty().negate());
+            } else if (picked) {
+                // sevkiyat zemini yok: toplanan mal doğrudan kaynak raflardan düşer
+                for (var line : pickingService.pickLines(companyId, h.getId())) {
+                    if (line.getOutboundItemId().equals(it.getId()) && line.getLocationId() != null && line.getPickedQty().signum() > 0) {
+                        warehouseLocationService.adjustBalance(companyId, line.getLocationId(), it.getProductId(), line.getPickedQty().negate());
+                    }
+                }
             }
         }
         h.setStatus(WmsOutboundStatus.DISPATCHED);
@@ -243,6 +265,10 @@ public class WmsOutboundService {
             // bkz. PROGRESS madde 196 - dispatch()'in onWmsOutboundDispatched()'ıyla SİMETRİK
             // geri alma: bağlı Satış Siparişi varsa rezervasyon geri kurulur.
             orderFulfillmentService.onWmsOutboundCancelled(h);
+        }
+        if (h.getStatus() == WmsOutboundStatus.PICKING || h.getStatus() == WmsOutboundStatus.PICKED
+                || h.getStatus() == WmsOutboundStatus.PACKED) {
+            pickingService.releasePicked(companyId, h); // toplanan mal sevkiyat zemininden raflara döner
         }
         h.setStatus(WmsOutboundStatus.CANCELLED);
         return headerRepository.save(h);

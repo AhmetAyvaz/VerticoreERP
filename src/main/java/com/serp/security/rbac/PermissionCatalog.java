@@ -216,7 +216,7 @@ public final class PermissionCatalog {
         p.add(page("WMS.PUTAWAY", "Lokasyon Yerleştirme", r("/wms/putaway"), a("/api/wms/inbound/putaway"),
                 List.of(Action.UPDATE)));
         p.add(page("WMS.OUTBOUND", "Sevkiyat Listesi", r("/wms/outbound"), a("/api/wms/outbound"),
-                List.of(Action.CREATE, Action.DELETE, Action.APPROVE, Action.CANCEL)));
+                List.of(Action.CREATE, Action.UPDATE, Action.DELETE, Action.APPROVE, Action.CANCEL)));
         p.add(page("WMS.CAPACITY_REPORT", "Depo Doluluk Raporu", r("/wms/reports/capacity"),
                 a("/api/wms/reports/capacity"), REPORT));
         p.add(page("WMS.LOCATION_INVENTORY", "Lokasyon Stok Raporu", r("/wms/reports/location-inventory"),

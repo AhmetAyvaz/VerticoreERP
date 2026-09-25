@@ -29,6 +29,7 @@ import { ConsignmentSettlementPage } from './pages/inventory/ConsignmentSettleme
 import { WmsInboundListPage } from './pages/wms/WmsInboundListPage'
 import { WmsInboundProcessPage } from './pages/wms/WmsInboundProcessPage'
 import { WmsOutboundListPage } from './pages/wms/WmsOutboundListPage'
+import { WmsPickingPage } from './pages/wms/WmsPickingPage'
 import { WmsPutawayPage } from './pages/wms/WmsPutawayPage'
 import { WmsPutawayListPage } from './pages/wms/WmsPutawayListPage'
 import { WmsCapacityReportPage } from './pages/wms/WmsCapacityReportPage'
@@ -368,6 +369,8 @@ function App() {
           <Route path="wms/inbound/process/:id" element={<WmsInboundProcessPage />} />
           {/* bkz. PROGRESS madde 141 - WMS FAZ 3 - Sevkiyat. */}
           <Route path="wms/outbound" element={<WmsOutboundListPage />} />
+          <Route path="wms/picking/:id" element={<WmsPickingPage />} />
+          <Route path="wms/picking/wave/:waveId" element={<WmsPickingPage />} />
           {/* bkz. UI/UX Yeniden Tasarım Paketi madde 10 - Lokasyon Yerleştirme artık İKİ SEVİYELİ
               (liste→detay, Mal Kabul ile AYNI desen): /wms/putaway başlık listesi, /wms/putaway/:headerId
               o başlığın kalem listesi (barkod okutmalı atama modalı açar). */}

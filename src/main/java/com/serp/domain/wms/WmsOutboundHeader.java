@@ -60,6 +60,9 @@ public class WmsOutboundHeader {
     @Column(name = "dispatched_at")
     private LocalDateTime dispatchedAt;
 
+    @Column(name = "wave_id")
+    private Long waveId;
+
     @OneToMany(mappedBy = "header", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<WmsOutboundItem> items = new ArrayList<>();
 }

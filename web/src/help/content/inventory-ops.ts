@@ -91,6 +91,22 @@ export const INVENTORY_OPS_PAGES: HelpEntry[] = [
     links: [{ title: 'İlgili ekranlar', items: [{ label: 'Depo Lokasyon Listesi', to: '/inventory/warehouse-locations', note: 'Seçilebilecek adresler.' }, { label: 'Lokasyon Stok Raporu', to: '/wms/reports/location-inventory', note: 'Adres bazlı stok.' }] }],
   },
   {
+    route: '/wms/picking/:id',
+    title: 'Toplama ve Paketleme',
+    summary: ['Sevkiyat fişindeki malların raflardan toplandığı ve kolilendiği ekrandır. Toplama listesi, seçili Toplama Stratejisine göre hangi raftan ne kadar alınacağını gösterir. Toplanan mal sevkiyat zeminine taşınır; genel stok Sevk Et ile düşer.'],
+    steps: ['Sevkiyat Listesinde ilgili fişte "Toplama / Paketleme"yi açın.', '"Toplamayı Başlat": raf bazlı liste oluşur.', 'Her satırda fiilen toplanan miktarı girip "Kaydet"; sonra "Toplamayı Tamamla".', 'Paketleme gerekiyorsa koli ekleyip "Paketlemeyi Tamamla"; ardından listeden "Sevk Et".'],
+    buttons: [{ name: 'Toplamayı Başlat', effect: 'Raflardan toplanacak miktarları ayırır.' }, { name: 'Toplamayı Tamamla', effect: 'Eksik toplanan varsa Eksik Toplama Politikasına göre engeller veya toplanan kadarını sevke hazır yapar.' }, { name: 'Koli Ekle / Paketlemeyi Tamamla', effect: 'Toplanan malı kolilere böler; toplanan tüm miktar kolilenince paketleme biter.' }],
+    settings: [{ name: 'Toplama Zorunlu / Paketleme Zorunlu / Eksik Toplama / Toplama Stratejisi / Lokasyon Kapasite Politikası', where: 'Kontrol Paneli > Envanter (depo bazında ezilebilir)', effect: 'Toplama ve paketlemenin zorunluluğunu, eksik toplama ve kapasite aşımında engelle/uyar/izin davranışını belirler.' }],
+    warnings: ['Toplama kapalıyken (varsayılan) sevkiyat doğrudan Sevk Et ile çıkar. İptalde toplanan mal raflara geri döner.'],
+  },
+  {
+    route: '/wms/picking/wave/:waveId',
+    title: 'Dalga Toplama Görevleri',
+    summary: ['Aynı depodaki birkaç sevkiyatın tek turda toplanması için raf bazında birleştirilmiş görev listesidir. Rafa göre sıralıdır (toplama rotası).'],
+    steps: ['Toplanacak/toplanan miktarları izleyin; miktarı her sevkiyatın kendi toplama ekranından girin.'],
+    warnings: ['Dalga yalnızca aynı depodaki BEKLEMEDE sevkiyatlardan oluşturulur.'],
+  },
+  {
     route: '/wms/outbound',
     title: 'Sevkiyat Listesi (Depo Lojistik)',
     summary: ['"Çıkışta Sevkiyat Zemini" açık depolarda, satılan malın depodan fiilen çıkışını yönettiğiniz belgelerdir. Bu kayıtlar satış faturası veya irsaliyesi onaylanınca OTOMATİK oluşur. Stok, fatura onayında değil, siz "Sevk Et" dediğinizde düşer.'],

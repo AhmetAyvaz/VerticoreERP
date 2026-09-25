@@ -40,8 +40,14 @@ public class WarehouseLocationService {
     private final StockByLocationRepository stockRepository;
     private final WarehouseRepository warehouseRepository;
 
+    private final ParameterResolver parameterResolver;
+    private final WarnAndAllowChannelService warnAndAllowChannelService;
+
     public WarehouseLocationService(WarehouseLocationRepository locationRepository,
-            StockByLocationRepository stockRepository, WarehouseRepository warehouseRepository) {
+            StockByLocationRepository stockRepository, WarehouseRepository warehouseRepository,
+            ParameterResolver parameterResolver, WarnAndAllowChannelService warnAndAllowChannelService) {
+        this.parameterResolver = parameterResolver;
+        this.warnAndAllowChannelService = warnAndAllowChannelService;
         this.locationRepository = locationRepository;
         this.stockRepository = stockRepository;
         this.warehouseRepository = warehouseRepository;
@@ -108,6 +114,33 @@ public class WarehouseLocationService {
         s.setQuantity(next);
         s.setUpdatedAt(LocalDateTime.now());
         stockRepository.save(s);
+    }
+
+    /** Lokasyona {@code addQty} eklenince tanımlı azami kapasite aşılıyorsa WMS_CAPACITY_POLICY uygulanır
+     * (BLOCK: hata, WARN_AND_ALLOW: uyarı kaydı + izin, OFF: kontrol yok). Kapasite tanımsızsa kontrol yoktur. */
+    public void assertCapacity(Long companyId, Long locationId, BigDecimal addQty) {
+        WarehouseLocation loc = locationRepository.findById(locationId)
+                .filter(l -> companyId.equals(l.getCompanyId())).orElse(null);
+        if (loc == null || loc.getMaxCapacityQty() == null || addQty == null || addQty.signum() <= 0) {
+            return;
+        }
+        String policy = parameterResolver.resolveString(companyId, "WMS_CAPACITY_POLICY",
+                com.serp.domain.parameter.ScopeContext.warehouse(loc.getWarehouseId()), java.time.LocalDate.now(), "WARN_AND_ALLOW");
+        if ("OFF".equalsIgnoreCase(policy)) {
+            return;
+        }
+        BigDecimal current = stockRepository.findByCompanyIdAndLocationId(companyId, locationId).stream()
+                .map(StockByLocation::getQuantity).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal after = current.add(addQty);
+        if (after.compareTo(loc.getMaxCapacityQty()) <= 0) {
+            return;
+        }
+        String detail = "Lokasyon " + loc.getCode() + " kapasitesi aşılıyor: " + after.stripTrailingZeros().toPlainString()
+                + " / " + loc.getMaxCapacityQty().stripTrailingZeros().toPlainString();
+        if ("BLOCK".equalsIgnoreCase(policy)) {
+            throw new BusinessRuleViolationException(detail + " (Lokasyon Kapasite Politikası: Engelle).");
+        }
+        warnAndAllowChannelService.warn(companyId, "WMS_CAPACITY_EXCEEDED", detail, "WarehouseLocation", locationId, null);
     }
 
     public BigDecimal balanceOf(Long companyId, Long locationId, Long productId) {

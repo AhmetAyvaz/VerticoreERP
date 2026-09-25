@@ -26,6 +26,7 @@ public class WmsOutboundHeaderDto {
     private String driverName;
     private String vehiclePlate;
     private String status;
+    private Long waveId;
     private String notes;
     private LocalDateTime createdAt;
     private LocalDateTime dispatchedAt;

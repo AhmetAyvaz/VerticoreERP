@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface WmsOutboundHeaderRepository extends JpaRepository<WmsOutboundHeader, Long> {
+    java.util.List<WmsOutboundHeader> findByCompanyIdAndWaveId(Long companyId, Long waveId);
 
     @EntityGraph(attributePaths = "items")
     List<WmsOutboundHeader> findByCompanyIdOrderByIdDesc(Long companyId);
