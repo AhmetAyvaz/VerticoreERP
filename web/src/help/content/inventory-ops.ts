@@ -93,7 +93,7 @@ export const INVENTORY_OPS_PAGES: HelpEntry[] = [
   {
     route: '/wms/picking/:id',
     title: 'Toplama ve Paketleme',
-    summary: ['Sevkiyat fişindeki malların raflardan toplandığı ve kolilendiği ekrandır. Toplama listesi, seçili Toplama Stratejisine göre hangi raftan ne kadar alınacağını gösterir. Toplanan mal sevkiyat zeminine taşınır; genel stok Sevk Et ile düşer.'],
+    summary: ['Sevkiyat fişindeki malların raflardan toplandığı ve kolilendiği ekrandır. Toplama listesi, seçili Toplama Stratejisine göre hangi raftan ne kadar alınacağını gösterir; lot takipli ürünlerde SKT si en yakın lottan başlar (lot kırılımı yerleştirme sırasında rafa işlenir, seri no takipli ürünler bunun dışındadır). Toplanan mal sevkiyat zeminine taşınır; genel stok Sevk Et ile düşer.'],
     steps: ['Sevkiyat Listesinde ilgili fişte "Toplama / Paketleme"yi açın.', '"Toplamayı Başlat": raf bazlı liste oluşur.', 'Her satırda fiilen toplanan miktarı girip "Kaydet"; sonra "Toplamayı Tamamla".', 'Paketleme gerekiyorsa koli ekleyip "Paketlemeyi Tamamla"; ardından listeden "Sevk Et".'],
     buttons: [{ name: 'Toplamayı Başlat', effect: 'Raflardan toplanacak miktarları ayırır.' }, { name: 'Toplamayı Tamamla', effect: 'Eksik toplanan varsa Eksik Toplama Politikasına göre engeller veya toplanan kadarını sevke hazır yapar.' }, { name: 'Koli Ekle / Paketlemeyi Tamamla', effect: 'Toplanan malı kolilere böler; toplanan tüm miktar kolilenince paketleme biter.' }],
     settings: [{ name: 'Toplama Zorunlu / Paketleme Zorunlu / Eksik Toplama / Toplama Stratejisi / Lokasyon Kapasite Politikası', where: 'Kontrol Paneli > Envanter (depo bazında ezilebilir)', effect: 'Toplama ve paketlemenin zorunluluğunu, eksik toplama ve kapasite aşımında engelle/uyar/izin davranışını belirler.' }],

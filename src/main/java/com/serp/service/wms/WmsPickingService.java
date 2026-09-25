@@ -53,13 +53,20 @@ public class WmsPickingService {
     private final WarehouseRepository warehouseRepository;
     private final WarehouseLocationService warehouseLocationService;
     private final ParameterResolver parameterResolver;
+    private final com.serp.repository.StockByLocationLotRepository lotRepository;
+    private final com.serp.repository.ProductRepository productRepository;
+    private final com.serp.service.StockLotService stockLotService;
 
     public WmsPickingService(WmsOutboundHeaderRepository headerRepository, WmsPickLineRepository pickLineRepository,
             WmsOutboundItemRepository itemRepository,
             WmsPackageRepository packageRepository, WmsWaveRepository waveRepository,
             StockByLocationRepository stockRepository, WarehouseLocationRepository locationRepository,
             WarehouseRepository warehouseRepository, WarehouseLocationService warehouseLocationService,
-            ParameterResolver parameterResolver) {
+            ParameterResolver parameterResolver, com.serp.repository.StockByLocationLotRepository lotRepository,
+            com.serp.repository.ProductRepository productRepository, com.serp.service.StockLotService stockLotService) {
+        this.lotRepository = lotRepository;
+        this.productRepository = productRepository;
+        this.stockLotService = stockLotService;
         this.headerRepository = headerRepository;
         this.pickLineRepository = pickLineRepository;
         this.itemRepository = itemRepository;
@@ -140,6 +147,10 @@ public class WmsPickingService {
                 addLine(companyId, it, null, it.getExpectedQty());
                 continue;
             }
+            if (isLotTracked(it.getProductId())) {
+                allocateLotTracked(companyId, h, it, order);
+                continue;
+            }
             BigDecimal remaining = it.getExpectedQty();
             List<StockByLocation> candidates = stockRepository.findByCompanyIdAndProductId(companyId, it.getProductId()).stream()
                     .filter(s -> s.getQuantity().signum() > 0 && pickable(companyId, h.getWarehouseId(), s.getLocationId()))
@@ -160,6 +171,57 @@ public class WmsPickingService {
         return headerRepository.save(h);
     }
 
+    /** LOT / LOT+SKT takipli ürün (seri no takipli değil). */
+    private boolean isLotTracked(Long productId) {
+        return productRepository.findById(productId)
+                .filter(p -> stockLotService.isTracked(p) && !"SERIAL".equals(p.getTrackingType())).isPresent();
+    }
+
+    /** Lot takipli ürünü raflardaki lot kırılımından SKT'si en yakın lottan başlayarak ayırır (süresi geçmiş lot atlanır);
+     * lot kırılımı olmayan kalan miktar (lotsuz genel stok) seçili raf sırasıyla tamamlanır. */
+    private void allocateLotTracked(Long companyId, WmsOutboundHeader h, WmsOutboundItem it, Comparator<StockByLocation> order) {
+        Long productId = it.getProductId();
+        java.util.Map<Long, BigDecimal> locFree = new java.util.HashMap<>();
+        List<StockByLocation> balances = stockRepository.findByCompanyIdAndProductId(companyId, productId).stream()
+                .filter(sb -> sb.getQuantity().signum() > 0 && pickable(companyId, h.getWarehouseId(), sb.getLocationId())).sorted(order).toList();
+        for (StockByLocation sb : balances) {
+            locFree.put(sb.getLocationId(), sb.getQuantity().subtract(nz(pickLineRepository.openAllocated(sb.getLocationId(), productId))));
+        }
+        LocalDate today = LocalDate.now();
+        List<com.serp.domain.inventory.StockByLocationLot> lots = lotRepository.findByCompanyIdAndProductId(companyId, productId).stream()
+                .filter(l -> locFree.containsKey(l.getLocationId()) && l.getQuantity().signum() > 0
+                        && (l.getExpiryDate() == null || !l.getExpiryDate().isBefore(today)))
+                .sorted(Comparator.comparing(com.serp.domain.inventory.StockByLocationLot::getExpiryDate, Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(com.serp.domain.inventory.StockByLocationLot::getId))
+                .toList();
+        BigDecimal remaining = it.getExpectedQty();
+        for (var lot : lots) {
+            if (remaining.signum() <= 0) {
+                break;
+            }
+            BigDecimal lotAllocated = pickLineRepository.findOpenByLocationAndProduct(lot.getLocationId(), productId).stream()
+                    .filter(l -> lot.getLotNo().equals(l.getLotNo())).map(l -> l.getQty().subtract(l.getPickedQty()))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal take = lot.getQuantity().subtract(lotAllocated).min(locFree.get(lot.getLocationId())).min(remaining);
+            if (take.signum() > 0) {
+                addLine(companyId, it, lot.getLocationId(), take, lot.getLotNo(), lot.getExpiryDate());
+                locFree.merge(lot.getLocationId(), take.negate(), BigDecimal::add);
+                remaining = remaining.subtract(take);
+            }
+        }
+        for (StockByLocation sb : balances) {
+            if (remaining.signum() <= 0) {
+                break;
+            }
+            BigDecimal take = locFree.get(sb.getLocationId()).min(remaining);
+            if (take.signum() > 0) {
+                addLine(companyId, it, sb.getLocationId(), take, null, null);
+                locFree.merge(sb.getLocationId(), take.negate(), BigDecimal::add);
+                remaining = remaining.subtract(take);
+            }
+        }
+    }
+
     private boolean pickable(Long companyId, Long warehouseId, Long locationId) {
         return locationRepository.findById(locationId)
                 .filter(l -> companyId.equals(l.getCompanyId()) && warehouseId.equals(l.getWarehouseId()))
@@ -167,7 +229,13 @@ public class WmsPickingService {
     }
 
     private void addLine(Long companyId, WmsOutboundItem it, Long locationId, BigDecimal qty) {
+        addLine(companyId, it, locationId, qty, null, null);
+    }
+
+    private void addLine(Long companyId, WmsOutboundItem it, Long locationId, BigDecimal qty, String lotNo, LocalDate expiry) {
         WmsPickLine line = new WmsPickLine();
+        line.setLotNo(lotNo);
+        line.setExpiryDate(expiry);
         line.setCompanyId(companyId);
         line.setOutboundItemId(it.getId());
         line.setLocationId(locationId);
@@ -194,6 +262,8 @@ public class WmsPickingService {
         if (staging != null && line.getLocationId() != null && delta.signum() != 0) {
             warehouseLocationService.adjustBalance(companyId, line.getLocationId(), item.getProductId(), delta.negate());
             warehouseLocationService.adjustBalance(companyId, staging, item.getProductId(), delta);
+            warehouseLocationService.adjustLotBalance(companyId, line.getLocationId(), item.getProductId(), line.getLotNo(), line.getExpiryDate(), delta.negate());
+            warehouseLocationService.adjustLotBalance(companyId, staging, item.getProductId(), line.getLotNo(), line.getExpiryDate(), delta);
         }
         line.setPickedQty(pickedQty);
         pickLineRepository.save(line);
@@ -298,6 +368,8 @@ public class WmsPickingService {
                         .map(WmsOutboundItem::getProductId).findFirst().orElseThrow();
                 warehouseLocationService.adjustBalance(companyId, staging, productId, line.getPickedQty().negate());
                 warehouseLocationService.adjustBalance(companyId, line.getLocationId(), productId, line.getPickedQty());
+                warehouseLocationService.adjustLotBalance(companyId, staging, productId, line.getLotNo(), line.getExpiryDate(), line.getPickedQty().negate());
+                warehouseLocationService.adjustLotBalance(companyId, line.getLocationId(), productId, line.getLotNo(), line.getExpiryDate(), line.getPickedQty());
             }
         }
     }

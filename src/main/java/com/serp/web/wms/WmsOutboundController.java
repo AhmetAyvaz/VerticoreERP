@@ -119,6 +119,8 @@ public class WmsOutboundController {
             m.put("locationId", l.getLocationId());
             m.put("qty", l.getQty());
             m.put("pickedQty", l.getPickedQty());
+            m.put("lotNo", l.getLotNo());
+            m.put("expiryDate", l.getExpiryDate());
             return m;
         }).toList();
     }

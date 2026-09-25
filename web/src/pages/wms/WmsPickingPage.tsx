@@ -5,7 +5,7 @@ import type { WmsOutboundHeader } from '../../api/types'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 
-interface PickLine { id: number; outboundItemId: number; locationId?: number | null; qty: number; pickedQty: number }
+interface PickLine { id: number; outboundItemId: number; locationId?: number | null; qty: number; pickedQty: number; lotNo?: string | null; expiryDate?: string | null }
 interface Pkg { id: number; packageNo: string; weightKg?: number | null; items: { outboundItemId: number; qty: number }[] }
 interface WaveTask { locationId?: number | null; locationCode: string; productId: number; qty: number; pickedQty: number }
 interface Location { id: number; code: string }
@@ -92,12 +92,13 @@ export function WmsPickingPage() {
 
       <h4>Toplama Listesi</h4>
       <table className="items-table">
-        <thead><tr><th>Ürün</th><th>Raf</th><th style={{ textAlign: 'right' }}>Toplanacak</th><th style={{ textAlign: 'right' }}>Toplanan</th><th></th></tr></thead>
+        <thead><tr><th>Ürün</th><th>Raf</th><th>Lot / SKT</th><th style={{ textAlign: 'right' }}>Toplanacak</th><th style={{ textAlign: 'right' }}>Toplanan</th><th></th></tr></thead>
         <tbody>
           {lines.map((l) => (
             <tr key={l.id}>
               <td>{itemName(l.outboundItemId)}</td>
               <td>{l.locationId ? locations[l.locationId] ?? `#${l.locationId}` : '-'}</td>
+              <td>{l.lotNo ? `${l.lotNo}${l.expiryDate ? ' · ' + l.expiryDate : ''}` : '-'}</td>
               <td style={{ textAlign: 'right' }}>{l.qty}</td>
               <td style={{ textAlign: 'right' }}>
                 {status === 'PICKING' ? (
@@ -111,7 +112,7 @@ export function WmsPickingPage() {
               </td>
             </tr>
           ))}
-          {lines.length === 0 && <tr><td colSpan={5} style={{ textAlign: 'center' }}>Toplama satırı yok (rafta yeterli stok bulunamamış olabilir).</td></tr>}
+          {lines.length === 0 && <tr><td colSpan={6} style={{ textAlign: 'center' }}>Toplama satırı yok (rafta yeterli stok bulunamamış olabilir).</td></tr>}
         </tbody>
       </table>
       <div style={{ marginTop: '0.75rem', display: 'flex', gap: '0.5rem' }}>

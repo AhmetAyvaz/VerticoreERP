@@ -143,6 +143,37 @@ public class WarehouseLocationService {
         warnAndAllowChannelService.warn(companyId, "WMS_CAPACITY_EXCEEDED", detail, "WarehouseLocation", locationId, null);
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.repository.StockByLocationLotRepository lotRepository;
+
+    /** Lot takipli ürünün raf bazında lot kırılımını {@code delta} kadar değiştirir (toplam bakiye {@link #adjustBalance} ile ayrıca tutulur). */
+    @Transactional
+    public void adjustLotBalance(Long companyId, Long locationId, Long productId, String lotNo, java.time.LocalDate expiry, BigDecimal delta) {
+        if (lotNo == null || lotNo.isBlank() || delta == null || delta.signum() == 0) {
+            return;
+        }
+        com.serp.domain.inventory.StockByLocationLot row = lotRepository
+                .findByCompanyIdAndLocationIdAndProductIdAndLotNo(companyId, locationId, productId, lotNo)
+                .orElseGet(() -> {
+                    var n = new com.serp.domain.inventory.StockByLocationLot();
+                    n.setCompanyId(companyId);
+                    n.setLocationId(locationId);
+                    n.setProductId(productId);
+                    n.setLotNo(lotNo);
+                    n.setExpiryDate(expiry);
+                    return n;
+                });
+        BigDecimal next = row.getQuantity().add(delta);
+        if (next.signum() < 0) {
+            throw new BusinessRuleViolationException("Lokasyondaki lot stoğu negatife düşemez (lot " + lotNo + ", kalan: " + row.getQuantity() + ")");
+        }
+        row.setQuantity(next);
+        if (row.getExpiryDate() == null) {
+            row.setExpiryDate(expiry);
+        }
+        lotRepository.save(row);
+    }
+
     public BigDecimal balanceOf(Long companyId, Long locationId, Long productId) {
         return stockRepository.findByCompanyIdAndLocationIdAndProductId(companyId, locationId, productId)
                 .map(StockByLocation::getQuantity)

@@ -31,4 +31,11 @@ public class WmsPickLine {
 
     @Column(name = "picked_qty", nullable = false, precision = 18, scale = 3)
     private BigDecimal pickedQty = BigDecimal.ZERO;
+
+    /** Lot takipli üründe bu satırın çekildiği lot (raf lot kırılımından); lotsuz/genel stokta boş. */
+    @Column(name = "lot_no", length = 60)
+    private String lotNo;
+
+    @Column(name = "expiry_date")
+    private java.time.LocalDate expiryDate;
 }

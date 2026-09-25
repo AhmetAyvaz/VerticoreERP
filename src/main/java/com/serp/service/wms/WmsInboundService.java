@@ -406,6 +406,7 @@ public class WmsInboundService {
         warehouseLocationService.assertCapacity(companyId, targetLocationId, qty);
         warehouseLocationService.adjustBalance(companyId, stagingLocationId, item.getProductId(), qty.negate());
         warehouseLocationService.adjustBalance(companyId, targetLocationId, item.getProductId(), qty);
+        warehouseLocationService.adjustLotBalance(companyId, targetLocationId, item.getProductId(), item.getLotNo(), item.getExpiryDate(), qty);
 
         if (qty.compareTo(item.getAcceptedQty()) == 0) {
             item.setTargetLocationId(targetLocationId);

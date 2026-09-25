@@ -198,7 +198,20 @@ public class WmsOutboundService {
             // hiç yapılmıyordu (staging'e ertelenen sevkiyatlarda lot düşümü tamamen kayboluyordu) -
             // İrsaliye/Fatura kalemleriyle AYNI "FEFO + ilk tüketilen lotu kaleme yaz" deseni.
             Product product = productRepository.findById(it.getProductId()).orElse(null);
-            if (stockLotService.isTracked(product)) {
+            var lotLines = picked ? pickingService.pickLines(companyId, h.getId()).stream()
+                    .filter(pl -> pl.getOutboundItemId().equals(it.getId()) && pl.getLotNo() != null && pl.getPickedQty().signum() > 0).toList()
+                    : java.util.List.<com.serp.domain.wms.WmsPickLine>of();
+            if (stockLotService.isTracked(product) && !lotLines.isEmpty()) {
+                // raf lot kırılımından toplanan lot(lar) bazında düş; kalemde ilk lot kaydedilir
+                for (var pl : lotLines) {
+                    stockLotService.issue(companyId, product, h.getWarehouseId(), pl.getPickedQty(), pl.getLotNo(), null);
+                    if (stagingLocationId != null) {
+                        warehouseLocationService.adjustLotBalance(companyId, stagingLocationId, it.getProductId(), pl.getLotNo(), pl.getExpiryDate(), pl.getPickedQty().negate());
+                    }
+                }
+                it.setLotNo(lotLines.get(0).getLotNo());
+                it.setExpiryDate(lotLines.get(0).getExpiryDate());
+            } else if (stockLotService.isTracked(product)) {
                 var consumed = stockLotService.issue(companyId, product, h.getWarehouseId(), it.getShippedQty(),
                         it.getLotNo(), it.getSerialNo());
                 if (!consumed.isEmpty()) {
@@ -254,7 +267,16 @@ public class WmsOutboundService {
                 // artsa da stock_lots kalıcı olarak eksik kalıyordu (bu üründe sonraki FEFO çıkışı
                 // artık başarısız olabilir ya da yanlış partiden düşebilirdi).
                 Product product = productRepository.findById(it.getProductId()).orElse(null);
-                if (stockLotService.isTracked(product)) {
+                var lotLines = pickingService.pickLines(companyId, h.getId()).stream()
+                        .filter(pl -> pl.getOutboundItemId().equals(it.getId()) && pl.getLotNo() != null && pl.getPickedQty().signum() > 0).toList();
+                if (stockLotService.isTracked(product) && !lotLines.isEmpty()) {
+                    for (var pl : lotLines) {
+                        stockLotService.receive(companyId, product, h.getWarehouseId(), pl.getPickedQty(), pl.getLotNo(), null, null, pl.getExpiryDate(), null);
+                        if (stagingLocationId != null) {
+                            warehouseLocationService.adjustLotBalance(companyId, stagingLocationId, it.getProductId(), pl.getLotNo(), pl.getExpiryDate(), pl.getPickedQty());
+                        }
+                    }
+                } else if (stockLotService.isTracked(product)) {
                     stockLotService.receive(companyId, product, h.getWarehouseId(), it.getShippedQty(),
                             it.getLotNo(), it.getSerialNo(), null, it.getExpiryDate(), null);
                 }
