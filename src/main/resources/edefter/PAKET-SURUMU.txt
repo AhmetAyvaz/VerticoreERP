@@ -1,0 +1,329 @@
+15.01.2026
+
+sch dizini =>  envanter_defter.sch ile envanter_berat.sch dosyaları güncellendi.
+
+xml dizini => "E" xml ile  envanter.xslt dosyaları güncellendi.
+
+ÇOK ÖNEMLİ NOT: Test ortamında, Envanter test planı oluşturarak senaryoların yüklenebilmesi için Envanter Test Aracı alanı eklenmiştir. e-Defter Yazılım Uyumluluk Onay Kılavuzu'nda test senaryolarına ilişkin açıklamalar yer almaktadır.
+
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+26.09.2025
+
+sch dizini =>  envanter_defter.sch ile envanter_berat.sch dosyaları eklendi.
+
+xml dizini => "E" - "EB" - "GIB-EB" xml dosyaları ile  envanter.xslt dosyaları eklendi.
+
+doc dizini => e-Defter Uygulaması Envanter Defteri Kılavuzu eklendi.  e-Defter Uygulaması Berat Kılavuzu, e-Defter Uygulaması Teknik Kılavuzu ile e-Defter XBRL-GL Genel Açıklamalar Kılavuzlarına Envanter Defteri ile ilgili kısımlar 
+eklendi.
+
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+08.11.2018
+
+xsd dizini => "edefter.xsd" şemasındaki "edefterraporu" ifadesi "defterraporu" olarak düzeltildi.
+
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+01.11.2018
+
+ÇOK ÖNEMLİ NOT: Gerçek ortamda defter raporu beratı yüklenmesine 201901 dönemi itibariyle başlanacaktır. Test ortamında ise böyle bir kontrol yoktur, istenilen dönemin defter raporu beratları yüklenebilir.
+                Gerçek ortamda 201901 döneminden önceki dönemler için defter raporu beratlarının üretilmesi/yüklenmesi beklenmemektedir. Mükellefin uygulama başlama tarihi 201901'den sonraki bir 
+				dönemse o mükellef için ilk defter raporu beratının yüklenmesi gereken dönem uygulama başlama tarihini içeren dönemdir. Defter raporu beratı adımını da içerecek şekilde testmatik 
+				senaryoları revize edilmiştir. Yeni e-Defter Paketindeki kılavuzları iyice okumadan, örnek XML dosyalarını, xslt ile görüntülerini incelemeden testmatik senaryolarını 
+				yüklemeye başlamayınız. Özellikle parçalı defter oluşturulurken oluşacak hesap detayı kısmının çok iyi anlaşılması gerekmektedir. Gerçek ortamda defter raporu beratı oluşturulduğunda 
+				GIB hesap detayının kebir defterindeki kayıtlara göre doğru oluşturulup oluşturulmadığını gerçek zamanlı olarak hata mesajı olarak dönemez; çünkü GIB ortamına kebir defteri değil 
+				kebir beratı yüklenebilmektedir. Gerçek zamanlı olmasa da denetim anında bir uyumsuzluk varsa kesinlikle anlaşılacaktır. Bu sebeple hesap detayının kebir defteriyle/defterlerinin 
+				bileşkesiyle uyumlu olduğundan emin olunmalıdır.
+		
+doc dizini => "e-Defter Uygulaması Berat Kılavuzu" ile "e-Defter Uygulaması Teknik Kılavuz" güncellendi.
+              Yeni bir kılavuz olarak sadece defter raporlarına ilişkin hususları içeren "e-Defter Uygulaması Defter Raporu Beratı Kılavuzu" eklendi.
+
+sch dizini => Defter Raporu üretilirken dikkat edilmesi gereken iş kurallarını içeren "defter_rapor.sch" dosyası eklendi.
+
+xml dizini => Tüm XML dosyaları ("-Y-","-K-","-YB-","-KB-","GIB-YB-","GIB-KB-") 2018 Nisan ayına ait olacak şekilde güncellendi. 
+              "berat.xslt" dosyası güncellendi.
+			  Yeni olarak "-DR-" xml dosyası ile "defterraporu.xslt" dosyası eklendi.              
+
+xsd dizini => Defter raporu dosyalarını da geçirebilecek şekilde "edefter.xsd" dosyası güncellendi. 
+
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+10.10.2018
+
+xml dizini => xslt dosyaları güncellendi.
+
+-------------------------------------------------------------------------------------------------------------------------------------------------------------
+03.10.2018
+
+xml dizini => xslt dosyaları güncellendi.
+
+-------------------------------------------------------------------------------------------------------------------------------------------------------------
+08.08.2017
+
+ÇOK ÖNEMLİ NOT:  "gl-bus:measurable" alanı zorunlu bir alan değildir ama kullanılmışsa da kurallara uygun olarak alt elemanlarıyla kullanılmalıdır ama zorunlu bir alan değildir.
+                 
+				 Berat kılavuzunda "gl-cor:qualifierEntry" alanına yazılabilecek değerler kümesinde 'balance-brought-forward' da açıklanmıştır bu alan genel XBRL'de kullanımı olan 
+				 bir alandır ama GIB'in belirlediği vergi detayında bu değer şimdilik kullanılmayacaktır o alana yazılabilecek tek değer 'standard'dır.
+				 
+				 Vergi detaysız berat oluşturma imkanı sadece ve sadece genel hesap planında vergi detayında belirlenen hesap kodları (391, 191, 600, 601, 602) olmayan mükellefler için geçerlidir.
+				 Genel hesap planında bu kodlar varsa o ay o hesapla ilgili bir yevmiye kaydı olmasa bile vergi detaylı berat oluşturulacaktır bir ay vergi detaylı başka ay vergi detaysız 
+				 berat oluşturulamaz. Hesap planında o kodlar varsa her ay kullanılacak ve kayıt yoksa 0 yazılacaktır ama vergi detayı bulunacaktır.
+				 SADECE VE SADECE GENEL HESAP PLANINDA BERATTA BELİRLENEN ALANLAR OLMAYAN MÜKELLEFLER VERGİ DETAYI OLUŞTURMAYACAKLARDIR. Bu alanları berata hiç eklemeyeceklerdir.
+				 Böyle özel bir durumu olmadığı halde vergi detayı olmayan berat üretenler denetim anında sıkıntı yaşayacaklardır; denetimci bu duruma dikkat edecektir.
+				 Normal hesap planında bu kodlar olan her mükellef kesinlikle vergi detayını beratına koymak zorundadır.
+				 GIB ortamına yüklerken teknik olarak geçti diye vergi detaylı oluşturmaları gerektiği halde vergi detaysız berat oluşturmaya izin verme hatasına düşmeyiniz mükellefleri de 
+				 bu konuda yönlendiriniz; ERPlerinizde ya da defter/berat üretme modülünüzde ilgili kontrolleri yapınız. İlgili yükleme dönemi geçtikten sonra geçmişe yönelik çıkabilecek 
+				 ciddi sıkıntıları yükleme döneminde önlem alarak engelleyebilirsiniz. Teknik olarak vergi detaysız berat oluşturmak için yapılması gerekenler xml dizinine eklenen yeni berat üzerinde
+				 rahatlıkla anlaşılabilir.		
+
+				 Testmatik senaryoları varsayılan vergi detaylı berat/defter sistemine göre aynen önceki gibi yapılmalıdır henüz yapılmamışsa; orada herhangi bir değişiklik bulunmamaktadır.
+				 
+				 e-Defter Görüntüleyicide yeni kuralları test etmek istiyorsanız (şema/şematron kontrollleri) oluşturacağınız defter veya beratların dönemini en az 201708 yapınız.
+
+sch dizini => Tüm şematronlar güncellendi.
+
+xml dizini => Vergi detaysız bir berat örneği eklendi.
+
+--------------------------------------------------------------------------------------------------------------------------------------------------------------
+21.07.2017
+
+ÇOK ÖNEMLİ NOT: Testmatik senaryoları revize edilmiştir. Yeni e-Defter Paketindeki kılavuzları iyice okumadan, örnek 
+                XML dosyalarını incelemeden, xslt ile görüntülerini incelemeden testmatik senaryolarını yüklemeye 
+                başlamayınız. Özellikle parçalı defter oluşturulurken oluşacak vergi detayı kısmının iyi anlaşılması 
+                gerekmektedir. Gerçek ortamda berat oluşturulduğunda GIB vergi detayının yevmiye defterindeki kayıtlara göre 
+                doğru oluşturulup oluşturulmadığını gerçek zamanlı olarak hata mesajı olarak dönemez çünkü GIB ortamına defter 
+                değil sadece berat yüklenecektir. Gerçek zamanlı olmasa da denetim anında bu hata kesinlikle anlaşılacaktır.
+                Bu sebeple test senaryolarındaki kurgu iyi anlaşılıp gerçek ortam defterlerinde de beratlarında da uygulanmalıdır. 
+                Benzer şekilde oluşturduğunuz defterleri şema, şematrondan ve imza kontrolünden geçirmeyi ihmal etmeyiniz yoksa 
+                yine ileriki zamanlarda beratın yükleme süresi geçtikten sonra bu hata kesinlikle anlaşılacaktır. İleriki zamanlarda
+                sıkıntı yaşamamak adına tüm kontrolleri kendi yazılımınızda berat GIB ortamına yüklenmeden yapmalısınız.          
+
+doc dizini => Mevcut tüm kılavuzlar güncellendi.
+              Yeni bir kılavuz olarak sadece beratlara ilişkin hususları içeren "e-Defter Uygulaması Berat Kılavuzu" eklendi.
+
+sch dizini => Tüm şematronlar güncellendi.
+
+xml dizini => Tüm XML dosyaları (Y,K,YB,KB,GIB-YB,GIB-KB) yeni yapıya uygun olarak güncellendi.
+
+xsd dizini => "edefter.xsd" güncellendi.Yeni bir şema dosyası olarak "edefter_ek.xsd" dosyası oluşturuldu. 
+
+--------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+12.05.2015
+
+edefter_kebir.sch
+
+Unique id 15 veya 13 olmalı ifadesi 15 olmalı olarak düzeltildi. 
+
+29.04.2015
+
+sch dizini
+           
+  edefter_berat.sch
+ 
+"/edefter:defter" olan yer olması gerektiği gibi "/edefter:berat" olarak güncellendi.
+
+22.04.2015
+
+sch dizini
+           
+  edefter_kebir.sch
+ 
+Minor birkaç değişiklik yapıldı.
+
+17.04.2015
+
+sch dizini
+           
+  edefter_kebir.sch
+  edefter_yevmiye.sch 
+  edefter_berat.sch
+ 
+şematronlarındaki Multicurrency kuralları revize edilmiştir.
+
+
+16.04.2015
+
+xsd dizini
+ edefter.xsd'de XAdESv141.xsd'i destekleyecek şekilde namespace ve schemaLocation bilgileri güncellendi.
+ XAdESv141.xsd eklendi.
+
+
+15.04.2015
+
+sch dizini
+           
+  edefter_kebir.sch
+  edefter_yevmiye.sch 
+  edefter_berat.sch
+ 
+şematronlarına Multicurrency kuralları eklenmiştir.
+
+doc dizini
+
+ e-Defter XBRL-GL Büyük Defter Kılavuzu değişiklikler yapılmıştır. v1.5
+ e-Defter XBRL-GL Genel Açıklamalar değişiklikler yapılmıştır. v1.6
+ e-Defter XBRL-GL Yevmiye Defteri Kılavuzu v1.5
+
+xsd dizini
+ Multicurrency'yi desteklemek için MUc modülü eklenmiştir.
+
+26.02.2015
+
+sch dizini
+           edefter_kebir.sch
+           edefter_yevmiye.sch 
+           edefter_berat.sch
+ şematronlarına aşağıdaki satır eklenmiştir. 
+ <assert test="not(gl-cor:uniqueID) or string-length(normalize-space(gl-cor:uniqueID)) = 15">gl-cor:uniqueID elemanı 15 karakterden oluşmalıdır.</assert>
+ 11 veya 13 karaktere izin veren kural kaldırılmıştır.
+
+doc dizini
+
+ e-Defter Teknik Kılavuz değişiklikler yapılmıştır. v1.4
+ e-Defter XBRL-GL Genel Açıklamalar değişiklikler yapılmıştır. v1.4
+
+xml dizini
+ xslt tanımları güncellenmiştir.
+ Kontrol numaraları 15 karaktere çıkacak şekilde güncellenmiştir.
+
+05.11.2014
+
+sch dizini
+           edefter_kebir.sch
+           edefter_yevmiye.sch 
+           edefter_berat.sch
+şematronlarından şu kurallar kaldırıldı:
+<assert test="ds:X509SubjectName">ds:X509Data elemanı içerisindeki ds:X509SubjectName elemanı zorunlu bir elemandır.</assert>
+<assert test="not(ds:KeyInfo) or ds:KeyInfo/ds:KeyValue">ds:KeyInfo elemanı içerisindeki ds:KeyValue elemanı zorunlu bir elemandır.</assert>
+
+xslt dizini
+           berat.xslt
+           yevmiye.xslt
+           kebir.xslt
+dosyaları gerçek kişilerin de aynen tüzel kişiler gibi defterlerinin beratlarının görüntülenebilmesini sağlamak amacıyla güncellendi.
+
+(VKN=>TCKN Kurum Unvanı=>Adı Soyadı şeklinde )
+
+şube bilgisi etiketi şube bilgisi gerçekten varsa görüntülenebilecek şekilde güncellendi.
+--------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+26.08.2014
+
+doc dizini
+	   e-Defter XBRL-GL Büyük Defter Kılavuzunda değişiklikler yapılmıştır. v1.4
+--------------------------------------------------------------------------------------------------------------------------------------------------------------
+04.07.2014
+
+sch dizini
+           edefter_kebir.sch
+           edefter_yevmiye.sch dosyalarına ek bir kontrol eklenmiştir. Halihazırda fatura ve çekte doküman tarihi ve doküman numarası zorunlu
+           alanlardı, aynı şekilde other doküman tipi için de aynı zorunluluk kuralı şematronlara eklenmiştir.
+--------------------------------------------------------------------------------------------------------------------------------------------------------------
+12.05.2014
+
+sch dizini
+           edefter_kebir.sch
+           edefter_yevmiye.sch dosyalarında hiç kayıt olmayan zaman aralığı için de defter ve berat oluşturulabilmesi için değişiklikler yapılmıştır.v.1.3
+           (En az bir entryHeader elemanı olmalıdır kontrolü yazılımın yevmiye kaydı olduğu halde boş defter oluşturmasını ve mükellefin boş olan defteri 
+            GIB'e yüklemesini engellemek için şematrona konulmuştu; fakat seçilen zaman aralığında gerçekten hiç yevmiye kaydı olmayabilir. Mükellef bu zaman 
+            aralığının da beratını kesinlikle GIB' yüklemelidir, hiç entryHeader elemanı olmasa da defter oluşturulabilmelidir. Şematronda artık buna izin verilmiştir;
+            fakat yanlışlıkla hiç yevmiye kaydı olmayan defter oluşturmasını engellemek için mükellefe bir uyarı mesajı verilmelidir. Önceden bunu şematron yakalıyordu 
+            artık yazılım bu kontrolü yapmalıdır.)
+
+xslt dizini
+          berat.xslt 
+          kebir.xslt 
+          yevmiye.xslt dosyalarına şube adı alanı eklenmiştir.
+--------------------------------------------------------------------------------------------------------------------------------------------------------------
+18.04.2014
+
+doc dizini
+	e-Defter Teknik Kılavuzunda değişiklikler yapılmıştır. v1.3
+--------------------------------------------------------------------------------------------------------------------------------------------------------------
+04.04.2014
+
+doc dizini
+	e-Defter XBRL-GL Genel Açıklamalar kılavuzunda değişiklikler yapılmıştır. v1.3
+	e-Defter XBRL-GL Büyük Defter Kılavuzunda değişiklikler yapılmıştır. v1.3
+	e-Defter XBRL-GL Yevmiye Defteri Kılavuzunda değişiklikler yapılmıştır. v1.3
+	e-Defter Teknik Kılavuzunda değişiklikler yapılmıştır. v1.2
+sch dizini
+	edefter_berat.sch
+	edefter_kebir.sch
+	edefter_yevmiye.sch dosyalarında değişiklikler yapılmıştır.
+--------------------------------------------------------------------------------------------------------------------------------------------------------------
+06.02.2013
+
+doc dizini
+	e-Defter XBRL-GL Genel Açıklamalar kılavuzunda değişiklikler yapılmıştır. v1.2
+	e-Defter XBRL-GL Büyük Defter Kılavuzunda değişiklikler yapılmıştır. v1.2
+	e-Defter XBRL-GL Yevmiye Defteri Kılavuzunda değişiklikler yapılmıştır. v1.2
+	e-Defter Teknik Kılavuzunda değişiklikler yapılmıştır. v1.1
+xml dizini
+	Örneklerde kılavuzlarda yapılan değişikliklere paralel değişiklikler yapılmıştır.
+	Belge parça numarası 2 haneden 4 haneye çıkarılmıştır.
+	uniqueID değeri 13 haneye çıkarılmıştır.
+	Beratlar zaman damgalı imzalanmıştır.
+	GIB Mali Mührü ile beratların elektronik olarak seri imza atılmış örnekleri eklenmiştir. 
+sch dizini
+	edefter_berat.sch
+		Gerçek kişiler için 11 haneli TCKN'ye göre işlem yapılması sağlandı.
+		entityPhoneNumber, entityEmailAddressStructure ve entityWebSite elemanlarının çoklanabilir olması sağlandı. 
+		uniqueID değerinin 13 hane olması sağlandı. Geçmiş ile uyumlu olsun diye 11 haneyede izin verildi. 
+	edefter_kebir.sch
+		Gerçek kişiler için 11 haneli TCKN'ye göre işlem yapılması sağlandı. 
+		entityPhoneNumber, entityEmailAddressStructure ve entityWebSite elemanlarının çoklanabilir olması sağlandı.
+		Ana hesap numarası 4 haneye çıkarıldı.
+		uniqueID değerinin 13 hane olması sağlandı. Geçmiş ile uyumlu olsun diye 11 haneyede izin verildi. 
+	edefter_yevmiye.sch
+		Gerçek kişiler için 11 haneli TCKN'ye göre işlem yapılması sağlandı.
+		entityPhoneNumber, entityEmailAddressStructure ve entityWebSite elemanlarının çoklanabilir olması sağlandı.
+		Ana hesap numarası 4 haneye çıkarıldı.
+		uniqueID değerinin 13 hane olması sağlandı. Geçmiş ile uyumlu olsun diye 11 haneyede izin verildi.
+xslt dizini
+	yevmiye.xslt dosyasında hızlandırmaya yönelik değişiklikler yapılmıştır.
+--------------------------------------------------------------------------------------------------------------------------------------------------------------
+19.12.2012
+
+sch dizini
+	edefter_berat.sch
+		Imzalama işlemindeki özet değer alma işleminin sha1 olması engellendi.
+		accountantInformation elemanının çoklanabilir olması sağlandı. 
+	edefter_kebir.sch
+		Imzalama işlemindeki özet değer alma işleminin sha1 olması engellendi.
+		accountantInformation elemanının çoklanabilir olması sağlandı. 
+	edefter_yevmiye.sch
+		Imzalama işlemindeki özet değer alma işleminin sha1 olması engellendi.
+		accountantInformation elemanının çoklanabilir olması sağlandı. 
+--------------------------------------------------------------------------------------------------------------------------------------------------------------
+02.07.2012
+
+doc dizini
+	e-Defter XBRL-GL Genel Açıklamalar kılavuzunda değişiklikler yapılmıştır. v1.1
+	e-Defter XBRL-GL Büyük Defter Kılavuzunda değişiklikler yapılmıştır. v1.1
+	e-Defter XBRL-GL Yevmiye Defteri Kılavuzunda değişiklikler yapılmıştır. v1.1
+sch dizini
+	edefter_berat.sch
+	edefter_kebir.sch
+	edefter_yevmiye.sch dosyalarında değişiklikler yapılmıştır.
+xml dizini
+	Örneklerde kılavuzlarda yapılan değişikliklere paralel değişiklikler yapılmıştır.	
+xslt dizini
+	kebir.xslt dosyasında hızlandırmaya yönelik değişiklikler yapılmıştır.
+	yevmiye.xslt dosyasında eksik doküman tanımları eklenmiştir.
+--------------------------------------------------------------------------------------------------------------------------------------------------------------
+18.06.2012
+
+xslt dizini
+	berat.xslt dosyasında onay çıkmayan beratlara onay çıkması sağlandı.
+sch dizini
+	edefter_berat.sch
+		Tüzel kişiler için(vkn 10 hane) organizationDescription elamanın değerinin Kurum Unvanı, gerçek kişiler 
+		için(tckn 11 hane) organizationDescription elemanın değerinin Adı Soyadı şartı arandı. 
+	edefter_kebir.sch
+		Tüzel kişiler için(vkn 10 hane) organizationDescription elamanın değerinin Kurum Unvanı, gerçek kişiler 
+		için(tckn 11 hane) organizationDescription elemanın değerinin Adı Soyadı şartı arandı. 
+	edefter_yevmiye.sch
+		Tüzel kişiler için(vkn 10 hane) organizationDescription elamanın değerinin Kurum Unvanı, gerçek kişiler 
+		için(tckn 11 hane) organizationDescription elemanın değerinin Adı Soyadı şartı arandı. 
+--------------------------------------------------------------------------------------------------------------------------------------------------------------
+			  
