@@ -55,6 +55,11 @@ public class GraphQlAuthInterceptor implements HandlerInterceptor {
                     claims.getSubject(),
                     UserRole.valueOf(claims.get("role", String.class)),
                     claims.get("sid", Long.class));
+            // Çoklu şirket: şirket seçilmemiş (PENDING) veya platform (PLATFORM) token'ı ya da şirketsiz token GraphQL'e erişemez.
+            String scope = claims.get("scp", String.class);
+            if ((scope != null && !AuthenticatedPrincipal.COMPANY.equals(scope)) || principal.companyId() == null) {
+                return reject(response);
+            }
             // REST filtresiyle aynı garanti: iptal edilmiş oturum ve pasif/kilitli kullanıcı GraphQL'den de erişemez.
             Long sid = claims.get("sid", Long.class);
             if (sid != null && userSessionRepository.findByIdAndRevokedAtIsNull(sid).isEmpty()) {

@@ -1,6 +1,8 @@
 package com.serp.security;
 
 import com.serp.domain.user.UserRole;
+import com.serp.repository.CompanyRepository;
+import com.serp.repository.UserCompanyMembershipRepository;
 import com.serp.repository.UserRepository;
 import com.serp.repository.UserSessionRepository;
 import io.jsonwebtoken.Claims;
@@ -17,18 +19,34 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/** Authorization: Bearer &lt;jwt&gt; başlığını veya HttpOnly {@code serp_token} çerezini ({@link AuthTokens}) okuyup SecurityContext'e Authentication yerlestirir. */
+/**
+ * Authorization: Bearer &lt;jwt&gt; başlığını veya HttpOnly {@code serp_token} çerezini ({@link AuthTokens}) okuyup
+ * SecurityContext'e Authentication yerlestirir.
+ *
+ * <p>Çoklu şirket: token kapsamı ({@code scp}) doğrulanır. PENDING (şirket seçilmemiş) token yalnız şirket seçimi/çıkış
+ * uçlarında, PLATFORM token yalnız platform yöneticisi için {@code /api/platform} ve {@code /api/auth} altında geçerlidir.
+ * COMPANY token'da kullanıcının o şirkette aktif üyeliği ve şirketin kullanılabilir (ACTIVE / süresi dolmamış TRIAL) olması
+ * her istekte veritabanından doğrulanır; istemcinin gönderdiği şirket bilgisine güvenilmez.
+ */
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final UserSessionRepository userSessionRepository;
     private final UserRepository userRepository;
+    private final UserCompanyMembershipRepository membershipRepository;
+    private final CompanyRepository companyRepository;
 
     public JwtAuthenticationFilter(
-            JwtService jwtService, UserSessionRepository userSessionRepository, UserRepository userRepository) {
+            JwtService jwtService,
+            UserSessionRepository userSessionRepository,
+            UserRepository userRepository,
+            UserCompanyMembershipRepository membershipRepository,
+            CompanyRepository companyRepository) {
         this.jwtService = jwtService;
         this.userSessionRepository = userSessionRepository;
         this.userRepository = userRepository;
+        this.membershipRepository = membershipRepository;
+        this.companyRepository = companyRepository;
     }
 
     @Override
@@ -39,14 +57,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             try {
                 Claims claims = jwtService.parseClaims(token);
                 Long sessionId = claims.get("sid", Long.class);
-                // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ
-                // MODÜLÜ SYSTEM REFACTORING" bölüm 9.C/9.E (UserSession.java sınıf yorumu) -
-                // oturum iptal edilmişse (revoked_at dolu) JWT'nin KENDİ süresi henüz
-                // dolmamış olsa bile istek reddedilir. `sessionId == null` - V67'DEN ÖNCE
-                // üretilmiş, geçiş dönemine ait eski bir token (henüz `sid` claim'i yok) -
-                // GERİYE DÖNÜK UYUMLULUK için (mevcut oturumları anında düşürmemek adına)
-                // bu tek durumda oturum kontrolü ATLANIR; token kendi doğal süresinde
-                // (varsayılan 8 saat) zaten geçersiz olacaktır.
+                // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
+                // REFACTORING" bölüm 9.C/9.E (UserSession.java sınıf yorumu) - oturum iptal edilmişse (revoked_at dolu)
+                // JWT'nin KENDİ süresi henüz dolmamış olsa bile istek reddedilir. `sessionId == null` - V67'DEN ÖNCE
+                // üretilmiş eski token'lar için geriye dönük uyumluluk.
                 if (sessionId != null && userSessionRepository.findByIdAndRevokedAtIsNull(sessionId).isEmpty()) {
                     SecurityContextHolder.clearContext();
                     filterChain.doFilter(request, response);
@@ -58,13 +72,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         userSessionRepository.save(s);
                     });
                 }
-                // bkz. PROGRESS madde 130 (test.md BUG-C-004) - oturum iptaline EK olarak
-                // kullanıcının kendisi de her istekte yeniden yüklenip aktifliği doğrulanır:
-                // pasife alınan / kilitlenen / silinen kullanıcı, oturumu ayrıca revoke
-                // edilmese bile (ör. eski `sid`siz token, LOCKED durumu) hiçbir istek yapamaz.
                 Long userId = claims.get("userId", Long.class);
+                Long companyId = claims.get("companyId", Long.class);
+                String scope = claims.get("scp", String.class);
+                if (scope == null) {
+                    scope = AuthenticatedPrincipal.COMPANY;
+                }
+                // bkz. PROGRESS madde 130 (test.md BUG-C-004) - kullanıcı her istekte yeniden yüklenip aktifliği doğrulanır.
+                var user = userId == null ? null : userRepository.findById(userId).orElse(null);
                 if (userId != null) {
-                    var user = userRepository.findById(userId).orElse(null);
                     boolean usable = user != null
                             && Boolean.TRUE.equals(user.getIsActive())
                             && user.getStatus() != com.serp.domain.user.UserStatus.INACTIVE
@@ -75,12 +91,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         return;
                     }
                 }
+                if (!scopeAllowed(scope, request.getRequestURI(), user, companyId, userId)) {
+                    SecurityContextHolder.clearContext();
+                    filterChain.doFilter(request, response);
+                    return;
+                }
                 AuthenticatedPrincipal principal = new AuthenticatedPrincipal(
-                        claims.get("userId", Long.class),
-                        claims.get("companyId", Long.class),
+                        userId,
+                        companyId,
                         claims.getSubject(),
                         UserRole.valueOf(claims.get("role", String.class)),
-                        sessionId);
+                        sessionId,
+                        scope);
                 var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + principal.role()));
                 var authentication = new UsernamePasswordAuthenticationToken(principal, null, authorities);
                 SecurityContextHolder.getContext().setAuthentication(authentication);
@@ -90,5 +112,28 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
         }
         filterChain.doFilter(request, response);
+    }
+
+    /** Kapsama göre erişim: PENDING → yalnız şirket seçimi/çıkış; PLATFORM → yalnız platform yöneticisi + /api/platform, /api/auth; COMPANY → üyelik + şirket durumu. */
+    private boolean scopeAllowed(String scope, String uri, com.serp.domain.user.User user, Long companyId, Long userId) {
+        if (AuthenticatedPrincipal.PENDING.equals(scope)) {
+            return uri.equals("/api/auth/companies") || uri.equals("/api/auth/select-company") || uri.equals("/api/auth/logout");
+        }
+        if (AuthenticatedPrincipal.PLATFORM.equals(scope)) {
+            boolean admin = user != null && Boolean.TRUE.equals(user.getIsPlatformAdmin());
+            return admin && (uri.startsWith("/api/platform") || uri.startsWith("/api/auth/") || uri.equals("/api/users/me")
+                    || uri.startsWith("/api/users/me/"));
+        }
+        if (companyId == null || userId == null) {
+            return false;
+        }
+        boolean homeCompany = user != null && companyId.equals(user.getCompanyId());
+        boolean member = membershipRepository.findByUserIdAndCompanyId(userId, companyId)
+                .map(m -> Boolean.TRUE.equals(m.getIsActive()))
+                .orElse(homeCompany);
+        if (!member) {
+            return false;
+        }
+        return companyRepository.findById(companyId).map(c -> c.usable()).orElse(false);
     }
 }

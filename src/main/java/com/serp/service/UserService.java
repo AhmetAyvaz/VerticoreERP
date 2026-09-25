@@ -43,6 +43,12 @@ public class UserService {
     private final EmailTemplateService emailTemplateService;
     private final SystemParameterService systemParameterService;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.repository.UserCompanyMembershipRepository membershipRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.repository.CompanyRepository companyRepository;
+
     public UserService(
             UserRepository userRepository,
             RoleRepository roleRepository,
@@ -66,7 +72,35 @@ public class UserService {
 
     @Transactional(readOnly = true)
     public List<UserDto> list(Long companyId) {
-        return userRepository.findByCompanyId(companyId).stream().map(this::toDto).toList();
+        // Çoklu şirket: ev şirketi bu olan kullanıcılar + bu şirkete üye olan (başka şirketten gelen) kullanıcılar.
+        java.util.LinkedHashMap<Long, User> byId = new java.util.LinkedHashMap<>();
+        userRepository.findByCompanyId(companyId).forEach(u -> byId.put(u.getId(), u));
+        membershipRepository.findByCompanyId(companyId).forEach(m ->
+                userRepository.findById(m.getUserId()).ifPresent(u -> byId.putIfAbsent(u.getId(), u)));
+        return byId.values().stream().map(this::toDto).toList();
+    }
+
+    /** Şirketin lisans limiti (max_users) doluysa yeni kullanıcı eklenemez; null = sınırsız. */
+    private void assertUserQuota(Long companyId) {
+        companyRepository.findById(companyId).map(com.serp.domain.company.Company::getMaxUsers).ifPresent(max -> {
+            if (membershipRepository.countByCompanyIdAndIsActiveTrue(companyId) >= max) {
+                throw new BusinessRuleViolationException(
+                        "Lisanslı kullanıcı sayısına (" + max + ") ulaşıldı; yeni kullanıcı eklemek için paketinizi yükseltin.");
+            }
+        });
+    }
+
+    /** Kullanıcı kimliğini şirkete üye yapar (yoksa ekler); rol şirket bazlıdır. */
+    void ensureMembership(Long userId, Long companyId, com.serp.domain.user.UserRole role) {
+        var m = membershipRepository.findByUserIdAndCompanyId(userId, companyId).orElseGet(() -> {
+            var n = new com.serp.domain.user.UserCompanyMembership();
+            n.setUserId(userId);
+            n.setCompanyId(companyId);
+            return n;
+        });
+        m.setRole(role);
+        m.setIsActive(true);
+        membershipRepository.save(m);
     }
 
     /** GÖREV bölüm 9.A "1. E-posta ile Davet Et" - kullanıcı INVITED durumunda, şifresiz
@@ -75,6 +109,7 @@ public class UserService {
     @Transactional
     public UserDto invite(Long companyId, UserDto req) {
         requireAtLeastOneRole(req.getRoleIds());
+        assertUserQuota(companyId);
         User user = new User();
         user.setCompanyId(companyId);
         applyProfileFields(user, req);
@@ -88,6 +123,7 @@ public class UserService {
         user.setCreatedAt(LocalDateTime.now());
         user = userRepository.save(user);
         assignRoles(user.getId(), req.getRoleIds());
+        ensureMembership(user.getId(), companyId, user.getRole());
         sendInviteEmail(user);
         return toDto(userRepository.findById(user.getId()).orElseThrow());
     }
@@ -143,6 +179,7 @@ public class UserService {
     @Transactional
     public UserDto createWithTempPassword(Long companyId, UserDto req) {
         requireAtLeastOneRole(req.getRoleIds());
+        assertUserQuota(companyId);
         List<String> violations = passwordPolicyService.validate(companyId, req.getPassword());
         if (!violations.isEmpty()) {
             throw new IllegalArgumentException(String.join(" ", violations));
@@ -159,6 +196,7 @@ public class UserService {
         user.setCreatedAt(LocalDateTime.now());
         user = userRepository.save(user);
         assignRoles(user.getId(), req.getRoleIds());
+        ensureMembership(user.getId(), companyId, user.getRole());
         return toDto(userRepository.findById(user.getId()).orElseThrow());
     }
 
@@ -173,6 +211,7 @@ public class UserService {
             requireAtLeastOneRole(req.getRoleIds());
             user.setRole(primaryLegacyRole(req.getRoleIds()));
             assignRoles(id, req.getRoleIds());
+            ensureMembership(id, companyId, user.getRole());
         }
         if (req.getPermissionOverrides() != null) {
             userPermissionOverrideRepository.deleteByUserId(id);

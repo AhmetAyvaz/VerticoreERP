@@ -1,13 +1,26 @@
 // bkz. serp-spec.md ilgili DTO'lar (com.serp.web.dto) ile birebir alan adlari.
 
+/** Şirket seçim listesindeki bir kayıt (çoklu şirket üyeliği). */
+export interface CompanyOption {
+  companyId: number
+  name: string
+  role: string
+  status: string
+  active: boolean
+}
+
 export interface LoginResponse {
   token: string | null
   userId: number
-  companyId: number
+  companyId: number | null
   username: string
   role: string
   requiresTotp: boolean
   mustChangePassword: boolean
+  /** true iken şirket henüz seçilmedi; `companies` listesinden seçilip /api/auth/select-company çağrılır. */
+  requiresCompanySelection?: boolean
+  companies?: CompanyOption[]
+  platformAdmin?: boolean
 }
 
 export interface MenuItem {

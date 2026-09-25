@@ -2,7 +2,7 @@ import { Bell, Building2, CheckCircle2, ChevronDown, FileText, Info, LogOut, Plu
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { apiClient } from '../api/client'
-import type { UserSessionInfo } from '../api/types'
+import type { CompanyOption, UserSessionInfo } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { GlobalSearchModal } from './GlobalSearchModal'
 import { useNotification, type NotificationType } from './NotificationContext'
@@ -58,7 +58,7 @@ const QUICK_CREATE_ITEMS = [
  * AppSelectionContext) + bildirim + kullanici menusu.
  */
 export function TopBar({ menuTitleByRoute, onToggleSidebar }: { menuTitleByRoute: Record<string, string>; onToggleSidebar: () => void }) {
-  const { username, role, logout } = useAuth()
+  const { username, role, logout, selectCompany } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const { notifications, unreadCount, markAsRead, markAllAsRead, clearAll, showNotification } = useNotification()
@@ -84,6 +84,29 @@ export function TopBar({ menuTitleByRoute, onToggleSidebar }: { menuTitleByRoute
       .then((res) => setCompanyBrand(res.data))
       .catch(() => {})
   }, [])
+
+  // Çoklu şirket üyeliği: birden çok şirketi varsa marka bloğu açılır bir şirket değiştiriciye dönüşür.
+  const [myCompanies, setMyCompanies] = useState<CompanyOption[]>([])
+  const [switcherOpen, setSwitcherOpen] = useState(false)
+  useEffect(() => {
+    apiClient
+      .get<CompanyOption[]>('/api/auth/companies')
+      .then((res) => setMyCompanies(res.data))
+      .catch(() => {})
+  }, [])
+  const switchTo = async (option: CompanyOption) => {
+    if (option.active) {
+      setSwitcherOpen(false)
+      return
+    }
+    try {
+      await selectCompany(option.companyId)
+      // Tüm önbellekler (izinler, seçili depo/yıl, listeler) yeni şirketle yeniden yüklenir.
+      window.location.assign('/')
+    } catch {
+      showNotification({ type: 'error', title: 'Şirket değiştirilemedi', message: 'Bu şirkete erişim yok ya da şirket kullanıma kapalı.' })
+    }
+  }
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -198,7 +221,32 @@ export function TopBar({ menuTitleByRoute, onToggleSidebar }: { menuTitleByRoute
         {/* bkz. kullanıcının "hangi şirkette olduğumu görebileyim" talimatı (madde 160 devam) -
             eskiden buradaki Depo/Yıl seçicileri hiçbir ekran tarafından okunmuyordu (bkz.
             AppSelectionContext.tsx sınıf yorumu), kaldırıldı. */}
-        {companyBrand && (
+        {companyBrand && myCompanies.length > 1 && (
+          <div className="topbar-dropdown-wrap">
+            <button type="button" className="topbar-company-brand topbar-company-switch" title="Şirket değiştir" onClick={() => setSwitcherOpen((v) => !v)}>
+              {companyBrand.logoDataUri ? <img src={companyBrand.logoDataUri} alt="" /> : <Building2 size={16} />}
+              <span>{companyBrand.name}</span>
+              <ChevronDown size={14} />
+            </button>
+            {switcherOpen && (
+              <div className="topbar-menu topbar-menu-wide">
+                {myCompanies.map((c) => (
+                  <button
+                    key={c.companyId}
+                    type="button"
+                    className={c.active ? "topbar-menu-item topbar-menu-item-active" : "topbar-menu-item"}
+
+                    onClick={() => void switchTo(c)}
+                  >
+                    <Building2 size={14} /> {c.name}
+                    <span style={{ marginLeft: 'auto', fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>{c.role}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {companyBrand && myCompanies.length <= 1 && (
           <div className="topbar-company-brand" title={companyBrand.name}>
             {companyBrand.logoDataUri ? (
               <img src={companyBrand.logoDataUri} alt="" />

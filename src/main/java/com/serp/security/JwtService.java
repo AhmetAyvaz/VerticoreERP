@@ -45,12 +45,18 @@ public class JwtService {
      * {@code user_sessions} satırına ait olduğunu taşıyan `sid` claim'i, oturumun anlık
      * iptalini (JWT'nin kendi süresi henüz dolmamış olsa bile) mümkün kılar. */
     public String generateToken(User user, Long sessionId) {
+        return generateToken(user, sessionId, user.getCompanyId(), user.getRole(), AuthenticatedPrincipal.COMPANY);
+    }
+
+    /** Çoklu şirket: aktif şirket, o şirketteki üyelik rolü ve oturum kapsamı (COMPANY / PENDING / PLATFORM) token'a yazılır. */
+    public String generateToken(User user, Long sessionId, Long companyId, com.serp.domain.user.UserRole role, String scope) {
         Instant now = Instant.now();
         return Jwts.builder()
                 .subject(user.getUsername())
                 .claim("userId", user.getId())
-                .claim("companyId", user.getCompanyId())
-                .claim("role", user.getRole().name())
+                .claim("companyId", companyId)
+                .claim("role", role.name())
+                .claim("scp", scope)
                 .claim("sid", sessionId)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plusMillis(expirationMillis)))

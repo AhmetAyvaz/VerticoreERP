@@ -49,6 +49,14 @@ public class CompanyProfileDto {
     // alanları düzenlenebilir).
     private java.time.LocalDateTime createdAt;
     private Integer userCount;
+    /** Yaşam döngüsü / paket (V275): yalnızca platform yöneticisi değiştirebilir (PUT /api/platform/companies/{id}/lifecycle). */
+    private String status;
+    private java.time.LocalDate trialEndsAt;
+    private String planCode;
+    private Integer maxUsers;
+    private String suspendedReason;
+    /** Aktif üyelik sayısı (lisans kullanımı: activeMembers / maxUsers). */
+    private Integer activeMembers;
     /** integration_configs.last_health_status (E_TRANSFORMATION kategorisindeki aktif
      * yapılandırma) - null ise hiç yapılandırılmamış demektir. */
     private String eDonusumStatus;

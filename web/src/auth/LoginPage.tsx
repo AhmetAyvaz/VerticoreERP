@@ -1,12 +1,16 @@
-import { Eye, EyeOff } from 'lucide-react'
+import { Building2, Eye, EyeOff } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient, getRememberedUsername, setRememberedUsername } from '../api/client'
+import type { CompanyOption } from '../api/types'
 import { useAuth } from './AuthContext'
 import { ForcedPasswordChangePage } from './ForcedPasswordChangePage'
 
 export function LoginPage() {
-  const { login } = useAuth()
+  const { login, selectCompany, logout } = useAuth()
+  // Çoklu şirket: birden çok şirkete üye kullanıcı kimliğini doğruladıktan sonra şirketini buradan seçer.
+  const [companyChoices, setCompanyChoices] = useState<CompanyOption[] | null>(null)
+  const [selecting, setSelecting] = useState<number | null>(null)
   const navigate = useNavigate()
   const [username, setUsername] = useState(getRememberedUsername() || 'admin')
   const [password, setPassword] = useState('')
@@ -50,6 +54,10 @@ export function LoginPage() {
         return
       }
       setRememberedUsername(username, rememberMe)
+      if (result.requiresCompanySelection) {
+        setCompanyChoices(result.companies ?? [])
+        return
+      }
       if (result.mustChangePassword) {
         setMustChangePassword(true)
         return
@@ -63,10 +71,33 @@ export function LoginPage() {
       } catch {
         navigate('/')
       }
-    } catch {
-      setError(requiresTotp ? 'Doğrulama kodu hatalı' : 'Kullanıcı adı veya parola hatalı')
+    } catch (e) {
+      // Sunucu kilit / askıya alınmış şirket gibi açıklayıcı bir mesaj döndüyse onu göster.
+      const serverMessage = (e as { response?: { data?: { message?: string } } }).response?.data?.message
+      const generic = requiresTotp ? 'Doğrulama kodu hatalı' : 'Kullanıcı adı veya parola hatalı'
+      setError(serverMessage && !/parola hatal/i.test(serverMessage) ? serverMessage : generic)
     } finally {
       setLoading(false)
+    }
+  }
+
+  const onPickCompany = async (option: CompanyOption) => {
+    setError(null)
+    setSelecting(option.companyId)
+    try {
+      const result = await selectCompany(option.companyId)
+      if (result.mustChangePassword) {
+        setCompanyChoices(null)
+        setMustChangePassword(true)
+        return
+      }
+      setLoggedInCompany({ name: option.name })
+      window.setTimeout(() => navigate('/'), 700)
+    } catch (e) {
+      const serverMessage = (e as { response?: { data?: { message?: string } } }).response?.data?.message
+      setError(serverMessage ?? 'Şirkete geçilemedi')
+    } finally {
+      setSelecting(null)
     }
   }
 
@@ -110,6 +141,45 @@ export function LoginPage() {
           <p className="login-subtitle" style={{ margin: 0, fontSize: '0.82rem' }}>
             Yönlendiriliyor...
           </p>
+        </div>
+      </div>
+    )
+  }
+
+  if (companyChoices) {
+    return (
+      <div className="login-page">
+        <div className="login-form">
+          <h1>VertiCore</h1>
+          <p className="login-subtitle">Hangi şirkete girmek istiyorsunuz?</p>
+          <div className="login-company-list">
+            {companyChoices.map((c) => (
+              <button
+                key={c.companyId}
+                type="button"
+                className="login-company-option"
+                disabled={selecting !== null}
+                onClick={() => void onPickCompany(c)}
+              >
+                <Building2 size={18} />
+                <span className="login-company-name">{c.name}</span>
+                <span className="login-company-role">{c.role}</span>
+                {selecting === c.companyId && <span className="login-company-role">…</span>}
+              </button>
+            ))}
+          </div>
+          {error && <p className="login-error">{error}</p>}
+          <button
+            type="button"
+            className="login-secondary"
+            onClick={() => {
+              logout()
+              setCompanyChoices(null)
+              setPassword('')
+            }}
+          >
+            Farklı kullanıcıyla giriş yap
+          </button>
         </div>
       </div>
     )

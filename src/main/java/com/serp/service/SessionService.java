@@ -22,7 +22,14 @@ public class SessionService {
 
     @Transactional
     public UserSession open(Long userId, String ipAddress, String userAgent) {
+        return open(userId, null, ipAddress, userAgent);
+    }
+
+    /** Çoklu şirket: oturum hangi şirkete ait (şirket seçilmeden önceki oturumda null). */
+    @Transactional
+    public UserSession open(Long userId, Long companyId, String ipAddress, String userAgent) {
         UserSession session = new UserSession();
+        session.setCompanyId(companyId);
         session.setUserId(userId);
         session.setIpAddress(ipAddress);
         session.setUserAgent(userAgent);

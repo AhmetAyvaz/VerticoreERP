@@ -15,12 +15,15 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     private final com.serp.repository.UserSessionRepository userSessionRepository;
     private final com.serp.repository.UserRepository userRepository;
+    private final com.serp.service.CompanyEntitlementService entitlementService;
 
     public WebMvcConfig(
             UserPermissionService userPermissionService,
             JwtService jwtService,
             com.serp.repository.UserSessionRepository userSessionRepository,
-            com.serp.repository.UserRepository userRepository) {
+            com.serp.repository.UserRepository userRepository,
+            com.serp.service.CompanyEntitlementService entitlementService) {
+        this.entitlementService = entitlementService;
         this.userPermissionService = userPermissionService;
         this.jwtService = jwtService;
         this.userSessionRepository = userSessionRepository;
@@ -29,7 +32,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(new RbacGuardInterceptor(userPermissionService))
+        registry.addInterceptor(new RbacGuardInterceptor(userPermissionService, entitlementService))
                 .addPathPatterns("/api/**")
                 // bkz. PROGRESS madde 115 QA bulgusu (BUG-5): "kendi hesabım" uç noktaları
                 // (profil, kendi izinlerim, kendi oturumlarım, ZORUNLU ilk şifre değişimi, 2FA)

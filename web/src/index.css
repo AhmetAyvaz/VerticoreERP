@@ -4764,3 +4764,25 @@ tbody tr:last-child td {
 
 /* Denetim: <fieldset> varsayılan min-width:min-content olduğundan geniş kalem tablosu sayfayı yatay taşırıyordu. */
 fieldset { min-width: 0; }
+
+/* Çoklu şirket: giriş sonrası şirket seçimi listesi. */
+.login-company-list { display: flex; flex-direction: column; gap: 0.5rem; max-height: 320px; overflow-y: auto; }
+.login-company-option {
+  display: flex; align-items: center; gap: 0.6rem; width: 100%; text-align: left;
+  padding: 0.65rem 0.8rem; border: 1px solid var(--glass-border); border-radius: var(--radius-sm);
+  background: var(--glass-bg); color: var(--color-text); cursor: pointer; font-size: 0.9rem;
+}
+.login-company-option:hover:not(:disabled) { border-color: var(--color-primary); }
+.login-company-name { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.login-company-role { font-size: 0.72rem; color: var(--color-text-muted); }
+.topbar-company-switch { cursor: pointer; font-family: inherit; }
+.topbar-company-switch:hover { border-color: var(--color-primary); }
+.login-form button.login-company-option {
+  margin-top: 0; padding: 0.65rem 0.8rem; background: var(--glass-bg-strong, #fff); color: var(--color-text);
+  border: 1px solid var(--glass-border); box-shadow: none; text-align: left; font-weight: 500;
+}
+.login-form button.login-company-option:hover:not(:disabled) { background: var(--color-bg); border-color: var(--color-primary); }
+.login-form button.login-company-option .login-company-role { color: var(--color-text-muted); font-weight: 500; }
+.login-form button.login-secondary { margin-top: 0.75rem; }
+.login-form button.login-company-option { border-color: var(--color-border-strong, #cbd5e1); background: #fff; }
+.login-form button.login-secondary { color: var(--color-text-muted) !important; text-decoration: underline; }

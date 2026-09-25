@@ -70,7 +70,9 @@ public class SecurityConfig {
     public JwtAuthenticationFilter jwtAuthenticationFilter(
             JwtService jwtService,
             com.serp.repository.UserSessionRepository userSessionRepository,
-            com.serp.repository.UserRepository userRepository) {
-        return new JwtAuthenticationFilter(jwtService, userSessionRepository, userRepository);
+            com.serp.repository.UserRepository userRepository,
+            com.serp.repository.UserCompanyMembershipRepository membershipRepository,
+            com.serp.repository.CompanyRepository companyRepository) {
+        return new JwtAuthenticationFilter(jwtService, userSessionRepository, userRepository, membershipRepository, companyRepository);
     }
 }

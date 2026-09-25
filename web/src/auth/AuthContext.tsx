@@ -5,6 +5,7 @@ import type { LoginResponse } from '../api/types'
 
 const USERNAME_FIELD_KEY = 'serp.username'
 const ROLE_FIELD_KEY = 'serp.role'
+const COMPANY_FIELD_KEY = 'serp.companyId'
 
 interface AuthState {
   token: string | null
@@ -19,6 +20,10 @@ interface AuthState {
    * (sekme ömürlü) mü saklanacağını belirler - bkz. api/client.ts'teki writeToken/
    * writeSessionField yardımcıları. */
   login: (username: string, password: string, totpCode?: string, rememberMe?: boolean) => Promise<LoginResponse>
+  /** Çoklu şirket: giriş sonrası (requiresCompanySelection) ya da uygulama içinde şirketi seçer/değiştirir; oturum sunucuda yeni şirket için yeniden açılır. */
+  selectCompany: (companyId: number) => Promise<LoginResponse>
+  /** Aktif şirket kimliği (oturum açık değilse null). */
+  companyId: number | null
   logout: () => void
 }
 
@@ -27,6 +32,10 @@ const AuthContext = createContext<AuthState | undefined>(undefined)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [username, setUsername] = useState<string | null>(readSessionField(USERNAME_FIELD_KEY))
   const [role, setRole] = useState<string | null>(readSessionField(ROLE_FIELD_KEY))
+  const [companyId, setCompanyId] = useState<number | null>(() => {
+    const raw = readSessionField(COMPANY_FIELD_KEY)
+    return raw ? Number(raw) : null
+  })
   // Belirteç JS'ye verilmez (HttpOnly çerez); oturum var mı bilgisi görüntü alanından türetilir, süresi dolmuşsa ilk istek 401 ile temizler.
   const token = username ? 'cookie' : null
 
@@ -37,7 +46,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       totpCode,
       rememberMe,
     })
-    if (response.data.requiresTotp) {
+    if (response.data.requiresTotp || response.data.requiresCompanySelection) {
+      // Şirket seçilene kadar oturum yalnızca seçim içindir; henüz "giriş yapılmış" sayılmaz.
       return response.data
     }
     // Önceki oturumun (başka kullanıcının) önbelleklenmiş izinleri yeni kullanıcıya taşınmasın.
@@ -45,8 +55,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearLegacyToken()
     writeSessionField(USERNAME_FIELD_KEY, response.data.username, rememberMe)
     writeSessionField(ROLE_FIELD_KEY, response.data.role, rememberMe)
+    writeSessionField(COMPANY_FIELD_KEY, String(response.data.companyId ?? ''), rememberMe)
     setUsername(response.data.username)
     setRole(response.data.role)
+    setCompanyId(response.data.companyId)
+    return response.data
+  }
+
+  const selectCompany = async (targetCompanyId: number) => {
+    const response = await apiClient.post<LoginResponse>('/api/auth/select-company', { companyId: targetCompanyId })
+    invalidatePermissionsCache()
+    // Kalıcılık girişte seçilen "Beni Hatırla"ya uyar: kalıcı depoda kayıt varsa oraya yazılır.
+    const remember = Boolean(localStorage.getItem(USERNAME_FIELD_KEY))
+    writeSessionField(USERNAME_FIELD_KEY, response.data.username, remember)
+    writeSessionField(ROLE_FIELD_KEY, response.data.role, remember)
+    writeSessionField(COMPANY_FIELD_KEY, String(response.data.companyId ?? ''), remember)
+    setUsername(response.data.username)
+    setRole(response.data.role)
+    setCompanyId(response.data.companyId)
     return response.data
   }
 
@@ -57,8 +83,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearLegacyToken()
     clearSessionField(USERNAME_FIELD_KEY)
     clearSessionField(ROLE_FIELD_KEY)
+    clearSessionField(COMPANY_FIELD_KEY)
     setUsername(null)
     setRole(null)
+    setCompanyId(null)
   }
 
   // bkz. PROGRESS madde 135 BÖLÜM E ([TC-UI-050]) - SEC_SESSION_TIMEOUT_MINUTES koda bağlandı:
@@ -94,7 +122,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token])
 
-  const value = useMemo(() => ({ token, username, role, login, logout }), [token, username, role])
+  const value = useMemo(() => ({ token, username, role, companyId, login, selectCompany, logout }), [token, username, role, companyId])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

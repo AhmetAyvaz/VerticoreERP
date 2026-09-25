@@ -43,6 +43,8 @@ public class UserPermissionService {
 
     private final UserRepository userRepository;
     private final UserRoleAssignmentRepository userRoleAssignmentRepository;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.repository.RoleRepository roleRepository;
     private final RolePermissionRepository rolePermissionRepository;
     private final UserPermissionOverrideRepository userPermissionOverrideRepository;
     private final PermissionNodeRepository permissionNodeRepository;
@@ -99,13 +101,29 @@ public class UserPermissionService {
     }
 
     public boolean isAdmin(Long userId) {
+        var active = activePrincipal(userId);
+        if (active != null) {
+            return active.role() == UserRole.ADMIN;
+        }
         return userRepository.findById(userId).map(u -> u.getRole() == UserRole.ADMIN).orElse(false);
+    }
+
+    /** Çoklu şirket: istek bağlamındaki (JWT) şirket; kullanıcının kendi oturumu değilse veya bağlam yoksa null (ev şirketi/tüm roller). */
+    private static com.serp.security.AuthenticatedPrincipal activePrincipal(Long userId) {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof com.serp.security.AuthenticatedPrincipal p
+                && userId.equals(p.userId()) && p.companyId() != null) {
+            return p;
+        }
+        return null;
     }
 
     private Set<String> computeEffectiveKeys(Long userId) {
         User user = userRepository.findById(userId).orElseThrow();
         List<PermissionCatalog.Node> catalog = PermissionCatalog.nodes();
-        if (user.getRole() == UserRole.ADMIN) {
+        var active = activePrincipal(userId);
+        UserRole effectiveRole = active != null ? active.role() : user.getRole();
+        if (effectiveRole == UserRole.ADMIN) {
             return catalog.stream().map(PermissionCatalog.Node::key).collect(Collectors.toUnmodifiableSet());
         }
         return expand(grantedKeys(userId), catalog);
@@ -117,6 +135,15 @@ public class UserPermissionService {
         List<Long> roleIds = userRoleAssignmentRepository.findByUserId(userId).stream()
                 .map(com.serp.domain.user.UserRoleAssignment::getRoleId)
                 .toList();
+        var activeCtx = activePrincipal(userId);
+        if (activeCtx != null && !roleIds.isEmpty()) {
+            // Çoklu şirket: yalnız aktif şirketin rolleri geçerlidir.
+            Set<Long> ofCompany = roleRepository.findAllById(roleIds).stream()
+                    .filter(r -> activeCtx.companyId().equals(r.getCompanyId()))
+                    .map(com.serp.domain.user.Role::getId)
+                    .collect(Collectors.toSet());
+            roleIds = roleIds.stream().filter(ofCompany::contains).toList();
+        }
         Set<Long> grantedPermissionIds = rolePermissionRepository.findByRoleIdIn(roleIds).stream()
                 .map(com.serp.domain.user.RolePermission::getPermissionId)
                 .collect(Collectors.toCollection(HashSet::new));

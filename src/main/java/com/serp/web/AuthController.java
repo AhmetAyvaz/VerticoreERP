@@ -48,6 +48,8 @@ public class AuthController {
     private final EmailService emailService;
     private final com.serp.service.EmailTemplateService emailTemplateService;
     private final SystemParameterService systemParameterService;
+    private final com.serp.repository.UserCompanyMembershipRepository membershipRepository;
+    private final com.serp.repository.CompanyRepository companyRepository;
 
     public AuthController(
             UserRepository userRepository,
@@ -59,7 +61,11 @@ public class AuthController {
             AuditLogService auditLogService,
             EmailService emailService,
             com.serp.service.EmailTemplateService emailTemplateService,
-            SystemParameterService systemParameterService) {
+            SystemParameterService systemParameterService,
+            com.serp.repository.UserCompanyMembershipRepository membershipRepository,
+            com.serp.repository.CompanyRepository companyRepository) {
+        this.membershipRepository = membershipRepository;
+        this.companyRepository = companyRepository;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
@@ -114,13 +120,61 @@ public class AuthController {
         }
         userRepository.save(user);
 
-        UserSession session = sessionService.open(user.getId(), ip, httpRequest.getHeader("User-Agent"));
-        int limit = passwordPolicyService.concurrentSessionLimit(user.getCompanyId());
-        sessionService.enforceConcurrentLimit(user.getId(), limit);
+        // Çoklu şirket: kullanıcının kullanılabilir (aktif üyelik + ACTIVE/TRIAL) şirketleri.
+        List<LoginResponse.CompanyOption> options = companyOptions(user, null);
+        if (options.isEmpty()) {
+            throw new InvalidCredentialsException(unusableCompanyMessage(user));
+        }
+        if (options.size() > 1) {
+            // Şirket seçilene kadar yalnız /api/auth/companies ve /select-company için geçerli PENDING oturumu.
+            UserSession pending = sessionService.open(user.getId(), null, ip, httpRequest.getHeader("User-Agent"));
+            String token = jwtService.generateToken(user, pending.getId(), null, user.getRole(), com.serp.security.AuthenticatedPrincipal.PENDING);
+            if (com.serp.security.AuthTokens.isWebClient(httpRequest)) {
+                com.serp.security.AuthTokens.writeCookie(httpRequest, httpResponse, token, request.isRememberMe(), jwtService.lifetime());
+                token = null;
+            }
+            return new LoginResponse(token, user.getId(), null, user.getUsername(), user.getRole().name(), false,
+                    Boolean.TRUE.equals(user.getMustChangePassword()), true, options, Boolean.TRUE.equals(user.getIsPlatformAdmin()));
+        }
+        return completeLogin(user, options.get(0).companyId(), ip, httpRequest, httpResponse, request.isRememberMe());
+    }
+
+    /** Şirket seçimi için kullanıcının erişebildiği şirketler (giriş sonrası ve şirket değiştirici). */
+    @org.springframework.web.bind.annotation.GetMapping("/companies")
+    public List<LoginResponse.CompanyOption> companies() {
+        var principal = requirePrincipal();
+        User user = userRepository.findById(principal.userId()).orElseThrow(() -> new InvalidCredentialsException("Oturum geçersiz"));
+        return companyOptions(user, principal.companyId());
+    }
+
+    /** Şirket seçimi (giriş sonrası) ve şirket değiştirme (uygulama içinde): mevcut oturum kapanır, seçilen şirket için yeni oturum/çerez açılır. */
+    @PostMapping({"/select-company", "/switch-company"})
+    public LoginResponse selectCompany(@RequestBody Map<String, Long> body, HttpServletRequest httpRequest,
+            jakarta.servlet.http.HttpServletResponse httpResponse) {
+        var principal = requirePrincipal();
+        User user = userRepository.findById(principal.userId()).orElseThrow(() -> new InvalidCredentialsException("Oturum geçersiz"));
+        Long target = body.get("companyId");
+        boolean allowed = target != null && companyOptions(user, null).stream().anyMatch(o -> o.companyId().equals(target));
+        if (!allowed) {
+            throw new com.serp.service.ForbiddenOperationException("Bu şirkete erişim yetkiniz yok veya şirket kullanıma kapalı.");
+        }
+        if (principal.sessionId() != null) {
+            sessionService.revoke(principal.sessionId(), "COMPANY_SWITCH");
+        }
+        return completeLogin(user, target, clientIp(httpRequest), httpRequest, httpResponse, false);
+    }
+
+    /** Seçilen şirkette oturum açar: üyelik rolüyle JWT üretir, oturum/denetim kaydı yazar, çerezi ayarlar. */
+    private LoginResponse completeLogin(User user, Long companyId, String ip, HttpServletRequest httpRequest,
+            jakarta.servlet.http.HttpServletResponse httpResponse, boolean rememberMe) {
+        var membership = membershipRepository.findByUserIdAndCompanyId(user.getId(), companyId);
+        com.serp.domain.user.UserRole role = membership.map(com.serp.domain.user.UserCompanyMembership::getRole).orElse(user.getRole());
+        UserSession session = sessionService.open(user.getId(), companyId, ip, httpRequest.getHeader("User-Agent"));
+        sessionService.enforceConcurrentLimit(user.getId(), passwordPolicyService.concurrentSessionLimit(companyId));
 
         auditLogService.record(
                 com.serp.domain.audit.AuditSeverity.INFO,
-                user.getCompanyId(),
+                companyId,
                 "LOGIN_SUCCESS",
                 user.getUsername() + " giriş yaptı.",
                 "User",
@@ -134,14 +188,48 @@ public class AuthController {
                 null,
                 null);
 
-        String token = jwtService.generateToken(user, session.getId());
+        String token = jwtService.generateToken(user, session.getId(), companyId, role, com.serp.security.AuthenticatedPrincipal.COMPANY);
         // Web: belirteç HttpOnly çereze yazılır, gövdede DÖNMEZ (JS erişemez). Mobil (başlıksız): gövdede Bearer için döner.
         if (com.serp.security.AuthTokens.isWebClient(httpRequest)) {
-            com.serp.security.AuthTokens.writeCookie(httpRequest, httpResponse, token, request.isRememberMe(), jwtService.lifetime());
+            com.serp.security.AuthTokens.writeCookie(httpRequest, httpResponse, token, rememberMe, jwtService.lifetime());
             token = null;
         }
         return new LoginResponse(
-                token, user.getId(), user.getCompanyId(), user.getUsername(), user.getRole().name(), false, Boolean.TRUE.equals(user.getMustChangePassword()));
+                token, user.getId(), companyId, user.getUsername(), role.name(), false, Boolean.TRUE.equals(user.getMustChangePassword()),
+                false, companyOptions(user, companyId), Boolean.TRUE.equals(user.getIsPlatformAdmin()));
+    }
+
+    private com.serp.security.AuthenticatedPrincipal requirePrincipal() {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof com.serp.security.AuthenticatedPrincipal p) {
+            return p;
+        }
+        throw new InvalidCredentialsException("Oturum geçersiz veya süresi dolmuş");
+    }
+
+    /** Aktif üyeliği olan ve kullanılabilir durumdaki şirketler; ev şirketi üyelik satırı olmasa da dahildir. */
+    private List<LoginResponse.CompanyOption> companyOptions(User user, Long activeCompanyId) {
+        java.util.LinkedHashMap<Long, com.serp.domain.user.UserRole> roles = new java.util.LinkedHashMap<>();
+        for (var m : membershipRepository.findByUserIdAndIsActiveTrue(user.getId())) {
+            roles.put(m.getCompanyId(), m.getRole());
+        }
+        roles.putIfAbsent(user.getCompanyId(), user.getRole());
+        List<LoginResponse.CompanyOption> out = new java.util.ArrayList<>();
+        for (var e : roles.entrySet()) {
+            companyRepository.findById(e.getKey()).filter(com.serp.domain.company.Company::usable).ifPresent(c ->
+                    out.add(new LoginResponse.CompanyOption(c.getId(), c.getName(), e.getValue().name(), c.getStatus(),
+                            c.getId().equals(activeCompanyId))));
+        }
+        out.sort(java.util.Comparator.comparing(LoginResponse.CompanyOption::name, String.CASE_INSENSITIVE_ORDER));
+        return out;
+    }
+
+    private String unusableCompanyMessage(User user) {
+        return companyRepository.findById(user.getCompanyId())
+                .map(c -> "SUSPENDED".equals(c.getStatus()) || "CLOSED".equals(c.getStatus())
+                        ? "Şirketiniz kullanıma kapalı" + (c.getSuspendedReason() == null ? "." : ": " + c.getSuspendedReason())
+                        : "Şirketinizin deneme süresi doldu; lütfen sistem yöneticinizle iletişime geçin.")
+                .orElse("Erişebileceğiniz aktif bir şirket bulunamadı.");
     }
 
     /** Çıkış: oturumu iptal eder ve HttpOnly çerezi siler. */

@@ -27,6 +27,14 @@ public class RbacGuardInterceptor implements HandlerInterceptor {
         this.userPermissionService = userPermissionService;
     }
 
+    /** Şirket paketi (kapalı modüller) kontrolü için; testlerde/yoksa null (kontrol atlanır). */
+    private com.serp.service.CompanyEntitlementService entitlementService;
+
+    public RbacGuardInterceptor(UserPermissionService userPermissionService, com.serp.service.CompanyEntitlementService entitlementService) {
+        this.userPermissionService = userPermissionService;
+        this.entitlementService = entitlementService;
+    }
+
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -42,6 +50,16 @@ public class RbacGuardInterceptor implements HandlerInterceptor {
         Requirement req = ApiPermissionResolver.resolve(request.getMethod(), request.getRequestURI(), params);
         if (req.kind() != ApiPermissionResolver.Kind.ANY_OF) {
             return true;
+        }
+        if (entitlementService != null && principal.companyId() != null && !req.keys().isEmpty()) {
+            var disabled = entitlementService.disabledModules(principal.companyId());
+            if (!disabled.isEmpty() && req.keys().stream().allMatch(k -> disabled.contains(k.contains(".") ? k.substring(0, k.indexOf('.')) : k))) {
+                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                response.setContentType("application/json;charset=UTF-8");
+                String msg = "Bu modül şirket paketinizde etkin değil.";
+                response.getWriter().write("{\"error\":\"" + msg + "\",\"message\":\"" + msg + "\",\"errorCode\":\"MODULE_DISABLED\"}");
+                return false;
+            }
         }
         if (userPermissionService.hasAny(principal.userId(), req.keys())) {
             return true;

@@ -40,6 +40,14 @@ public class PlatformAdminController {
     private final CompanyProfileService companyProfileService;
     private final PermissionService permissionService;
     private final com.serp.service.UserService userService;
+    private final com.serp.repository.UserCompanyMembershipRepository membershipRepository;
+    private final com.serp.service.AuditLogService auditLogService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.repository.RoleRepository roleRepository;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.repository.UserRoleAssignmentRepository userRoleAssignmentRepository;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.CompanyEntitlementService entitlementService;
 
     public PlatformAdminController(
             CompanyRepository companyRepository,
@@ -48,7 +56,11 @@ public class PlatformAdminController {
             CompanyProvisioningService companyProvisioningService,
             CompanyProfileService companyProfileService,
             PermissionService permissionService,
-            com.serp.service.UserService userService) {
+            com.serp.service.UserService userService,
+            com.serp.repository.UserCompanyMembershipRepository membershipRepository,
+            com.serp.service.AuditLogService auditLogService) {
+        this.membershipRepository = membershipRepository;
+        this.auditLogService = auditLogService;
         this.companyRepository = companyRepository;
         this.userRepository = userRepository;
         this.integrationConfigRepository = integrationConfigRepository;
@@ -86,6 +98,99 @@ public class PlatformAdminController {
         companyProfileService.applyRequest(c, request);
         Company saved = companyRepository.save(c);
         return toSummaryDto(saved);
+    }
+
+    public record LifecycleRequest(String status, java.time.LocalDate trialEndsAt, String planCode, Integer maxUsers,
+            String suspendedReason) {}
+
+    /** Şirket durumu/paket: TRIAL | ACTIVE | SUSPENDED | CLOSED. Askıdaki/kapalı şirkete giriş yapılamaz; açık oturumları anında düşer. */
+    @PutMapping("/companies/{id}/lifecycle")
+    public CompanyProfileDto updateLifecycle(@PathVariable Long id, @RequestBody LifecycleRequest req) {
+        requirePlatformAdmin();
+        Company c = companyRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Şirket bulunamadı: id=" + id));
+        String status = req.status() == null ? c.getStatus() : req.status().trim().toUpperCase();
+        if (!List.of("TRIAL", "ACTIVE", "SUSPENDED", "CLOSED").contains(status)) {
+            throw new com.serp.service.BusinessRuleViolationException("Geçersiz şirket durumu: " + req.status());
+        }
+        if (req.maxUsers() != null && req.maxUsers() < 1) {
+            throw new com.serp.service.BusinessRuleViolationException("Lisanslı kullanıcı sayısı en az 1 olmalıdır.");
+        }
+        String before = c.getStatus() + "/" + c.getPlanCode() + "/" + c.getMaxUsers();
+        c.setStatus(status);
+        c.setTrialEndsAt("TRIAL".equals(status) ? req.trialEndsAt() : null);
+        c.setPlanCode(req.planCode() == null || req.planCode().isBlank() ? null : req.planCode().trim());
+        c.setMaxUsers(req.maxUsers());
+        c.setSuspendedReason("SUSPENDED".equals(status) || "CLOSED".equals(status) ? req.suspendedReason() : null);
+        Company saved = companyRepository.save(c);
+        auditLogService.record(com.serp.domain.audit.AuditSeverity.WARNING, saved.getId(), "PLATFORM_COMPANY_LIFECYCLE",
+                "Platform yöneticisi şirket durumunu/paketini değiştirdi: " + before + " → " + status + "/" + saved.getPlanCode() + "/"
+                        + saved.getMaxUsers(),
+                "Company", saved.getId(), CurrentUser.get().userId(), null, null, "UPDATE", "PLATFORM", null, null, null);
+        return toSummaryDto(saved);
+    }
+
+    /** Şirket paketi: modül → açık mı. */
+    @org.springframework.web.bind.annotation.GetMapping("/companies/{id}/modules")
+    public java.util.Map<String, Boolean> getModules(@PathVariable Long id) {
+        requirePlatformAdmin();
+        return entitlementService.modules(id);
+    }
+
+    @PutMapping("/companies/{id}/modules")
+    public java.util.Map<String, Boolean> setModules(@PathVariable Long id, @RequestBody java.util.Map<String, Boolean> modules) {
+        requirePlatformAdmin();
+        companyRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Şirket bulunamadı: id=" + id));
+        entitlementService.setModules(id, modules);
+        auditLogService.record(com.serp.domain.audit.AuditSeverity.WARNING, id, "PLATFORM_COMPANY_MODULES",
+                "Platform yöneticisi şirket modül paketini değiştirdi: " + modules, "Company", id, CurrentUser.get().userId(),
+                null, null, "UPDATE", "PLATFORM", null, null, null);
+        return entitlementService.modules(id);
+    }
+
+    public record AddMemberRequest(String username, com.serp.domain.user.UserRole role) {}
+
+    /** Var olan bir kullanıcı kimliğini (ör. mali müşavir) bu şirkete üye yapar; kullanıcı sonraki girişte şirket seçicide görür. */
+    @PostMapping("/companies/{id}/members")
+    public CompanyProfileDto addMember(@PathVariable Long id, @RequestBody AddMemberRequest req) {
+        requirePlatformAdmin();
+        Company c = companyRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Şirket bulunamadı: id=" + id));
+        User target = userRepository.findByUsername(req.username())
+                .orElseThrow(() -> new com.serp.service.BusinessRuleViolationException("Kullanıcı bulunamadı: " + req.username()));
+        if (req.role() == null) {
+            throw new com.serp.service.BusinessRuleViolationException("Rol seçilmelidir.");
+        }
+        if (c.getMaxUsers() != null && membershipRepository.findByUserIdAndCompanyId(target.getId(), id).isEmpty()
+                && membershipRepository.countByCompanyIdAndIsActiveTrue(id) >= c.getMaxUsers()) {
+            throw new com.serp.service.BusinessRuleViolationException(
+                    "Lisanslı kullanıcı sayısına (" + c.getMaxUsers() + ") ulaşıldı.");
+        }
+        var m = membershipRepository.findByUserIdAndCompanyId(target.getId(), id).orElseGet(() -> {
+            var n = new com.serp.domain.user.UserCompanyMembership();
+            n.setUserId(target.getId());
+            n.setCompanyId(id);
+            return n;
+        });
+        m.setRole(req.role());
+        m.setIsActive(true);
+        membershipRepository.save(m);
+        // Şirketin rolleri şirkete özeldir: üyenin o şirkette izin alabilmesi için rol koduyla eşleşen şirket rolü atanır.
+        roleRepository.findByCompanyIdOrderByNameAsc(id).stream()
+                .filter(r -> req.role().name().equals(r.getCode()))
+                .findFirst()
+                .ifPresent(r -> {
+                    boolean assigned = userRoleAssignmentRepository.findByUserId(target.getId()).stream()
+                            .anyMatch(a -> r.getId().equals(a.getRoleId()));
+                    if (!assigned) {
+                        var a = new com.serp.domain.user.UserRoleAssignment();
+                        a.setUserId(target.getId());
+                        a.setRoleId(r.getId());
+                        userRoleAssignmentRepository.save(a);
+                    }
+                });
+        auditLogService.record(com.serp.domain.audit.AuditSeverity.WARNING, id, "PLATFORM_MEMBER_ADDED",
+                "Platform yöneticisi '" + target.getUsername() + "' kullanıcısını şirkete " + req.role() + " rolüyle üye yaptı.",
+                "User", target.getId(), CurrentUser.get().userId(), null, null, "CREATE", "PLATFORM", null, null, null);
+        return toSummaryDto(c);
     }
 
     public record CreateCompanyRequest(CompanyProfileDto company, String adminFullName, String adminUsername) {}
@@ -131,6 +236,12 @@ public class PlatformAdminController {
     private CompanyProfileDto toSummaryDto(Company c) {
         CompanyProfileDto dto = companyProfileService.toDto(c);
         dto.setUserCount(userRepository.findByCompanyId(c.getId()).size());
+        dto.setStatus(c.getStatus());
+        dto.setTrialEndsAt(c.getTrialEndsAt());
+        dto.setPlanCode(c.getPlanCode());
+        dto.setMaxUsers(c.getMaxUsers());
+        dto.setSuspendedReason(c.getSuspendedReason());
+        dto.setActiveMembers((int) membershipRepository.countByCompanyIdAndIsActiveTrue(c.getId()));
         pendingInvite(c.getId()).ifPresent(u -> {
             dto.setPendingInviteUsername(u.getUsername());
             dto.setPendingInviteExpired(u.getInviteTokenExpiresAt() != null

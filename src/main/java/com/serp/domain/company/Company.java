@@ -29,6 +29,31 @@ public class Company {
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
+    /** Yaşam döngüsü (V275): TRIAL / ACTIVE / SUSPENDED / CLOSED. Askıda veya kapalı şirkete giriş yapılamaz. */
+    @Column(nullable = false, length = 20)
+    private String status = "ACTIVE";
+
+    @Column(name = "trial_ends_at")
+    private java.time.LocalDate trialEndsAt;
+
+    @Column(name = "plan_code", length = 40)
+    private String planCode;
+
+    /** Lisanslı en fazla aktif kullanıcı sayısı; null = sınırsız. */
+    @Column(name = "max_users")
+    private Integer maxUsers;
+
+    @Column(name = "suspended_reason")
+    private String suspendedReason;
+
+    /** Giriş/işlem yapılabilir mi: ACTIVE, veya süresi dolmamış TRIAL. */
+    public boolean usable() {
+        if ("ACTIVE".equals(status)) {
+            return true;
+        }
+        return "TRIAL".equals(status) && (trialEndsAt == null || !trialEndsAt.isBefore(java.time.LocalDate.now()));
+    }
+
     /** bkz. "SERP UI Refactoring, IBAN Bypass, Multi-Despatch Invoicing, Driver Management &
      * e-İrsaliye Visual Template" master prompt bölüm 4.1 - resmi GİB e-İrsaliye şablonunun
      * "Gönderen Firma Bilgileri" bloğu için (V42). Bu alanları düzenleyen bir Kurulum ekranı

@@ -15,6 +15,8 @@ import org.springframework.stereotype.Service;
 public class MenuService {
 
     private final SystemParameterService systemParameterService;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CompanyEntitlementService entitlementService;
     private final UserRepository userRepository;
 
     private static final List<MenuEntryDefinition> ENTRIES = List.of(
@@ -468,8 +470,11 @@ public class MenuService {
         boolean isPlatformAdmin = userId != null
                 && userRepository.findById(userId).map(u -> Boolean.TRUE.equals(u.getIsPlatformAdmin())).orElse(false);
         java.util.Set<String> keys = userId == null ? java.util.Set.of() : userPermissionService.effectivePermissionKeys(userId);
+        java.util.Set<String> disabledModules = entitlementService == null ? java.util.Set.of() : entitlementService.disabledModules(companyId);
         return ENTRIES.stream()
                 .map(entry -> entry.toDto(companyId, isPlatformAdmin, keys, systemParameterService))
+                .map(item -> disabledModules.contains(item.module())
+                        ? new MenuItemDto(item.route(), item.label(), item.module(), false, item.permissionKey()) : item)
                 .toList();
     }
 

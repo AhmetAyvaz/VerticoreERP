@@ -43,6 +43,13 @@ public class UserSession {
     @Column(name = "last_seen_at")
     private LocalDateTime lastSeenAt;
 
+    @Column(name = "company_id")
+    private Long companyId;
+
+    /** Kullanıcının en son GERÇEK etkileşimi (fare/klavye, ön plandaki sekme); lastSeenAt ise her istekte güncellenir. */
+    @Column(name = "last_activity_at")
+    private LocalDateTime lastActivityAt;
+
     @Column(name = "revoked_at")
     private LocalDateTime revokedAt;
 
