@@ -226,12 +226,14 @@ export function InvoiceListPage() {
       await apiClient.post(`/api/sales/invoices/${invoice.id}/submit-for-approval`)
     }, 'Fatura onaya gönderilemedi', `${invoice.invoiceNumber} numaralı fatura onaya gönderildi.`)
 
-  const onApprove = (invoice: Invoice) =>
-    withError(async () => {
+  const onApprove = async (invoice: Invoice) => {
+    if (!await confirmDialog(`${invoice.invoiceNumber} numaralı fatura onaylansın mı? Stok düşer, cari bakiye artar ve yevmiye fişi oluşur.`)) return
+    await withError(async () => {
       const res = await apiClient.post(`/api/sales/invoices/${invoice.id}/approve`)
       const warning = res.headers?.['x-serp-warning']
-      if (warning) showNotification({ type: 'warning', title: 'Stok Uyarısı', message: decodeURIComponent(String(warning).replace(/+/g, ' ')) })
+      if (warning) showNotification({ type: 'warning', title: 'Stok Uyarısı', message: decodeURIComponent(String(warning).split('+').join(' ')) })
     }, 'Fatura onaylanamadı', `${invoice.invoiceNumber} numaralı fatura onaylandı.`)
+  }
 
   const onRejectApproval = async (invoice: Invoice) => {
     const reason = await promptDialog(`${invoice.invoiceNumber} numaralı fatura reddediliyor. Gerekçe giriniz:`)

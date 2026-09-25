@@ -32,12 +32,12 @@ const EDIT_ROUTE_TITLES: { pattern: RegExp; title: string }[] = [
   { pattern: /^\/sales\/customers\/\d+\/edit$/, title: 'Müşteri Düzenle' },
   { pattern: /^\/purchases\/suppliers\/\d+\/edit$/, title: 'Tedarikçi Düzenle' },
   { pattern: /^\/inventory\/products\/\d+\/edit$/, title: 'Ürün Düzenle' },
-  { pattern: /^/sales/offers/(new|d+)$/, title: 'Satış Teklifi' },
-  { pattern: /^/sales/orders/(new|d+)$/, title: 'Satış Siparişi' },
-  { pattern: /^/purchases/orders/(new|d+)$/, title: 'Satın Alma Siparişi' },
-  { pattern: /^/hr/operations/payroll/d+$/, title: 'Bordro Dönemi' },
-  { pattern: /^/pricing/price-lists/(new|d+)$/, title: 'Fiyat Listesi' },
-  { pattern: /^/pricing/(campaigns|agreements)/(new|d+)$/, title: 'Fiyat ve İndirimler' },
+  { pattern: /^\/sales\/offers\/(new|\d+)$/, title: 'Satış Teklifi' },
+  { pattern: /^\/sales\/orders\/(new|\d+)$/, title: 'Satış Siparişi' },
+  { pattern: /^\/purchases\/orders\/(new|\d+)$/, title: 'Satın Alma Siparişi' },
+  { pattern: /^\/hr\/operations\/payroll\/\d+$/, title: 'Bordro Dönemi' },
+  { pattern: /^\/pricing\/price-lists\/(new|\d+)$/, title: 'Fiyat Listesi' },
+  { pattern: /^\/pricing\/(campaigns|agreements)\/(new|\d+)$/, title: 'Fiyat ve İndirimler' },
 ]
 
 // bkz. GÖREV bölüm 1-2 (madde 44) - Musteri/Tedarikci artik Modal ACAN bir

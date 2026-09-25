@@ -78,7 +78,7 @@ export function StockValuationPage() {
 
       <div className="report-toolbar">
         <span style={{ color: 'var(--color-text-muted)', flex: 1 }}>
-          Değerleme Yöntemi: <strong>{METHOD_LABEL[method] ?? method ?? '—'}</strong> (Sistem > Kontrol Paneli > Stok & Depo)
+          Değerleme Yöntemi: <strong>{METHOD_LABEL[method] ?? method ?? '—'}</strong> (Sistem &gt; Kontrol Paneli &gt; Stok &amp; Depo)
         </span>
         <button type="button" className="btn btn-secondary" onClick={load} disabled={loading}>
           {loading ? 'Yükleniyor…' : 'Yenile'}
