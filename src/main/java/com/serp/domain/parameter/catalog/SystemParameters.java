@@ -89,7 +89,7 @@ final class SystemParameters {
 
         of("SMTP_FROM_EMAIL", SYSTEM, STRING, "").title("Gönderen E-Posta (From Email)").desc("Giden e-postalarda görünecek gönderen adresi.")
             .consumedBy("service.EmailService").build(),
-        of("SMTP_FROM_NAME", SYSTEM, STRING, "VertiCore").title("Gönderen Adı (From Name)").desc("Giden e-postalarda görünecek gönderen adı.")
+        of("SMTP_FROM_NAME", SYSTEM, STRING, "VertiCore SERP").title("Gönderen Adı (From Name)").desc("Giden e-postalarda görünecek gönderen adı.")
             .consumedBy("service.EmailService").build(),
         of("SMTP_HOST", SYSTEM, STRING, "").title("SMTP Host").desc("SMTP sunucu adresi (örn. smtp.gmail.com).")
             .consumedBy("service.EmailService").build(),

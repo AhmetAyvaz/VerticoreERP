@@ -337,9 +337,17 @@ class MasterDataIdLinkIntegrationTest {
     // ------------------------------------------------------------------ yardımcılar
 
     private static String validVkn() {
-        // bkz. AccountMappingRuleIntegrationTest yorumu - MOD97-benzeri VKN sağlama hanesi
-        // kontrolünü geçen sabit değerler; gerçek veriyle çakışma ihtimali yok denecek kadar düşük.
-        return "9876543217";
+        // Sabit VKN, geliştirme veritabanındaki gerçek bir cariyle çakışabiliyordu; her çağrıda sağlama basamağı
+        // geçerli (GİB VKN algoritması), benzersiz bir VKN üretilir.
+        long n = 100000000L + (System.nanoTime() % 800000000L);
+        int[] d = String.valueOf(n).chars().map(c -> c - 48).toArray();
+        int sum = 0;
+        for (int i = 0; i < 9; i++) {
+            int t = (d[i] + (9 - i)) % 10;
+            int v = (t * (1 << (9 - i))) % 9;
+            sum += t != 0 && v == 0 ? 9 : v;
+        }
+        return n + "" + ((10 - sum % 10) % 10);
     }
 
     private Customer persistCustomer() {

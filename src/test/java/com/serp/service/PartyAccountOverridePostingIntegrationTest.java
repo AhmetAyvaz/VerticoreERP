@@ -61,6 +61,8 @@ class PartyAccountOverridePostingIntegrationTest {
     @Autowired private CustomerRepository customerRepository;
     @Autowired private CashBankAccountRepository cashBankAccountRepository;
     @Autowired private InvoiceRepository invoiceRepository;
+    @Autowired private com.serp.repository.ExchangeRateRepository exchangeRateRepository;
+    @Autowired private ExchangeRateService exchangeRateService;
     @Autowired private JournalEntryRepository journalEntryRepository;
     @Autowired private AccountMappingRuleService accountMappingRuleService;
     @Autowired private PaymentController paymentController;
@@ -163,6 +165,17 @@ class PartyAccountOverridePostingIntegrationTest {
 
     @Test
     void fxRevaluationWithMappingResolvesToOverrideAccount() {
+        // Kur tablosu TCMB işinden yalnız yakın tarihleri içerir; değerleme tarihinden önce kur yoksa testin kendi kuru eklenir (geri alınır).
+        try {
+            exchangeRateService.buyingRateInTry(COMPANY_ID, "USD", VALUATION_DATE);
+        } catch (IllegalStateException noRate) {
+            com.serp.domain.report.ExchangeRate r = new com.serp.domain.report.ExchangeRate();
+            r.setCurrencyCode("USD");
+            r.setRateDate(VALUATION_DATE.minusDays(10));
+            r.setBuyingRate(new java.math.BigDecimal("41.2000"));
+            r.setSellingRate(new java.math.BigDecimal("41.3000"));
+            exchangeRateRepository.save(r);
+        }
         Customer customer = persistCustomer();
         mapCariTo(PartyType.CUSTOMER, customer.getId(), "120.02");
         Invoice invoice = persistApprovedInvoice(customer.getId(), "USD", new BigDecimal("30.000000"), new BigDecimal("1000.00"));

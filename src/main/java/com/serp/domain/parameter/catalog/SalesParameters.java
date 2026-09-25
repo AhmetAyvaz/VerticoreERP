@@ -108,7 +108,7 @@ final class SalesParameters {
                 "Stok düşme anı 'İrsaliye kesildiğinde' seçildiğinde açık irsaliye akışı aktif olmalıdır (SALES_OPEN_DELIVERY_NOTE_ENABLED = true).")
             .build(),
 
-        of("SALES_OPEN_DELIVERY_NOTE_ENABLED", SALES, BOOLEAN, "true").title("Açık İrsaliye Aktif mi?")
+        of("SALES_OPEN_DELIVERY_NOTE_ENABLED", SALES, BOOLEAN, "false").title("Açık İrsaliye Aktif mi?")
             .desc("Faturasız (açık) irsaliye kesme akışı kullanıma açılsın mı?")
             .consumedBy("web.DeliveryNoteController", "service.MenuService", "service.PresetWizardService").build(),
 
@@ -135,7 +135,7 @@ final class SalesParameters {
             .desc("Sıcak satış tamamlandığında hangi belge türü kesilsin: açık irsaliye, ya da doğrudan fatura.")
             .consumedBy("service.VanSalesService").build(),
 
-        of("SALES_VAN_SALES_ENABLED", SALES, BOOLEAN, "true").title("Sıcak Satış Aktif mi?")
+        of("SALES_VAN_SALES_ENABLED", SALES, BOOLEAN, "false").title("Sıcak Satış Aktif mi?")
             .desc("Araç üstü (sıcak) satış akışı kullanıma açılsın mı?")
             .consumedBy("service.PresetWizardService", "service.VanSalesService").build()
     );

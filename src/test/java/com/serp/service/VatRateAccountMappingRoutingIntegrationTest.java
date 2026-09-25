@@ -119,13 +119,7 @@ class VatRateAccountMappingRoutingIntegrationTest {
         // bkz. sınıf yorumu - servis katmanını (kayıt anında hesap planı doğrulaması yapar)
         // BİLİNÇLİ OLARAK atlayıp repository'ye doğrudan yazıyoruz: "eşleştirme tanımlandıktan
         // SONRA hedef hesap hesap planından silinirse ne olur" savunmacı senaryosunu test eder.
-        VatRateAccountMapping m = new VatRateAccountMapping();
-        m.setCompanyId(COMPANY_ID);
-        m.setBaseCode("600");
-        m.setRatePercent(20);
-        m.setTargetAccountCode("600.98");
-        m.setIsActive(true);
-        vatRateAccountMappingRepository.save(m);
+        persistMapping("600", 20, "600.98");
 
         Product product = persistProduct("VRAM-P20B", new BigDecimal("50"));
         Invoice invoice = baseInvoice("VRAM-FAT-002", customer, warehouse,
@@ -142,7 +136,9 @@ class VatRateAccountMappingRoutingIntegrationTest {
     // ---------------------------------------------------------------------------------------
 
     private void persistMapping(String baseCode, int rate, String targetAccountCode) {
-        VatRateAccountMapping m = new VatRateAccountMapping();
+        // V226 backfill her oran için satır açtığından (tekil kısıt: şirket+ana hesap+oran) varsa güncellenir, yoksa eklenir.
+        VatRateAccountMapping m = vatRateAccountMappingRepository.findByCompanyIdAndBaseCodeAndRatePercentAndIsActiveTrue(COMPANY_ID, baseCode, rate)
+                .orElseGet(VatRateAccountMapping::new);
         m.setCompanyId(COMPANY_ID);
         m.setBaseCode(baseCode);
         m.setRatePercent(rate);

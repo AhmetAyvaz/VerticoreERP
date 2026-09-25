@@ -121,7 +121,7 @@ class ChartOfAccountDeleteGuardTest {
     @Test
     void accountUsedInAnActiveProductMapping_cannotBeDeleted() {
         authenticateAsCompany1();
-        String code = persistLeafAccount("153." + (10 + seq % 9));
+        String code = persistLeafAccount("153." + (70 + seq % 9));
         ProductAccountMapping m = new ProductAccountMapping();
         m.setCompanyId(COMPANY_ID);
         m.setDimensionType(ProductAccountMappingDimensionType.URUN);

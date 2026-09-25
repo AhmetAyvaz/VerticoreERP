@@ -45,6 +45,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -74,6 +75,22 @@ class InboundEDocumentServiceIntegrationTest {
     @Autowired UserRepository userRepository;
     @Autowired DeliveryNoteRepository deliveryNoteRepository;
     @Autowired DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService;
+
+    @Autowired com.serp.repository.IntegrationConfigRepository integrationConfigRepository;
+
+    /** V232 boş "hayalet" GENERIC satırını sildi; servis aktif bir e-Dönüşüm yapılandırması ister - testin transaction'ında eklenir. */
+    @BeforeEach
+    void activeIntegrator() {
+        if (integrationConfigRepository.findByCompanyIdAndCategoryAndActiveTrue(COMPANY, com.serp.domain.integration.IntegrationCategory.E_TRANSFORMATION).isEmpty()) {
+            com.serp.domain.integration.IntegrationConfig cfg = new com.serp.domain.integration.IntegrationConfig();
+            cfg.setCompanyId(COMPANY);
+            cfg.setCategory(com.serp.domain.integration.IntegrationCategory.E_TRANSFORMATION);
+            cfg.setProviderCode("GENERIC");
+            cfg.setName("Test e-Dönüşüm Entegratörü");
+            cfg.setActive(true);
+            integrationConfigRepository.save(cfg);
+        }
+    }
 
     @AfterEach
     void clearSecurityContext() {

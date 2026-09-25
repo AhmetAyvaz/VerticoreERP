@@ -57,7 +57,7 @@ final class InventoryParameters {
             .desc("Stok maliyeti depo bazında mı izlensin (açık = her deponun kendi ortalaması; kapalı = şirket geneli).")
             .consumedBy("service.StockCostService").build(),
 
-        of("INV_CRITICAL_STOCK_ALERT_ENABLED", INVENTORY, BOOLEAN, "true").title("Kritik Stok Uyarısı")
+        of("INV_CRITICAL_STOCK_ALERT_ENABLED", INVENTORY, BOOLEAN, "false").title("Kritik Stok Uyarısı")
             .desc("Stok kritik seviyenin altına düştüğünde uyarı gösterilsin mi?")
             .consumedBy("service.InventoryAnalyticsService").build(),
 

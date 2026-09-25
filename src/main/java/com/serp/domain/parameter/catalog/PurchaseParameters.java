@@ -50,7 +50,7 @@ final class PurchaseParameters {
             .desc("Satın Alma Siparişi onayında öngörülen stok ürünün Maksimum Stok Seviyesini aşarsa uygulanacak eylem.")
             .consumedBy("service.PurchaseOrderService").build(),
 
-        of("PURCH_OPEN_DELIVERY_NOTE_ENABLED", PURCHASE, BOOLEAN, "true").title("Açık İrsaliye Aktif mi? (Tedarikçi Yönü)")
+        of("PURCH_OPEN_DELIVERY_NOTE_ENABLED", PURCHASE, BOOLEAN, "false").title("Açık İrsaliye Aktif mi? (Tedarikçi Yönü)")
             .desc("Gelen mal için faturasız (açık) irsaliye kaydı kullanıma açılsın mı?")
             .consumedBy("web.DeliveryNoteController", "service.MenuService", "service.PresetWizardService").build(),
 

@@ -94,7 +94,8 @@ class SystemParameterControllerCatalogTest {
         var smtpPass = sys.stream().filter(e -> e.getParamKey().equals("SMTP_PASSWORD")).findFirst().orElseThrow();
         assertThat(smtpPass.isSecret()).isTrue();
         assertThat(smtpPass.getDefaultValue()).isNull();
-        if (smtpPass.getCurrentCompanyValue() != null) {
+        // boş (henüz girilmemiş) gizli değer maskelenmez: "" döner, dolu değer ise her zaman maskelenir
+        if (smtpPass.getCurrentCompanyValue() != null && !smtpPass.getCurrentCompanyValue().isEmpty()) {
             assertThat(smtpPass.getCurrentCompanyValue()).isEqualTo("********");
         }
         var posEnabled = sys.stream().filter(e -> e.getParamKey().equals("POS_ENABLED")).findFirst();

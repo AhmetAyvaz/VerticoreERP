@@ -260,8 +260,13 @@ class Madde238PayrollAccountMappingTest {
         payrollAccountMappingRepository.save(mapping);
 
         PayrollPeriod period = payrollService.generatePeriod(COMPANY, 2032, 9);
+        // Yemek/Yol yardımı kendi hesap rollerine (YEMEK_YARDIMI/YOL_YARDIMI) gider; PERSONEL_GIDERI = işveren maliyeti − yardımlar.
+        // (Şirkette yardımı olan personel varsa işveren maliyetinin tamamı tek hesaba düşmez.)
         BigDecimal totalEmployerCost = payrollLineRepository.findByPayrollPeriodId(period.getId()).stream()
-                .map(PayrollLine::getEmployerCost).reduce(BigDecimal.ZERO, BigDecimal::add);
+                .map(l -> l.getEmployerCost()
+                        .subtract(l.getMealAllowance() == null ? BigDecimal.ZERO : l.getMealAllowance())
+                        .subtract(l.getTransportAllowance() == null ? BigDecimal.ZERO : l.getTransportAllowance()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         PayrollPeriod posted = payrollService.postToFinance(COMPANY, period.getId(), 1L);
         JournalEntry entry = journalEntryRepository.findById(posted.getPostedJournalEntryId()).orElseThrow();
@@ -273,7 +278,14 @@ class Madde238PayrollAccountMappingTest {
         // hiç kişi/departman override'ı yokken TÜM dönemin employerCost'u bu tek hesaba düşmeli -
         // kod içi 770.01 fişte HİÇ görünmemeli.
         assertThat(routed.getDebit()).isEqualByComparingTo(totalEmployerCost);
-        assertThat(entry.getLines().stream().anyMatch(l -> "770.01".equals(l.getAccountCode()))).isFalse();
+        // Yemek/Yol rollerinin kod varsayılanı da 770.01; yardım yoksa hiç görünmez, varsa yalnızca yardım tutarı kadar borçlanır.
+        BigDecimal allowances = payrollLineRepository.findByPayrollPeriodId(period.getId()).stream()
+                .map(l -> (l.getMealAllowance() == null ? BigDecimal.ZERO : l.getMealAllowance())
+                        .add(l.getTransportAllowance() == null ? BigDecimal.ZERO : l.getTransportAllowance()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal code770 = entry.getLines().stream().filter(l -> "770.01".equals(l.getAccountCode()))
+                .map(l -> l.getDebit() == null ? BigDecimal.ZERO : l.getDebit()).reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertThat(code770).isEqualByComparingTo(allowances);
     }
 
     /** bkz. #companyWideDefault_replacesCodeDefault... - PERSONEL-özel override, ŞİRKET-geneli

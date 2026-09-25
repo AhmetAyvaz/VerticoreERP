@@ -30,6 +30,7 @@ class Madde135BolumETest {
     @Autowired InventoryAnalyticsService inventoryAnalyticsService;
     @Autowired PeriodEndBulkInvoiceService bulkInvoiceService;
     @Autowired ProductRepository productRepository;
+    @Autowired com.serp.repository.WarehouseRepository warehouseRepository;
     @Autowired DeliveryNoteRepository deliveryNoteRepository;
     @Autowired DocumentTemplateRepository documentTemplateRepository;
     @Autowired SystemParameterRepository systemParameterRepository;
@@ -76,9 +77,14 @@ class Madde135BolumETest {
     void periodEndBulkInvoice_groupsOpenDeliveryNotesByPartyAndWarehouse() {
         long tag = seq++;
         LocalDate day = LocalDate.of(2033, 5, 10);
-        persistDeliveryNote(1000L + tag, 1L, day);
-        persistDeliveryNote(1000L + tag, 1L, day.plusDays(1)); // aynı cari+depo → tek grup, 2 irsaliye
-        persistDeliveryNote(2000L + tag, 1L, day);             // farklı cari → ayrı grup
+        com.serp.domain.inventory.Warehouse wh = new com.serp.domain.inventory.Warehouse();
+        wh.setCompanyId(COMPANY);
+        wh.setWarehouseName("Toplu Fatura Deposu " + tag);
+        wh.setWarehouseType(com.serp.domain.inventory.WarehouseType.FIXED);
+        Long whId = warehouseRepository.saveAndFlush(wh).getId();
+        persistDeliveryNote(1000L + tag, whId, day);
+        persistDeliveryNote(1000L + tag, whId, day.plusDays(1)); // aynı cari+depo → tek grup, 2 irsaliye
+        persistDeliveryNote(2000L + tag, whId, day);             // farklı cari → ayrı grup
 
         var preview = bulkInvoiceService.preview(COMPANY, LocalDate.of(2033, 5, 1), LocalDate.of(2033, 5, 31));
         var mine = preview.stream()

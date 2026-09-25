@@ -34,13 +34,29 @@ class Madde132FxRevaluationTest {
 
     @Autowired FxRevaluationService fxRevaluationService;
     @Autowired ExchangeRateService exchangeRateService;
+    @Autowired com.serp.repository.ExchangeRateRepository exchangeRateRepository;
     @Autowired InvoiceRepository invoiceRepository;
     @Autowired JournalEntryRepository journalEntryRepository;
 
     private long seq = System.nanoTime() % 100000;
 
+    /** Kur tablosu TCMB işinden dolar (yalnız yakın tarihler); test tarihinden önce kur yoksa testin kendi kuru eklenir (transaction geri alınır). */
+    private void ensureUsdRate() {
+        try {
+            exchangeRateService.buyingRateInTry(COMPANY, "USD", VALUATION_DATE);
+        } catch (IllegalStateException noRate) {
+            com.serp.domain.report.ExchangeRate r = new com.serp.domain.report.ExchangeRate();
+            r.setCurrencyCode("USD");
+            r.setRateDate(INVOICE_DATE.minusDays(4));
+            r.setBuyingRate(new BigDecimal("41.2000"));
+            r.setSellingRate(new BigDecimal("41.3000"));
+            exchangeRateRepository.save(r);
+        }
+    }
+
     @Test
     void openForeignInvoice_isRevalued_andJournalBalances() {
+        ensureUsdRate();
         BigDecimal bookedRate = new BigDecimal("30.000000");
         BigDecimal valuationRate = exchangeRateService.buyingRateInTry(COMPANY, "USD", VALUATION_DATE);
 
