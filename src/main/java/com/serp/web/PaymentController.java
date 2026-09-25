@@ -150,6 +150,9 @@ public class PaymentController {
             }
         }
 
+        if (request.getPaymentDate() != null) {
+            accountingPeriodLockService.assertDocumentDate(companyId, request.getPaymentDate());
+        }
         fieldDefinitionValidationService.validateCreate(
                 companyId,
                 SCREEN_KEY,
@@ -289,6 +292,11 @@ public class PaymentController {
         // KARSILIGI olarak burada dusurulur (mevcut, DEGISTIRILMEYEN davranis). bkz. AUDIT_REPORT.md
         // bulgu 1.1 - kur farkı varsa `partyAmountForBalance` faturanın booked TL tutarıdır
         // (cari, gerçekte KENDİ para biriminden BAĞIMSIZ, doğru şekilde TAM sıfırlanır).
+        // Denetim bulgusu: cari bakiyesini aşan tahsilat/ödeme uyarısız kabul ediliyordu (avans/fazla ödeme).
+        if (warning == null && saved.getPartyId() != null
+                && partyBalance(partyType, saved.getPartyId()).subtract(partyAmountForBalance).signum() < 0) {
+            warning = "Tutar cari bakiyeyi aşıyor; fark avans/fazla ödeme olarak cari hesapta alacak bakiyesi bırakır.";
+        }
         applyPartyBalanceDelta(partyType, saved.getPartyId(), partyAmountForBalance.negate());
 
         // bkz. GÖREV bölüm 3.B (V48) - "Fatura kapatma işlemi yalnızca Finans/Tahsilat Girişi
@@ -680,6 +688,13 @@ public class PaymentController {
                     : payment.getAmount().subtract(totalFee);
         }
         return payment.getPaymentType() == FinancePaymentType.ODEME ? payment.getAmount().negate() : payment.getAmount();
+    }
+
+    private BigDecimal partyBalance(PartyType partyType, Long partyId) {
+        if (partyType == PartyType.CUSTOMER) {
+            return customerRepository.findById(partyId).map(c -> nz(c.getBalance())).orElse(BigDecimal.ZERO);
+        }
+        return supplierRepository.findById(partyId).map(s -> nz(s.getBalance())).orElse(BigDecimal.ZERO);
     }
 
     private void applyPartyBalanceDelta(PartyType partyType, Long partyId, BigDecimal delta) {

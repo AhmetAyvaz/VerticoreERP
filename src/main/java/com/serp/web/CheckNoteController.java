@@ -148,6 +148,27 @@ public class CheckNoteController {
             }
         }
 
+        // Denetim bulgusu: sıfır/negatif tutar, mükerrer çek no ve uç vadeler eskiden kabul ediliyordu.
+        if (request.getAmount() == null || request.getAmount().signum() <= 0) {
+            throw new BusinessRuleViolationException("Çek/senet tutarı sıfırdan büyük olmalıdır.");
+        }
+        if (request.getDueDate() == null
+                || request.getDueDate().isBefore(LocalDate.now().minusYears(2))
+                || request.getDueDate().isAfter(LocalDate.now().plusYears(5))) {
+            throw new BusinessRuleViolationException("Vade tarihi geçersiz: bugünden en fazla 2 yıl geriye / 5 yıl ileriye olabilir.");
+        }
+        if (request.getInstrumentNumber() != null && !request.getInstrumentNumber().isBlank()
+                && checkNoteRepository
+                        .existsByCompanyIdAndInstrumentTypeAndDirectionAndBankNameAndInstrumentNumberAndIsDeletedFalseAndStatusNotIn(
+                                companyId,
+                                InstrumentType.valueOf(request.getInstrumentType()),
+                                CheckDirection.valueOf(request.getDirection()),
+                                request.getBankName(),
+                                request.getInstrumentNumber(),
+                                java.util.List.of(CheckStatus.IADE_EDILDI, CheckStatus.KARSILIKSIZ))) {
+            throw new BusinessRuleViolationException(
+                    "Bu banka ve numarayla kayıtlı bir çek/senet zaten var: " + request.getInstrumentNumber());
+        }
         CheckNote checkNote = new CheckNote();
         checkNote.setCompanyId(companyId);
         checkNote.setInstrumentType(InstrumentType.valueOf(request.getInstrumentType()));

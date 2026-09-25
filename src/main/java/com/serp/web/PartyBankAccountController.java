@@ -93,6 +93,7 @@ public class PartyBankAccountController {
     private void applyRequest(PartyBankAccount account, PartyBankAccountDto req) {
         account.setBankName(req.getBankName());
         account.setBranchCode(req.getBranchCode());
+        IbanCheck.require(req.getIban());
         account.setIban(req.getIban());
         account.setAccountHolderName(req.getAccountHolderName());
         account.setCurrency(req.getCurrency() == null ? "TRY" : req.getCurrency());

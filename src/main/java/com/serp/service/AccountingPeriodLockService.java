@@ -81,4 +81,17 @@ public class AccountingPeriodLockService {
                             + "tanımlayın (Muhasebe → Mali Yıllar) ya da tarihi düzeltin.");
         }
     }
+
+    /**
+     * Denetim bulgusu: belge/tahsilat otomatik fişleri geçmiş (tanımlı mali yıl dışı) ve gelecek tarihle
+     * postalanabiliyordu (2019/2027 tarihli fatura onaylandı, yevmiye numarası 2026 serisinden alındı).
+     * Gelecek tarihli belge VUK 231 gereği düzenlenemez; tarih tanımlı bir Mali Yıla düşmelidir.
+     */
+    public void assertDocumentDate(Long companyId, LocalDate documentDate) {
+        if (documentDate.isAfter(LocalDate.now())) {
+            throw new BusinessRuleViolationException(
+                    "Belge tarihi (" + documentDate + ") bugünden ileri olamaz.");
+        }
+        assertDateWithinDefinedFiscalYear(companyId, documentDate);
+    }
 }

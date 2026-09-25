@@ -192,6 +192,7 @@ public class CustomerController {
         applyTaxOffice(customer, companyId, request.getTaxOfficeId(), request.getTaxOffice());
         customer.setEmail(request.getEmail());
         customer.setPhone(request.getPhone());
+        IbanCheck.require(request.getIban());
         customer.setIban(request.getIban());
         // is_efaktura_user READ_ONLY_STATUS - istemciden asla kabul edilmez, VKN/TCKN'ye gore
         // sunucu tarafinda yeniden hesaplanir (bkz. EfaturaMukellefiyetLookupService, PROGRESS madde 32).
@@ -278,6 +279,7 @@ public class CustomerController {
                     applyTaxOffice(customer, companyId, request.getTaxOfficeId(), request.getTaxOffice());
                     customer.setEmail(request.getEmail());
                     customer.setPhone(request.getPhone());
+                    IbanCheck.require(request.getIban());
                     customer.setIban(request.getIban());
                     customer.setIsEfaturaUser(efaturaMukellefiyetLookupService.isEfaturaMukellefi(request.getTaxNumber()));
                     if (request.getRiskLimit() != null) {

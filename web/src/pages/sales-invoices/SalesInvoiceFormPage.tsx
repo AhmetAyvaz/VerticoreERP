@@ -191,6 +191,10 @@ export function SalesInvoiceFormPage() {
   const dueDateTouchedRef = useRef(false)
   const [invoiceProfile, setInvoiceProfile] = useState('')
   const [invoiceType, setInvoiceType] = useState('')
+  // Yeni faturada tip boş kalmasın: Satış varsayılan (kullanıcı değiştirebilir).
+  useEffect(() => {
+    if (invoiceTypeItems.some((it) => it.code === 'SATIS')) setInvoiceType((prev) => prev || 'SATIS')
+  }, [invoiceTypeItems])
   // bkz. PROGRESS madde 153 - İADE tipli faturada iade edilen orijinal fatura (GİB BillingReference ZORUNLU).
   const [originalInvoiceId, setOriginalInvoiceId] = useState<number | ''>('')
   const [approvedInvoices, setApprovedInvoices] = useState<Invoice[]>([])
@@ -260,7 +264,12 @@ export function SalesInvoiceFormPage() {
 
   useEffect(() => {
     apiClient.get<Customer[]>('/api/sales/customers').then((res) => setCustomers(res.data))
-    apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => setWarehouses(res.data))
+    apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => {
+      setWarehouses(res.data)
+      // Varsayılan depo boş formda hazır gelsin (her faturada elle seçim gerekmesin).
+      const def = res.data.find((w) => w.isDefault && w.isActive !== false)
+      if (def?.id) setWarehouseId((prev) => (prev === '' ? def.id! : prev))
+    })
     // bkz. GÖREV bölüm 3.C.2 - pasif kategorideki urunler YENI fatura olusturma
     // ekranindaki secimden gizlenir (gecmis kayitlar etkilenmez, ProductListPage
     // bu parametreyi hic gondermez).

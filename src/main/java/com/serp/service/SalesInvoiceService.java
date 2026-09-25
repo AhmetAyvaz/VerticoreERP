@@ -63,6 +63,9 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class SalesInvoiceService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private AccountingPeriodLockService accountingPeriodLockService;
+
 
     @org.springframework.beans.factory.annotation.Autowired
     private UnitService unitService;
@@ -192,6 +195,11 @@ public class SalesInvoiceService {
         // onaylanabilir; ikisi de AYNI iş-onayı etkisini (stok/cari/tahsilat) tetikler.
         if (invoice.getStatus() != DocumentStatus.DRAFT && invoice.getStatus() != DocumentStatus.PENDING_APPROVAL) {
             throw new IllegalStateException("Sadece Taslak veya Onay Bekliyor durumundaki fatura onaylanabilir: id=" + invoiceId);
+        }
+        accountingPeriodLockService.assertDocumentDate(invoice.getCompanyId(), invoice.getInvoiceDate());
+        // Denetim bulgusu: sıfır tutarlı fatura onaylanıp yevmiye/stok hareketi üretiyordu.
+        if (invoice.getGrandTotal() == null || invoice.getGrandTotal().signum() <= 0) {
+            throw new BusinessRuleViolationException("Genel toplamı sıfır olan fatura onaylanamaz: id=" + invoiceId);
         }
 
         // bkz. PROGRESS madde 131 (test.md LOGIC-18) - risk limiti ve vade politikası

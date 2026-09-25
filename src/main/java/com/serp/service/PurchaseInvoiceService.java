@@ -56,6 +56,9 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class PurchaseInvoiceService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private AccountingPeriodLockService accountingPeriodLockService;
+
 
     @org.springframework.beans.factory.annotation.Autowired
     private UnitService unitService;
@@ -233,6 +236,7 @@ public class PurchaseInvoiceService {
             throw new IllegalStateException("Sadece Taslak veya Onay Bekliyor durumundaki fatura onaylanabilir: id=" + purchaseInvoiceId);
         }
 
+        accountingPeriodLockService.assertDocumentDate(invoice.getCompanyId(), invoice.getInvoiceDate());
         if (invoice.getEfaturaStatus() == EfaturaStatus.REJECTED) {
             throw new BusinessRuleViolationException("Reddedilen fatura onaylanamaz.");
         }

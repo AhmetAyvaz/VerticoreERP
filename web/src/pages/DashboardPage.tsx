@@ -38,9 +38,9 @@ export function DashboardPage() {
     <div>
       <PageHeader breadcrumb={['Ana Sayfa']} title="Genel Bakış" />
       {kpis.length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '1.5rem', alignItems: 'stretch' }}>
           {kpis.map((k) => (
-            <Link key={k.label} to={k.to} className="card" style={{ padding: '1rem', textDecoration: 'none', color: 'inherit' }}>
+            <Link key={k.label} to={k.to} className="card" style={{ padding: '1rem', margin: 0, textDecoration: 'none', color: 'inherit' }}>
               <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>{k.label}</div>
               <div style={{ fontSize: '1.4rem', fontWeight: 600, marginTop: '0.25rem' }}>{k.value}</div>
             </Link>

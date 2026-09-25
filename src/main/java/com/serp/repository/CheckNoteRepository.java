@@ -10,6 +10,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface CheckNoteRepository extends JpaRepository<CheckNote, Long> {
     java.util.List<com.serp.domain.finance.CheckNote> findByCompanyIdAndIsDeletedFalseOrderByIdDesc(Long companyId);
     Optional<CheckNote> findByCompanyIdAndIdempotencyKey(Long companyId, String idempotencyKey);
+    boolean existsByCompanyIdAndInstrumentTypeAndDirectionAndBankNameAndInstrumentNumberAndIsDeletedFalseAndStatusNotIn(
+            Long companyId, com.serp.domain.finance.InstrumentType type, com.serp.domain.finance.CheckDirection direction,
+            String bankName, String instrumentNumber, java.util.Collection<CheckStatus> excluded);
 
     List<CheckNote> findByCompanyIdAndIsDeletedFalse(Long companyId);
 

@@ -195,6 +195,7 @@ public class CashBankAccountController {
             account.setBankName(request.getBankName());
             account.setBranchNo(request.getBranchNo());
             account.setAccountNo(request.getAccountNo());
+            IbanCheck.require(request.getIban());
             account.setIban(request.getIban());
             account.setLinkedBankAccountId(null);
             account.setCommissionRate(null);

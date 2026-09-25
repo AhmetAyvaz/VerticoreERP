@@ -57,7 +57,7 @@ final class SalesParameters {
             .desc("Bakiyesi veya faturası olan bir müşteri silinmek istendiğinde davranış.")
             .consumedBy("web.CustomerController").build(),
 
-        of("SALES_CUST_RISK_EXCEEDED_ACTION", SALES, ENUM, "ALLOW").enumOpts("ALLOW,WARN_AND_ALLOW,BLOCK")
+        of("SALES_CUST_RISK_EXCEEDED_ACTION", SALES, ENUM, "WARN_AND_ALLOW").enumOpts("ALLOW,WARN_AND_ALLOW,BLOCK")
             .title("Risk Limiti Aşıldığında")
             .desc("Müşterinin risk limiti aşıldığında sistem ne yapsın: izin ver, uyarıp izin ver, ya da engelle.")
             .consumedBy("service.SalesRuleValidationService").build(),

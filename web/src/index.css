@@ -4750,3 +4750,9 @@ tbody tr:last-child td {
   .topbar-right { gap: 0.3rem; }
   .page-header { flex-wrap: wrap; gap: 0.75rem; padding: 0.75rem 1rem; }
 }
+
+/* Denetim: dar ekranda arama kutusu "Hızlı Oluştur" düğmesinin altında kalıyordu. */
+.topbar-search-trigger { min-width: 0; max-width: 100%; overflow: hidden; }
+.topbar-search-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar-quick-create { flex-shrink: 0; }
+@media (max-width: 1100px) { .topbar-search-trigger kbd { display: none; } }
