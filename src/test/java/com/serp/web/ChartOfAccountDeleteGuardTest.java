@@ -96,7 +96,7 @@ class ChartOfAccountDeleteGuardTest {
     @Test
     void accountUsedInAnActivePartyMapping_cannotBeDeleted() {
         authenticateAsCompany1();
-        String code = persistLeafAccount("120." + (10 + seq % 9));
+        String code = persistLeafAccount("120." + (90 + seq % 9));
         Customer c = new Customer();
         c.setCompanyId(COMPANY_ID);
         c.setCustomerCode("COA-GUARD-" + (seq++));

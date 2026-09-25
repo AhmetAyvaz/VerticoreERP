@@ -1199,7 +1199,7 @@ public class SalesInvoiceService {
                         StockMovementType.FATURA_IPTAL,
                         invoice.getId(),
                         baseUnitQuantity(item),
-                        item.getUnitPrice());
+                        returnCost(item, cancelledProduct));
                 warehouseLocationService.adjustBalanceIfLocationRequired(
                         invoice.getCompanyId(), invoice.getWarehouseId(), item.getProductId(), baseUnitQuantity(item));
                 // bkz. PROGRESS madde 192 - canlı bulgu: kit-dışı (plain) lot/seri takipli kalemde
@@ -1447,6 +1447,16 @@ public class SalesInvoiceService {
             lines.add(new VatBreakdownFactory.Line(it.getVatRate(), t.net(), t.vat(), BigDecimal.ZERO));
         }
         return VatBreakdownFactory.from(lines);
+    }
+
+    /** İptalde stok, satırın satış anındaki MALİYETİYLE (COGS snapshot) geri girer; satış fiyatıyla girerse hareketli ortalama
+     * şişer ve stok değeri yevmiyedeki 153 bakiyesinden ayrışır. Snapshot yoksa (eski fatura) güncel ortalama, o da yoksa fiyat. */
+    private static BigDecimal returnCost(InvoiceItem item, Product product) {
+        if (item.getUnitCost() != null && item.getUnitCost().signum() > 0) {
+            return item.getUnitCost();
+        }
+        BigDecimal avg = product == null ? null : product.getMovingAvgCost();
+        return avg != null && avg.signum() > 0 ? avg : item.getUnitPrice();
     }
 
     /** bkz. test.md BUG-0002 - COGS/STMM stok relief'ini ürünün KDV oranına göre 153.xx alt
