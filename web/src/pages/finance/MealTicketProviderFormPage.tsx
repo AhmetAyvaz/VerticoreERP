@@ -1,3 +1,4 @@
+import { useDefaultVatRate } from '../../hooks/useDefaultVatRate'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { CreditCard } from 'lucide-react'
@@ -18,6 +19,7 @@ const FORM_ID = 'meal-ticket-provider-form'
 
 export function MealTicketProviderFormPage() {
   const { id } = useParams<{ id: string }>()
+  const defaultVat = useDefaultVatRate()
   const navigate = useNavigate()
   const { showNotification } = useNotification()
   const [accounts, setAccounts] = useState<CashBankAccount[]>([])
@@ -32,6 +34,8 @@ export function MealTicketProviderFormPage() {
     settlementBankAccountId: '' as number | '',
     settlementDay: '',
   })
+
+  useEffect(() => { if (!id) setForm((f) => ({ ...f, commissionVatRate: defaultVat })) }, [defaultVat, id])
 
   useEffect(() => {
     apiClient.get<CashBankAccount[]>('/api/finance/accounts').then((r) => setAccounts(r.data)).catch(() => {})

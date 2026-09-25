@@ -1,3 +1,4 @@
+import { useDefaultVatRate } from '../../hooks/useDefaultVatRate'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -63,7 +64,9 @@ export function PaymentFormPage() {
   const [referenceNo, setReferenceNo] = useState('')
   const [counterpartyIban, setCounterpartyIban] = useState('')
   const [bankFeeAmount, setBankFeeAmount] = useState('')
-  const [bankFeeVatRate, setBankFeeVatRate] = useState('20')
+  const defaultVat = useDefaultVatRate()
+  const [bankFeeVatRate, setBankFeeVatRate] = useState(defaultVat)
+  useEffect(() => setBankFeeVatRate(defaultVat), [defaultVat])
   const [paymentDate, setPaymentDate] = useState(() => todayLocalDate())
   const [matchedInvoiceId] = useState<number | undefined>(searchParams.get('invoiceId') ? Number(searchParams.get('invoiceId')) : undefined)
   // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP VE FİNANS MODÜLÜ SYSTEM REFACTORING" bölüm 4 -

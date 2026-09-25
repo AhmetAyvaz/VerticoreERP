@@ -284,7 +284,7 @@ public class ProfessionalReceiptService {
 
         BigDecimal gross = r.getGrossAmount();
         BigDecimal withholding = gross.multiply(whRate).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-        BigDecimal vatRate = smm ? (r.getVatRate() != null && r.getVatRate().signum() > 0 ? r.getVatRate() : new BigDecimal("20")) : BigDecimal.ZERO;
+        BigDecimal vatRate = smm ? (r.getVatRate() != null && r.getVatRate().signum() > 0 ? r.getVatRate() : systemParameterService.defaultVatRate(companyId)) : BigDecimal.ZERO;
         BigDecimal vat = smm ? gross.multiply(vatRate).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP) : BigDecimal.ZERO;
         BigDecimal net = gross.add(vat).subtract(withholding);
 

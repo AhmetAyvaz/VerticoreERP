@@ -1,3 +1,4 @@
+import { useDefaultVatRate } from '../../hooks/useDefaultVatRate'
 import { HelpButton } from '../../help/HelpButton'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -55,7 +56,9 @@ export function ProfessionalReceiptFormPage() {
   const [description, setDescription] = useState('')
   const [grossAmount, setGrossAmount] = useState('')
   const [withholdingRate, setWithholdingRate] = useState('')
-  const [vatRate, setVatRate] = useState('20')
+  const defaultVat = useDefaultVatRate()
+  const [vatRate, setVatRate] = useState(defaultVat)
+  useEffect(() => { if (!id) setVatRate(defaultVat) }, [defaultVat, id])
   const [cashBankAccountId, setCashBankAccountId] = useState<number | ''>('')
 
   const readOnly = status !== 'DRAFT'
@@ -81,7 +84,7 @@ export function ProfessionalReceiptFormPage() {
       setDescription(v.description ?? '')
       setGrossAmount(String(v.grossAmount ?? ''))
       setWithholdingRate(v.withholdingRate ? String(v.withholdingRate) : '')
-      setVatRate(v.vatRate ? String(v.vatRate) : '20')
+      setVatRate(v.vatRate ? String(v.vatRate) : defaultVat)
       setCashBankAccountId(v.cashBankAccountId ?? '')
       setLoaded(true)
     })

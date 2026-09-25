@@ -34,6 +34,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class OfferOrderMapper {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.SystemParameterService systemParameterService;
+
     private final CustomerRepository customerRepository;
     private final SupplierRepository supplierRepository;
     private final ProductRepository productRepository;
@@ -435,19 +438,19 @@ public class OfferOrderMapper {
      * satış/alış KDV oranından çözülür; sabit "20" fallback yalnızca ürün de bulunamazsa. */
     private BigDecimal salesVat(Long productId, BigDecimal dtoRate) {
         if (dtoRate != null) return dtoRate;
-        if (productId == null) return new BigDecimal("20");
+        if (productId == null) return systemParameterService.defaultVatRate(com.serp.security.CurrentUser.get().companyId());
         return productRepository.findById(productId)
                 .map(Product::getSalesVatRate)
                 .filter(java.util.Objects::nonNull)
-                .orElse(new BigDecimal("20"));
+                .orElseGet(() -> systemParameterService.defaultVatRate(com.serp.security.CurrentUser.get().companyId()));
     }
 
     private BigDecimal purchaseVat(Long productId, BigDecimal dtoRate) {
         if (dtoRate != null) return dtoRate;
-        if (productId == null) return new BigDecimal("20");
+        if (productId == null) return systemParameterService.defaultVatRate(com.serp.security.CurrentUser.get().companyId());
         return productRepository.findById(productId)
                 .map(Product::getPurchaseVatRate)
                 .filter(java.util.Objects::nonNull)
-                .orElse(new BigDecimal("20"));
+                .orElseGet(() -> systemParameterService.defaultVatRate(com.serp.security.CurrentUser.get().companyId()));
     }
 }
