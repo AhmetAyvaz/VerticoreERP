@@ -9,7 +9,7 @@ WORKDIR /build
 # yalnızca pom.xml değiştiğinde yeniden indirilir (src/ değişse bile bu
 # katman önbellekten gelir).
 COPY pom.xml .
-RUN mvn -B dependency:go-offline
+RUN mvn -B dependency:resolve dependency:resolve-plugins
 
 COPY src ./src
 RUN mvn -B clean package -DskipTests
