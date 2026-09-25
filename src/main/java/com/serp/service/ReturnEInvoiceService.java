@@ -28,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
  * Alıştan iade (malı tedarikçiye biz geri gönderiyoruz): iade faturasını malı geri gönderen (biz) düzenler. IADE tipli
  * UBL-TR fatura, tedarikçinin orijinal faturasına {@code BillingReference} ile bağlanır ve entegratörle gönderilir.
  * Stok çıkışı ve 320/153/191 kaydı iade onayında ({@link ReturnService#approve}) zaten yapılmıştır; burada yalnızca
- * e-belge gönderimi/sorgusu yönetilir. Reddedilirse durum REDDEDİLDİ olur ve hata gösterilir; düzeltilip yeniden gönderilebilir.
+ * e-belge gönderimi/sorgusu yönetilir. Reddedilirse stok/cari/muhasebe kaydı otomatik geri alınır (iade İPTAL olur); hata metni saklanır.
  */
 @Service
 public class ReturnEInvoiceService {
@@ -41,10 +41,12 @@ public class ReturnEInvoiceService {
     private final UnitService unitService;
     private final UblXmlBuilder ublXmlBuilder;
     private final EInvoiceIntegratorClient integratorClient;
+    private final ReturnService returnService;
 
     public ReturnEInvoiceService(CreditNoteRepository creditNoteRepository, PurchaseInvoiceRepository purchaseInvoiceRepository,
             SupplierRepository supplierRepository, CompanyRepository companyRepository, ProductRepository productRepository,
-            UnitService unitService, UblXmlBuilder ublXmlBuilder, EInvoiceIntegratorClient integratorClient) {
+            UnitService unitService, UblXmlBuilder ublXmlBuilder, EInvoiceIntegratorClient integratorClient, ReturnService returnService) {
+        this.returnService = returnService;
         this.creditNoteRepository = creditNoteRepository;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.supplierRepository = supplierRepository;
@@ -146,6 +148,8 @@ public class ReturnEInvoiceService {
                 cn.setEfaturaStatus(EfaturaStatus.REJECTED);
                 cn.setEfaturaSendError(result.errorMessage() == null || result.errorMessage().isBlank()
                         ? "Entegratör/GİB iade faturasını reddetti." : result.errorMessage());
+                // Red: mal/hizmet hareketi gerçekleşmemiş sayılır - stok, cari ve muhasebe kaydı geri alınır.
+                cn = returnService.cancelApproved(cn.getId(), com.serp.security.CurrentUser.get().userId(), "İade e-faturası reddedildi");
             }
             case "PENDING" -> { }
             default -> throw new BusinessRuleViolationException("Entegratörden bilinmeyen durum döndü: " + result.status());

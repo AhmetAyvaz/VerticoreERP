@@ -310,6 +310,81 @@ public class ReturnService {
      * (BASKET) kampanyasının {@code minAmount} eşiğinin altına düşürüyorsa: yalnızca TESPİT eder,
      * {@link com.serp.domain.pricing.PricingAuditLog}'a bir kayıt düşer (Fiyat İz Kayıtları
      * ekranında görünür). Otomatik cari borçlandırma YAPILMAZ. Best-effort - hata yutulur. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.repository.JournalEntryRepository journalEntryRepository;
+    @org.springframework.beans.factory.annotation.Autowired
+    private AccountingPeriodLockService accountingPeriodLockService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private FinanceJournalPostingService financeJournalPostingService;
+
+    /** Onaylı iadeyi geri alır (ör. alıştan iade e-faturası reddedildi): stok hareketi, cari bakiye ve iade onay yevmiyesi
+     * birebir tersine çevrilir, belge İPTAL olur. Lot/seri takipli ve kit ürünlerde otomatik geri alma yapılmaz (hata verir). */
+    @Transactional
+    public CreditNote cancelApproved(Long creditNoteId, Long userId, String reason) {
+        CreditNote cn = creditNoteRepository.findById(creditNoteId)
+                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
+                .orElseThrow(() -> new IllegalArgumentException("Iade belgesi bulunamadı: id=" + creditNoteId));
+        if (cn.getStatus() != DocumentStatus.APPROVED) {
+            throw new IllegalStateException("Sadece onaylı iade iptal edilebilir: id=" + creditNoteId);
+        }
+        boolean sales = cn.getDirection() == Direction.SALES;
+        PostingEventType approvedEvent = sales ? PostingEventType.SALES_RETURN_APPROVED : PostingEventType.PURCHASE_RETURN_APPROVED;
+        var original = journalEntryRepository.findFirstByCompanyIdAndSourceEventAndSourceDocumentIdOrderByIdDesc(
+                cn.getCompanyId(), approvedEvent, cn.getId());
+        original.ifPresent(o -> accountingPeriodLockService.assertNotLocked(o.getCompanyId(), o.getEntryDate()));
+
+        var wmsWarehouse = wmsStagingGateService.findWarehouse(cn.getCompanyId(), cn.getWarehouseId());
+        boolean deferredToWms = sales ? wmsStagingGateService.isInboundDeferred(wmsWarehouse) : wmsStagingGateService.isOutboundDeferred(wmsWarehouse);
+        if (deferredToWms) {
+            wmsStagingGateService.cancelLinkedWmsDrafts(cn.getCompanyId(), "CREDIT_NOTE", cn.getId());
+        } else {
+            for (CreditNoteItem item : cn.getItems()) {
+                Product product = productRepository.findById(item.getProductId()).orElse(null);
+                if (kitComponentService.isKit(product) || stockLotService.isTracked(product)) {
+                    throw new BusinessRuleViolationException("Kit veya lot/seri takipli ürün içeren iade otomatik iptal edilemez; "
+                            + "stok düzeltmesini elle yapın.");
+                }
+            }
+            for (CreditNoteItem item : cn.getItems()) {
+                if (sales) {
+                    stockMovementService.recordOut(cn.getCompanyId(), item.getProductId(), cn.getWarehouseId(),
+                            StockMovementType.IADE_CIKIS, cn.getId(), item.getQuantity(), item.getUnitPrice());
+                    warehouseLocationService.adjustBalanceIfLocationRequired(cn.getCompanyId(), cn.getWarehouseId(), item.getProductId(), item.getQuantity().negate());
+                } else {
+                    stockMovementService.recordIn(cn.getCompanyId(), item.getProductId(), cn.getWarehouseId(),
+                            StockMovementType.IADE_GIRIS, cn.getId(), item.getQuantity(), item.getUnitPrice());
+                    warehouseLocationService.adjustBalanceIfLocationRequired(cn.getCompanyId(), cn.getWarehouseId(), item.getProductId(), item.getQuantity());
+                }
+            }
+        }
+        // cari bakiye: onaydaki düşüşün tersi
+        BigDecimal tl = tlEquivalent(cn);
+        if (sales) {
+            customerRepository.findById(cn.getPartyId()).ifPresent(c -> {
+                c.setBalance(nz(c.getBalance()).add(tl));
+                customerRepository.save(c);
+            });
+        } else {
+            supplierRepository.findById(cn.getPartyId()).ifPresent(sp -> {
+                sp.setBalance(nz(sp.getBalance()).add(tl));
+                supplierRepository.save(sp);
+            });
+        }
+        original.ifPresent(o -> {
+            var lines = o.getLines().stream()
+                    .map(l -> l.getDebit() != null && l.getDebit().signum() > 0
+                            ? new FinanceJournalPostingService.Line(l.getAccountCode(), false, l.getDebit(), l.getPartyType(), l.getPartyId())
+                            : new FinanceJournalPostingService.Line(l.getAccountCode(), true, l.getCredit(), l.getPartyType(), l.getPartyId()))
+                    .toList();
+            var reversal = financeJournalPostingService.post(cn.getCompanyId(), java.time.LocalDate.now(), PostingEventType.RETURN_CANCELLED,
+                    cn.getId(), "İade iptali: " + cn.getCreditNoteNumber() + (reason == null ? "" : " - " + reason), userId, lines);
+            reversal.setReversalOfEntryId(o.getId());
+            journalEntryRepository.save(reversal);
+        });
+        cn.setStatus(DocumentStatus.CANCELLED);
+        return creditNoteRepository.save(cn);
+    }
+
     private void detectBasketCampaignThresholdBreach(CreditNote creditNote, Long userId) {
         try {
             if (creditNote.getDirection() != Direction.SALES || creditNote.getOriginalInvoiceId() == null) {

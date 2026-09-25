@@ -134,7 +134,7 @@ public final class PermissionCatalog {
                 a("/api/sales/invoices", "/api/sales/bulk-invoicing", "/api/sales/source-documents"),
                 List.of(Action.CREATE, Action.UPDATE, Action.DELETE, Action.EXPORT, Action.SUBMIT, Action.APPROVE,
                         Action.CANCEL, Action.SEND_GIB)));
-        p.add(page("SALES.RETURNS", "Satış İadeleri", r("/sales/returns"), a(), List.of(Action.CREATE, Action.APPROVE)));
+        p.add(page("SALES.RETURNS", "Satış İadeleri", r("/sales/returns"), a(), List.of(Action.CREATE, Action.APPROVE, Action.CANCEL)));
         p.add(page("SALES.POS_TERMINAL", "POS Terminali", r("/sales/pos/terminal"), a(),
                 List.of(Action.CREATE, Action.CANCEL)));
         p.add(page("SALES.POS_OPERATIONS", "POS Operasyon & Kasa Yönetimi", r("/sales/pos-operations"),
@@ -166,7 +166,7 @@ public final class PermissionCatalog {
         p.add(page("PURCHASE.DELIVERY_NOTES", "Gelen İrsaliyeler", r("/purchases/delivery-notes"), a(),
                 DOCUMENT_ACTIONS));
         p.add(page("PURCHASE.RETURNS", "Satın Alma İadeleri", r("/purchases/returns"), a(),
-                List.of(Action.CREATE, Action.APPROVE, Action.SEND_GIB)));
+                List.of(Action.CREATE, Action.APPROVE, Action.CANCEL, Action.SEND_GIB)));
         p.add(page("PURCHASE.INBOUND_EDOCUMENTS", "Gelen e-Belgeler", r("/purchases/inbound-edocuments"),
                 a("/api/purchases/inbound-edocuments"), List.of(Action.CREATE, Action.UPDATE, Action.REJECT)));
         p.add(page("PURCHASE.MOVEMENTS_REPORT", "Satın Alma Hareketleri", r("/purchases/reports/movements"), a(),

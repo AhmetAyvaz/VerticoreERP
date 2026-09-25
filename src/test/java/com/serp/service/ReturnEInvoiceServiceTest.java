@@ -44,13 +44,14 @@ class ReturnEInvoiceServiceTest {
     ProductRepository products = mock(ProductRepository.class);
     UnitService units = mock(UnitService.class);
     EInvoiceIntegratorClient client = mock(EInvoiceIntegratorClient.class);
+    ReturnService returnService = mock(ReturnService.class);
     ReturnEInvoiceService service;
     CreditNote cn;
 
     @BeforeEach
     void setUp() {
         service = new ReturnEInvoiceService(creditNotes, purchaseInvoices, suppliers, companies, products, units,
-                new UblXmlBuilder(), client);
+                new UblXmlBuilder(), client, returnService);
         cn = new CreditNote();
         cn.setId(7L);
         cn.setCompanyId(1L);
@@ -111,9 +112,19 @@ class ReturnEInvoiceServiceTest {
         cn.setEfaturaUuid("uuid-1");
         when(client.query(eq(1L), eq(EInvoiceIntegratorClient.DocumentKind.SALES_INVOICE), eq("uuid-1")))
                 .thenReturn(new IntegratorQueryResult(true, "REJECTED", "VKN uyumsuz", 1163, null, null, null));
+        when(returnService.cancelApproved(eq(7L), any(), any())).thenAnswer(i -> {
+            cn.setStatus(DocumentStatus.CANCELLED);
+            return cn;
+        });
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        new com.serp.security.AuthenticatedPrincipal(1L, 1L, "t", com.serp.domain.user.UserRole.ADMIN, null), null, java.util.List.of()));
         CreditNote out = service.sorgula(7L);
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
         assertThat(out.getEfaturaStatus()).isEqualTo(EfaturaStatus.REJECTED);
         assertThat(out.getEfaturaSendError()).contains("VKN uyumsuz");
+        assertThat(out.getStatus()).isEqualTo(DocumentStatus.CANCELLED); // red → iade otomatik iptal
+        cn.setStatus(DocumentStatus.APPROVED);
 
         cn.setDirection(Direction.SALES);
         assertThatThrownBy(() -> service.sendToGib(7L)).isInstanceOf(BusinessRuleViolationException.class);

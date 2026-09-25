@@ -45,6 +45,8 @@ public enum PostingEventType {
      * com.serp.web.CheckNoteController}'ın ürettiği ters kayıt (KABUL ve/veya TAHSİLAT
      * fişinin BİREBİR tersi); {@code sourceDocumentId} ilgili {@code checks_notes.id}'dir. */
     CHECK_NOTE_REVERSED,
+    /** Onaylı iadenin iptali (ör. iade e-faturası reddedildi): iade onay fişinin birebir tersi; sourceDocumentId = credit_notes.id. */
+    RETURN_CANCELLED,
 
     /** Ay sonu KDV mahsup fişi (391/191 kapanışı, 360.02/190.01); {@code sourceDocumentId} = yıl*100+ay. */
     VAT_MONTH_END_SETTLED,

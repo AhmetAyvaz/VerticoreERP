@@ -34,7 +34,7 @@ export function ReturnListPage({ direction }: { direction: 'SALES' | 'PURCHASE' 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [direction])
 
-  const act = async (id: number, verb: 'approve' | 'send-to-gib' | 'sorgula', confirmMsg?: string) => {
+  const act = async (id: number, verb: 'approve' | 'send-to-gib' | 'sorgula' | 'cancel', confirmMsg?: string) => {
     if (confirmMsg && !(await confirmDialog(confirmMsg))) return
     try {
       await apiClient.post(`/api/returns/${id}/${verb}`)
@@ -89,6 +89,11 @@ export function ReturnListPage({ direction }: { direction: 'SALES' | 'PURCHASE' 
                   )}
                   {purchase && r.status === 'APPROVED' && (r.efaturaStatus === 'NONE' || r.efaturaStatus === 'REJECTED') && (
                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(r.id, 'send-to-gib')}>GİB'e Gönder</button>
+                  )}
+                  {r.status === 'APPROVED' && r.efaturaStatus !== 'PENDING' && r.efaturaStatus !== 'CONFIRMED' && (
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(r.id, 'cancel', `${r.creditNoteNumber} iptal edilecek: stok, cari bakiye ve yevmiye kaydı geri alınır. Devam edilsin mi?`)}>
+                      İptal Et
+                    </button>
                   )}
                   {purchase && r.efaturaStatus === 'PENDING' && (
                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(r.id, 'sorgula')}>Sorgula</button>

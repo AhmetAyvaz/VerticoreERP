@@ -390,6 +390,12 @@ public class ReturnController {
         return ResponseEntity.ok(toDto(returnEInvoiceService.sendToGib(id)));
     }
 
+    /** Onaylı iadeyi geri alır (stok, cari bakiye ve yevmiye ters kayıt). */
+    @PostMapping("/{id}/cancel")
+    public ResponseEntity<CreditNoteDto> cancel(@PathVariable Long id) {
+        return ResponseEntity.ok(toDto(returnService.cancelApproved(id, CurrentUser.get().userId(), null)));
+    }
+
     @PostMapping("/{id}/sorgula")
     public ResponseEntity<CreditNoteDto> sorgula(@PathVariable Long id) {
         return ResponseEntity.ok(toDto(returnEInvoiceService.sorgula(id)));
