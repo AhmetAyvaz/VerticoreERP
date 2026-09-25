@@ -154,7 +154,7 @@ import { WarehouseListPage } from './pages/warehouses/WarehouseListPage'
 import { DriverListPage } from './pages/drivers/DriverListPage'
 import { EdefterPage } from './pages/edefter/EdefterPage'
 import { EdefterRuleVersionsPage } from './pages/edefter/EdefterRuleVersionsPage'
-import { HomeRedirect } from './pages/HomeRedirect'
+import { DashboardPage } from './pages/DashboardPage'
 
 /** bkz. UI/UX Yeniden Tasarım Paketi madde 7 - eski /pricing/group-agreements/:id bağlantısını
  * id'yi koruyarak yeni birleşik /pricing/agreements/:id'ye yönlendirir (aynı commercial_agreements
@@ -187,7 +187,7 @@ function App() {
             </ProtectedRoute>
           }
         >
-          <Route index element={<HomeRedirect />} />
+          <Route index element={<DashboardPage />} />
           <Route path="sales/customers" element={<CustomerListPage />} />
           <Route path="sales/customers/new" element={<CustomerFormPage />} />
           <Route path="sales/customers/:id/edit" element={<CustomerFormPage />} />
