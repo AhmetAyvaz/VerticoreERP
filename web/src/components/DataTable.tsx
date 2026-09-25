@@ -1,4 +1,4 @@
-import { confirmDialog } from './ConfirmDialog'
+import { confirmDialog, alertDialog } from './ConfirmDialog'
 import { displayCellText } from '../utils/date'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { CalendarRange, Search, SlidersHorizontal } from 'lucide-react'
@@ -1157,11 +1157,11 @@ export async function deleteWithConfirm(deleteFn: (force: boolean) => Promise<vo
         await deleteFn(true)
         return true
       } catch (err2: any) {
-        window.alert(err2?.response?.data?.message ?? 'Silme işlemi başarısız.')
+        void alertDialog(err2?.response?.data?.message ?? 'Silme işlemi başarısız.')
         return false
       }
     }
-    window.alert(data?.message ?? 'Silme işlemi başarısız.')
+    void alertDialog(data?.message ?? 'Silme işlemi başarısız.')
     return false
   }
 }

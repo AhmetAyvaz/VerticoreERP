@@ -1,4 +1,4 @@
-import { confirmDialog } from '../../components/ConfirmDialog'
+import { confirmDialog, alertDialog, promptDialog } from '../../components/ConfirmDialog'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -215,8 +215,8 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
   /** bkz. sınıf yorumu - "Taslağa Geri Al"/"Reddet": KAYDEDILDI'dan (stok YOK) ya da
    * ONAYLANDI/HATA_ALINDI'dan (stok VAR) TASLAK'a döner (backend "stockWasApplied" ilkesiyle
    * doğru dallanır, bkz. DeliveryNoteService#rejectApprovalInternal). */
-  const onRevertToDraft = (note: DeliveryNote) => {
-    const reason = window.prompt(`${note.deliveryNoteNumber} numaralı irsaliye taslağa geri alınıyor. Gerekçe giriniz:`)
+  const onRevertToDraft = async (note: DeliveryNote) => {
+    const reason = await promptDialog(`${note.deliveryNoteNumber} numaralı irsaliye taslağa geri alınıyor. Gerekçe giriniz:`)
     if (!reason) return
     withError(async () => {
       await apiClient.post(`/api/delivery-notes/${note.id}/reject-approval`, { reason })
@@ -641,7 +641,7 @@ export function DeliveryNoteListPage({ direction, mode = 'all' }: { direction: '
               {state === 'HATA_ALINDI' && direction === 'SALES' && (
                 <>
                   {n.gibErrorMessage && (
-                    <button type="button" title={`Gönderim Hatası: ${n.gibErrorMessage}`} onClick={() => window.alert(n.gibErrorMessage)}>
+                    <button type="button" title={`Gönderim Hatası: ${n.gibErrorMessage}`} onClick={() => void alertDialog(n.gibErrorMessage ?? "")}>
                       <AlertTriangle size={16} />
                     </button>
                   )}

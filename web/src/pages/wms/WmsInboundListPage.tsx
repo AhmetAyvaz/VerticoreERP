@@ -1,4 +1,4 @@
-import { confirmDialog } from '../../components/ConfirmDialog'
+import { confirmDialog, alertDialog } from '../../components/ConfirmDialog'
 import { ChevronDown, FileSpreadsheet, PackageCheck, Printer, Trash2, XCircle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -64,7 +64,7 @@ export function WmsInboundListPage() {
       load()
     } catch (err) {
       const e = err as { response?: { data?: { message?: string } } }
-      window.alert(e.response?.data?.message ?? 'Silinemedi')
+      void alertDialog(e.response?.data?.message ?? 'Silinemedi')
     } finally {
       setBusyId(null)
     }

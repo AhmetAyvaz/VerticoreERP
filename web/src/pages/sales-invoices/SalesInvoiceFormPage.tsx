@@ -791,42 +791,39 @@ export function SalesInvoiceFormPage() {
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (isReadOnly) return
+    const errors: string[] = []
+    const lineItems = items.filter((it) => it.productId)
     if (invoiceProfileActive && invoiceProfileRequired && !invoiceProfile) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Fatura Senaryosu alanı zorunludur' })
-      return
+      errors.push('Fatura Senaryosu alanı zorunludur')
     }
     if (invoiceTypeActive && invoiceTypeRequired && !invoiceType) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Fatura Tipi alanı zorunludur' })
-      return
+      errors.push('Fatura Tipi alanı zorunludur')
     }
     if (invoiceDate < minInvoiceDate) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Fatura Tarihi yasal olarak bugünden en fazla 7 gün geriye seçilebilir' })
-      return
+      errors.push('Fatura Tarihi yasal olarak bugünden en fazla 7 gün geriye seçilebilir')
     }
     // bkz. PROGRESS madde 115 QA bulgusu (FINDING-25) - en az bir ürün satırı + pozitif
     // miktar/fiyat zorunlu. Aksi halde negatif miktar "Toplam İskonto"yu bozuyor ve satırsız
     // 0,00 TL taslak fatura oluşuyordu.
-    const lineItems = items.filter((it) => it.productId)
     if (lineItems.length === 0) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'En az bir ürün satırı eklemelisiniz.' })
-      return
+      errors.push('En az bir ürün satırı eklemelisiniz.')
     }
     // bkz. PROGRESS madde 153 - İADE faturası GİB'e gönderilecekse iade edilen orijinal fatura ZORUNLU.
     if (invoiceType === 'IADE' && originalInvoiceId === '') {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'İade faturası için "İade Edilen Fatura" seçilmelidir (GİB zorunlu kılar).' })
-      return
+      errors.push('İade faturası için "İade Edilen Fatura" seçilmelidir (GİB zorunlu kılar).')
     }
     if (lineItems.some((it) => !(Number(it.quantity) > 0))) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Her satırda Miktar 0’dan büyük olmalıdır.' })
-      return
+      errors.push('Her satırda Miktar 0’dan büyük olmalıdır.')
     }
     if (lineItems.some((it) => Number(it.unitPrice) < 0)) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Birim Fiyat negatif olamaz.' })
-      return
+      errors.push('Birim Fiyat negatif olamaz.')
     }
     // bkz. PROGRESS madde 126 FAZ 6 (spec §7) - manuel fiyat override'ı olan her satırda gerekçe zorunlu.
     if (lineItems.some((it) => it.isPriceOverridden && !it.overrideReason?.trim())) {
-      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Sözleşme/liste fiyatını elle değiştirdiğiniz satır(lar) için override gerekçesi zorunludur.' })
+      errors.push('Sözleşme/liste fiyatını elle değiştirdiğiniz satır(lar) için override gerekçesi zorunludur.')
+    }
+    if (errors.length > 0) {
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: errors.map((m) => '• ' + m).join(String.fromCharCode(10)) })
       return
     }
     try {
@@ -997,7 +994,7 @@ export function SalesInvoiceFormPage() {
           ))}
         </div>
       )}
-      <form id="invoice-form" onSubmit={onSubmit} className="form-page-body">
+      <form id="invoice-form" noValidate onSubmit={onSubmit} className="form-page-body">
           {/* bkz. "İRSALİYE / FATURA / YEVMİYE FİŞİ DÜZENLEME MODLARI..." master prompt bölüm 1
            * - Salt Okunur modda TÜM form kontrollerini (nested SearchableSelect dahil) TEK
            * bir noktadan devre dışı bırakmak için native `<fieldset disabled>` kullanılır

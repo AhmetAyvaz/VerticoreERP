@@ -1,3 +1,4 @@
+import { promptDialog } from '../../components/ConfirmDialog'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -165,7 +166,7 @@ export function InboundEDocumentsPage() {
   }
 
   const doReject = async (row: InboundEDocument) => {
-    const reason = window.prompt('Red gerekçesi (opsiyonel):') ?? undefined
+    const reason = await promptDialog('Red gerekçesi (opsiyonel):') ?? undefined
     try {
       await apiClient.post(`/api/purchases/inbound-edocuments/${row.id}/reject`, { reason })
       showNotification({ type: 'success', title: 'Reddedildi', message: row.documentNumber ?? '' })

@@ -307,7 +307,7 @@ function NotificationRow({ notification, onRead }: { notification: { id: string;
       <Icon size={16} color={color} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
       <span style={{ display: 'flex', flexDirection: 'column', gap: '0.1rem', minWidth: 0 }}>
         <span style={{ fontWeight: notification.isRead ? 500 : 700 }}>{notification.title}</span>
-        <span style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', wordBreak: 'break-word' }}>{notification.message}</span>
+        <span style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', wordBreak: 'break-word', whiteSpace: 'pre-line' }}>{notification.message}</span>
       </span>
       {!notification.isRead && <span style={{ marginLeft: 'auto', width: '7px', height: '7px', borderRadius: '50%', background: '#2563eb', flexShrink: 0, marginTop: '0.3rem' }} />}
     </button>

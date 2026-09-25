@@ -1,3 +1,4 @@
+import { promptDialog } from '../../components/ConfirmDialog'
 import { sanitizeHtml } from '../../utils/sanitizeHtml'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -500,8 +501,8 @@ function TemplateStudioTab({ onChanged }: { onChanged: () => void }) {
                 type="button"
                 className="icon-btn"
                 title="Bağlantı Ekle"
-                onClick={() => {
-                  const url = window.prompt('Bağlantı adresi (https://...)')
+                onClick={async () => {
+                  const url = await promptDialog('Bağlantı adresi (https://...)')
                   if (url) exec('createLink', url)
                 }}
               >

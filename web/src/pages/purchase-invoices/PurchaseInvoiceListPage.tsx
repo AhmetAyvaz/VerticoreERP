@@ -1,4 +1,4 @@
-import { confirmDialog } from '../../components/ConfirmDialog'
+import { confirmDialog, alertDialog, promptDialog } from '../../components/ConfirmDialog'
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -181,8 +181,8 @@ export function PurchaseInvoiceListPage() {
       await apiClient.post(`/api/purchases/invoices/${invoice.id}/approve`)
     }, 'Fatura onaylanamadı', `${invoice.invoiceNumber} numaralı fatura onaylandı.`)
 
-  const onRejectApproval = (invoice: PurchaseInvoice) => {
-    const reason = window.prompt(`${invoice.invoiceNumber} numaralı fatura reddediliyor. Gerekçe giriniz:`)
+  const onRejectApproval = async (invoice: PurchaseInvoice) => {
+    const reason = await promptDialog(`${invoice.invoiceNumber} numaralı fatura reddediliyor. Gerekçe giriniz:`)
     if (!reason) return
     withError(async () => {
       await apiClient.post(`/api/purchases/invoices/${invoice.id}/reject-approval`, { reason })
@@ -205,7 +205,7 @@ export function PurchaseInvoiceListPage() {
     }, 'Fatura iptal edilemedi', `${invoice.invoiceNumber} numaralı fatura iptal edildi.`)
   }
 
-  const onMailSend = () => window.alert('E-posta gönderimi bu sürümde simüle edilmemiştir (gerçek e-posta entegrasyonu Faz 2 kapsamındadır).')
+  const onMailSend = () => void alertDialog('E-posta gönderimi bu sürümde simüle edilmemiştir (gerçek e-posta entegrasyonu Faz 2 kapsamındadır).')
 
   const onDelete = async (invoice: PurchaseInvoice) => {
     if (!await confirmDialog(`${invoice.invoiceNumber} numaralı taslak fatura silinsin mi?`)) return

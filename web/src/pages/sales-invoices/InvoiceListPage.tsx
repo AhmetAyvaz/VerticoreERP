@@ -1,4 +1,4 @@
-import { confirmDialog } from '../../components/ConfirmDialog'
+import { confirmDialog, alertDialog, promptDialog } from '../../components/ConfirmDialog'
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -231,8 +231,8 @@ export function InvoiceListPage() {
       await apiClient.post(`/api/sales/invoices/${invoice.id}/approve`)
     }, 'Fatura onaylanamadı', `${invoice.invoiceNumber} numaralı fatura onaylandı.`)
 
-  const onRejectApproval = (invoice: Invoice) => {
-    const reason = window.prompt(`${invoice.invoiceNumber} numaralı fatura reddediliyor. Gerekçe giriniz:`)
+  const onRejectApproval = async (invoice: Invoice) => {
+    const reason = await promptDialog(`${invoice.invoiceNumber} numaralı fatura reddediliyor. Gerekçe giriniz:`)
     if (!reason) return
     withError(async () => {
       await apiClient.post(`/api/sales/invoices/${invoice.id}/reject-approval`, { reason })
@@ -302,7 +302,7 @@ export function InvoiceListPage() {
     }, 'Fatura iptal edilemedi', `${invoice.invoiceNumber} numaralı fatura iptal edildi.`)
   }
 
-  const onMailSend = () => window.alert('E-posta gönderimi bu sürümde simüle edilmemiştir (gerçek e-posta entegrasyonu Faz 2 kapsamındadır).')
+  const onMailSend = () => void alertDialog('E-posta gönderimi bu sürümde simüle edilmemiştir (gerçek e-posta entegrasyonu Faz 2 kapsamındadır).')
 
   const onDelete = async (invoice: Invoice) => {
     if (!await confirmDialog(`${invoice.invoiceNumber} numaralı taslak fatura silinsin mi?`)) return
@@ -545,7 +545,7 @@ export function InvoiceListPage() {
     <div>
       <PageHeader
         breadcrumb={['Satış Yönetimi', 'İşlemler', 'Giden Faturalar']}
-        title="Giden Faturalar"
+        title="Giden Faturalar"
         badge={{
           icon: FileText,
           text: `${invoices.filter((i) => classify(i) === 'TASLAK').length} Taslak / ${invoices.filter((i) => classify(i) === 'GIB_ONAYLANDI').length} GİB Onayladı`,
@@ -669,7 +669,7 @@ export function InvoiceListPage() {
               {eState === 'ONAYLANDI' && (
                 <>
                   {invoice.efaturaSendError && (
-                    <button type="button" title={`Gönderim Hatası: ${invoice.efaturaSendError}`} onClick={() => window.alert(invoice.efaturaSendError)}>
+                    <button type="button" title={`Gönderim Hatası: ${invoice.efaturaSendError}`} onClick={() => void alertDialog(invoice.efaturaSendError ?? "")}>
                       <AlertTriangle size={16} />
                     </button>
                   )}

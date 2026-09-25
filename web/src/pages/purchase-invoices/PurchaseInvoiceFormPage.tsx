@@ -436,7 +436,7 @@ export function PurchaseInvoiceFormPage() {
         />
       )}
       <div className="card">
-        <form onSubmit={onSubmit}>
+        <form noValidate onSubmit={onSubmit}>
           {/* bkz. SalesInvoiceFormPage.tsx ile AYNI - fieldset ile tüm form kontrolleri
            * (nested SearchableSelect dahil) TEK noktadan Salt Okunur yapılır. */}
           <fieldset disabled={isReadOnly} style={{ border: 'none', margin: 0, padding: 0 }}>

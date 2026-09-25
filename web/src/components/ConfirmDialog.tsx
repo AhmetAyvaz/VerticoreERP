@@ -2,26 +2,48 @@ import { useEffect, useState } from 'react'
 import { Modal } from './Modal'
 
 /**
- * Tarayıcının kendi `window.confirm` penceresinin yerine geçen ortak onay penceresi.
- * Kullanım (async bir işleyicide): `if (!(await confirmDialog('Silinsin mi?'))) return`.
- * `<ConfirmHost />` uygulamada bir kez (AppLayout) render edilir; mesajı imperatif olarak alır.
+ * Tarayıcının `window.confirm/prompt/alert` pencerelerinin yerine geçen ortak pencereler.
+ * Kullanım (async işleyicide): `if (!(await confirmDialog('Silinsin mi?'))) return`,
+ * `const reason = await promptDialog('Gerekçe:')` (vazgeçilirse null), `await alertDialog('Hata metni')`.
+ * `<ConfirmHost />` uygulamada bir kez (AppLayout) render edilir.
  */
-type Listener = (req: { message: string; resolve: (ok: boolean) => void }) => void
-let listener: Listener | null = null
+type Req =
+  | { kind: 'confirm'; message: string; resolve: (v: boolean) => void }
+  | { kind: 'alert'; message: string; resolve: () => void }
+  | { kind: 'prompt'; message: string; resolve: (v: string | null) => void }
+let listener: ((req: Req) => void) | null = null
 
 export function confirmDialog(message: string): Promise<boolean> {
   return new Promise((resolve) => {
     // Host henüz bağlı değilse (beklenmez) güvenli tarafta kal: onaylama.
     if (!listener) return resolve(false)
-    listener({ message, resolve })
+    listener({ kind: 'confirm', message, resolve })
+  })
+}
+
+export function alertDialog(message: string): Promise<void> {
+  return new Promise((resolve) => {
+    if (!listener) return resolve()
+    listener({ kind: 'alert', message, resolve })
+  })
+}
+
+export function promptDialog(message: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    if (!listener) return resolve(null)
+    listener({ kind: 'prompt', message, resolve })
   })
 }
 
 export function ConfirmHost() {
-  const [req, setReq] = useState<{ message: string; resolve: (ok: boolean) => void } | null>(null)
+  const [req, setReq] = useState<Req | null>(null)
+  const [text, setText] = useState('')
 
   useEffect(() => {
-    listener = setReq
+    listener = (r) => {
+      setText('')
+      setReq(r)
+    }
     return () => {
       listener = null
     }
@@ -29,18 +51,32 @@ export function ConfirmHost() {
 
   if (!req) return null
   const close = (ok: boolean) => {
-    req.resolve(ok)
+    if (req.kind === 'confirm') req.resolve(ok)
+    else if (req.kind === 'alert') req.resolve()
+    else req.resolve(ok ? text : null)
     setReq(null)
   }
   return (
-    <Modal title="Onay" onClose={() => close(false)}>
+    <Modal title={req.kind === 'alert' ? 'Bilgi' : req.kind === 'prompt' ? 'Bilgi Girişi' : 'Onay'} onClose={() => close(false)}>
       <p style={{ whiteSpace: 'pre-line', margin: '0 0 1rem' }}>{req.message}</p>
+      {req.kind === 'prompt' && (
+        <input
+          className="form-input"
+          style={{ width: '100%', marginBottom: '1rem' }}
+          autoFocus
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && close(true)}
+        />
+      )}
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
-        <button type="button" className="btn btn-secondary" onClick={() => close(false)}>
-          Vazgeç
-        </button>
-        <button type="button" className="btn btn-primary" autoFocus onClick={() => close(true)}>
-          Onayla
+        {req.kind !== 'alert' && (
+          <button type="button" className="btn btn-secondary" onClick={() => close(false)}>
+            Vazgeç
+          </button>
+        )}
+        <button type="button" className="btn btn-primary" autoFocus={req.kind !== 'prompt'} onClick={() => close(true)}>
+          {req.kind === 'alert' ? 'Tamam' : req.kind === 'prompt' ? 'Tamam' : 'Onayla'}
         </button>
       </div>
     </Modal>

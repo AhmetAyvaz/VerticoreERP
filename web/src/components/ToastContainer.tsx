@@ -142,7 +142,7 @@ function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: () => vo
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontWeight: 600, fontSize: '0.88rem', color: '#0f172a' }}>{toast.title}</div>
-        <div style={{ fontSize: '0.82rem', color: '#475569', marginTop: '0.15rem', wordBreak: 'break-word' }}>{toast.message}</div>
+        <div style={{ fontSize: '0.82rem', color: '#475569', marginTop: '0.15rem', wordBreak: 'break-word', whiteSpace: 'pre-line' }}>{toast.message}</div>
       </div>
       <button
         type="button"

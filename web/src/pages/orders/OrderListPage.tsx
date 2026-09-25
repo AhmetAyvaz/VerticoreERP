@@ -1,4 +1,4 @@
-import { confirmDialog } from '../../components/ConfirmDialog'
+import { confirmDialog, promptDialog } from '../../components/ConfirmDialog'
 import { CheckCircle2, ClipboardList, FileOutput, FileText, Link2, Pencil, Save, Trash2, Truck, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -56,7 +56,7 @@ export function OrderListPage({ kind }: { kind: ModuleKind }) {
     if (confirmMsg && !await confirmDialog(confirmMsg)) return
     try {
       if (action === 'reject-approval') {
-        const reason = window.prompt('Red gerekçesi:')
+        const reason = await promptDialog('Red gerekçesi:')
         if (!reason) return
         await apiClient.post(`${base}/${o.id}/reject-approval`, { reason })
       } else {

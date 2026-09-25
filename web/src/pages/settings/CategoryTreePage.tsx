@@ -1,4 +1,4 @@
-import { confirmDialog } from '../../components/ConfirmDialog'
+import { confirmDialog, alertDialog } from '../../components/ConfirmDialog'
 import { ChevronRight, ListTree, Plus } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
@@ -86,7 +86,7 @@ export function CategoryTreePage() {
         }
         return
       }
-      window.alert(message)
+      void alertDialog(message)
     }
   }
 
@@ -115,7 +115,7 @@ export function CategoryTreePage() {
       await apiClient.put(`${API_BASE}/${dragged}/reparent`, { parentId: targetParentId })
       load()
     } catch (err: any) {
-      window.alert(err?.response?.data?.message ?? 'Kategori taşınamadı.')
+      void alertDialog(err?.response?.data?.message ?? 'Kategori taşınamadı.')
     }
   }
 
