@@ -61,8 +61,16 @@ public class PosDayEndService {
 
     public record DayEndPreview(int receiptCount, BigDecimal total, BigDecimal cash, BigDecimal card, BigDecimal vat) {}
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
+
     @Transactional
     public DayEndResult run(Long companyId, Long warehouseId, Long registerId, LocalDate date, Long userId) {
+        // Aynı kapsam için eşzamanlı iki gün sonu (iki sunucu/iki kullanıcı) sıraya girer; ikinci koşu, birincinin faturalayıp
+        // işaretlediği fişleri görmez ve "faturalanmamış fiş yok" ile durur → çift fatura oluşmaz.
+        entityManager.createNativeQuery("select 1 from (select pg_advisory_xact_lock(?1)) t")
+                .setParameter(1, java.util.Objects.hash("POS_DAY_END", companyId, warehouseId, registerId, date))
+                .getSingleResult();
         List<PosReceipt> pending = pending(companyId, warehouseId, registerId, date);
         if (pending.isEmpty()) {
             throw new BusinessRuleViolationException("Bu tarih/kapsam için faturalanmamış fiş bulunamadı.");
