@@ -370,6 +370,23 @@ public class DeliveryNoteService {
         }
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.repository.StockMovementRepository stockMovementRepository;
+
+    /** Satış irsaliyesi iptalinde stok, çıkışın MALİYETİYLE geri girer (satış fiyatıyla girerse hareketli ortalama şişer ve stok değeri
+     * 153 bakiyesinden ayrışır): önce bu irsaliyenin çıkış hareketinin maliyeti, yoksa güncel ortalama, o da yoksa fiyat. */
+    private java.math.BigDecimal returnCost(DeliveryNote deliveryNote, DeliveryNoteItem item, Product product) {
+        if (stockMovementRepository != null) {
+            for (var m : stockMovementRepository.findBySourceDocumentIdAndMovementType(deliveryNote.getId(), StockMovementType.IRSALIYE_CIKIS)) {
+                if (item.getProductId().equals(m.getProductId()) && m.getUnitCost() != null && m.getUnitCost().signum() > 0) {
+                    return m.getUnitCost();
+                }
+            }
+        }
+        java.math.BigDecimal avg = product == null ? null : product.getMovingAvgCost();
+        return avg != null && avg.signum() > 0 ? avg : item.getUnitPrice();
+    }
+
     /** Orijinal hareket SALES ise stok cikisiydi -> ters kayit giris; PURCHASE ise tam tersi. */
     private void reverseStock(DeliveryNote deliveryNote) {
         for (DeliveryNoteItem item : deliveryNote.getItems()) {
@@ -388,7 +405,8 @@ public class DeliveryNoteService {
                 }
                 stockMovementService.recordIn(
                         deliveryNote.getCompanyId(), item.getProductId(), deliveryNote.getWarehouseId(),
-                        StockMovementType.IRSALIYE_IPTAL, deliveryNote.getId(), baseUnitQuantity(item), item.getUnitPrice());
+                        StockMovementType.IRSALIYE_IPTAL, deliveryNote.getId(), baseUnitQuantity(item),
+                        returnCost(deliveryNote, item, cancelledProduct));
                 warehouseLocationService.adjustBalanceIfLocationRequired(
                         deliveryNote.getCompanyId(), deliveryNote.getWarehouseId(), item.getProductId(), baseUnitQuantity(item));
                 // bkz. PROGRESS madde 192 - canlı bulgu: kit-dışı (plain) lot/seri takipli SALES
