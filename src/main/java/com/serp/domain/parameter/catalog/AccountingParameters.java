@@ -3,6 +3,7 @@ package com.serp.domain.parameter.catalog;
 import static com.serp.domain.parameter.ParameterDataType.BOOLEAN;
 import static com.serp.domain.parameter.ParameterDataType.DECIMAL;
 import static com.serp.domain.parameter.ParameterDataType.ENUM;
+import static com.serp.domain.parameter.ParameterDataType.INTEGER;
 import static com.serp.domain.parameter.ParameterDataType.STRING;
 import static com.serp.domain.parameter.catalog.ParameterDefinition.of;
 import static com.serp.domain.parameter.catalog.ParameterModule.ACCOUNTING;
@@ -50,6 +51,14 @@ final class AccountingParameters {
 
         of("ACCT_DEPRECIATION_BASIS", ACCOUNTING, ENUM, "VUK").enumOpts("VUK,TFRS").title("Amortisman Esası (Varsayılan)")
             .desc("Yeni duran varlıkların amortisman esası: VUK (yıllık, mali yıl esaslı, hurda yok, kıst yalnız binek oto) veya TFRS (aylık kıst, hurda düşülür). Varlık kartında değiştirilebilir.")
+            .consumedBy("service.DepreciationService").build(),
+
+        of("LEGAL_EARSIV_CANCEL_DAYS", ACCOUNTING, INTEGER, "7").title("e-Arşiv Fatura İptal Süresi (Yasal)").unit("gün").range("0", "60")
+            .desc("Yasal parametre: e-Arşiv faturanın düzenleme tarihinden itibaren iptal edilebileceği gün sayısı (GİB e-Arşiv İptal/İtiraz Kılavuzu). Mevzuat değişmedikçe dokunmayın.")
+            .consumedBy("service.SalesInvoiceService").build(),
+
+        of("LEGAL_DECLINING_MAX_RATE", ACCOUNTING, DECIMAL, "50").title("Azalan Bakiyeler Amortisman Oran Tavanı (Yasal)").unit("%").range("0", "100")
+            .desc("Yasal parametre: VUK 315'e göre azalan bakiyeler yönteminde uygulanabilecek en yüksek amortisman oranı.")
             .consumedBy("service.DepreciationService").build(),
 
         of("ACCT_ROUNDING_TOLERANCE", ACCOUNTING, DECIMAL, "1.00").title("Yevmiye Yuvarlama Toleransı").unit("TL").range("0", "100")

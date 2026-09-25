@@ -125,7 +125,7 @@ public class UserService {
                 + (link != null
                         ? "<p><a href=\"" + link + "\">" + link + "</a></p>"
                         : "<p>Davet kodunuz: <strong>" + user.getInviteToken() + "</strong></p>")
-                + "<p>Bu bağlantı 7 gün geçerlidir.</p>";
+                + "<p>Bu bağlantı " + systemParameterService.getInteger(user.getCompanyId(), "SEC_INVITE_EXPIRY_DAYS", 7) + " gün geçerlidir.</p>";
         // bkz. PROGRESS madde 125 bölüm 3 - kayıtlı+aktif USER_INVITE şablonu varsa onu kullan.
         var rendered = emailTemplateService.render(user.getCompanyId(), "USER_INVITE", java.util.Map.of(
                 "kullanici_adi", user.getFullName() == null ? user.getUsername() : user.getFullName(),

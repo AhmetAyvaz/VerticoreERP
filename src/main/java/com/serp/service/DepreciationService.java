@@ -129,8 +129,10 @@ public class DepreciationService {
             BigDecimal rate = asset.getDecliningRate() != null && asset.getDecliningRate().signum() > 0
                     ? asset.getDecliningRate().divide(BigDecimal.valueOf(100), 6, RoundingMode.HALF_UP)
                     : BigDecimal.valueOf(2).divide(BigDecimal.valueOf(asset.getUsefulLifeYears()), 6, RoundingMode.HALF_UP);
-            if (rate.compareTo(new BigDecimal("0.50")) > 0) {
-                rate = new BigDecimal("0.50"); // VUK azalan bakiyeler tavanı %50
+            BigDecimal maxRate = systemParameterService.getBigDecimal(asset.getCompanyId(), "LEGAL_DECLINING_MAX_RATE", new BigDecimal("50"))
+                    .divide(BigDecimal.valueOf(100), 6, RoundingMode.HALF_UP); // VUK azalan bakiyeler tavanı (varsayılan %50)
+            if (rate.compareTo(maxRate) > 0) {
+                rate = maxRate;
             }
             BigDecimal bookValue = cost.subtract(accum);
             for (int y = 0; y < asset.getUsefulLifeYears(); y++) {
@@ -180,8 +182,10 @@ public class DepreciationService {
         BigDecimal rate = asset.getDecliningRate() != null && asset.getDecliningRate().signum() > 0
                 ? asset.getDecliningRate().divide(BigDecimal.valueOf(100), 6, RoundingMode.HALF_UP)
                 : BigDecimal.valueOf(2).divide(BigDecimal.valueOf(life), 6, RoundingMode.HALF_UP);
-        if (rate.compareTo(new BigDecimal("0.50")) > 0) {
-            rate = new BigDecimal("0.50");
+        BigDecimal maxRate = systemParameterService.getBigDecimal(asset.getCompanyId(), "LEGAL_DECLINING_MAX_RATE", new BigDecimal("50"))
+                .divide(BigDecimal.valueOf(100), 6, RoundingMode.HALF_UP);
+        if (rate.compareTo(maxRate) > 0) {
+            rate = maxRate;
         }
         Map<Integer, BigDecimal> postedByYear = new HashMap<>();
         for (DepreciationScheduleEntry e : posted) {

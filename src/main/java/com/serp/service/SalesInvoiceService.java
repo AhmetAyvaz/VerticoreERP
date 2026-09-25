@@ -1053,10 +1053,11 @@ public class SalesInvoiceService {
                     "Sadece GİB Onaylandı (CONFIRMED) durumundaki fatura iptal edilebilir: id=" + invoiceId);
         }
 
+        int earsivCancelDays = systemParameterService.getInteger(invoice.getCompanyId(), "LEGAL_EARSIV_CANCEL_DAYS", 7);
         // e-Arşiv faturada iptal, düzenleme tarihinden itibaren 7 gün içinde yapılabilir (GİB e-Arşiv İptal/İtiraz Kılavuzu); sonrası iade faturasıyla düzeltilir.
         if (invoice.getInvoiceProfile() != null && invoice.getInvoiceProfile().toUpperCase().contains("ARSIV")
-                && invoice.getInvoiceDate() != null && invoice.getInvoiceDate().isBefore(java.time.LocalDate.now().minusDays(7))) {
-            throw new BusinessRuleViolationException("e-Arşiv fatura 7 günden sonra iptal edilemez; iade faturası düzenleyin.");
+                && invoice.getInvoiceDate() != null && invoice.getInvoiceDate().isBefore(java.time.LocalDate.now().minusDays(earsivCancelDays))) {
+            throw new BusinessRuleViolationException("e-Arşiv fatura " + earsivCancelDays + " günden sonra iptal edilemez; iade faturası düzenleyin.");
         }
 
         boolean fromDeliveryNote = !invoiceDeliveryNoteRepository.findByIdInvoiceId(invoiceId).isEmpty();
