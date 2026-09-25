@@ -18,6 +18,25 @@ interface ApprovalRuleLite {
   requiredUserId?: number | null
 }
 
+const STATE_LABELS: Record<string, string> = {
+  DRAFT: 'Taslak', PENDING: 'Beklemede', PENDING_APPROVAL: 'Onay Bekliyor', APPROVED: 'Onaylandı', REJECTED: 'Reddedildi',
+  CANCELLED: 'İptal', CANCELED: 'İptal', COMPLETED: 'Tamamlandı', CLOSED: 'Kapandı', OPEN: 'Açık', SENT: 'Gönderildi',
+  CONFIRMED: 'Onaylı', INVOICED: 'Faturalandı', DELIVERED: 'Teslim Edildi', PAID: 'Ödendi', PARTIALLY_PAID: 'Kısmen Ödendi',
+  PARTIAL: 'Kısmi', RECEIVED: 'Teslim Alındı', EXPIRED: 'Süresi Doldu', ACCEPTED: 'Kabul Edildi', POSTED: 'Muhasebeleşti',
+}
+const stateLabel = (s: string) => (STATE_LABELS[s] ? `${STATE_LABELS[s]} (${s})` : s)
+
+// Koşul oluşturucu: "#doc.grandTotal.doubleValue() <= 50000" biçimindeki ifadeleri alan/operatör/değer olarak düzenler.
+const GUARD_RE = /^#doc\.grandTotal\.doubleValue\(\)\s*(<=|>=|<|>|==)\s*(\d+(?:\.\d+)?)$/
+const GUARD_OPS = ['<=', '<', '>=', '>', '==']
+const OP_LABEL: Record<string, string> = { '<=': 'en fazla', '<': 'küçük', '>=': 'en az', '>': 'büyük', '==': 'eşit' }
+
+function describeGuard(expr?: string | null) {
+  if (!expr) return '—'
+  const m = GUARD_RE.exec(expr.trim())
+  return m ? `Genel toplam ${OP_LABEL[m[1]]} ${Number(m[2]).toLocaleString('tr-TR')}` : <code>{expr}</code>
+}
+
 /**
  * bkz. test.md §15 (RC-4) - Workflow Engine FAZ 2. Belge durum-geçiş kuralları
  * (workflow_transition) yönetimi: geçiş ekle/çıkar/pasifleştir + SpEL guard_expression
@@ -97,8 +116,8 @@ export function WorkflowSettingsPage() {
       />
       <p className="form-hint">
         Her belge tipinin izinli durum geçişleri veritabanından okunur (kod değil). Bir geçişe{' '}
-        <strong>koşul ifadesi</strong> (SpEL, <code>#doc</code> = belge) eklenirse geçiş yalnız koşul sağlandığında
-        yapılabilir — ör. <code>{'#doc.grandTotal.doubleValue() <= 50000'}</code>. Değişiklikler anında etkilidir.
+        <strong>koşul</strong> eklenirse geçiş yalnız koşul sağlandığında yapılabilir — ör. "Genel toplam en fazla
+        50.000". Değişiklikler anında etkilidir.
       </p>
 
       <div className="tab-bar" style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 'var(--space-3)' }}>
@@ -120,13 +139,13 @@ export function WorkflowSettingsPage() {
             <h4 style={{ margin: '0 0 var(--space-2)' }}>Durum Grafiği</h4>
             <div style={{ fontSize: '.85rem' }}>
               <div>
-                Başlangıç: <span className="status-badge status-default">{def.initialState}</span>
+                Başlangıç: <span className="status-badge status-default">{stateLabel(def.initialState)}</span>
                 {def.terminalStates.length > 0 && (
                   <>
                     {'  '}· Terminal:{' '}
                     {def.terminalStates.map((s) => (
                       <span key={s} className="status-badge status-default" style={{ marginLeft: 4 }}>
-                        {s}
+                        {stateLabel(s)}
                       </span>
                     ))}
                   </>
@@ -135,13 +154,13 @@ export function WorkflowSettingsPage() {
               <ul style={{ margin: 'var(--space-2) 0 0', paddingLeft: 18 }}>
                 {def.states.map((s) => (
                   <li key={s}>
-                    <strong>{s}</strong> →{' '}
+                    <strong>{stateLabel(s)}</strong> →{' '}
                     {(graph[s] ?? []).length === 0 ? (
                       <em style={{ color: 'var(--color-text-muted)' }}>hiçbir geçiş (terminal)</em>
                     ) : (
                       (graph[s] ?? []).map((to) => (
                         <span key={to} className="status-badge status-approved" style={{ marginRight: 4 }}>
-                          {to}
+                          {stateLabel(to)}
                         </span>
                       ))
                     )}
@@ -158,7 +177,7 @@ export function WorkflowSettingsPage() {
                   <tr>
                     <th>Kaynak</th>
                     <th>Hedef</th>
-                    <th>Koşul (SpEL)</th>
+                    <th>Koşul</th>
                     <th>Not</th>
                     <th>Durum</th>
                     <th />
@@ -179,12 +198,12 @@ export function WorkflowSettingsPage() {
                       style={{ cursor: 'pointer', opacity: t.active ? 1 : 0.45 }}
                     >
                       <td>
-                        <code>{t.fromState}</code>
+                        {stateLabel(t.fromState)}
                       </td>
                       <td>
-                        <code>{t.toState}</code>
+                        {stateLabel(t.toState)}
                       </td>
-                      <td style={{ fontFamily: 'monospace', fontSize: '.8rem' }}>{t.guardExpression || '—'}</td>
+                      <td style={{ fontSize: '.8rem' }}>{describeGuard(t.guardExpression)}</td>
                       <td style={{ color: 'var(--color-text-muted)' }}>{t.note}</td>
                       <td>
                         <span className={`status-badge ${t.active ? 'status-approved' : 'status-default'}`}>
@@ -247,6 +266,10 @@ function TransitionForm({
   const [fromState, setFromState] = useState(transition.fromState)
   const [toState, setToState] = useState(transition.toState)
   const [guardExpression, setGuardExpression] = useState(transition.guardExpression ?? '')
+  const parsed = GUARD_RE.exec((transition.guardExpression ?? '').trim())
+  const [advanced, setAdvanced] = useState(!!transition.guardExpression && !parsed)
+  const [op, setOp] = useState(parsed?.[1] ?? '<=')
+  const [amount, setAmount] = useState(parsed?.[2] ?? '')
   const [sideEffects, setSideEffects] = useState(transition.sideEffects ?? '')
   const [note, setNote] = useState(transition.note ?? '')
   const [active, setActive] = useState(transition.active)
@@ -271,7 +294,11 @@ function TransitionForm({
         documentType: def.documentType,
         fromState,
         toState,
-        guardExpression: guardExpression.trim() || null,
+        guardExpression: advanced
+          ? guardExpression.trim() || null
+          : amount.trim()
+            ? `#doc.grandTotal.doubleValue() ${op} ${amount.trim()}`
+            : null,
         sideEffects: sideEffects.trim() || null,
         approvalRuleId,
         active,
@@ -301,7 +328,7 @@ function TransitionForm({
           <select value={fromState} onChange={(e) => setFromState(e.target.value)} disabled={!isNew}>
             {def.states.map((s) => (
               <option key={s} value={s}>
-                {s}
+                {stateLabel(s)}
               </option>
             ))}
           </select>
@@ -312,23 +339,43 @@ function TransitionForm({
             <option value="">— seçin —</option>
             {def.states.map((s) => (
               <option key={s} value={s}>
-                {s}
+                {stateLabel(s)}
               </option>
             ))}
           </select>
         </label>
-        <label className="form-col-span-2">
-          Koşul İfadesi (SpEL, opsiyonel)
-          <input
-            value={guardExpression}
-            onChange={(e) => setGuardExpression(e.target.value)}
-            placeholder="#doc.grandTotal.doubleValue() <= 50000"
-            style={{ fontFamily: 'monospace' }}
-          />
-          <span className="form-hint">
-            Boş = koşulsuz. <code>#doc</code> = belge nesnesi. Geçiş yalnız ifade <code>true</code> dönerse yapılabilir.
-          </span>
-        </label>
+        <div className="form-col-span-2">
+          <label className="field-checkbox">
+            <input type="checkbox" checked={advanced} onChange={(e) => setAdvanced(e.target.checked)} />
+            Gelişmiş mod (SpEL ifadesi)
+          </label>
+          {advanced ? (
+            <label>
+              Koşul İfadesi (SpEL, opsiyonel)
+              <input
+                value={guardExpression}
+                onChange={(e) => setGuardExpression(e.target.value)}
+                placeholder="#doc.grandTotal.doubleValue() <= 50000"
+                style={{ fontFamily: 'monospace' }}
+              />
+              <span className="form-hint">
+                Boş = koşulsuz. <code>#doc</code> = belge nesnesi. Geçiş yalnız ifade <code>true</code> dönerse yapılabilir.
+              </span>
+            </label>
+          ) : (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <span>Genel toplam</span>
+              <select value={op} onChange={(e) => setOp(e.target.value)}>
+                {GUARD_OPS.map((o) => (
+                  <option key={o} value={o}>
+                    {OP_LABEL[o]}
+                  </option>
+                ))}
+              </select>
+              <input type="number" min="0" step="any" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Boş = koşulsuz" />
+            </div>
+          )}
+        </div>
         <label className="form-col-span-2">
           Onay Kuralı (opsiyonel)
           <select value={approvalRuleId ?? ''} onChange={(e) => setApprovalRuleId(e.target.value ? Number(e.target.value) : null)}>

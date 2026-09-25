@@ -1258,6 +1258,17 @@ export function SalesInvoiceFormPage() {
                           tableCell
                           disabled={locked}
                         />
+                        {product && product.availableStock != null && !item.isPromotionalGift && (() => {
+                          const avail = Number(product.availableStock)
+                          const qty = Number(item.quantity) || 0
+                          // Odoo ATP göstergesi gibi: yetersiz → kırmızı, tam sınırda → mavi; engel yok (onayda uyarı sürer).
+                          const color = qty > avail ? 'var(--color-danger, #dc2626)' : qty > 0 && qty === avail ? 'var(--color-info, #2563eb)' : 'var(--color-text-muted)'
+                          return (
+                            <div style={{ fontSize: '.75rem', color }} title="Kullanılabilir stok = fiili stok − rezerve">
+                              Kullanılabilir: {avail}{qty > avail ? ' (yetersiz)' : ''}
+                            </div>
+                          )
+                        })()}
                         {locked && (
                           <span className="status-badge status-badge-blue" style={{ marginTop: '0.25rem', display: 'inline-block' }}
                             title="Bu kalem bir Sipariş/İrsaliyeden çağrıldı; alanları kilitli.">

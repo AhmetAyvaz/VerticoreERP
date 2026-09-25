@@ -54,7 +54,7 @@ final class PurchaseParameters {
             .desc("Gelen mal için faturasız (açık) irsaliye kaydı kullanıma açılsın mı?")
             .consumedBy("web.DeliveryNoteController", "service.MenuService", "service.PresetWizardService").build(),
 
-        of("PURCH_SUPP_DELETE_WITH_BALANCE_ACTION", PURCHASE, ENUM, "WARN_AND_ALLOW").enumOpts("BLOCK,WARN_AND_ALLOW,ALLOW")
+        of("PURCH_SUPP_DELETE_WITH_BALANCE_ACTION", PURCHASE, ENUM, "BLOCK").enumOpts("BLOCK,WARN_AND_ALLOW,ALLOW")
             .title("Bakiyeli Tedarikçi Silinmek İstendiğinde")
             .desc("Bakiyesi veya faturası olan bir tedarikçi silinmek istendiğinde davranış.")
             .consumedBy("web.SupplierController").build(),

@@ -52,7 +52,7 @@ final class SalesParameters {
             .desc("Belge kaydında Pricing & Contract Engine devrede mi? true = cari anlaşma / fiyat listesi / minimum fiyat sunucuda zorlanır.")
             .consumedBy("service.pricing.DocumentPricingService").build(),
 
-        of("SALES_CUST_DELETE_WITH_BALANCE_ACTION", SALES, ENUM, "WARN_AND_ALLOW").enumOpts("BLOCK,WARN_AND_ALLOW,ALLOW")
+        of("SALES_CUST_DELETE_WITH_BALANCE_ACTION", SALES, ENUM, "BLOCK").enumOpts("BLOCK,WARN_AND_ALLOW,ALLOW")
             .title("Bakiyeli Müşteri Silinmek İstendiğinde")
             .desc("Bakiyesi veya faturası olan bir müşteri silinmek istendiğinde davranış.")
             .consumedBy("web.CustomerController").build(),

@@ -172,6 +172,7 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/finance/accounts/form': Landmark,
   '/finance/transactions/form': CreditCard,
   '/finance/transactions': Repeat,
+  '/finance/check-portfolio': Wallet,
   '/finance/reports': BarChart3,
   // bkz. "FİNANS MODÜLÜ RAPORLARI VE REFACTORING" master prompt bölüm 2/3.
   '/finance/reports/customer-aging': Hourglass,
@@ -333,6 +334,7 @@ const IMPLEMENTED_ROUTES = new Set([
   '/inventory/reports/movements',
   '/inventory/counting/list',
   '/finance/transactions',
+  '/finance/check-portfolio',
   '/accounting/reports/transactions',
   '/inventory/reports/current-status',
   '/inventory/reports/reorder-alerts',

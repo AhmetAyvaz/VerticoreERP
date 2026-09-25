@@ -32,7 +32,7 @@ public class DeletePolicyService {
             return;
         }
         if ("BLOCK".equals(policy)) {
-            throw new DeleteBlockedException("Bu kayıt ile iliskili hareketler olduğu için silinemez.");
+            throw new DeleteBlockedException("Bu kayıt ile ilişkili hareketler/bakiye olduğu için silinemez. Yasal saklama (VUK/TTK) nedeniyle silmek yerine kaydı pasife alın.");
         }
         // WARN_AND_ALLOW
         if (!force) {

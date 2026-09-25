@@ -236,6 +236,7 @@ public final class PermissionCatalog {
         p.add(page("FINANCE.TRANSACTIONS", "Tahsilat/Ödeme Giriş Listesi", r("/finance/transactions"),
                 a("/api/finance/payments", "/api/finance/checks", "/api/finance/internal-transfers"),
                 List.of(Action.CREATE, Action.UPDATE, Action.DELETE, Action.CANCEL)));
+        p.add(page("FINANCE.CHECK_PORTFOLIO", "Çek/Senet Portföyü", r("/finance/check-portfolio"), a("/api/finance/checks"), REPORT));
         // Cari mahsup, eskiden yalnızca Admin/Müdür'e açıktı - normal tahsilat/ödeme izninden AYRI tutulur.
         p.add(page("FINANCE.BALANCE_OFFSET", "Cari Mahsup", r(), a("/api/finance/balance-offset"),
                 List.of(Action.CREATE)));

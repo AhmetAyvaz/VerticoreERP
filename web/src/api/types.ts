@@ -262,6 +262,8 @@ export interface Product {
   minimumMarginPercent?: number
   criticalStockLevel?: number
   currentStock?: number
+  /** Kullanılabilir stok = currentStock − qtyReserved (sunucuda hesaplanır). */
+  availableStock?: number
   /** bkz. PROGRESS madde 116 - Onaylı satış siparişleri nedeniyle taahhüt edilen miktar. */
   qtyReserved?: number
   /** bkz. PROGRESS madde 116 - Onaylı satın alma siparişleri nedeniyle beklenen tedarik. */

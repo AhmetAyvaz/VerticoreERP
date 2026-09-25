@@ -55,6 +55,7 @@ import { CashBankAccountFormPage } from './pages/finance/CashBankAccountFormPage
 import { CashBankAccountListPage } from './pages/finance/CashBankAccountListPage'
 import { PaymentFormPage } from './pages/finance/PaymentFormPage'
 import { PaymentListPage } from './pages/finance/PaymentListPage'
+import { CheckPortfolioPage } from './pages/finance/CheckPortfolioPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 import { RequirePermission } from './hooks/usePermissions'
 import { AuditLogListPage } from './pages/users/AuditLogListPage'
@@ -248,6 +249,7 @@ function App() {
           <Route path="purchases/reports/movements" element={<PurchaseTransactionsPage />} />
           <Route path="inventory/reports/movements" element={<InventoryTransactionsPage />} />
           <Route path="finance/transactions" element={<PaymentListPage />} />
+          <Route path="finance/check-portfolio" element={<CheckPortfolioPage />} />
           {/* bkz. "UI/UX Standardizasyonu" yönergesi madde F - Yemek Çeki 2 sayfaya bölündü. */}
           <Route path="finance/meal-tickets" element={<MealTicketProvidersPage />} />
           <Route path="finance/meal-tickets/providers/new" element={<MealTicketProviderFormPage />} />
