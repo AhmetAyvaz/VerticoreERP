@@ -44,6 +44,20 @@ public class EdefterPreflightAuditEngine {
      * @param runId benzersiz çalıştırma kimliği (job.id kullanılır); {@code edefter_precheck_results}
      *     satırları bununla gruplanır.
      */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.repository.CompanyRepository companyRepository;
+
+    /** GİB XBRL-GL zorunlu mükellef/mali müşavir bilgileri (Şirket Profili > e-Defter Bilgileri) eksikse uyarı; üretim aşaması ayrıca durdurur. */
+    private List<EdefterPrecheckFinding> entityProfileFindings(Long companyId) {
+        try {
+            EdefterXmlGenerator.requireEntityProfile(companyRepository.findById(companyId).orElse(null));
+            return List.of();
+        } catch (EdefterException e) {
+            return List.of(EdefterPrecheckFinding.warning(com.serp.domain.edefter.EdefterEnums.PrecheckGroup.TECHNICAL,
+                    "ENTITY_PROFILE_INCOMPLETE", "Company", companyId, e.getMessage()));
+        }
+    }
+
     @Transactional
     public PrecheckSummary run(Long companyId, Long periodId, long runId) {
         EdefterPeriod period = periodRepository.findByIdAndCompanyId(periodId, companyId)
@@ -53,6 +67,7 @@ public class EdefterPreflightAuditEngine {
         findings.addAll(accountingValidator.validate(period));
         findings.addAll(documentValidator.validate(period));
         findings.addAll(technicalValidator.validate(period));
+        findings.addAll(entityProfileFindings(companyId));
 
         List<EdefterPrecheckResult> rows = new ArrayList<>();
         for (EdefterPrecheckFinding fnd : findings) {

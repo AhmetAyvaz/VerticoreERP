@@ -158,7 +158,7 @@ public class EdefterGenerationService {
             EdefterArtifact xmlArt = storeArtifact(companyId, periodId, EdefterArtifactType.JOURNAL_XML,
                     EdefterBookType.JOURNAL, part.partNumber(), fname, part.xml(), savedRun.getId(), techVersion);
             artifacts.add(xmlArt);
-            artifacts.add(makeBerat(company, period, xmlArt, EdefterArtifactType.JOURNAL_BERAT, savedRun.getId(), berats));
+            artifacts.add(makeBerat(company, period, xmlArt, part.xml(), entries, true, EdefterArtifactType.JOURNAL_BERAT, savedRun.getId(), berats));
         }
 
         // ── Defter-i Kebir XML ──
@@ -171,7 +171,7 @@ public class EdefterGenerationService {
         EdefterArtifact glArt = storeArtifact(companyId, periodId, EdefterArtifactType.GENERAL_LEDGER_XML,
                 EdefterBookType.GENERAL_LEDGER, 1, glName, gl.xml(), savedRun.getId(), techVersion);
         artifacts.add(glArt);
-        artifacts.add(makeBerat(company, period, glArt, EdefterArtifactType.GENERAL_LEDGER_BERAT, savedRun.getId(), berats));
+        artifacts.add(makeBerat(company, period, glArt, gl.xml(), entries, false, EdefterArtifactType.GENERAL_LEDGER_BERAT, savedRun.getId(), berats));
 
         period.setGenerationRunId(savedRun.getId());
         period.setTechnicalRuleVersion(techVersion);
@@ -232,9 +232,11 @@ public class EdefterGenerationService {
         return artifactRepository.save(a);
     }
 
-    private EdefterArtifact makeBerat(Company company, EdefterPeriod period, EdefterArtifact sourceXml,
-            EdefterArtifactType beratType, Long runId, List<EdefterBerat> collect) {
-        String beratXml = beratGenerator.generateBerat(company, period, sourceXml);
+    private EdefterArtifact makeBerat(Company company, EdefterPeriod period, EdefterArtifact sourceXml, String defterXml,
+            List<JournalEntry> entries, boolean journal, EdefterArtifactType beratType, Long runId, List<EdefterBerat> collect) {
+        String beratXml = beratGenerator.generateBerat(defterXml, sourceXml, entries, journal);
+        outputValidator.assertOfficialRules(EdefterSchematron.Kind.BERAT, EdefterSchematron.officialName(company.getTaxNumber(),
+                period.getPeriodYear(), period.getPeriodMonth(), journal ? "YB" : "KB", 0), beratXml);
         String beratName = sourceXml.getFileName().replace(".xml", "") + "-berat.xml";
         outputValidator.assertWellFormed(beratName, beratXml);
         EdefterArtifact beratArt = storeArtifact(period.getCompanyId(), period.getId(), beratType,
