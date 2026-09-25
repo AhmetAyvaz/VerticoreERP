@@ -116,27 +116,6 @@ class SystemParameterControllerValidationTest {
     }
 
     @Test
-    void deadParameters_areMarkedInactive_byV136() {
-        authenticate();
-        // bkz. test.md FP-04 + V136 - kod akisinda okunmayan parametreler "Henuz Aktif Değil".
-        var byKey = controller.listAll().stream()
-                .collect(java.util.stream.Collectors.toMap(d -> d.getParamKey(), d -> d, (a, b) -> a));
-
-        for (String dead : List.of("INV_MULTI_WAREHOUSE_ENABLED", "SYS_COMPANY_MODE",
-                "ACCT_CORPORATE_TAX_RATE", "SALES_RETURN_DOCUMENT_MODE", "EFATURA_PROVIDER")) {
-            if (byKey.containsKey(dead)) {
-                assertThat(byKey.get(dead).getIsActiveLogic())
-                        .as("%s olu parametre pasif olmalı", dead)
-                        .isFalse();
-            }
-        }
-        // SEC_SESSION_TIMEOUT_MINUTES olu DEGIL (FE oturum zaman asimi) - dokunulmamis.
-        if (byKey.containsKey("SEC_SESSION_TIMEOUT_MINUTES")) {
-            assertThat(byKey.get("SEC_SESSION_TIMEOUT_MINUTES").getIsActiveLogic()).isNotEqualTo(Boolean.FALSE);
-        }
-    }
-
-    @Test
     void update_replacesSecret_whenNewValueProvided() {
         authenticate();
         seed("TEST_SECRET_API_KEY2", ParameterDataType.STRING, "old-key", null);

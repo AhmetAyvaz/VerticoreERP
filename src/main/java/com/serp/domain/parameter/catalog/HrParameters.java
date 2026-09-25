@@ -28,10 +28,6 @@ final class HrParameters {
             .desc("Yemek yardımı nakit günlük GV/SGK istisnası.")
             .consumedBy("service.PayrollService").build(),
 
-        of("HR_MIN_LIVING_ALLOWANCE", HR, DECIMAL, "0").title("Asgari Ücret Gelir Vergisi İstisnası").unit("TL").min("0")
-            .desc("AGİ / asgari ücret istisnası aylık tutarı (TL). (Eski motorda kullanılıyordu; yeni LegalPayrollEngine asgari-ücret istisnası kullanır.)")
-            .consumedBy().build(),
-
         of("HR_MONTHLY_WORK_HOURS", HR, DECIMAL, "225").title("Aylık Normal Çalışma Saati").unit("saat").range("0", "400")
             .desc("Fazla mesai saatlik ücreti = aylık brüt / bu değer. Varsayılan 225 (30 gün × 7,5 saat). 0 → 225.")
             .consumedBy("service.PayrollService").build(),

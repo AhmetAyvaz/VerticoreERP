@@ -20,11 +20,6 @@ final class SystemParameters {
             .desc("Sistemin dışarıdan erişilen adresi (örn. https://erp.şirket.com) - davet/şifre sıfırlama e-postalarındaki bağlantılar için.")
             .consumedBy("web.AuthController", "service.UserService").build(),
 
-        of("EFATURA_PROVIDER", SYSTEM, ENUM, "NONE").enumOpts("NONE,FORIBA,UYUMSOFT,LOGO,QNB_EFINANS")
-            .title("e-Fatura Sağlayıcısı")
-            .desc("Legacy anahtar - e-Fatura entegratörü artık Sistem > Entegrasyonlar (integration_configs) ile yapılandırılır. (Hiçbir kod okumaz.)")
-            .consumedBy().build(),
-
         // bkz. "Integration Hub" - E_INTEGRATION_* parametreleri V146/V147 ile integration_configs
         // tablosuna taşındı ve system_parameters'tan kaldırıldı. Yapılandırma: Sistem > Entegrasyonlar.
 
@@ -98,13 +93,6 @@ final class SystemParameters {
             .consumedBy("service.EmailService").build(),
         of("SMTP_USERNAME", SYSTEM, STRING, "").title("SMTP Kullanıcı Adı").desc("SMTP kimlik doğrulama kullanıcı adı.")
             .consumedBy("service.EmailService").build(),
-
-        of("SYS_COMPANY_MODE", SYSTEM, ENUM, "SINGLE").enumOpts("SINGLE,MULTI_SHARED_DB,MULTI_SAAS").title("Şirket Modu")
-            .desc("Sistemin tek/çoklu şirket modu. (Henüz iş mantığına bağlı değil - her zaman SINGLE.)")
-            .consumedBy().build(),
-        of("SYS_DELETE_POLICY", SYSTEM, ENUM, "SOFT_DELETE").enumOpts("SOFT_DELETE,HARD_DELETE").title("Silme Politikası")
-            .desc("Kayıtlar kalıcı mı silinsin, pasif mi işaretlensin? (Henüz iş mantığına bağlı değil - her zaman soft-delete.)")
-            .consumedBy().build(),
 
         of("SYS_GRAPHQL_ENABLED", SYSTEM, BOOLEAN, "true").title("GraphQL Uç Noktası Aktif mi?").advanced()
             .desc("/graphql uç noktası kullanıma açık olsun mu?").consumedBy("web.graphql.GraphQlEnabledInterceptor").build(),

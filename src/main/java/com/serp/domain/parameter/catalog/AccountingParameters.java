@@ -73,10 +73,6 @@ final class AccountingParameters {
             .desc("Bu tarihte veya öncesinde tarihli yevmiye fişi girilemez/değiştirilemez/iptal edilemez. Boş = kilit yok.")
             .consumedBy("service.AccountingPeriodLockService", "service.edefter.EdefterPeriodService").build(),
 
-        of("ACCT_SUB_ACCOUNT_LENGTH_RULE", ACCOUNTING, STRING, "3.2.2").title("Alt Hesap Kod Formatı")
-            .desc("TDHP'de Grup.Sınıf.Ana Hesap.Alt Hesap basamak uzunluklarını tanımlayan format. (Henüz iş mantığına bağlı değil.)")
-            .consumedBy().build(),
-
         of("FX_DIFF_INVOICE_ENABLED", ACCOUNTING, BOOLEAN, "true").title("Kur Farkı Faturası Otomasyonu")
             .desc("Dövizli fatura farklı kurla kapandığında KDV'li kur farkı faturası otomatik önerilsin mi (KDV GUT III/A-5.3).")
             .consumedBy("service.FxDifferenceInvoiceService").build(),

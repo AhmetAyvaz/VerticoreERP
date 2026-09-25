@@ -69,10 +69,6 @@ final class InventoryParameters {
             .desc("Çıkış kaleminde lot seçilmezse FEFO (ilk biten ilk çıkar) otomatik uygulansın mı.")
             .consumedBy("service.StockLotService").build(),
 
-        of("INV_MULTI_WAREHOUSE_ENABLED", INVENTORY, BOOLEAN, "false").title("Çoklu Depo")
-            .desc("Birden fazla depo arasında bağımsız stok takibi. (Henüz iş mantığına bağlı değil - çoklu depo her zaman açık.)")
-            .consumedBy().build(),
-
         of("INV_PRODUCT_DELETE_WITH_MOVEMENT_ACTION", INVENTORY, ENUM, "WARN_AND_ALLOW").enumOpts(DELETE_ACTION)
             .title("Hareketli Ürün Silinmek İstendiğinde")
             .desc("Stok hareketi olan bir ürün silinmek istendiğinde davranış.")

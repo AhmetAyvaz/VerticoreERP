@@ -58,7 +58,7 @@ class ParameterConstraintCheckerTest {
 
     @Test
     void unrelatedParameter_noConstraint() {
-        assertThatCode(() -> checker.check(COMPANY, "SALES_TX_DEFAULT_DATE_RANGE", "THIS_MONTH"))
+        assertThatCode(() -> checker.check(COMPANY, "SEC_INVITE_EXPIRY_DAYS", "7"))
                 .doesNotThrowAnyException();
     }
 }

@@ -63,19 +63,19 @@ class SystemParameterControllerCatalogTest {
     void createMaterializesFromCatalog_ignoringBodyMetadata() {
         authenticate();
         // Önce bu şirket için satırı sil ki "materialize" yolu tetiklensin.
-        repo.findByCompanyIdAndParamKey(COMPANY, "SALES_TX_DEFAULT_DATE_RANGE").ifPresent(repo::delete);
+        repo.findByCompanyIdAndParamKey(COMPANY, "SEC_INVITE_EXPIRY_DAYS").ifPresent(repo::delete);
         repo.flush();
 
         CreateSystemParameterRequest req = new CreateSystemParameterRequest();
-        req.setParamKey("sales_tx_default_date_range"); // küçük harf → normalize
+        req.setParamKey("sec_invite_expiry_days"); // küçük harf → normalize
         req.setDataType("BOOLEAN"); // yanlış metadata - yok sayılmalı
 
         var body = controller.create(null, req).getBody();
-        assertThat(body.getDataType()).isEqualTo("ENUM");         // katalogtan
-        assertThat(body.getModule()).isEqualTo("SALES");
-        assertThat(body.getParamValue()).isEqualTo("TODAY");      // katalog varsayılanı
+        assertThat(body.getDataType()).isEqualTo("INTEGER");         // katalogtan
+        assertThat(body.getModule()).isEqualTo("SYSTEM");
+        assertThat(body.getParamValue()).isEqualTo("7");      // katalog varsayılanı
         assertThat(body.isKnown()).isTrue();
-        assertThat(body.isBound()).isFalse();                     // consumedBy boş
+        assertThat(body.isBound()).isTrue();
     }
 
     @Test
@@ -108,11 +108,9 @@ class SystemParameterControllerCatalogTest {
     }
 
     @Test
-    void deadParameterFlaggedUnbound() {
-        authenticate();
-        var acc = catalogController.list("ACCOUNTING");
-        var corp = acc.stream().filter(e -> e.getParamKey().equals("ACCT_SUB_ACCOUNT_LENGTH_RULE")).findFirst().orElseThrow();
-        assertThat(corp.isBound()).isFalse();
-        assertThat(corp.getConsumedBy()).isEmpty();
+    void everyCatalogParameterIsBoundToCode() {
+        // İşlevsiz (kodda hiç okunmayan) parametre kataloğa girmez; yeni bir tane eklenirse bu test kırılır.
+        assertThat(com.serp.domain.parameter.catalog.ParameterCatalog.ALL)
+                .filteredOn(d -> d.consumedBy().isEmpty()).extracting(d -> d.key()).isEmpty();
     }
 }

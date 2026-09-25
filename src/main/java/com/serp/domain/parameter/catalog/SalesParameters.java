@@ -108,11 +108,6 @@ final class SalesParameters {
             .desc("Faturasız (açık) irsaliye kesme akışı kullanıma açılsın mı?")
             .consumedBy("web.DeliveryNoteController", "service.MenuService", "service.PresetWizardService").build(),
 
-        of("SALES_RETURN_DOCUMENT_MODE", SALES, ENUM, "CREDIT_NOTE").enumOpts("CREDIT_NOTE,NEGATIVE_INVOICE")
-            .title("Satış İade Belge Modu")
-            .desc("Satış iadeleri ayrı bir İade Faturası (Credit Note) mı, negatif tutarlı bir fatura mı? (Henüz iş mantığına bağlı değil - her zaman CreditNote.)")
-            .consumedBy().build(),
-
         // bkz. PROGRESS madde 158 F7 (spec §3 S10)
         of("CAMPAIGN_RETURN_GIFT_CLAWBACK", SALES, BOOLEAN, "false")
             .title("İadede Kampanya Hediyesi Otomatik Ücretlendirilsin mi?")
@@ -124,11 +119,6 @@ final class SalesParameters {
         of("SALES_RISK_INCLUDE_OPEN_ORDERS", SALES, BOOLEAN, "false").title("Risk Kontrolüne Açık Siparişleri Dahil Et")
             .desc("Müşteri risk limiti kontrolünde açık (onaylı, karşılanmamış) siparişlerin tutarı da projeksiyona eklensin mi?")
             .consumedBy("service.SalesRuleValidationService").build(),
-
-        of("SALES_TX_DEFAULT_DATE_RANGE", SALES, ENUM, "TODAY").enumOpts("TODAY,THIS_WEEK,THIS_MONTH")
-            .title("Varsayılan Tarih Aralığı")
-            .desc("Satış Hareketleri ekranı ilk açıldığında hangi tarih aralığı ile filtrelensin? (Henüz iş mantığına bağlı değil.)")
-            .consumedBy().build(),
 
         of("SALES_VAN_SALES_DEFAULT_CASH_ACCOUNT_ID", SALES, INTEGER, "1").title("Sıcak Satış Varsayılan Kasa Hesabı").min("1")
             .desc("Sıcak satış (doğrudan fatura) tahsilatının otomatik işleneceği varsayılan kasa hesabı kimliği.")
