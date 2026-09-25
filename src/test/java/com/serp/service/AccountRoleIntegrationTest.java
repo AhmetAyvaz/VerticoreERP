@@ -48,7 +48,12 @@ class AccountRoleIntegrationTest {
         // varsayılanlarını (191.20/391.20) şirketin kendi KDV hesabına (191.01/391.01) yönlendirir, eksik
         // bordro hesaplarını (770.01/770.10) hesap planına ekler. Sonuç: her rol kullanılabilir.
         java.util.Set<String> repointed = java.util.Set.of("SMM_INPUT_VAT", "MEAL_TICKET_COMMISSION_VAT", "STOCK_SCRAP_VAT_OFFSET");
+        // Dönem sonu rolleri (V257): hesapları kapanış sırasında ensureAccount ile açılır, dev hesap planında henüz olmayabilir.
+        java.util.Set<String> onDemand = java.util.Set.of("NET_PROFIT_590", "NET_LOSS_591", "TAX_PROVISION_PAYABLE_370", "PERIOD_RESULT_690");
         for (AccountRole role : AccountRole.values()) {
+            if (onDemand.contains(role.name())) {
+                continue;
+            }
             String expected = repointed.contains(role.name())
                     ? role.getLegacyDefault().substring(0, 3) + ".01"
                     : role.getLegacyDefault();
@@ -56,7 +61,8 @@ class AccountRoleIntegrationTest {
                     .as("rol %s", role.name())
                     .isEqualTo(expected);
         }
-        assertThat(roleService.list(COMPANY)).noneMatch(r -> Boolean.TRUE.equals(r.getAccountMissingInChart()));
+        assertThat(roleService.list(COMPANY)).filteredOn(r -> !onDemand.contains(r.getRoleKey()))
+                .noneMatch(r -> Boolean.TRUE.equals(r.getAccountMissingInChart()));
         assertThat(roleService.list(COMPANY)).hasSize(AccountRole.values().length)
                 .allMatch(r -> r.getAccountCode() != null);
     }

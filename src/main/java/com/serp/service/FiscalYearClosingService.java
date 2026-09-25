@@ -59,6 +59,7 @@ public class FiscalYearClosingService {
     private final DocumentNumberGenerator documentNumberGenerator;
     private final ResilientJournalNumberService resilientJournalNumberService;
     private final SystemParameterService systemParameterService;
+    private final AccountRoleService accountRoleService;
 
     public FiscalYearClosingService(
             FiscalYearService fiscalYearService,
@@ -67,7 +68,8 @@ public class FiscalYearClosingService {
             JournalEntryRepository journalEntryRepository,
             DocumentNumberGenerator documentNumberGenerator,
             ResilientJournalNumberService resilientJournalNumberService,
-            SystemParameterService systemParameterService) {
+            SystemParameterService systemParameterService, AccountRoleService accountRoleService) {
+        this.accountRoleService = accountRoleService;
         this.systemParameterService = systemParameterService;
         this.fiscalYearService = fiscalYearService;
         this.profitLossCalculationService = profitLossCalculationService;
@@ -106,8 +108,9 @@ public class FiscalYearClosingService {
                 companyId, fiscalYear.getStartDate(), fiscalYear.getEndDate());
 
         boolean profit = netResult.signum() > 0;
-        String targetAltHesapCode = profit ? "590.01" : "591.01";
         ensureProfitLossEquityAccounts(companyId);
+        String targetAltHesapCode = accountRoleService.require(companyId,
+                profit ? com.serp.domain.accounting.AccountRole.NET_PROFIT_590 : com.serp.domain.accounting.AccountRole.NET_LOSS_591);
 
         JournalEntry entry = new JournalEntry();
         entry.setCompanyId(companyId);
@@ -160,7 +163,7 @@ public class FiscalYearClosingService {
                 ensureAccount(companyId, "370", "Donem Kari Vergi ve Diger Yasal Yukumluluk Karsiliklari", "37", AccountLevel.ANA_HESAP);
                 ensureAccount(companyId, "370.01", "Donem Kari Vergi Karsiligi", "370", AccountLevel.ALT_HESAP);
                 JournalEntryLine taxLine = new JournalEntryLine();
-                taxLine.setAccountCode("370.01");
+                taxLine.setAccountCode(accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.TAX_PROVISION_PAYABLE_370));
                 taxLine.setDescription("Dönem kârı vergi karşılığı (%" + taxRate.stripTrailingZeros().toPlainString() + ")");
                 taxLine.setCredit(tax);
                 entry.addLine(taxLine);

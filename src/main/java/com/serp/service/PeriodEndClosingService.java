@@ -48,6 +48,8 @@ public class PeriodEndClosingService {
     private final ResilientJournalNumberService resilientJournalNumberService;
     private final FiscalYearClosingService fiscalYearClosingService;
 
+    private final AccountRoleService accountRoleService;
+
     public PeriodEndClosingService(
             PeriodEndClosingRepository closingRepository,
             ChartOfAccountRepository chartOfAccountRepository,
@@ -57,7 +59,8 @@ public class PeriodEndClosingService {
             SystemParameterService systemParameterService,
             DocumentNumberGenerator documentNumberGenerator,
             ResilientJournalNumberService resilientJournalNumberService,
-            FiscalYearClosingService fiscalYearClosingService) {
+            FiscalYearClosingService fiscalYearClosingService, AccountRoleService accountRoleService) {
+        this.accountRoleService = accountRoleService;
         this.closingRepository = closingRepository;
         this.chartOfAccountRepository = chartOfAccountRepository;
         this.journalEntryRepository = journalEntryRepository;
@@ -164,14 +167,15 @@ public class PeriodEndClosingService {
         // devredilmemiş ayları 590/591'e kapatır - çift sayım OLMAZ. (Sonuç Aktarımı yapılmış bir
         // ayın Gelir Tablosu o ay için sıfır görünür - dönem kapandığı için beklenen davranış.)
         fiscalYearClosingService.ensureProfitLossEquityAccounts(companyId);
+        String resultAccount = accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.PERIOD_RESULT_690);
         if (resultBeforeTax.signum() >= 0) {
-            lines.add(line("690.01", resultBeforeTax, false, "Dönem Kârı - sonuç hesabı"));
-            lines.add(line("690.01", resultBeforeTax, true, "690 → 590 devir"));
-            lines.add(line("590.01", resultBeforeTax, false, "Dönem Net Kârı (Özkaynak)"));
+            lines.add(line(resultAccount, resultBeforeTax, false, "Dönem Kârı - sonuç hesabı"));
+            lines.add(line(resultAccount, resultBeforeTax, true, "690 → 590 devir"));
+            lines.add(line(accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.NET_PROFIT_590), resultBeforeTax, false, "Dönem Net Kârı (Özkaynak)"));
         } else {
-            lines.add(line("690.01", resultBeforeTax.negate(), true, "Dönem Zararı - sonuç hesabı"));
-            lines.add(line("690.01", resultBeforeTax.negate(), false, "690 → 591 devir"));
-            lines.add(line("591.01", resultBeforeTax.negate(), true, "Dönem Net Zararı (Özkaynak)"));
+            lines.add(line(resultAccount, resultBeforeTax.negate(), true, "Dönem Zararı - sonuç hesabı"));
+            lines.add(line(resultAccount, resultBeforeTax.negate(), false, "690 → 591 devir"));
+            lines.add(line(accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.NET_LOSS_591), resultBeforeTax.negate(), true, "Dönem Net Zararı (Özkaynak)"));
         }
 
         JournalEntry entry = buildEntry(companyId, entryDate, userId,

@@ -20,15 +20,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class VatSettlementService {
 
-    static final String CARRY_ACCOUNT = "190.01";
-    static final String PAYABLE_ACCOUNT = "360.02";
-
     private final TaxDeclarationService taxDeclarationService;
     private final FinanceJournalPostingService financeJournalPostingService;
     private final JournalEntryRepository journalEntryRepository;
+    private final AccountRoleService accountRoleService;
 
     public VatSettlementService(TaxDeclarationService taxDeclarationService,
-            FinanceJournalPostingService financeJournalPostingService, JournalEntryRepository journalEntryRepository) {
+            FinanceJournalPostingService financeJournalPostingService, JournalEntryRepository journalEntryRepository,
+            AccountRoleService accountRoleService) {
+        this.accountRoleService = accountRoleService;
         this.taxDeclarationService = taxDeclarationService;
         this.financeJournalPostingService = financeJournalPostingService;
         this.journalEntryRepository = journalEntryRepository;
@@ -49,17 +49,19 @@ public class VatSettlementService {
         if (kdv.hesaplananTotal().signum() == 0 && kdv.indirilecekTotal().signum() == 0 && carryIn.signum() == 0) {
             throw new BusinessRuleViolationException("Bu dönemde mahsup edilecek KDV hareketi yok.");
         }
+        String carryAccount = accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.VAT_CARRY_190);
+        String payableAccount = accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.VAT_PAYABLE_360_02);
         List<Line> lines = new ArrayList<>();
         kdv.hesaplananByAccount().forEach((account, amount) -> lines.add(Line.debit(account, amount)));
         kdv.indirilecekByAccount().forEach((account, amount) -> lines.add(Line.credit(account, amount)));
         BigDecimal carryMovement = carryOut.subtract(carryIn);
         if (carryMovement.signum() > 0) {
-            lines.add(Line.debit(CARRY_ACCOUNT, carryMovement));
+            lines.add(Line.debit(carryAccount, carryMovement));
         } else if (carryMovement.signum() < 0) {
-            lines.add(Line.credit(CARRY_ACCOUNT, carryMovement.negate()));
+            lines.add(Line.credit(carryAccount, carryMovement.negate()));
         }
         if (kdv.odenecekKdv().signum() > 0) {
-            lines.add(Line.credit(PAYABLE_ACCOUNT, kdv.odenecekKdv()));
+            lines.add(Line.credit(payableAccount, kdv.odenecekKdv()));
         }
         LocalDate entryDate = LocalDate.of(year, month, 1).plusMonths(1).minusDays(1);
         return financeJournalPostingService.post(companyId, entryDate, PostingEventType.VAT_MONTH_END_SETTLED, key,

@@ -112,6 +112,20 @@ public enum AccountRole {
     SALES_DISCOUNT("Satış", "Satış İskontoları", "Satış faturasındaki iskontonun borç yazıldığı hesap (611).",
             "Satış Faturası", "611.01"),
 
+    // ── Dönem sonu / KDV mahsubu ──
+    VAT_CARRY_190("Vergi", "Devreden KDV", "Ay sonu KDV mahsubunda devreden (indirilecek) KDV'nin izlendiği hesap.",
+            "Ay Sonu KDV Mahsubu", "190.01"),
+    VAT_PAYABLE_360_02("Vergi", "Ödenecek KDV", "Ay sonu KDV mahsubunda ödenecek KDV'nin alacak yazıldığı hesap.",
+            "Ay Sonu KDV Mahsubu", "360.02"),
+    PERIOD_RESULT_690("Dönem Sonu", "Dönem Kârı/Zararı (Sonuç Hesabı)", "Aylık sonuç aktarımında gelir/gider sonucunun toplandığı hesap.",
+            "Dönem Sonu Sonuç Aktarımı", "690.01"),
+    NET_PROFIT_590("Dönem Sonu", "Dönem Net Kârı", "Sonuç aktarımı ve mali yıl kapanışında kârın özkaynağa yazıldığı hesap.",
+            "Sonuç Aktarımı / Mali Yıl Kapanışı", "590.01"),
+    NET_LOSS_591("Dönem Sonu", "Dönem Net Zararı (-)", "Sonuç aktarımı ve mali yıl kapanışında zararın özkaynağa yazıldığı hesap.",
+            "Sonuç Aktarımı / Mali Yıl Kapanışı", "591.01"),
+    TAX_PROVISION_PAYABLE_370("Dönem Sonu", "Dönem Kârı Vergi Karşılığı", "Mali yıl kapanışında kurumlar vergisi karşılığının alacak yazıldığı hesap.",
+            "Mali Yıl Kapanışı", "370.01"),
+
     // ── Konsinye (nazım hesaplar, bkz. test.md STK-05) ──
     CONSIGNMENT_OUT_GOODS("Konsinye", "Konsinye Verilen Mallar",
             "Müşteriye konsinye sevk edilen malın maliyetinin borç yazıldığı nazım hesap (Konsinye Sat ile kapanır).",
