@@ -195,24 +195,22 @@ class AccountMappingRuleIntegrationTest {
         assertThat(entry.getLines()).noneMatch(l -> "120.99".equals(l.getAccountCode()));
     }
 
-    // --- Faz 2 - "Muhasebe Hesap Kodu" musteri/tedarikci formunda ZORUNLU -------------------
+    // --- Hesap kodu boş bırakılırsa 120/320 altında sıradaki alt hesap otomatik açılır ---------
 
     @Test
-    void customerCreateWithoutAccountCodeThrowsBusinessRuleViolation() {
+    void customerCreateWithoutAccountCodeOpensSubAccountAutomatically() {
         authenticateAsCompany1();
-        CustomerDto request = validCustomerRequest("AMR Zorunlu Test AS");
+        CustomerDto request = validCustomerRequest("AMR Otomatik Hesap Test AS");
         request.setAccountCode(null);
-        assertThatThrownBy(() -> customerController.create(request))
-                .isInstanceOf(BusinessRuleViolationException.class);
+        assertThat(customerController.create(request).getAccountCode()).startsWith("120.");
     }
 
     @Test
-    void supplierCreateWithoutAccountCodeThrowsBusinessRuleViolation() {
+    void supplierCreateWithoutAccountCodeOpensSubAccountAutomatically() {
         authenticateAsCompany1();
-        SupplierDto request = validSupplierRequest("AMR Zorunlu Tedarikçi AS");
+        SupplierDto request = validSupplierRequest("AMR Otomatik Hesap Tedarikçi AS");
         request.setAccountCode(null);
-        assertThatThrownBy(() -> supplierController.create(request))
-                .isInstanceOf(BusinessRuleViolationException.class);
+        assertThat(supplierController.create(request).getAccountCode()).startsWith("320.");
     }
 
     @Test
