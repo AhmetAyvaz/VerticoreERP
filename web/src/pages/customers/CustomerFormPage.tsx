@@ -29,6 +29,7 @@ import {
 } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { partyGroupLabel, usePartyGroups } from '../../hooks/usePartyGroups'
+import { todayLocalDate } from '../../utils/date'
 
 const SCREEN_KEY = 'sales.customers.form'
 
@@ -84,7 +85,7 @@ export function CustomerFormPage() {
   const [groupAccountMappings, setGroupAccountMappings] = useState<AccountMappingRule[]>([])
   const accountCodeTouchedRef = useRef(false)
   // bkz. PROGRESS madde 135 ([TC-SAT-081/082/087] / [TC-FIYAT-003/004]).
-  const [ext, setExt] = useState({ kepAddress: '', mersisNo: '', tradeRegistryNo: '', isEarsivUser: false, regionCode: '', salesChannel: '' })
+  const [ext, setExt] = useState({ commercialMessageConsent: false, commercialMessageConsentDate: '', kvkkNoticeDate: '', kepAddress: '', mersisNo: '', tradeRegistryNo: '', isEarsivUser: false, regionCode: '', salesChannel: '' })
   const [isActive, setIsActive] = useState(true)
   const [addresses, setAddresses] = useState<PartyAddress[]>([])
   const [contacts, setContacts] = useState<PartyContact[]>([])
@@ -138,6 +139,9 @@ export function CustomerFormPage() {
           accountCodeTouchedRef.current = true
         }
         setExt({
+          commercialMessageConsent: res.data.commercialMessageConsent ?? false,
+          commercialMessageConsentDate: res.data.commercialMessageConsentDate ?? '',
+          kvkkNoticeDate: res.data.kvkkNoticeDate ?? '',
           kepAddress: res.data.kepAddress ?? '', mersisNo: res.data.mersisNo ?? '',
           tradeRegistryNo: res.data.tradeRegistryNo ?? '', isEarsivUser: res.data.isEarsivUser ?? false,
           regionCode: res.data.regionCode ?? '', salesChannel: res.data.salesChannel ?? '',
@@ -298,6 +302,9 @@ export function CustomerFormPage() {
         customerGroupId: customerGroupActive && customerGroupId ? Number(customerGroupId) : undefined,
         specialCode: specialCodeActive ? specialCode || undefined : undefined,
         accountCode: accountCode.trim(),
+        commercialMessageConsent: ext.commercialMessageConsent,
+        commercialMessageConsentDate: ext.commercialMessageConsent ? ext.commercialMessageConsentDate || todayLocalDate() : undefined,
+        kvkkNoticeDate: ext.kvkkNoticeDate || undefined,
         kepAddress: ext.kepAddress.trim() || undefined,
         mersisNo: ext.mersisNo.trim() || undefined,
         tradeRegistryNo: ext.tradeRegistryNo.trim() || undefined,
@@ -441,6 +448,11 @@ export function CustomerFormPage() {
 
           <FormSectionCard flat icon={User} title="e-Dönüşüm / Sicil / Fiyat Boyutu">
             <div className="form-grid-flow">
+              <label>KVKK Aydınlatma Tarihi<input type="date" value={ext.kvkkNoticeDate} onChange={(e) => setExt({ ...ext, kvkkNoticeDate: e.target.value })} /></label>
+              <label className="field-checkbox">
+                <input type="checkbox" checked={ext.commercialMessageConsent} onChange={(e) => setExt({ ...ext, commercialMessageConsent: e.target.checked, commercialMessageConsentDate: e.target.checked ? ext.commercialMessageConsentDate || todayLocalDate() : '' })} />
+                Ticari elektronik ileti onayı (6563 / İYS){ext.commercialMessageConsent && ext.commercialMessageConsentDate ? ` — ` : ''}
+              </label>
               <label>KEP Adresi<input value={ext.kepAddress} onChange={(e) => setExt({ ...ext, kepAddress: e.target.value })} placeholder="ornek@hs01.kep.tr" /></label>
               <label>MERSİS No<input value={ext.mersisNo} onChange={(e) => setExt({ ...ext, mersisNo: e.target.value })} /></label>
               <label>Ticaret Sicil No<input value={ext.tradeRegistryNo} onChange={(e) => setExt({ ...ext, tradeRegistryNo: e.target.value })} /></label>

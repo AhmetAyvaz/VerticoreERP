@@ -35,6 +35,15 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/purchases/suppliers")
 public class SupplierController {
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.serp.service.UserPermissionService userPermissionService;
+
+    /** Referans okumalar (seçim kutuları) her role açık; bakiye/limit yalnızca ekran iznine sahip kullanıcıya gösterilir. */
+    private boolean canSeeFinancials() {
+        return userPermissionService == null || CurrentUser.get().role() == com.serp.domain.user.UserRole.ADMIN
+                || userPermissionService.hasPermission(CurrentUser.get().userId(), "PURCHASE.SUPPLIERS");
+    }
+
 
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.MasterDataLinkResolver masterDataLinkResolver;
@@ -358,7 +367,7 @@ public class SupplierController {
         dto.setPhone(supplier.getPhone());
         dto.setIsEfaturaUser(supplier.getIsEfaturaUser());
         dto.setIban(supplier.getIban());
-        dto.setBalance(supplier.getBalance());
+        dto.setBalance(canSeeFinancials() ? supplier.getBalance() : null);
         dto.setCurrency(supplier.getCurrency());
         dto.setCurrencyId(supplier.getCurrencyId());
         dto.setPaymentTermDays(supplier.getPaymentTermDays());

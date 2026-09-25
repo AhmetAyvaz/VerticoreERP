@@ -90,6 +90,12 @@ public class Customer {
     /** bkz. PROGRESS madde 135 ([TC-SAT-081/082/087]) - KEP / MERSİS / Ticaret Sicil / e-Arşiv. */
     @Column(name = "kep_address", length = 120)
     private String kepAddress;
+    @Column(name = "commercial_message_consent", nullable = false)
+    private Boolean commercialMessageConsent = Boolean.FALSE;
+    @Column(name = "commercial_message_consent_date")
+    private java.time.LocalDate commercialMessageConsentDate;
+    @Column(name = "kvkk_notice_date")
+    private java.time.LocalDate kvkkNoticeDate;
     @Column(name = "mersis_no", length = 20)
     private String mersisNo;
     @Column(name = "trade_registry_no", length = 30)

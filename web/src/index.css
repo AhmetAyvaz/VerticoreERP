@@ -4756,3 +4756,8 @@ tbody tr:last-child td {
 .topbar-search-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topbar-quick-create { flex-shrink: 0; }
 @media (max-width: 1100px) { .topbar-search-trigger kbd { display: none; } }
+
+/* Denetim: dar ekranda form kolonları içerik genişliğiyle taşıyordu (Vade Tarihi kesiliyordu). */
+.form-grid-2 > *, .form-grid-3 > *, .form-section-flow > * { min-width: 0; }
+.form-grid-2 input, .form-grid-2 select, .form-grid-3 input, .form-grid-3 select { max-width: 100%; }
+@media (max-width: 1000px) { .form-grid-3 { grid-template-columns: 1fr 1fr; } }

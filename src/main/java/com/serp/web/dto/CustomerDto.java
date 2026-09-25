@@ -43,6 +43,9 @@ public class CustomerDto {
     private String specialCode;
     /** bkz. PROGRESS madde 135 ([TC-SAT-081/082/087]) - KEP / MERSİS / Ticaret Sicil / e-Arşiv + fiyat boyutu. */
     private String kepAddress;
+    private Boolean commercialMessageConsent;
+    private LocalDate commercialMessageConsentDate;
+    private LocalDate kvkkNoticeDate;
     private String mersisNo;
     private String tradeRegistryNo;
     private Boolean isEarsivUser;

@@ -32,6 +32,15 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/finance/accounts")
 public class CashBankAccountController {
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.serp.service.UserPermissionService userPermissionService;
+
+    /** Referans okumalar (seçim kutuları) her role açık; bakiye/limit yalnızca ekran iznine sahip kullanıcıya gösterilir. */
+    private boolean canSeeFinancials() {
+        return userPermissionService == null || CurrentUser.get().role() == com.serp.domain.user.UserRole.ADMIN
+                || userPermissionService.hasPermission(CurrentUser.get().userId(), "FINANCE.ACCOUNTS");
+    }
+
 
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.SystemParameterService systemParameterService;
@@ -263,7 +272,7 @@ public class CashBankAccountController {
         dto.setAccountNo(account.getAccountNo());
         dto.setIban(account.getIban());
         dto.setAccountCode(account.getAccountCode());
-        dto.setCurrentBalance(account.getCurrentBalance());
+        dto.setCurrentBalance(canSeeFinancials() ? account.getCurrentBalance() : null);
         dto.setLinkedBankAccountId(account.getLinkedBankAccountId());
         if (account.getLinkedBankAccountId() != null) {
             cashBankAccountRepository.findById(account.getLinkedBankAccountId()).filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId())).ifPresent(bank -> dto.setLinkedBankAccountName(bank.getAccountName()));

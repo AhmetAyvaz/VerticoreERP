@@ -94,6 +94,9 @@ export interface Customer {
   specialCode?: string
   /** bkz. PROGRESS madde 135 ([TC-SAT-081/082/087] / [TC-FIYAT-003/004]). */
   kepAddress?: string
+  commercialMessageConsent?: boolean
+  commercialMessageConsentDate?: string
+  kvkkNoticeDate?: string
   mersisNo?: string
   tradeRegistryNo?: string
   isEarsivUser?: boolean

@@ -20,13 +20,20 @@ export function DashboardPage() {
     const sum = (rows: { balance?: number | null }[]) => rows.reduce((a, r) => a + (r.balance ?? 0), 0)
     const tasks: Promise<Kpi | null>[] = [
       apiClient.get<{ balance?: number }[]>('/api/sales/customers')
-        .then((r) => ({ label: 'Toplam Alacak (Müşteriler)', value: formatMoney(sum(r.data)) + ' TL', to: '/finance/reports/customer-aging' })).catch(() => null),
+        .then((r) => (r.data.some((x) => x.balance != null) ? { label: 'Toplam Alacak (Müşteriler)', value: formatMoney(sum(r.data)) + ' TL', to: '/finance/reports/customer-aging' } : null)).catch(() => null),
       apiClient.get<{ balance?: number }[]>('/api/purchases/suppliers')
-        .then((r) => ({ label: 'Toplam Borç (Tedarikçiler)', value: formatMoney(sum(r.data)) + ' TL', to: '/finance/reports/supplier-aging' })).catch(() => null),
+        .then((r) => (r.data.some((x) => x.balance != null) ? { label: 'Toplam Borç (Tedarikçiler)', value: formatMoney(sum(r.data)) + ' TL', to: '/finance/reports/supplier-aging' } : null)).catch(() => null),
       apiClient.get<{ currentBalance?: number }[]>('/api/finance/accounts')
-        .then((r) => ({ label: 'Kasa / Banka Bakiyesi', value: formatMoney(r.data.reduce((a, x) => a + (x.currentBalance ?? 0), 0)) + ' TL', to: '/finance/reports/cash-bank-balances' })).catch(() => null),
+        .then((r) => (r.data.some((x) => x.currentBalance != null) ? { label: 'Kasa / Banka Bakiyesi', value: formatMoney(r.data.reduce((a, x) => a + (x.currentBalance ?? 0), 0)) + ' TL', to: '/finance/reports/cash-bank-balances' } : null)).catch(() => null),
       apiClient.get<{ rows: { totalValue: number }[] }>('/api/inventory/stock-valuation')
         .then((r) => ({ label: 'Stok Değeri', value: formatMoney(r.data.rows.reduce((a, x) => a + (x.totalValue ?? 0), 0)) + ' TL', to: '/inventory/reports/stock-valuation' })).catch(() => null),
+      apiClient.get<{ status?: string; dueDate: string; amount: number }[]>('/api/finance/checks')
+        .then((r) => {
+          const open = r.data.filter((c) => ['PORTFOYDE', 'TAHSILDE', 'TEMINATA_VERILDI'].includes(c.status ?? ''))
+          const today = new Date(new Date().toDateString()).getTime()
+          const overdue = open.filter((c) => new Date(c.dueDate).getTime() < today)
+          return { label: 'Vadesi Geçmiş Çek/Senet', value: String(overdue.length) + ' · ' + formatMoney(overdue.reduce((a, c) => a + Number(c.amount), 0)) + ' TL', to: '/finance/check-portfolio' }
+        }).catch(() => null),
       apiClient.get<{ status?: string }[]>('/api/sales/invoices')
         .then((r) => ({ label: 'Onay Bekleyen Satış Faturası', value: String(r.data.filter((i) => i.status === 'DRAFT' || i.status === 'PENDING_APPROVAL').length), to: '/sales/invoices' })).catch(() => null),
     ]

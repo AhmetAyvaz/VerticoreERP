@@ -35,6 +35,15 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/sales/customers")
 public class CustomerController {
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.serp.service.UserPermissionService userPermissionService;
+
+    /** Referans okumalar (seçim kutuları) her role açık; bakiye/limit yalnızca ekran iznine sahip kullanıcıya gösterilir. */
+    private boolean canSeeFinancials() {
+        return userPermissionService == null || CurrentUser.get().role() == com.serp.domain.user.UserRole.ADMIN
+                || userPermissionService.hasPermission(CurrentUser.get().userId(), "SALES.CUSTOMERS");
+    }
+
 
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.PartyAccountProvisioner partyAccountProvisioner;
@@ -358,6 +367,11 @@ public class CustomerController {
 
     private static void applyCustomerExtras(Customer c, CustomerDto r) {
         c.setKepAddress(blank(r.getKepAddress()));
+        if (r.getCommercialMessageConsent() != null) {
+            c.setCommercialMessageConsent(r.getCommercialMessageConsent());
+            c.setCommercialMessageConsentDate(Boolean.TRUE.equals(r.getCommercialMessageConsent()) ? r.getCommercialMessageConsentDate() : null);
+        }
+        c.setKvkkNoticeDate(r.getKvkkNoticeDate());
         c.setMersisNo(blank(r.getMersisNo()));
         c.setTradeRegistryNo(blank(r.getTradeRegistryNo()));
         c.setIsEarsivUser(Boolean.TRUE.equals(r.getIsEarsivUser()));
@@ -423,9 +437,9 @@ public class CustomerController {
         dto.setPhone(customer.getPhone());
         dto.setIban(customer.getIban());
         dto.setIsEfaturaUser(customer.getIsEfaturaUser());
-        dto.setRiskLimit(customer.getRiskLimit());
+        dto.setRiskLimit(canSeeFinancials() ? customer.getRiskLimit() : null);
         dto.setSalesmanCode(customer.getSalesmanCode());
-        dto.setBalance(customer.getBalance());
+        dto.setBalance(canSeeFinancials() ? customer.getBalance() : null);
         dto.setCurrency(customer.getCurrency());
         dto.setCurrencyId(customer.getCurrencyId());
         dto.setPaymentTermDays(customer.getPaymentTermDays());
@@ -435,6 +449,9 @@ public class CustomerController {
         dto.setAccountCode(accountCodeById.get(customer.getId()));
         dto.setSpecialCode(customer.getSpecialCode());
         dto.setKepAddress(customer.getKepAddress());
+        dto.setCommercialMessageConsent(customer.getCommercialMessageConsent());
+        dto.setCommercialMessageConsentDate(customer.getCommercialMessageConsentDate());
+        dto.setKvkkNoticeDate(customer.getKvkkNoticeDate());
         dto.setMersisNo(customer.getMersisNo());
         dto.setTradeRegistryNo(customer.getTradeRegistryNo());
         dto.setIsEarsivUser(customer.getIsEarsivUser());
