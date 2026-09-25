@@ -857,7 +857,18 @@ public class SalesInvoiceController {
                 .filter(i -> i.getStatus() == com.serp.domain.common.DocumentStatus.DRAFT)
                 .ifPresent(i -> validateHeaderForApproval(i, companyId));
         Invoice approved = salesInvoiceService.approve(id, CurrentUser.get().userId());
-        return ResponseEntity.ok(invoiceMapper.toDto(approved));
+        var response = ResponseEntity.ok();
+        // Negatif stok politikası WARN_AND_ALLOW iken onay engellenmez ama kullanıcı sessizce eksiye düşmesin: X-SERP-Warning başlığı.
+        String negative = approved.getItems().stream()
+                .filter(it -> !Boolean.TRUE.equals(it.getIsConsignmentSettlement()) && it.getProductId() != null)
+                .map(it -> productRepository.findById(it.getProductId()).orElse(null))
+                .filter(p -> p != null && p.getCurrentStock() != null && p.getCurrentStock().signum() < 0)
+                .map(p -> p.getProductName() + " (stok: " + p.getCurrentStock().stripTrailingZeros().toPlainString() + ")")
+                .distinct().collect(java.util.stream.Collectors.joining(", "));
+        if (!negative.isEmpty()) {
+            response.header("X-SERP-Warning", java.net.URLEncoder.encode("Stok eksiye düştü: " + negative, java.nio.charset.StandardCharsets.UTF_8));
+        }
+        return response.body(invoiceMapper.toDto(approved));
     }
 
     /** bkz. PROGRESS madde 124 bölüm 2 - Taslak DIŞINA çıkan HER fatura (nasıl oluşmuş olursa

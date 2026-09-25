@@ -228,7 +228,9 @@ export function InvoiceListPage() {
 
   const onApprove = (invoice: Invoice) =>
     withError(async () => {
-      await apiClient.post(`/api/sales/invoices/${invoice.id}/approve`)
+      const res = await apiClient.post(`/api/sales/invoices/${invoice.id}/approve`)
+      const warning = res.headers?.['x-serp-warning']
+      if (warning) showNotification({ type: 'warning', title: 'Stok Uyarısı', message: decodeURIComponent(String(warning).replace(/+/g, ' ')) })
     }, 'Fatura onaylanamadı', `${invoice.invoiceNumber} numaralı fatura onaylandı.`)
 
   const onRejectApproval = async (invoice: Invoice) => {
