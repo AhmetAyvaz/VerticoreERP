@@ -55,8 +55,8 @@ const UI_STATE_LABELS: Record<InvoiceUiState, string> = {
   KAYDEDILDI: 'Kaydedildi',
   ONAYLANDI: 'Onaylandı',
   CEVAP_BEKLENIYOR: 'Cevap Bekleniyor',
-  GIB_ONAYLANDI: 'Onaylandı',
-  GIB_REDDEDILDI: 'Reddedildi',
+  GIB_ONAYLANDI: 'GİB Onayladı',
+  GIB_REDDEDILDI: 'GİB Reddetti',
   IPTAL_EDILDI: 'İptal Edildi',
 }
 const UI_STATE_BADGE_CLASS: Record<InvoiceUiState, string> = {
