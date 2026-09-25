@@ -166,7 +166,7 @@ public final class PermissionCatalog {
         p.add(page("PURCHASE.DELIVERY_NOTES", "Gelen İrsaliyeler", r("/purchases/delivery-notes"), a(),
                 DOCUMENT_ACTIONS));
         p.add(page("PURCHASE.RETURNS", "Satın Alma İadeleri", r("/purchases/returns"), a(),
-                List.of(Action.CREATE, Action.APPROVE)));
+                List.of(Action.CREATE, Action.APPROVE, Action.SEND_GIB)));
         p.add(page("PURCHASE.INBOUND_EDOCUMENTS", "Gelen e-Belgeler", r("/purchases/inbound-edocuments"),
                 a("/api/purchases/inbound-edocuments"), List.of(Action.CREATE, Action.UPDATE, Action.REJECT)));
         p.add(page("PURCHASE.MOVEMENTS_REPORT", "Satın Alma Hareketleri", r("/purchases/reports/movements"), a(),

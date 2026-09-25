@@ -135,13 +135,20 @@ export const PURCHASE_PAGES: HelpEntry[] = [
     warnings: ['Şirketler için 10 haneli VKN girmelisiniz.'],
   },
   {
+    route: '/purchases/returns',
+    title: 'Alış İadeleri',
+    summary: ["Tedarikçiye geri gönderdiğiniz malların iade kayıtları. İadeyi malı geri gönderen siz düzenlersiniz: onaydan sonra 'GİB'e Gönder' ile tedarikçinin faturasına bağlı IADE tipli e-fatura gönderilir."],
+    steps: ['Yeni iade: Gelen Faturalar listesinde ilgili faturada "İade Et".', 'Taslak iadeyi "Onayla": stok düşer, tedarikçi bakiyesi azalır.', '"GİB\'e Gönder", sonra cevap bekleniyorken "Sorgula".'],
+    buttons: [{ name: 'Onayla', effect: 'Stok çıkışı ve 320/153/191 muhasebe kaydı.' }, { name: "GİB'e Gönder", effect: 'IADE tipli e-faturayı entegratöre gönderir (orijinal fatura numarası referans olarak eklenir).' }, { name: 'Sorgula', effect: 'Entegratörden faturanın kabul/red sonucunu alır.' }],
+    warnings: ['Red gelirse durum Reddedildi olur, hata metni ⚠ üzerinde görünür; düzeltip yeniden gönderebilirsiniz. Stok/muhasebe kaydı otomatik geri alınmaz; mali müşavirinizle teyit edin.'],
+  },
+  {
     route: '/purchases/returns/form',
     title: 'Alış İade Formu',
     summary: ['Tedarikçiye geri gönderdiğiniz mal için hazırlanan iade formudur. Alış faturasından "İade Et" ile açılır. İade ONAYLANDIĞINDA stok azalır (mal depodan çıkar), tedarikçi bakiyesi (borcunuz) düşer ve alış yevmiyesinin tersi otomatik atılır.'],
     steps: ['Gelen Faturalar listesinde ilgili faturada "İade Et"e basın.', 'İade miktarını (en fazla alınan miktar − önceki iadeler) ve nedeni girin.', '"İadeyi Kaydet", ardından "Onayla (Muhasebe Kaydı Oluştur)".'],
     buttons: [{ name: 'İadeyi Kaydet', effect: 'İadeyi Taslak kaydeder; etkisi yoktur.' }, { name: 'Onayla', effect: 'Stoğu düşer, tedarikçi bakiyesini azaltır, yevmiye kaydını atar.' }],
     tables: [{ title: 'İade onaylanınca ne olur?', headers: ['Nereye bakıyoruz', 'Etki'], rows: [['Stok', 'İade miktarı kadar AZALIR'], ['Tedarikçi bakiyesi', 'İade tutarı kadar AZALIR'], ['Yevmiye', 'Alış (153/191/320) kaydının tersi']] }],
-    settings: [{ name: 'Alış İade Belge Modu', where: 'Kontrol Paneli > Satın Alma', effect: 'İadenin ayrı iade belgesi mi negatif fatura mı olarak işleneceği.' }],
     warnings: ['Alınan miktardan fazla iade yapılamaz.'],
   },
   {

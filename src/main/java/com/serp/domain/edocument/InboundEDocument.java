@@ -127,6 +127,10 @@ public class InboundEDocument {
     @Column(name = "created_delivery_note_id")
     private Long createdDeliveryNoteId;
 
+    /** Gelen IADE tipli fatura → satıştan iade (CreditNote, SALES) taslağı. */
+    @Column(name = "created_credit_note_id")
+    private Long createdCreditNoteId;
+
     @Column(name = "error_message", columnDefinition = "text")
     private String errorMessage;
 

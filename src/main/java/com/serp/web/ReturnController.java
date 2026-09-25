@@ -68,6 +68,7 @@ public class ReturnController {
     private final com.serp.service.OrderReferenceValidator orderReferenceValidator;
     private final com.serp.service.KitComponentService kitComponentService;
     private final com.serp.service.ExchangeRateService exchangeRateService;
+    private final com.serp.service.ReturnEInvoiceService returnEInvoiceService;
 
     public ReturnController(
             CreditNoteRepository creditNoteRepository,
@@ -81,7 +82,9 @@ public class ReturnController {
             ProductRepository productRepository,
             com.serp.service.OrderReferenceValidator orderReferenceValidator,
             com.serp.service.KitComponentService kitComponentService,
-            com.serp.service.ExchangeRateService exchangeRateService) {
+            com.serp.service.ExchangeRateService exchangeRateService,
+            com.serp.service.ReturnEInvoiceService returnEInvoiceService) {
+        this.returnEInvoiceService = returnEInvoiceService;
         this.creditNoteRepository = creditNoteRepository;
         this.returnService = returnService;
         this.documentNumberingService = documentNumberingService;
@@ -381,6 +384,17 @@ public class ReturnController {
         return ResponseEntity.ok(toDto(approved));
     }
 
+    /** Alıştan iade: IADE tipli e-faturayı GİB'e gönderir (bkz. ReturnEInvoiceService). */
+    @PostMapping("/{id}/send-to-gib")
+    public ResponseEntity<CreditNoteDto> sendToGib(@PathVariable Long id) {
+        return ResponseEntity.ok(toDto(returnEInvoiceService.sendToGib(id)));
+    }
+
+    @PostMapping("/{id}/sorgula")
+    public ResponseEntity<CreditNoteDto> sorgula(@PathVariable Long id) {
+        return ResponseEntity.ok(toDto(returnEInvoiceService.sorgula(id)));
+    }
+
     private CreditNoteDto toDto(CreditNote creditNote) {
         CreditNoteDto dto = new CreditNoteDto();
         dto.setId(creditNote.getId());
@@ -399,6 +413,9 @@ public class ReturnController {
         dto.setGrandTotal(creditNote.getGrandTotal());
         dto.setCurrency(creditNote.getCurrency());
         dto.setExchangeRate(creditNote.getExchangeRate());
+        dto.setEfaturaStatus(creditNote.getEfaturaStatus().name());
+        dto.setGibInvoiceNumber(creditNote.getGibInvoiceNumber());
+        dto.setEfaturaSendError(creditNote.getEfaturaSendError());
         List<CreditNoteItemDto> items = new ArrayList<>();
         for (CreditNoteItem item : creditNote.getItems()) {
             CreditNoteItemDto itemDto = new CreditNoteItemDto();

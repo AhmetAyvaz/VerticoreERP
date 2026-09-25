@@ -516,7 +516,18 @@ export function PurchaseInvoiceFormPage() {
             {invoiceTypeActive && (
               <label>
                 Fatura Tipi{invoiceTypeRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
-                <select value={invoiceType} onChange={(e) => setInvoiceType(e.target.value)} required={invoiceTypeRequired}>
+                <select
+                  value={invoiceType}
+                  onChange={(e) => {
+                    if (e.target.value === 'IADE') {
+                      showNotification({ type: 'info', title: 'İade İşlemleri', message: 'İade faturası İadeler ekranından düzenlenir; oraya yönlendiriliyorsunuz.' })
+                      navigate('/purchases/returns')
+                      return
+                    }
+                    setInvoiceType(e.target.value)
+                  }}
+                  required={invoiceTypeRequired}
+                >
                   <option value="">Seçiniz</option>
                   {withPreservedValue(invoiceTypeItems, invoiceType).map((it) => (
                     <option key={masterDataValue(it)} value={masterDataValue(it)}>

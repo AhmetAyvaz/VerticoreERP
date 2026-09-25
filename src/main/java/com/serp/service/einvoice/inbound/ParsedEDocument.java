@@ -32,7 +32,8 @@ public final class ParsedEDocument {
             BigDecimal taxTotal,
             BigDecimal withholdingTotal,
             List<Line> lines,
-            String note) {}
+            String note,
+            String returnedInvoiceNumber) {} // İADE tipinde BillingReference'taki orijinal fatura no
 
     /** e-İrsaliye (UBL {@code DespatchAdvice}). */
     public record Despatch(

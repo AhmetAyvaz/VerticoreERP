@@ -337,6 +337,14 @@ export const SALES_DOC_PAGES: HelpEntry[] = [
     warnings: ['Onaylandıktan sonra düzenlenemez; değişiklik için taslağa geri alın.'],
   },
   {
+    route: '/sales/returns',
+    title: 'Satış İadeleri',
+    summary: ['Müşterinin size geri gönderdiği mallar için iade kayıtları. Müşteri iade faturasını kendisi düzenler: e-fatura olarak geliyorsa Gelen e-Belgeler ekranından içe aktarınca burada taslak iade oluşur. Yeni iade Giden Faturalar listesinde "İade Et" ile de açılır.'],
+    steps: ['Taslak iadeyi kontrol edip "Onayla": stok geri girer, müşteri bakiyesi azalır, satış yevmiyesinin tersi atılır.'],
+    buttons: [{ name: 'Onayla', effect: 'Stok girişi ve 610/KDV/120 muhasebe kaydı.' }],
+    warnings: ['İADE tipli giden fatura düzenlenemez/onaylanamaz; iade işlemleri bu ekranda yapılır.'],
+  },
+  {
     route: '/sales/returns/form',
     title: 'Satış İade Formu (İade Oluştur)',
     summary: [

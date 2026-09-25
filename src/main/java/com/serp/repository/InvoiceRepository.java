@@ -28,6 +28,8 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
      * tanır (harici çağıran şirket/companyId bilmez - şirket bu kayıttan ÇÖZÜLÜR). */
     java.util.Optional<Invoice> findByEfaturaUuid(String efaturaUuid);
 
+    java.util.Optional<Invoice> findFirstByCompanyIdAndInvoiceNumberAndIsDeletedFalse(Long companyId, String invoiceNumber);
+
     boolean existsByCustomerId(Long customerId);
 
     /** bkz. PROGRESS.md madde 37 - Musteri DataGrid'inde "Son Islem Tarihi" kolonu

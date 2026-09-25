@@ -90,7 +90,8 @@ public class UblInboundParser {
                 parseParty(supplierParty), parseParty(customerParty),
                 orderNumber, despatchNumber,
                 lineExtension, taxExclusive, taxInclusive, payable,
-                nz(taxTotal), nz(withholdingTotal), lines, note);
+                nz(taxTotal), nz(withholdingTotal), lines, note,
+                text(descendantIn(descendant(root, "BillingReference"), "ID")));
     }
 
     // ─────────────────────────────── e-İrsaliye ───────────────────────────────

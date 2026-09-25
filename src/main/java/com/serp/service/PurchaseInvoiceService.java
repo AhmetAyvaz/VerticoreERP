@@ -224,6 +224,9 @@ public class PurchaseInvoiceService {
                 .findById(purchaseInvoiceId)
                 .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .orElseThrow(() -> new IllegalArgumentException("Satin alma faturasi bulunamadı: id=" + purchaseInvoiceId));
+        if (com.serp.service.einvoice.UblXmlBuilder.isReturnType(invoice.getInvoiceType())) {
+            throw new BusinessRuleViolationException("İade işlemleri İadeler ekranından yapılır (stok/cari/GİB iade faturası orada işlenir); İADE tipli fatura onaylanamaz.");
+        }
         // bkz. GÖREV bölüm 11 (madde 63) - AYNI DRAFT/PENDING_APPROVAL kabulü (bkz.
         // SalesInvoiceService#approve AYNI yorum).
         if (invoice.getStatus() != DocumentStatus.DRAFT && invoice.getStatus() != DocumentStatus.PENDING_APPROVAL) {

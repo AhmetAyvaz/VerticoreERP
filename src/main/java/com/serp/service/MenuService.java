@@ -37,6 +37,7 @@ public class MenuService {
             // bkz. PROGRESS madde 156 - Satış = "Giden", Satın Alma = "Gelen" (e-Dönüşüm yön
             // terminolojisiyle hizalandı; gelen e-Belge çekme motoruyla birlikte).
             MenuEntryDefinition.always("/sales/invoices", "Giden Faturalar", "SALES"),
+            MenuEntryDefinition.always("/sales/returns", "İadeler", "SALES"),
             // bkz. "POS TERMİNALİ, SICAK SATIŞ FİŞLERİ VE GÜN SONU (Z-RAPORU) MİMARİSİ" master
             // prompt bölüm 1 - eski tekil "Hızlı Satış (POS)" (/sales/pos) kaydı bu iki kayıtla
             // DEĞİŞTİRİLDİ. bkz. "POS MENÜ ELEMANLARININ SIDEBAR'DA GÖRÜNMESİ VE FEATURE TOGGLE
@@ -107,6 +108,7 @@ public class MenuService {
             MenuEntryDefinition.always("/purchases/requisitions", "Satınalma Talepleri", "PURCHASE"),
             MenuEntryDefinition.always("/purchases/orders", "Satın Alma Siparişleri", "PURCHASE"),
             MenuEntryDefinition.always("/purchases/invoices", "Gelen Faturalar", "PURCHASE"),
+            MenuEntryDefinition.always("/purchases/returns", "İadeler", "PURCHASE"),
             // bkz. PROGRESS madde 156 - gelen e-Fatura/e-Arşiv/e-İrsaliye çekme (staging) ekranı.
             MenuEntryDefinition.always("/purchases/inbound-edocuments", "Gelen e-Belgeler", "PURCHASE"),
             MenuEntryDefinition.always("/purchases/reports/movements", "Satın Alma Hareketleri", "PURCHASE"),

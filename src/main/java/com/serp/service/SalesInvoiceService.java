@@ -184,6 +184,9 @@ public class SalesInvoiceService {
                 .findById(invoiceId)
                 .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
                 .orElseThrow(() -> new IllegalArgumentException("Fatura bulunamadı: id=" + invoiceId));
+        if (com.serp.service.einvoice.UblXmlBuilder.isReturnType(invoice.getInvoiceType())) {
+            throw new BusinessRuleViolationException("İade işlemleri İadeler ekranından yapılır (stok/cari/GİB iade faturası orada işlenir); İADE tipli fatura onaylanamaz.");
+        }
         // bkz. GÖREV bölüm 11 (madde 63) - DRAFT (eski, tek adımlı çağrı - geriye dönük
         // uyumluluk) VEYA PENDING_APPROVAL'dan (yeni "Onaya Gönder" -> "Onayla" iki adımlı akış)
         // onaylanabilir; ikisi de AYNI iş-onayı etkisini (stok/cari/tahsilat) tetikler.

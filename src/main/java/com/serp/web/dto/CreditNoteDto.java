@@ -23,6 +23,9 @@ public class CreditNoteDto {
     private LocalDate creditNoteDate;
     private String reason;
     private String status;
+    private String efaturaStatus;
+    private String gibInvoiceNumber;
+    private String efaturaSendError;
     private BigDecimal netTotal;
     private BigDecimal vatTotal;
     private BigDecimal grandTotal;

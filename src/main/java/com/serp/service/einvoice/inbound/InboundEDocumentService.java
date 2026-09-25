@@ -78,6 +78,7 @@ public class InboundEDocumentService {
     private final DocumentNumberGenerator documentNumberGenerator;
     private final SystemParameterService systemParameterService;
     private final ObjectMapper objectMapper;
+    private final InboundReturnImportService inboundReturnImportService;
     private final SupplierProductMappingRepository supplierProductMappingRepository;
     private final AuditLogService auditLogService;
     private final PurchaseOrderRepository purchaseOrderRepository;
@@ -97,6 +98,7 @@ public class InboundEDocumentService {
             PurchaseInvoiceRepository purchaseInvoiceRepository,
             DeliveryNoteRepository deliveryNoteRepository,
             DocumentNumberGenerator documentNumberGenerator,
+            InboundReturnImportService inboundReturnImportService,
             SystemParameterService systemParameterService,
             ObjectMapper objectMapper,
             SupplierProductMappingRepository supplierProductMappingRepository,
@@ -119,6 +121,7 @@ public class InboundEDocumentService {
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.deliveryNoteRepository = deliveryNoteRepository;
         this.documentNumberGenerator = documentNumberGenerator;
+        this.inboundReturnImportService = inboundReturnImportService;
         this.supplierProductMappingRepository = supplierProductMappingRepository;
         this.auditLogService = auditLogService;
         this.purchaseOrderRepository = purchaseOrderRepository;
@@ -298,7 +301,7 @@ public class InboundEDocumentService {
         // ÖNCE, elle girilmiş bir taslağın bu gelen e-Fatura'nın olası karşılığı olup olmadığına
         // bakılır. Aday varsa otomatik taslak ATLANIR (asla sessiz/otomatik birleştirme YAPILMAZ -
         // kullanıcı InboundEDocumentsPage'de "Mühürle" ile açıkça onaylamalı).
-        if (kind == InboundEDocumentKind.INVOICE && saved.getMatchedSupplierId() != null) {
+        if (kind == InboundEDocumentKind.INVOICE && saved.getMatchedSupplierId() != null && !isReturnInvoice(saved)) {
             BigDecimal amount = saved.getPayableAmount() != null ? saved.getPayableAmount() : saved.getLineExtensionAmount();
             List<PurchaseInvoice> candidates = findManualDraftCandidates(
                     companyId, saved.getMatchedSupplierId(), saved.getIssueDate(), amount);
@@ -308,7 +311,7 @@ public class InboundEDocumentService {
                 return inboundRepository.save(saved);
             }
         }
-        if (autoDraft && withinTolerance && kind == InboundEDocumentKind.INVOICE
+        if (autoDraft && withinTolerance && kind == InboundEDocumentKind.INVOICE && !isReturnInvoice(saved)
                 && saved.getMatchedSupplierId() != null && saved.isAllLinesMatched()) {
             try {
                 PurchaseInvoice draft = buildDraftPurchaseInvoice(saved, saved.getMatchedSupplierId(), null, null, null);
@@ -336,6 +339,18 @@ public class InboundEDocumentService {
         }
         if (doc.getStatus() == InboundEDocumentStatus.ERROR) {
             throw new BusinessRuleViolationException("Ayrıştırma hatalı belge içe aktarılamaz: " + doc.getParseError());
+        }
+
+        if (isReturnInvoice(doc)) {
+            // Malı geri gönderen (müşterimiz) iade faturası düzenler: alış faturası değil, satıştan iade taslağı doğar.
+            ParsedEDocument.Invoice inv = fromJson(doc.getParsedJson(), ParsedEDocument.Invoice.class);
+            var creditNote = inboundReturnImportService.importAsSalesReturn(doc, inv, ov == null ? null : ov.warehouseId(),
+                    line -> resolveProductId(companyId, null, line), userId);
+            doc.setCreatedCreditNoteId(creditNote.getId());
+            doc.setStatus(InboundEDocumentStatus.IMPORTED);
+            doc.setImportedAt(LocalDateTime.now());
+            doc.setImportedBy(userId);
+            return inboundRepository.save(doc);
         }
 
         Long supplierId = ov != null && ov.supplierId() != null ? ov.supplierId() : doc.getMatchedSupplierId();
@@ -488,6 +503,15 @@ public class InboundEDocumentService {
         doc.setTaxTotal(inv.taxTotal());
         doc.setLineExtensionAmount(inv.lineExtensionAmount());
         doc.setParsedJson(toJson(inv));
+    }
+
+    /** IADE tipli gelen fatura mı (malı geri gönderen tarafın düzenlediği iade faturası)? */
+    private boolean isReturnInvoice(InboundEDocument doc) {
+        if (doc.getDocumentKind() != InboundEDocumentKind.INVOICE || doc.getParsedJson() == null) {
+            return false;
+        }
+        return com.serp.service.einvoice.UblXmlBuilder.isReturnType(
+                fromJson(doc.getParsedJson(), ParsedEDocument.Invoice.class).invoiceTypeCode());
     }
 
     private void applyParsedDespatch(InboundEDocument doc, ParsedEDocument.Despatch d) {

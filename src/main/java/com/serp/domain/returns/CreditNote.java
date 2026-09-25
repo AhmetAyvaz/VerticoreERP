@@ -78,6 +78,26 @@ public class CreditNote {
     @Column(name = "exchange_rate", precision = 18, scale = 6)
     private BigDecimal exchangeRate;
 
+    /** Alıştan iade (Direction.PURCHASE): IADE tipli e-fatura gönderim durumu (bkz. ReturnEInvoiceService). */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "efatura_status", nullable = false, length = 20)
+    private com.serp.domain.common.EfaturaStatus efaturaStatus = com.serp.domain.common.EfaturaStatus.NONE;
+
+    @Column(name = "efatura_uuid", length = 100)
+    private String efaturaUuid;
+
+    @Column(name = "gib_invoice_number", length = 30)
+    private String gibInvoiceNumber;
+
+    @Column(name = "efatura_provider", length = 30)
+    private String efaturaProvider;
+
+    @Column(name = "efatura_send_error", columnDefinition = "TEXT")
+    private String efaturaSendError;
+
+    @Column(name = "efatura_sent_at")
+    private LocalDateTime efaturaSentAt;
+
     @Column(name = "created_by")
     private Long createdBy;
 
