@@ -256,6 +256,11 @@ public class MenuService {
             // categorize() otomatik olarak "İşlemler" alt kategorisine yerleştirir. Backend
             // enum/API/şema DEĞİŞMEDİ (API hâlâ /api/v1/edefter/**, RBAC hâlâ EDEFTER modülü).
             MenuEntryDefinition.always("/accounting/operations/e-defter", "e-Defter Listesi", "ACCOUNTING"),
+            // Sayfaları/izinleri var ama menüde yoktu (yalnızca adresle açılıyordu)
+            MenuEntryDefinition.always("/accounting/operations/fixed-assets", "Duran Varlık & Amortisman", "ACCOUNTING"),
+            MenuEntryDefinition.always("/accounting/operations/fx-revaluation", "Dönem Sonu Kur Değerleme", "ACCOUNTING"),
+            MenuEntryDefinition.always("/accounting/operations/note-rediscount", "Senet Reeskontu", "ACCOUNTING"),
+            MenuEntryDefinition.always("/accounting/operations/period-end-close", "Dönem Sonu Kapatma (7/A → 7/B)", "ACCOUNTING"),
             // bkz. PROGRESS madde 139 - Dönem Sonu Kur Değerleme / Duran Varlık & Amortisman /
             // Senet Reeskontu / Dönem Sonu Kapatma sidebar kayıtları KALDIRILDI; MUHASEBE ->
             // İŞLEMLER altında artık SADECE Yevmiye Fiş Listesi + e-Defter Listesi kalır. Bu 4
