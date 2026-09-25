@@ -144,6 +144,7 @@ export const edefterApi = {
     apiClient.get<EdefterArtifact[]>(`${BASE}/periods/${periodId}/artifacts`).then((r) => r.data),
   downloadUrl: (artifactId: number) => `${BASE}/artifacts/${artifactId}/download`,
   exportUrl: (periodId: number) => `${BASE}/periods/${periodId}/export`,
+  inventoryExportUrl: (date: string) => `${BASE}/inventory/export?date=${date}`,
 
   job: (jobId: string) => apiClient.get<EdefterJob>(`${BASE}/jobs/${jobId}`).then((r) => r.data),
   jobsForPeriod: (periodId: number) =>

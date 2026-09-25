@@ -335,6 +335,7 @@ function nextAction(status: string): { key: string; label: string } | null {
 export function EdefterPage() {
   const { showNotification } = useNotification()
   const [fiscalYears, setFiscalYears] = useState<FiscalYear[]>([])
+  const [inventoryDate, setInventoryDate] = useState(() => `${new Date().getFullYear()}-01-01`)
   const [fyId, setFyId] = useState<number | ''>('')
   const [periods, setPeriods] = useState<EdefterPeriod[]>([])
   const [selectedId, setSelectedId] = useState<number | null>(null)
@@ -568,6 +569,12 @@ export function EdefterPage() {
             </select>
             <button type="button" className="btn btn-secondary" onClick={() => { loadFiscalYears(); loadPeriods(); loadDetail() }}>
               <RefreshCw size={14} /> Yenile
+            </button>
+            <input type="date" value={inventoryDate} onChange={(e) => setInventoryDate(e.target.value)} aria-label="Envanter tarihi" />
+            <button type="button" className="btn btn-secondary" disabled={!inventoryDate}
+              title="Seçilen tarihteki bilanço bakiyeleri ve ürün stoklarından Envanter Defteri (E) ve Beratı (EB) üretir, yerel imzayla imzalar, GİB adlı zip olarak indirir."
+              onClick={() => downloadFromApi(edefterApi.inventoryExportUrl(inventoryDate), `envanter-${inventoryDate}.zip`).catch(() => showNotification({ type: 'error', title: 'Envanter üretilemedi', message: 'Yerel imza tanımlı mı ve ürün stok değeri 153 bakiyesiyle uyumlu mu kontrol edin.' }))}>
+              Envanter Defteri (E/EB) İndir
             </button>
             {fy?.edefterEnabled && (
               <button type="button" className="btn btn-secondary" disabled={batchRunning || busy} onClick={runBatch}
