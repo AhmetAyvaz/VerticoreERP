@@ -9,7 +9,8 @@
  */
 export function exportRowsAsCsv(filename: string, headers: string[], rows: (string | number | null | undefined)[][]) {
   const escape = (v: string | number | null | undefined) => {
-    let s = v === null || v === undefined ? '' : String(v)
+    // Türkçe Excel ondalık ayracı virgül bekler; nokta ile yazılan sayılar metin olarak açılıyordu.
+    let s = v === null || v === undefined ? '' : typeof v === 'number' ? String(v).replace('.', ',') : String(v)
     // CSV/formül enjeksiyonu: metin hücre = + - @ ile başlıyorsa Excel formül sanmasın diye başına kesme işareti konur (sayılar etkilenmez).
     if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s) && !/^[+-]?[\d.,\s]+$/.test(s)) s = `'${s}`
     return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
