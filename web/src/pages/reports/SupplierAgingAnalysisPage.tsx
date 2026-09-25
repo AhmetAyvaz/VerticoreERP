@@ -119,7 +119,7 @@ export function SupplierAgingAnalysisPage() {
   const columns: ColumnDef<SupplierAgingRow>[] = [
     {
       key: 'supplierCode', header: 'Tedarikçi Kodu', accessor: (r) => r.supplierCode, filterType: 'text', searchable: true, width: '140px',
-      render: (r) => <Link to={`/purchases/suppliers/${r.supplierId}/edit`}>{r.supplierCode}</Link>,
+      render: (r) => <Link to={`/accounting/reports/ledger?supplier_id=${r.supplierId}`}>{r.supplierCode}</Link>,
     },
     { key: 'supplierName', header: 'Tedarikçi Ünvanı', accessor: (r) => r.supplierName, filterType: 'text', searchable: true },
     { key: 'totalPayable', header: 'Toplam Borç', accessor: (r) => r.totalPayable, filterType: 'numberRange', width: '140px', render: (r) => amountCell(r.totalPayable, 'ALL')(r) },

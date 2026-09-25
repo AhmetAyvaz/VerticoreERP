@@ -1,5 +1,6 @@
 import { BookText, FileSpreadsheet, Printer } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { LedgerResponse } from '../../api/types'
 import { PageHeader } from '../../components/PageHeader'
@@ -20,13 +21,30 @@ export function GeneralLedgerPage() {
   const [startDate, setStartDate] = useState(() => `${new Date().getFullYear()}-01-01`)
   const [endDate, setEndDate] = useState(() => todayLocalDate())
   const [ledger, setLedger] = useState<LedgerResponse | null>(null)
+  const [searchParams] = useSearchParams()
 
-  const load = () => {
-    if (!accountCode) return
+  const load = (code: string = accountCode) => {
+    if (!code) return
     apiClient
-      .get<LedgerResponse>('/api/accounting/reports/ledger', { params: { accountCode, startDate, endDate } })
+      .get<LedgerResponse>('/api/accounting/reports/ledger', { params: { accountCode: code, startDate, endDate } })
       .then((res) => setLedger(res.data))
   }
+
+  // Cari ekstre: yaşlandırma raporundaki cari bağlantısı (?customer_id= / ?supplier_id=) cari kartının hesap kodunu doldurup ekstreyi açar.
+  useEffect(() => {
+    const customerId = searchParams.get('customer_id')
+    const supplierId = searchParams.get('supplier_id')
+    const url = customerId ? `/api/sales/customers/${customerId}` : supplierId ? `/api/purchases/suppliers/${supplierId}` : null
+    if (!url) return
+    apiClient.get<{ accountCode?: string }>(url).then((res) => {
+      const code = res.data.accountCode
+      if (code) {
+        setAccountCode(code)
+        load(code)
+      }
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams])
 
   const money = (n?: number) => (n ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
@@ -80,7 +98,7 @@ export function GeneralLedgerPage() {
             Bitiş Tarihi
             <DateField value={endDate} onChange={(e) => setEndDate(e.target.value)} />
           </label>
-          <button type="button" className="btn btn-primary" onClick={load}>
+          <button type="button" className="btn btn-primary" onClick={() => load()}>
             Getir
           </button>
         </div>
