@@ -21,7 +21,8 @@ public class EdefterSchematron {
 
     /** Belge türü → kural dosyası. */
     public enum Kind {
-        YEVMIYE("edefter_yevmiye.sch"), KEBIR("edefter_kebir.sch"), BERAT("edefter_berat.sch");
+        YEVMIYE("edefter_yevmiye.sch"), KEBIR("edefter_kebir.sch"), BERAT("edefter_berat.sch"), RAPOR("edefter_rapor.sch"),
+        ENVANTER("envanter_defter.sch"), ENVANTER_BERAT("envanter_berat.sch");
 
         private final String file;
 

@@ -30,14 +30,25 @@ public class EdefterOfficialSchema {
 
     private static final String ROOT = "edefter-bundled:/edefter/xsd/";
     private static final String ENTRY = ROOT + "edefter.xsd";
+    private static final String ENVANTER_ENTRY = ROOT + "envanter.xsd";
 
     private volatile Schema schema;
+    private volatile Schema envanterSchema;
 
-    /** Defter (yevmiye/kebir/berat) XML'ini resmî şemaya göre doğrular; tüm hataları döndürür (boş liste = geçerli). */
+    /** Defter (yevmiye/kebir/berat/defter raporu) XML'ini resmî şemaya göre doğrular; tüm hataları döndürür (boş liste = geçerli). */
     public List<String> validate(String xml) {
+        return validate(xml, false);
+    }
+
+    /** Envanter defteri / envanter beratı için (envanter.xsd). */
+    public List<String> validateEnvanter(String xml) {
+        return validate(xml, true);
+    }
+
+    private List<String> validate(String xml, boolean envanter) {
         List<String> errors = new ArrayList<>();
         try {
-            Validator validator = schema().newValidator();
+            Validator validator = schema(envanter).newValidator();
             validator.setErrorHandler(new ErrorHandler() {
                 @Override public void warning(SAXParseException e) { }
                 @Override public void error(SAXParseException e) { errors.add(format(e)); }
@@ -56,20 +67,22 @@ public class EdefterOfficialSchema {
         return "satır " + e.getLineNumber() + ": " + e.getMessage();
     }
 
-    private Schema schema() throws SAXException {
-        Schema s = schema;
-        if (s == null) {
-            synchronized (this) {
-                if (schema == null) {
-                    schema = load();
+    private Schema schema(boolean envanter) throws SAXException {
+        synchronized (this) {
+            if (envanter) {
+                if (envanterSchema == null) {
+                    envanterSchema = load(ENVANTER_ENTRY);
                 }
-                s = schema;
+                return envanterSchema;
             }
+            if (schema == null) {
+                schema = load(ENTRY);
+            }
+            return schema;
         }
-        return s;
     }
 
-    private static Schema load() throws SAXException {
+    private static Schema load(String entry) throws SAXException {
         SchemaFactory sf = SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI);
         sf.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
         sf.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
@@ -85,11 +98,11 @@ public class EdefterOfficialSchema {
                 return null;
             }
         });
-        try (InputStream in = open(URI.create(ENTRY))) {
+        try (InputStream in = open(URI.create(entry))) {
             if (in == null) {
-                throw new SAXException("Paketlenmiş e-Defter şeması bulunamadı: " + ENTRY);
+                throw new SAXException("Paketlenmiş e-Defter şeması bulunamadı: " + entry);
             }
-            return sf.newSchema(new StreamSource(in, ENTRY));
+            return sf.newSchema(new StreamSource(in, entry));
         } catch (IOException e) {
             throw new SAXException(e);
         }

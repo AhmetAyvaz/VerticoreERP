@@ -213,6 +213,21 @@ public class EdefterSigningService {
                 throw EdefterException.conflict("SIGNATURE_FAILED", "Yerel imzalama başarısız: " + e.getMessage());
             }
         }
+        // Defter Raporu (varsa): zarflı XAdES ile imzalanır
+        for (EdefterArtifact dr : artifactRepository.findByPeriodIdAndArtifactType(periodId, EdefterArtifactType.DEFTER_RAPORU).stream()
+                .filter(a -> a.getGenerationRunId() != null && a.getGenerationRunId().equals(period.getGenerationRunId())).toList()) {
+            try {
+                String signedDr = EdefterXadesSigner.signRapor(new String(storage.readBytes(dr.getStorageKey()), java.nio.charset.StandardCharsets.UTF_8),
+                        key.privateKey(), key.certificate());
+                outputValidator.assertSignedCompliant(EdefterSchematron.Kind.RAPOR, EdefterSchematron.officialName(company.getTaxNumber(),
+                        period.getPeriodYear(), period.getPeriodMonth(), "DR", 0), signedDr);
+                storeSigned(dr, EdefterArtifactType.DEFTER_RAPORU_SIGNED, dr.getFileName().replace(".xml", "-signed.xml"), signedDr, period);
+            } catch (EdefterException e) {
+                throw e;
+            } catch (Exception e) {
+                throw EdefterException.conflict("SIGNATURE_FAILED", "Defter Raporu imzalanamadı: " + e.getMessage());
+            }
+        }
         beratRepository.findByPeriodId(periodId).forEach(b -> {
             b.setStatus(EdefterBeratStatus.SIGNED);
             b.setSignatureMetadataJson("{\"provider\":\"LOCAL_PKCS12\",\"format\":\"XAdES-BES-ENVELOPED\"}");

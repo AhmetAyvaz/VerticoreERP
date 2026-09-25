@@ -49,6 +49,8 @@ public class EdefterGenerationService {
     private final EdefterBeratRepository beratRepository;
     private final EdefterXmlGenerator xmlGenerator;
     private final EdefterBeratGenerator beratGenerator;
+    @org.springframework.beans.factory.annotation.Autowired
+    private EdefterDefterRaporuGenerator raporGenerator;
     private final EdefterOutputValidator outputValidator;
     private final EdefterArtifactStorage storage;
     private final EdefterCryptoService cryptoService;
@@ -172,6 +174,14 @@ public class EdefterGenerationService {
                 EdefterBookType.GENERAL_LEDGER, 1, glName, gl.xml(), savedRun.getId(), techVersion);
         artifacts.add(glArt);
         artifacts.add(makeBerat(company, period, glArt, gl.xml(), entries, false, EdefterArtifactType.GENERAL_LEDGER_BERAT, savedRun.getId(), berats));
+
+        // Defter Raporu (mizan): ay için tek dosya; imzasız (imza imzalama adımında eklenir)
+        String drXml = raporGenerator.generate(ctx, period, entries);
+        String drName = fileName(period, "defterraporu", 1, 1, savedRun.getId(), "xml");
+        outputValidator.assertOfficialRules(EdefterSchematron.Kind.RAPOR, EdefterSchematron.officialName(company.getTaxNumber(),
+                period.getPeriodYear(), period.getPeriodMonth(), "DR", 0), drXml);
+        artifacts.add(storeArtifact(companyId, periodId, EdefterArtifactType.DEFTER_RAPORU, EdefterBookType.GENERAL_LEDGER, 1, drName,
+                drXml, savedRun.getId(), techVersion));
 
         period.setGenerationRunId(savedRun.getId());
         period.setTechnicalRuleVersion(techVersion);

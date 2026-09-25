@@ -178,15 +178,23 @@ public class EdefterXmlGenerator {
                 .append(creation).append("</xbrli:instant></xbrli:period></xbrli:context>");
         sb.append("<xbrli:unit id=\"try\"><xbrli:measure>iso4217:TRY</xbrli:measure></xbrli:unit>");
         sb.append("<xbrli:unit id=\"countable\"><xbrli:measure>xbrli:pure</xbrli:measure></xbrli:unit>");
+        documentAndEntity(sb, ctx, ctxId, entriesType, uniqueId, period.getStartDate() + " - " + period.getEndDate() + " arası " + c.getName() + " " + title + ".",
+                period.getStartDate(), period.getEndDate(), creation);
+    }
+
+    /** documentInfo + entityInformation (mükellef/mali müşavir): Y, K, DR ve Envanter dosyalarında ortak GİB XBRL-GL bloğu. */
+    public void documentAndEntity(StringBuilder sb, Ctx ctx, String ctxId, String entriesType, String uniqueId, String comment,
+            LocalDate start, LocalDate end, LocalDate creation) {
+        Company c = ctx.company();
         sb.append("<gl-cor:accountingEntries><gl-cor:documentInfo>");
         el(sb, "gl-cor:entriesType", entriesType, ctxId);
         el(sb, "gl-cor:uniqueID", uniqueId, ctxId);
         el(sb, "gl-cor:language", "iso639:tr", ctxId);
         el(sb, "gl-cor:creationDate", creation, ctxId);
         el(sb, "gl-bus:creator", c.getName(), ctxId);
-        el(sb, "gl-cor:entriesComment", period.getStartDate() + " - " + period.getEndDate() + " arası " + c.getName() + " " + title + ".", ctxId);
-        el(sb, "gl-cor:periodCoveredStart", period.getStartDate(), ctxId);
-        el(sb, "gl-cor:periodCoveredEnd", period.getEndDate(), ctxId);
+        el(sb, "gl-cor:entriesComment", comment, ctxId);
+        el(sb, "gl-cor:periodCoveredStart", start, ctxId);
+        el(sb, "gl-cor:periodCoveredEnd", end, ctxId);
         el(sb, "gl-bus:sourceApplication", c.getTaxNumber() + "##Gelir İdaresi Başkanlığı##" + SOFTWARE_NAME + "##" + SOFTWARE_VERSION, ctxId);
         sb.append("</gl-cor:documentInfo><gl-cor:entityInformation>");
         sb.append("<gl-bus:entityPhoneNumber>");

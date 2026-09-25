@@ -79,6 +79,13 @@ public final class EdefterXadesSigner {
         return serialize(doc);
     }
 
+    /** Defter raporu (DR): yalnızca zarflı imza (SignatureValue/HashValue yok) kök elemanın sonuna eklenir. */
+    public static String signRapor(String nosignXml, PrivateKey key, X509Certificate cert) throws Exception {
+        Document doc = parse(nosignXml);
+        sign(doc, doc.getDocumentElement(), null, key, cert, "Signature_Id_" + UUID.randomUUID());
+        return serialize(doc);
+    }
+
     public record Signed(String xml, String signatureValue) {}
 
     // ───────────────────────────── imza ─────────────────────────────

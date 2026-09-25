@@ -227,7 +227,7 @@ public class EdefterController {
         var signed = artifactRepository.findByPeriodIdOrderByArtifactTypeAscPartNumberAsc(periodId).stream()
                 .filter(a -> a.getGenerationRunId() != null && a.getGenerationRunId().equals(period.getGenerationRunId()))
                 .filter(a -> switch (a.getArtifactType()) {
-                    case JOURNAL_XML_SIGNED, GENERAL_LEDGER_XML_SIGNED, JOURNAL_BERAT_SIGNED, GENERAL_LEDGER_BERAT_SIGNED -> true;
+                    case JOURNAL_XML_SIGNED, GENERAL_LEDGER_XML_SIGNED, JOURNAL_BERAT_SIGNED, GENERAL_LEDGER_BERAT_SIGNED, DEFTER_RAPORU_SIGNED -> true;
                     default -> false;
                 }).toList();
         if (signed.isEmpty()) {
@@ -241,6 +241,7 @@ public class EdefterController {
                     case JOURNAL_XML_SIGNED -> "Y";
                     case GENERAL_LEDGER_XML_SIGNED -> "K";
                     case JOURNAL_BERAT_SIGNED -> "YB";
+                    case DEFTER_RAPORU_SIGNED -> "DR";
                     default -> "KB";
                 };
                 boolean journal = type.startsWith("Y");

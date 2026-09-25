@@ -138,7 +138,10 @@ public final class EdefterEnums {
         JOURNAL_XML_SIGNED,
         GENERAL_LEDGER_XML_SIGNED,
         JOURNAL_BERAT_SIGNED,
-        GENERAL_LEDGER_BERAT_SIGNED
+        GENERAL_LEDGER_BERAT_SIGNED,
+        /** Defter Raporu (mizan beratı, DR) - aylık tek dosya; imzasız ve imzalı hâli. */
+        DEFTER_RAPORU,
+        DEFTER_RAPORU_SIGNED
     }
 
     public enum EdefterBeratStatus {

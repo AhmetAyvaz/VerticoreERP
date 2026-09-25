@@ -235,7 +235,7 @@ class EdefterSigningF7IntegrationTest {
         assertThat(r).contains("signed 2");
         var arts = artifactRepository.findByPeriodIdOrderByArtifactTypeAscPartNumberAsc(p.getId()).stream()
                 .map(a -> a.getArtifactType().name()).toList();
-        assertThat(arts).contains("JOURNAL_XML_SIGNED", "GENERAL_LEDGER_XML_SIGNED", "JOURNAL_BERAT_SIGNED", "GENERAL_LEDGER_BERAT_SIGNED");
+        assertThat(arts).contains("JOURNAL_XML_SIGNED", "GENERAL_LEDGER_XML_SIGNED", "JOURNAL_BERAT_SIGNED", "GENERAL_LEDGER_BERAT_SIGNED", "DEFTER_RAPORU", "DEFTER_RAPORU_SIGNED");
         var sigs = signatureRepository.findAll().stream().filter(x -> p.getId().equals(x.getPeriodId())).toList();
         assertThat(sigs).hasSize(2).allSatisfy(x -> {
             assertThat(x.getSignatureFormat()).isEqualTo("XAdES-BES-ENVELOPED");
