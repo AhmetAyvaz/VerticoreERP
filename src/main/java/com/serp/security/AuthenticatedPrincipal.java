@@ -13,16 +13,23 @@ import com.serp.domain.user.UserRole;
  * "Bu Cihazdan Çıkış Yap" gibi aksiyonların MEVCUT oturumu tanıması için taşınır.
  *
  * <p>{@link #scope}: {@code COMPANY} (bir şirkette çalışan oturum), {@code PENDING} (kimlik doğrulandı ama şirket henüz
- * seçilmedi; companyId null) ya da {@code PLATFORM} (şirket üstü panel; companyId null).
+ * seçilmedi; companyId null) ya da {@code PLATFORM} (şirket üstü panel; companyId null). {@link #support}: platform
+ * yöneticisinin şirket adına açtığı süreli destek oturumu (userId = destek personelinin kendi kimliği).
  */
-public record AuthenticatedPrincipal(Long userId, Long companyId, String username, UserRole role, Long sessionId, String scope) {
+public record AuthenticatedPrincipal(Long userId, Long companyId, String username, UserRole role, Long sessionId, String scope,
+        boolean support) {
 
     public static final String COMPANY = "COMPANY";
     public static final String PENDING = "PENDING";
     public static final String PLATFORM = "PLATFORM";
 
+    /** Geriye uyum: destek oturumu olmayan, kapsamı açıkça verilen kimlik. */
+    public AuthenticatedPrincipal(Long userId, Long companyId, String username, UserRole role, Long sessionId, String scope) {
+        this(userId, companyId, username, role, sessionId, scope, false);
+    }
+
     /** Geriye uyum: şirket kapsamlı oturum. */
     public AuthenticatedPrincipal(Long userId, Long companyId, String username, UserRole role, Long sessionId) {
-        this(userId, companyId, username, role, sessionId, COMPANY);
+        this(userId, companyId, username, role, sessionId, COMPANY, false);
     }
 }

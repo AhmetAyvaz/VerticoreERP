@@ -167,6 +167,97 @@ public class AuthController {
         return completeLogin(user, target, clientIp(httpRequest), httpRequest, httpResponse, false);
     }
 
+    /** Destek oturumunun azami süresi (dakika). */
+    public static final int SUPPORT_SESSION_MINUTES = 60;
+
+    /**
+     * Destek girişi ("şirket adına gir"): yalnızca PLATFORM kapsamlı oturumdaki platform yöneticisi; gerekçe zorunlu; şirket kullanılabilir
+     * ve destek erişimine (SYS_SUPPORT_ACCESS_ENABLED) izin vermiş olmalı. Süreli (60 dk) tek oturum açılır, başlangıç denetim izine yazılır;
+     * oturumdaki her değiştirici işlem ayrıca kaydedilir (bkz. SupportAuditInterceptor).
+     */
+    @PostMapping("/support/start")
+    public LoginResponse startSupport(@RequestBody Map<String, Object> body, HttpServletRequest httpRequest,
+            jakarta.servlet.http.HttpServletResponse httpResponse) {
+        var principal = requirePrincipal();
+        if (!com.serp.security.AuthenticatedPrincipal.PLATFORM.equals(principal.scope())) {
+            throw new com.serp.service.ForbiddenOperationException("Destek girişi yalnızca Platform Paneli oturumundan başlatılır.");
+        }
+        User user = userRepository.findById(principal.userId()).orElseThrow(() -> new InvalidCredentialsException("Oturum geçersiz"));
+        if (!Boolean.TRUE.equals(user.getIsPlatformAdmin())) {
+            throw new com.serp.service.ForbiddenOperationException("Platform yöneticisi değilsiniz.");
+        }
+        Long companyId = body.get("companyId") instanceof Number n ? n.longValue() : null;
+        String reason = body.get("reason") == null ? "" : String.valueOf(body.get("reason")).trim();
+        if (reason.length() < 10) {
+            throw new com.serp.service.BusinessRuleViolationException("Destek girişi için en az 10 karakterlik bir gerekçe zorunludur.");
+        }
+        var company = companyRepository.findById(companyId == null ? -1L : companyId)
+                .orElseThrow(() -> new com.serp.service.BusinessRuleViolationException("Şirket bulunamadı."));
+        if (!company.usable()) {
+            throw new com.serp.service.BusinessRuleViolationException("Şirket kullanıma kapalı (askıda/kapalı/deneme bitti); destek oturumu açılamaz.");
+        }
+        if (!systemParameterService.getBoolean(company.getId(), "SYS_SUPPORT_ACCESS_ENABLED", true)) {
+            throw new com.serp.service.ForbiddenOperationException("Bu şirket destek erişimine izin vermiyor.");
+        }
+        if (principal.sessionId() != null) {
+            sessionService.revoke(principal.sessionId(), "SUPPORT_START");
+        }
+        String ip = clientIp(httpRequest);
+        UserSession session = sessionService.open(user.getId(), company.getId(), ip, httpRequest.getHeader("User-Agent"));
+        auditLogService.record(
+                com.serp.domain.audit.AuditSeverity.CRITICAL,
+                company.getId(),
+                "SUPPORT_SESSION_STARTED",
+                user.getUsername() + " destek oturumu başlattı (" + SUPPORT_SESSION_MINUTES + " dk). Gerekçe: " + reason,
+                "Company",
+                company.getId(),
+                user.getId(),
+                ip,
+                httpRequest.getHeader("User-Agent"),
+                "LOGIN",
+                "PLATFORM",
+                null,
+                null,
+                null);
+        String token = jwtService.generateSupportToken(user, session.getId(), company.getId(), SUPPORT_SESSION_MINUTES);
+        if (com.serp.security.AuthTokens.isWebClient(httpRequest)) {
+            com.serp.security.AuthTokens.writeCookie(httpRequest, httpResponse, token, false,
+                    java.time.Duration.ofMinutes(SUPPORT_SESSION_MINUTES));
+            token = null;
+        }
+        return new LoginResponse(token, user.getId(), company.getId(), user.getUsername(), "ADMIN", false, false, false,
+                List.of(), true, "SUPPORT");
+    }
+
+    /** Destek oturumunu bitirir ve platform paneline döner (yeni PLATFORM kapsamlı oturum; TOTP giriş sırasında zaten doğrulanmıştı). */
+    @PostMapping("/support/end")
+    public LoginResponse endSupport(HttpServletRequest httpRequest, jakarta.servlet.http.HttpServletResponse httpResponse) {
+        var principal = requirePrincipal();
+        if (!principal.support()) {
+            throw new com.serp.service.BusinessRuleViolationException("Açık bir destek oturumu yok.");
+        }
+        User user = userRepository.findById(principal.userId()).orElseThrow(() -> new InvalidCredentialsException("Oturum geçersiz"));
+        if (principal.sessionId() != null) {
+            sessionService.revoke(principal.sessionId(), "SUPPORT_END");
+        }
+        auditLogService.record(
+                com.serp.domain.audit.AuditSeverity.WARNING,
+                principal.companyId(),
+                "SUPPORT_SESSION_ENDED",
+                user.getUsername() + " destek oturumunu bitirdi.",
+                "Company",
+                principal.companyId(),
+                user.getId(),
+                clientIp(httpRequest),
+                httpRequest.getHeader("User-Agent"),
+                "LOGOUT",
+                "PLATFORM",
+                null,
+                null,
+                null);
+        return completePlatformLogin(user, clientIp(httpRequest), httpRequest, httpResponse);
+    }
+
     /** Platform paneli (şirket üstü) için "şirket" kimliği; gerçek bir şirket kimliği olamaz. */
     public static final long PLATFORM_OPTION_ID = 0L;
 

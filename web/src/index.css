@@ -4786,3 +4786,13 @@ fieldset { min-width: 0; }
 .login-form button.login-secondary { margin-top: 0.75rem; }
 .login-form button.login-company-option { border-color: var(--color-border-strong, #cbd5e1); background: #fff; }
 .login-form button.login-secondary { color: var(--color-text-muted) !important; text-decoration: underline; }
+
+/* Destek oturumu bandı (platform yöneticisi şirket adına çalışırken). */
+.support-banner {
+  display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 1rem;
+  background: #b45309; color: #fff; font-size: 0.82rem; position: sticky; top: 0; z-index: 60;
+}
+.support-banner span { flex: 1; }
+.support-banner button {
+  background: #fff; color: #b45309; border: none; border-radius: 6px; padding: 0.25rem 0.7rem; cursor: pointer; font-weight: 700;
+}

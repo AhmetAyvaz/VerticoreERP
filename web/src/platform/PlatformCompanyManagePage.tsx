@@ -2,7 +2,9 @@ import { Building2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../api/client'
+import { Modal } from '../components/Modal'
 import { PageHeader } from '../components/PageHeader'
+import { useAuth } from '../auth/AuthContext'
 import { useNotification } from '../layout/NotificationContext'
 import { CreditCell, type CreditSummary } from './PlatformDashboardPage'
 import { MODULE_LABEL, PRESENCE_LABEL, STATUS_LABEL } from './platformLabels'
@@ -62,6 +64,10 @@ export function PlatformCompanyManagePage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { showNotification } = useNotification()
+  const { startSupport } = useAuth()
+  const [supportOpen, setSupportOpen] = useState(false)
+  const [supportReason, setSupportReason] = useState('')
+  const [supportBusy, setSupportBusy] = useState(false)
   const [tab, setTab] = useState<Tab>('STATUS')
   const [company, setCompany] = useState<CompanyInfo | null>(null)
 
@@ -78,7 +84,14 @@ export function PlatformCompanyManagePage() {
         breadcrumb={['Platform', 'Şirketler', company.name]}
         title={company.name}
         badge={{ icon: Building2, text: STATUS_LABEL[company.status] ?? company.status }}
-        actions={<button type="button" className="btn btn-secondary" onClick={() => navigate('/platform/companies')}>Listeye dön</button>}
+        actions={
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="btn btn-secondary" onClick={() => setSupportOpen(true)} disabled={company.status === 'SUSPENDED' || company.status === 'CLOSED'}>
+              Şirket adına gir (destek)
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => navigate('/platform/companies')}>Listeye dön</button>
+          </div>
+        }
       />
       <div className="tab-bar" style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 'var(--space-3)' }}>
         {TABS.map((t) => (
@@ -92,6 +105,37 @@ export function PlatformCompanyManagePage() {
       {tab === 'USERS' && <UsersTab companyId={company.id} maxUsers={company.maxUsers ?? null} notify={showNotification} onChanged={loadCompany} />}
       {tab === 'CREDIT' && <CreditTab companyId={company.id} notify={showNotification} />}
       {tab === 'DIFF' && <DiffTab companyId={company.id} />}
+      {supportOpen && (
+        <Modal title={`Destek oturumu — ${company.name}`} onClose={() => setSupportOpen(false)}>
+          <p className="form-hint">
+            Şirket adına en fazla 60 dakikalığına, yönetici yetkisiyle çalışırsınız. Gerekçe ve yaptığınız her değişiklik şirketin denetim izine
+            kaydedilir; şirket destek erişimini kapatmışsa giriş reddedilir.
+          </p>
+          <label>
+            Gerekçe (en az 10 karakter)
+            <textarea rows={3} value={supportReason} onChange={(e) => setSupportReason(e.target.value)} placeholder="ör. Müşteri fatura ekranında hata bildirdi (talep no: 1234)" />
+          </label>
+          <div className="card-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={supportBusy || supportReason.trim().length < 10}
+              onClick={async () => {
+                setSupportBusy(true)
+                try {
+                  await startSupport(company.id, supportReason.trim())
+                  window.location.assign('/')
+                } catch (e) {
+                  showNotification({ type: 'error', title: 'Destek oturumu açılamadı', message: errMsg(e, 'Hata') })
+                  setSupportBusy(false)
+                }
+              }}
+            >
+              Oturumu başlat
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }

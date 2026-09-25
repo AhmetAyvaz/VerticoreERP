@@ -16,13 +16,16 @@ public class WebMvcConfig implements WebMvcConfigurer {
     private final com.serp.repository.UserSessionRepository userSessionRepository;
     private final com.serp.repository.UserRepository userRepository;
     private final com.serp.service.CompanyEntitlementService entitlementService;
+    private final com.serp.service.AuditLogService auditLogService;
 
     public WebMvcConfig(
             UserPermissionService userPermissionService,
             JwtService jwtService,
             com.serp.repository.UserSessionRepository userSessionRepository,
             com.serp.repository.UserRepository userRepository,
-            com.serp.service.CompanyEntitlementService entitlementService) {
+            com.serp.service.CompanyEntitlementService entitlementService,
+            com.serp.service.AuditLogService auditLogService) {
+        this.auditLogService = auditLogService;
         this.entitlementService = entitlementService;
         this.userPermissionService = userPermissionService;
         this.jwtService = jwtService;
@@ -32,6 +35,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(new SupportAuditInterceptor(auditLogService)).addPathPatterns("/api/**");
         registry.addInterceptor(new RbacGuardInterceptor(userPermissionService, entitlementService))
                 .addPathPatterns("/api/**")
                 // bkz. PROGRESS madde 115 QA bulgusu (BUG-5): "kendi hesabım" uç noktaları

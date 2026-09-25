@@ -86,6 +86,7 @@ import { TopBar } from './TopBar'
 import { ToastContainer } from '../components/ToastContainer'
 import { ConfirmHost } from '../components/ConfirmDialog'
 import { usePresence } from '../hooks/usePresence'
+import { SupportBanner } from './SupportBanner'
 
 const MODULE_LABELS: Record<string, string> = {
   SALES: 'Satış',
@@ -752,6 +753,7 @@ export function AppLayout() {
         </aside>
         </div>
         <div className="main-area">
+          <SupportBanner />
           <TopBar menuTitleByRoute={menuTitleByRoute} onToggleSidebar={() => setCollapsed((v) => !v)} />
           <main className="content">
             <ModuleGuardedOutlet />

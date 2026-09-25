@@ -20,6 +20,9 @@ const EVENT_LABEL: Record<string, string> = {
   PLATFORM_COMPANY_LIFECYCLE: 'Şirket durumu/paket',
   PLATFORM_COMPANY_MODULES: 'Modül paketi',
   PLATFORM_MEMBER_ADDED: 'Üye eklendi',
+  SUPPORT_SESSION_STARTED: 'Destek oturumu başladı',
+  SUPPORT_SESSION_ENDED: 'Destek oturumu bitti',
+  SUPPORT_ACTION: 'Destek işlemi',
 }
 
 /** Platform işlemlerinin (giriş, durum/paket/modül değişikliği, üye ekleme) şirketler arası denetim izi. */

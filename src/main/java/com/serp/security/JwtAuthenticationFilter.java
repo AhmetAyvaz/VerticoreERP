@@ -35,13 +35,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final UserRepository userRepository;
     private final UserCompanyMembershipRepository membershipRepository;
     private final CompanyRepository companyRepository;
+    private final com.serp.service.SystemParameterService systemParameterService;
 
     public JwtAuthenticationFilter(
             JwtService jwtService,
             UserSessionRepository userSessionRepository,
             UserRepository userRepository,
             UserCompanyMembershipRepository membershipRepository,
-            CompanyRepository companyRepository) {
+            CompanyRepository companyRepository,
+            com.serp.service.SystemParameterService systemParameterService) {
+        this.systemParameterService = systemParameterService;
         this.jwtService = jwtService;
         this.userSessionRepository = userSessionRepository;
         this.userRepository = userRepository;
@@ -78,6 +81,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 if (scope == null) {
                     scope = AuthenticatedPrincipal.COMPANY;
                 }
+                boolean support = Boolean.TRUE.equals(claims.get("sup", Boolean.class));
                 // bkz. PROGRESS madde 130 (test.md BUG-C-004) - kullanıcı her istekte yeniden yüklenip aktifliği doğrulanır.
                 var user = userId == null ? null : userRepository.findById(userId).orElse(null);
                 if (userId != null) {
@@ -91,7 +95,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         return;
                     }
                 }
-                if (!scopeAllowed(scope, request.getRequestURI(), user, companyId, userId)) {
+                if (!scopeAllowed(scope, request.getRequestURI(), user, companyId, userId, support)) {
                     SecurityContextHolder.clearContext();
                     filterChain.doFilter(request, response);
                     return;
@@ -102,7 +106,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         claims.getSubject(),
                         UserRole.valueOf(claims.get("role", String.class)),
                         sessionId,
-                        scope);
+                        scope,
+                        support);
                 var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + principal.role()));
                 var authentication = new UsernamePasswordAuthenticationToken(principal, null, authorities);
                 SecurityContextHolder.getContext().setAuthentication(authentication);
@@ -115,7 +120,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     /** Kapsama göre erişim: PENDING → yalnız şirket seçimi/çıkış; PLATFORM → yalnız platform yöneticisi + /api/platform, /api/auth; COMPANY → üyelik + şirket durumu. */
-    private boolean scopeAllowed(String scope, String uri, com.serp.domain.user.User user, Long companyId, Long userId) {
+    private boolean scopeAllowed(String scope, String uri, com.serp.domain.user.User user, Long companyId, Long userId, boolean support) {
         if (AuthenticatedPrincipal.PENDING.equals(scope)) {
             return uri.equals("/api/auth/companies") || uri.equals("/api/auth/select-company") || uri.equals("/api/auth/logout");
         }
@@ -126,6 +131,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
         if (companyId == null || userId == null) {
             return false;
+        }
+        if (support) {
+            // Destek oturumu: kullanıcı platform yöneticisi olmalı; şirket kullanılabilir olmalı ve destek erişimine izin vermiş olmalı.
+            boolean admin = user != null && Boolean.TRUE.equals(user.getIsPlatformAdmin());
+            return admin && companyRepository.findById(companyId).map(c -> c.usable()).orElse(false)
+                    && systemParameterService.getBoolean(companyId, "SYS_SUPPORT_ACCESS_ENABLED", true);
         }
         boolean homeCompany = user != null && companyId.equals(user.getCompanyId());
         boolean member = membershipRepository.findByUserIdAndCompanyId(userId, companyId)

@@ -72,7 +72,8 @@ public class SecurityConfig {
             com.serp.repository.UserSessionRepository userSessionRepository,
             com.serp.repository.UserRepository userRepository,
             com.serp.repository.UserCompanyMembershipRepository membershipRepository,
-            com.serp.repository.CompanyRepository companyRepository) {
-        return new JwtAuthenticationFilter(jwtService, userSessionRepository, userRepository, membershipRepository, companyRepository);
+            com.serp.repository.CompanyRepository companyRepository,
+            com.serp.service.SystemParameterService systemParameterService) {
+        return new JwtAuthenticationFilter(jwtService, userSessionRepository, userRepository, membershipRepository, companyRepository, systemParameterService);
     }
 }

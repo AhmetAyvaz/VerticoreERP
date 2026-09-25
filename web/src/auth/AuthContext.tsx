@@ -23,6 +23,9 @@ interface AuthState {
   login: (username: string, password: string, totpCode?: string, rememberMe?: boolean) => Promise<LoginResponse>
   /** Çoklu şirket: giriş sonrası (requiresCompanySelection) ya da uygulama içinde şirketi seçer/değiştirir; oturum sunucuda yeni şirket için yeniden açılır. */
   selectCompany: (companyId: number) => Promise<LoginResponse>
+  /** Platform yöneticisi: gerekçeyle şirket adına süreli destek oturumu açar / bitirir. */
+  startSupport: (companyId: number, reason: string) => Promise<LoginResponse>
+  endSupport: () => Promise<LoginResponse>
   /** Aktif şirket kimliği (oturum açık değilse null). */
   companyId: number | null
   /** Oturum kapsamı: 'COMPANY' (şirket uygulaması) ya da 'PLATFORM' (şirket üstü panel). */
@@ -65,6 +68,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setRole(response.data.role)
     setCompanyId(response.data.companyId)
     setScope(response.data.scope ?? 'COMPANY')
+    return response.data
+  }
+
+  /** Oturum alanlarını (kullanıcı, rol, şirket, kapsam) yazar; destek ve platform geçişlerinde ortak kullanılır. */
+  const applySession = (data: LoginResponse) => {
+    invalidatePermissionsCache()
+    writeSessionField(USERNAME_FIELD_KEY, data.username, false)
+    writeSessionField(ROLE_FIELD_KEY, data.role, false)
+    writeSessionField(COMPANY_FIELD_KEY, String(data.companyId ?? ''), false)
+    writeSessionField(SCOPE_FIELD_KEY, data.scope ?? 'COMPANY', false)
+    setUsername(data.username)
+    setRole(data.role)
+    setCompanyId(data.companyId)
+    setScope(data.scope ?? 'COMPANY')
+  }
+
+  /** Platform yöneticisi: gerekçe göstererek şirket adına süreli (60 dk) destek oturumu açar. */
+  const startSupport = async (targetCompanyId: number, reason: string) => {
+    const response = await apiClient.post<LoginResponse>('/api/auth/support/start', { companyId: targetCompanyId, reason })
+    applySession(response.data)
+    return response.data
+  }
+
+  /** Destek oturumunu bitirir; platform paneline döner. */
+  const endSupport = async () => {
+    const response = await apiClient.post<LoginResponse>('/api/auth/support/end')
+    applySession(response.data)
     return response.data
   }
 
@@ -132,7 +162,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, scope])
 
-  const value = useMemo(() => ({ token, username, role, companyId, scope, login, selectCompany, logout }), [token, username, role, companyId, scope])
+  const value = useMemo(() => ({ token, username, role, companyId, scope, login, selectCompany, startSupport, endSupport, logout }), [token, username, role, companyId, scope])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

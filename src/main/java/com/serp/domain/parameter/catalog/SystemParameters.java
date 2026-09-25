@@ -56,6 +56,10 @@ final class SystemParameters {
             .desc("Bu süre işlem yapılmazsa oturum sonlandırılır (frontend inaktivite takibi - madde 135).")
             .consumedBy("web.auth.AuthContext (frontend - bosta-kalma oturum zaman asimi)").build(),
 
+        of("SYS_SUPPORT_ACCESS_ENABLED", SYSTEM, BOOLEAN, "true").title("Destek Erişimine İzin Ver")
+            .desc("Açıksa platform destek ekibi, gerekçe göstererek ve en fazla 60 dakikalığına şirket adına oturum açabilir; her işlem denetim izine yazılır.")
+            .consumedBy("web.AuthController", "security.JwtAuthenticationFilter").build(),
+
         of("SEC_INVITE_EXPIRY_DAYS", SYSTEM, INTEGER, "7").title("Kullanıcı Daveti Geçerlilik Süresi").unit("gün").range("1", "90")
             .desc("Kullanıcıya gönderilen davet bağlantısının geçerlilik süresi.")
             .consumedBy("service.UserService").build(),
