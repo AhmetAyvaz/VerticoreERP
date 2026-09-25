@@ -105,9 +105,11 @@ public class PeriodEndClosingService {
         accountingPeriodLockService.assertNotLocked(companyId, entryDate);
 
         List<JournalEntryLine> lines = new ArrayList<>();
-        lines.add(line("632.01", total, true, "Dönem gideri sonuç hesabına"));
-        lines.add(line("771.01", total, false, "Yansıtma"));
-        lines.add(line("771.01", total, true, "Yansıtma kapama"));
+        String expense632 = accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.EXPENSE_REFLECTION_632);
+        String reflection771 = accountRoleService.require(companyId, com.serp.domain.accounting.AccountRole.EXPENSE_REFLECTION_771);
+        lines.add(line(expense632, total, true, "Dönem gideri sonuç hesabına"));
+        lines.add(line(reflection771, total, false, "Yansıtma"));
+        lines.add(line(reflection771, total, true, "Yansıtma kapama"));
         byAccount.forEach((acc, amt) -> lines.add(line(acc, amt, false, "7/A kapama")));
 
         JournalEntry entry = buildEntry(companyId, entryDate, userId,

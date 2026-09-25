@@ -49,6 +49,12 @@ public class AccountRoleService {
         return code;
     }
 
+    /** Rapor/okuma amaçlı: atanmış hesap kodu, atanmamışsa rolün bilinen varsayılanı (hesap planı kontrolü ve hata YOK). */
+    public String codeOf(Long companyId, AccountRole role) {
+        return repository.findByCompanyIdAndRoleKey(companyId, role.name())
+                .map(AccountRoleAssignment::getAccountCode).orElse(role.getLegacyDefault());
+    }
+
     private boolean usable(ChartOfAccount account) {
         return !Boolean.TRUE.equals(account.getIsDeleted());
     }

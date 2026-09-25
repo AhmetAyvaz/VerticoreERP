@@ -126,6 +126,19 @@ public enum AccountRole {
     TAX_PROVISION_PAYABLE_370("Dönem Sonu", "Dönem Kârı Vergi Karşılığı", "Mali yıl kapanışında kurumlar vergisi karşılığının alacak yazıldığı hesap.",
             "Mali Yıl Kapanışı", "370.01"),
 
+    SPECIAL_TAX_PAYABLE_360_05("Vergi", "Ödenecek ÖTV", "Beyannamede ÖTV tutarının izlendiği (360.05) hesap.", "KDV / Muhtasar Beyanname", "360.05"),
+    OIV_PAYABLE_360_07("Vergi", "Ödenecek ÖİV", "Beyannamede ÖİV tutarının izlendiği (360.07) hesap.", "KDV / Muhtasar Beyanname", "360.07"),
+    INCOME_STAMP_TAX_PAYABLE_360_01("Vergi", "Ödenecek Gelir/Damga Vergisi Stopajı", "Muhtasar beyannamede gelir ve damga vergisi stopajının izlendiği (360.01) hesap.",
+            "Muhtasar Beyanname", "360.01"),
+    EXPENSE_REFLECTION_632("Dönem Sonu", "Gider Yansıtma - Genel Yönetim Gideri", "7/A gider yansıtmada dönem giderinin borç yazıldığı hesap.",
+            "Gider Yansıtma", "632.01"),
+    EXPENSE_REFLECTION_771("Dönem Sonu", "Gider Yansıtma - Yansıtma Hesabı", "7/A gider yansıtmada yansıtma ve kapama satırlarının kullandığı hesap.",
+            "Gider Yansıtma", "771.01"),
+    CHECK_PARTY_RECEIVABLE_120("Çek / Senet", "Çek/Senet Cari Alacak Hesabı", "Müşteri çek/senet işleminde cari tarafın kullandığı varsayılan alıcılar hesabı.",
+            "Çek / Senet", "120.01"),
+    CHECK_PARTY_PAYABLE_320("Çek / Senet", "Çek/Senet Cari Borç Hesabı", "Tedarikçi çek/senet işleminde cari tarafın kullandığı varsayılan satıcılar hesabı.",
+            "Çek / Senet", "320.01"),
+
     // ── Konsinye (nazım hesaplar, bkz. test.md STK-05) ──
     CONSIGNMENT_OUT_GOODS("Konsinye", "Konsinye Verilen Mallar",
             "Müşteriye konsinye sevk edilen malın maliyetinin borç yazıldığı nazım hesap (Konsinye Sat ile kapanır).",

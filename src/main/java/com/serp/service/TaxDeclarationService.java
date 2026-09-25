@@ -23,6 +23,9 @@ public class TaxDeclarationService {
     private final SystemParameterService systemParameterService;
     private final ExchangeRateService exchangeRateService;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private AccountRoleService accountRoleService;
+
     public TaxDeclarationService(EntityManager em, JournalEntryLineRepository jelRepository,
             SystemParameterService systemParameterService, ExchangeRateService exchangeRateService) {
         this.em = em;
@@ -113,15 +116,15 @@ public class TaxDeclarationService {
 
         Map<String, BigDecimal> hesaplanan = prefixNet(companyId, "391", from, to, true);   // credit-normal
         Map<String, BigDecimal> indirilecek = prefixNet(companyId, "191", from, to, false); // debit-normal
-        BigDecimal tevkifat = single(companyId, "360.03", from, to, true);
-        BigDecimal otv = single(companyId, "360.05", from, to, true);
-        BigDecimal konaklama = single(companyId, "360.06", from, to, true);
-        BigDecimal oiv = single(companyId, "360.07", from, to, true);
+        BigDecimal tevkifat = single(companyId, accountRoleService.codeOf(companyId, com.serp.domain.accounting.AccountRole.PURCHASE_WITHHOLDING_VAT_PAYABLE), from, to, true);
+        BigDecimal otv = single(companyId, accountRoleService.codeOf(companyId, com.serp.domain.accounting.AccountRole.SPECIAL_TAX_PAYABLE_360_05), from, to, true);
+        BigDecimal konaklama = single(companyId, accountRoleService.codeOf(companyId, com.serp.domain.accounting.AccountRole.ACCOMMODATION_TAX_PAYABLE), from, to, true);
+        BigDecimal oiv = single(companyId, accountRoleService.codeOf(companyId, com.serp.domain.accounting.AccountRole.OIV_PAYABLE_360_07), from, to, true);
 
         BigDecimal hesaplananTotal = hesaplanan.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal indirilecekTotal = indirilecek.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         // bkz. test.md 2. tur BUG-R2-005 - eskiden netBalanceAsOf DRAFT/iptal fişleri de sayıyordu.
-        BigDecimal oncekiDevir = nz(jelRepository.netBalanceAsOfPosted(companyId, "190.01", from.minusDays(1)));
+        BigDecimal oncekiDevir = nz(jelRepository.netBalanceAsOfPosted(companyId, accountRoleService.codeOf(companyId, com.serp.domain.accounting.AccountRole.VAT_CARRY_190), from.minusDays(1)));
 
         BigDecimal fark = hesaplananTotal.subtract(indirilecekTotal).subtract(oncekiDevir);
         BigDecimal odenecek = fark.signum() > 0 ? fark : BigDecimal.ZERO;
@@ -136,8 +139,8 @@ public class TaxDeclarationService {
     public MuhtasarResult muhtasar(Long companyId, int year, int month) {
         LocalDate from = LocalDate.of(year, month, 1);
         LocalDate to = from.plusMonths(1).minusDays(1);
-        BigDecimal gelirDamgaStopaji = single(companyId, "360.01", from, to, true);
-        BigDecimal sorumluKdv = single(companyId, "360.03", from, to, true);
+        BigDecimal gelirDamgaStopaji = single(companyId, accountRoleService.codeOf(companyId, com.serp.domain.accounting.AccountRole.INCOME_STAMP_TAX_PAYABLE_360_01), from, to, true);
+        BigDecimal sorumluKdv = single(companyId, accountRoleService.codeOf(companyId, com.serp.domain.accounting.AccountRole.PURCHASE_WITHHOLDING_VAT_PAYABLE), from, to, true);
         BigDecimal sgkKesinti = single(companyId, "361", from, to, true);
         return new MuhtasarResult(year, month, gelirDamgaStopaji, sorumluKdv, sgkKesinti,
                 gelirDamgaStopaji.add(sorumluKdv));

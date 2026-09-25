@@ -186,7 +186,7 @@ public class CheckNoteController {
         String instrumentAccount = resolveInstrumentAccountCode(companyId, checkNote.getInstrumentType(), checkNote.getDirection());
         // Cari hesabı: cari-özel > cari grubu bağlantısı (tanımsızsa çözümleyici belge işlemini engeller).
         String partyAccount = accountMappingResolverService.resolveOverride(
-                companyId, checkNote.getPartyType(), checkNote.getPartyId(), partyAccountCode(checkNote.getPartyType()));
+                companyId, checkNote.getPartyType(), checkNote.getPartyId(), partyAccountCode(companyId, checkNote.getPartyType()));
         // bkz. test.md FIN-02 - dövizli çek/senette TL karşılığı (native amount DEĞİL) postalanır.
         BigDecimal tlAmount = tlAmount(checkNote);
         List<Line> lines = checkNote.getDirection() == CheckDirection.ALINAN
@@ -219,8 +219,9 @@ public class CheckNoteController {
         return accountRoleService.require(companyId, role);
     }
 
-    private static String partyAccountCode(PartyType partyType) {
-        return partyType == PartyType.CUSTOMER ? "120.01" : "320.01";
+    private String partyAccountCode(Long companyId, PartyType partyType) {
+        return accountRoleService.require(companyId, partyType == PartyType.CUSTOMER
+                ? com.serp.domain.accounting.AccountRole.CHECK_PARTY_RECEIVABLE_120 : com.serp.domain.accounting.AccountRole.CHECK_PARTY_PAYABLE_320);
     }
 
     /** bkz. sinif yorumu. `collectionCashBankAccountId` her iki yön için de TAHSIL_EDILDI
@@ -288,7 +289,7 @@ public class CheckNoteController {
         supplierRepository.findById(supplierId).filter(sp -> companyId.equals(sp.getCompanyId()))
                 .orElseThrow(() -> new BusinessRuleViolationException("Tedarikçi bulunamadı: id=" + supplierId));
         String instrumentAccount = resolveInstrumentAccountCode(companyId, checkNote.getInstrumentType(), checkNote.getDirection());
-        String supplierAccount = accountMappingResolverService.resolveOverride(companyId, PartyType.SUPPLIER, supplierId, partyAccountCode(PartyType.SUPPLIER));
+        String supplierAccount = accountMappingResolverService.resolveOverride(companyId, PartyType.SUPPLIER, supplierId, partyAccountCode(companyId, PartyType.SUPPLIER));
         BigDecimal tlAmount = tlAmount(checkNote);
         JournalEntry entry = financeJournalPostingService.post(companyId, java.time.LocalDate.now(), PostingEventType.CHECK_NOTE_ENDORSED,
                 checkNote.getId(), "Çek/Senet Cirosu", CurrentUser.get().userId(),
