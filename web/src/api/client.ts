@@ -7,25 +7,11 @@ const REMEMBERED_USERNAME_KEY = 'serp.rememberedUsername'
  * bkz. "MASTER PROMPT: KULLANICI YÖNETİMİ MODÜLÜ VE LOGİN EKRANI YENİLEMESİ" bölüm 2 - "Beni
  * Hatırla" checkbox'ı. İşaretliyse oturum KALICI depoda (`localStorage` - tarayıcı tamamen
  * kapatılıp yeniden açılsa DAHİ hayatta kalır) tutulur; işaretli DEĞİLSE sekme-ömürlü depoda
- * (`sessionStorage` - sekme/tarayıcı kapanınca OTOMATİK silinir) tutulur. Bu yardımcılar önceki
- * "her zaman localStorage" davranışının yerine geçer (tek çağrı noktası - `AuthContext.tsx`).
- * ŞİFRENİN KENDİSİ hiçbir zaman saklanmaz - yalnızca JWT ve (varsa) hatırlanan kullanıcı adı.
+ * (`sessionStorage`) tutulur. Oturum belirteci (JWT) burada TUTULMAZ: sunucu HttpOnly çereze yazar; buradaki alanlar
+ * yalnızca görüntüleme içindir (kullanıcı adı/rol). ŞİFRE hiçbir zaman saklanmaz.
  */
-export function readToken(): string | null {
-  return localStorage.getItem(TOKEN_STORAGE_KEY) ?? sessionStorage.getItem(TOKEN_STORAGE_KEY)
-}
-
-export function writeToken(token: string, remember: boolean) {
-  if (remember) {
-    localStorage.setItem(TOKEN_STORAGE_KEY, token)
-    sessionStorage.removeItem(TOKEN_STORAGE_KEY)
-  } else {
-    sessionStorage.setItem(TOKEN_STORAGE_KEY, token)
-    localStorage.removeItem(TOKEN_STORAGE_KEY)
-  }
-}
-
-export function clearToken() {
+/** Eski sürümün depoladığı belirteci siler (artık belirteç JS'ye hiç verilmez; oturum HttpOnly çerezdedir). */
+export function clearLegacyToken() {
   localStorage.removeItem(TOKEN_STORAGE_KEY)
   sessionStorage.removeItem(TOKEN_STORAGE_KEY)
 }
@@ -64,16 +50,11 @@ export function setRememberedUsername(username: string, remember: boolean) {
   }
 }
 
+// withCredentials: HttpOnly oturum çerezi gönderilir; X-SERP-Client başlığı sunucuda CSRF savunması ve "web istemcisi" işaretidir.
 export const apiClient = axios.create({
   baseURL: '/',
-})
-
-apiClient.interceptors.request.use((config) => {
-  const token = readToken()
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`
-  }
-  return config
+  withCredentials: true,
+  headers: { 'X-SERP-Client': 'web' },
 })
 
 /**
@@ -92,7 +73,9 @@ apiClient.interceptors.response.use(
     // ("Davet bağlantısı geçersiz veya süresi dolmuş" vb.) - login'e atılırsa kullanıcı mesajı hiç göremez.
     const isAuthEndpoint = String(error.config?.url ?? '').startsWith('/api/auth/')
     if (status === 401 && !isAuthEndpoint) {
-      clearToken()
+      clearLegacyToken()
+      clearSessionField('serp.username')
+      clearSessionField('serp.role')
       if (window.location.pathname !== '/login') {
         window.location.href = '/login'
       }

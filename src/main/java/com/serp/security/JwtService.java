@@ -24,6 +24,10 @@ public class JwtService {
     private final SecretKey key;
     private final long expirationMillis;
 
+    public java.time.Duration lifetime() {
+        return java.time.Duration.ofMillis(expirationMillis);
+    }
+
     public JwtService(
             @Value("${serp.security.jwt.secret:dev-only-secret-change-in-production-min-32-bytes-long!!}") String secret,
             @Value("${serp.security.jwt.expiration-minutes:480}") long expirationMinutes,

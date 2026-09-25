@@ -73,7 +73,8 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public LoginResponse login(@RequestBody LoginRequest request, HttpServletRequest httpRequest) {
+    public LoginResponse login(@RequestBody LoginRequest request, HttpServletRequest httpRequest,
+            jakarta.servlet.http.HttpServletResponse httpResponse) {
         User user = userRepository
                 .findByUsername(request.getUsername())
                 .filter(u -> Boolean.TRUE.equals(u.getIsActive()))
@@ -134,8 +135,24 @@ public class AuthController {
                 null);
 
         String token = jwtService.generateToken(user, session.getId());
+        // Web: belirteç HttpOnly çereze yazılır, gövdede DÖNMEZ (JS erişemez). Mobil (başlıksız): gövdede Bearer için döner.
+        if (com.serp.security.AuthTokens.isWebClient(httpRequest)) {
+            com.serp.security.AuthTokens.writeCookie(httpRequest, httpResponse, token, request.isRememberMe(), jwtService.lifetime());
+            token = null;
+        }
         return new LoginResponse(
                 token, user.getId(), user.getCompanyId(), user.getUsername(), user.getRole().name(), false, Boolean.TRUE.equals(user.getMustChangePassword()));
+    }
+
+    /** Çıkış: oturumu iptal eder ve HttpOnly çerezi siler. */
+    @PostMapping("/logout")
+    public Map<String, Object> logout(jakarta.servlet.http.HttpServletResponse httpResponse) {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof com.serp.security.AuthenticatedPrincipal p && p.sessionId() != null) {
+            sessionService.revoke(p.sessionId(), "LOGOUT");
+        }
+        com.serp.security.AuthTokens.clearCookie(httpResponse);
+        return Map.of("ok", true);
     }
 
     /** bkz. GÖREV bölüm 9.A "E-posta ile Davet Et" - davet linkindeki token'la yeni şifre

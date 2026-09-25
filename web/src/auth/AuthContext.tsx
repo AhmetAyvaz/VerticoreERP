@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { apiClient, clearSessionField, clearToken, readSessionField, readToken, writeSessionField, writeToken } from '../api/client'
+import { apiClient, clearLegacyToken, clearSessionField, readSessionField, writeSessionField } from '../api/client'
 import { invalidatePermissionsCache } from '../hooks/usePermissions'
 import type { LoginResponse } from '../api/types'
 
@@ -25,25 +25,26 @@ interface AuthState {
 const AuthContext = createContext<AuthState | undefined>(undefined)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string | null>(readToken())
   const [username, setUsername] = useState<string | null>(readSessionField(USERNAME_FIELD_KEY))
   const [role, setRole] = useState<string | null>(readSessionField(ROLE_FIELD_KEY))
+  // Belirteç JS'ye verilmez (HttpOnly çerez); oturum var mı bilgisi görüntü alanından türetilir, süresi dolmuşsa ilk istek 401 ile temizler.
+  const token = username ? 'cookie' : null
 
   const login = async (loginUsername: string, password: string, totpCode?: string, rememberMe = false) => {
     const response = await apiClient.post<LoginResponse>('/api/auth/login', {
       username: loginUsername,
       password,
       totpCode,
+      rememberMe,
     })
-    if (response.data.requiresTotp || !response.data.token) {
+    if (response.data.requiresTotp) {
       return response.data
     }
     // Önceki oturumun (başka kullanıcının) önbelleklenmiş izinleri yeni kullanıcıya taşınmasın.
     invalidatePermissionsCache()
-    writeToken(response.data.token, rememberMe)
+    clearLegacyToken()
     writeSessionField(USERNAME_FIELD_KEY, response.data.username, rememberMe)
     writeSessionField(ROLE_FIELD_KEY, response.data.role, rememberMe)
-    setToken(response.data.token)
     setUsername(response.data.username)
     setRole(response.data.role)
     return response.data
@@ -51,10 +52,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = () => {
     invalidatePermissionsCache()
-    clearToken()
+    // HttpOnly çerezi yalnızca sunucu silebilir; oturum da sunucuda iptal edilir.
+    void apiClient.post('/api/auth/logout').catch(() => undefined)
+    clearLegacyToken()
     clearSessionField(USERNAME_FIELD_KEY)
     clearSessionField(ROLE_FIELD_KEY)
-    setToken(null)
     setUsername(null)
     setRole(null)
   }

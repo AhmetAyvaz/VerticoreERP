@@ -37,12 +37,12 @@ public class GraphQlAuthInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws IOException {
-        String header = request.getHeader("Authorization");
-        if (header == null || !header.startsWith("Bearer ")) {
+        String token = com.serp.security.AuthTokens.resolve(request);
+        if (token == null) {
             return reject(response);
         }
         try {
-            Claims claims = jwtService.parseClaims(header.substring("Bearer ".length()));
+            Claims claims = jwtService.parseClaims(token);
             // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ
             // SYSTEM REFACTORING" bölüm 9.C - `sid` claim'i AuthenticatedPrincipal'i doldurmak
             // için okunur; oturum iptali (bkz. JwtAuthenticationFilter) BİLİNÇLİ OLARAK bu

@@ -16,4 +16,7 @@ public class LoginRequest {
      * 6 haneli TOTP kodu (ilk denemede boş bırakılır, backend `requiresTotp:true` ile
      * bildirir - bkz. AuthController#login). */
     private String totpCode;
+
+    /** "Beni hatırla": web çerezi kalıcı (belirteç ömrü kadar) olur; aksi halde oturum çerezi. */
+    private boolean rememberMe;
 }
