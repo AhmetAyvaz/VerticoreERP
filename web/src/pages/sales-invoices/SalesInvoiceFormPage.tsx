@@ -909,7 +909,7 @@ export function SalesInvoiceFormPage() {
         extraActions={
           <>
             {!isReadOnly && (
-              <button type="button" className="btn btn-secondary" onClick={() => setBelgeCagirOpen(true)}>
+              <button type="button" className="btn btn-secondary" onClick={() => setBelgeCagirOpen(true)} disabled={!customerId} title={customerId ? undefined : 'Önce müşteri seçin'}>
                 🔗 Belge Çağır
               </button>
             )}

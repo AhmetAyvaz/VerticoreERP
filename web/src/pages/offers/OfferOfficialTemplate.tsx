@@ -1,5 +1,6 @@
 import { Download, Mail, Printer } from 'lucide-react'
 import { useRef } from 'react'
+import { formatDateTR } from '../../utils/reportExport'
 import type { CompanyProfile, Customer, Offer, Supplier } from '../../api/types'
 
 /**
@@ -96,7 +97,7 @@ export function OfferOfficialTemplate({
         'Fiyatlarımıza KDV dahil değildir; toplam üzerinden ayrıca hesaplanmıştır.',
         `Teslimat süresi sipariş onayından itibaren belirtilen termine göre planlanır.`,
         `Ödeme koşulu: ${offer.paymentType ?? 'Peşin / mutabık kalınan vade'}.`,
-        `Teklif geçerlilik süresi: ${offer.validUntilDate ?? '-'} tarihine kadardır.`,
+        `Teklif geçerlilik süresi: ${formatDateTR(offer.validUntilDate) || '-'} tarihine kadardır.`,
       ]
 
   return (
@@ -137,7 +138,7 @@ export function OfferOfficialTemplate({
               <tbody>
                 <tr>
                   <th>TARİH</th>
-                  <td>{offer.offerDate ?? '-'}</td>
+                  <td>{formatDateTR(offer.offerDate) || '-'}</td>
                 </tr>
                 <tr>
                   <th>{numberLabel}</th>
@@ -145,7 +146,7 @@ export function OfferOfficialTemplate({
                 </tr>
                 <tr>
                   <th>GEÇERLİLİK</th>
-                  <td>{offer.validUntilDate ?? '-'}</td>
+                  <td>{formatDateTR(offer.validUntilDate) || '-'}</td>
                 </tr>
               </tbody>
             </table>
