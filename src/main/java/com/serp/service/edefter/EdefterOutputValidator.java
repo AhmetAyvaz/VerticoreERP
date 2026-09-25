@@ -44,8 +44,31 @@ public class EdefterOutputValidator {
      * (dosya yolu değişmeden şirket bazında tekrar okunmaz). {@link Schema} thread-safe'tir. */
     private final Map<String, Schema> schemaCache = new ConcurrentHashMap<>();
 
-    public EdefterOutputValidator(SystemParameterService systemParameterService) {
+    private final EdefterOfficialSchema officialSchema;
+    private final EdefterSchematron schematron;
+
+    public EdefterOutputValidator(SystemParameterService systemParameterService, EdefterOfficialSchema officialSchema, EdefterSchematron schematron) {
         this.systemParameterService = systemParameterService;
+        this.officialSchema = officialSchema;
+        this.schematron = schematron;
+    }
+
+    /** GİB Schematron kuralları (imza hariç): madde/satır sayaçları, tarih sırası, toplam eşitliği, hesap kodu vb. */
+    public void assertOfficialRules(EdefterSchematron.Kind kind, String officialFileName, String xml) {
+        List<String> errors = schematron.validateUnsigned(kind, officialFileName, xml);
+        if (!errors.isEmpty()) {
+            throw EdefterException.conflict("XML_RULES_INVALID", "Üretilen XML GİB e-Defter kurallarına uymuyor: " + officialFileName + " ("
+                    + String.join("; ", errors.subList(0, Math.min(5, errors.size()))) + (errors.size() > 5 ? " ... +" + (errors.size() - 5) + " kural" : "") + ")");
+        }
+    }
+
+    /** Üretilen defter XML'ini GİB e-Defter Paketi'nin resmî XSD'sine göre (çevrimdışı) doğrular; ilk hataları Türkçe raporlar. */
+    public void assertOfficialSchema(String artifactName, String xml) {
+        List<String> errors = officialSchema.validate(xml);
+        if (!errors.isEmpty()) {
+            throw EdefterException.conflict("XML_SCHEMA_INVALID", "Üretilen XML GİB e-Defter şemasına uymuyor: " + artifactName + " ("
+                    + String.join("; ", errors.subList(0, Math.min(5, errors.size()))) + (errors.size() > 5 ? " ... +" + (errors.size() - 5) + " hata" : "") + ")");
+        }
     }
 
     /** @throws EdefterException XML iyi biçimli değilse (XML_SCHEMA_INVALID). */

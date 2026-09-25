@@ -57,6 +57,13 @@ public class EdefterGenerationService {
     private final AuditLogService auditLogService;
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.repository.ChartOfAccountRepository chartOfAccountRepository;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.repository.FiscalYearRepository fiscalYearRepository;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.repository.UserRepository userRepository;
+
     public EdefterGenerationService(
             EdefterPeriodRepository periodRepository,
             JournalEntryRepository journalEntryRepository,
@@ -135,8 +142,9 @@ public class EdefterGenerationService {
         EdefterGenerationRun savedRun = generationRunRepository.save(run);
 
         // ── Yevmiye XML (parçalı) ──
+        EdefterXmlGenerator.Ctx ctx = xmlContext(company, period);
         List<EdefterXmlGenerator.XmlPart> journalParts =
-                xmlGenerator.generateJournal(company, period, entries, maxRecords, maxBytes);
+                xmlGenerator.generateJournal(ctx, period, entries, maxRecords, maxBytes);
         outputValidator.assertBusinessRules(journalParts);
 
         List<EdefterArtifact> artifacts = new ArrayList<>();
@@ -144,7 +152,9 @@ public class EdefterGenerationService {
         for (EdefterXmlGenerator.XmlPart part : journalParts) {
             String fname = fileName(period, "yevmiye", part.partNumber(), journalParts.size(), savedRun.getId(), "xml");
             outputValidator.assertWellFormed(fname, part.xml());
-            outputValidator.assertSchemaValid(companyId, com.serp.domain.edefter.EdefterEnums.EdefterBookType.JOURNAL, fname, part.xml());
+            outputValidator.assertOfficialSchema(fname, part.xml());
+            outputValidator.assertOfficialRules(EdefterSchematron.Kind.YEVMIYE, EdefterSchematron.officialName(company.getTaxNumber(),
+                    period.getPeriodYear(), period.getPeriodMonth(), "Y", journalParts.size() == 1 ? 0 : part.partNumber()), part.xml());
             EdefterArtifact xmlArt = storeArtifact(companyId, periodId, EdefterArtifactType.JOURNAL_XML,
                     EdefterBookType.JOURNAL, part.partNumber(), fname, part.xml(), savedRun.getId(), techVersion);
             artifacts.add(xmlArt);
@@ -152,10 +162,12 @@ public class EdefterGenerationService {
         }
 
         // ── Defter-i Kebir XML ──
-        EdefterXmlGenerator.XmlPart gl = xmlGenerator.generateGeneralLedger(company, period, entries);
+        EdefterXmlGenerator.XmlPart gl = xmlGenerator.generateGeneralLedger(ctx, period, entries);
         String glName = fileName(period, "kebir", 1, 1, savedRun.getId(), "xml");
         outputValidator.assertWellFormed(glName, gl.xml());
-        outputValidator.assertSchemaValid(companyId, com.serp.domain.edefter.EdefterEnums.EdefterBookType.GENERAL_LEDGER, glName, gl.xml());
+        outputValidator.assertOfficialSchema(glName, gl.xml());
+        outputValidator.assertOfficialRules(EdefterSchematron.Kind.KEBIR, EdefterSchematron.officialName(company.getTaxNumber(),
+                period.getPeriodYear(), period.getPeriodMonth(), "K", 0), gl.xml());
         EdefterArtifact glArt = storeArtifact(companyId, periodId, EdefterArtifactType.GENERAL_LEDGER_XML,
                 EdefterBookType.GENERAL_LEDGER, 1, glName, gl.xml(), savedRun.getId(), techVersion);
         artifacts.add(glArt);
@@ -179,6 +191,24 @@ public class EdefterGenerationService {
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────
+
+    /** Üretim bağlamı: mali yıl aralığı (dönemin mali yılı, yoksa takvim yılı), hesap adları ve kullanıcı adları. */
+    private EdefterXmlGenerator.Ctx xmlContext(Company company, EdefterPeriod period) {
+        java.time.LocalDate fyStart = java.time.LocalDate.of(period.getPeriodYear(), 1, 1);
+        java.time.LocalDate fyEnd = java.time.LocalDate.of(period.getPeriodYear(), 12, 31);
+        if (period.getFiscalYearId() != null) {
+            var fy = fiscalYearRepository.findById(period.getFiscalYearId()).orElse(null);
+            if (fy != null) {
+                fyStart = fy.getStartDate();
+                fyEnd = fy.getEndDate();
+            }
+        }
+        Map<String, String> names = new java.util.HashMap<>();
+        chartOfAccountRepository.findByCompanyId(period.getCompanyId()).forEach(a -> names.put(a.getAccountCode(), a.getAccountName()));
+        Map<Long, String> users = new java.util.HashMap<>();
+        return new EdefterXmlGenerator.Ctx(company, fyStart, fyEnd, names,
+                id -> users.computeIfAbsent(id, k -> userRepository.findById(k).map(u -> u.getFullName() == null ? u.getUsername() : u.getFullName()).orElse(null)));
+    }
 
     private EdefterArtifact storeArtifact(Long companyId, Long periodId, EdefterArtifactType type,
             EdefterBookType bookType, int part, String fileName, String xml, Long runId, String techVersion) {

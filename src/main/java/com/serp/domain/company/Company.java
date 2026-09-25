@@ -74,4 +74,37 @@ public class Company {
      * düzenlenebilir gerçek bir alan (çoklu şirket - yabancı sermayeli/şubeli senaryolar için). */
     @Column(name = "country", length = 100)
     private String country = "Türkiye";
+    // e-Defter (XBRL-GL) mükellef ve mali müşavir bilgileri (GİB entityInformation zorunlu alanları)
+    @Column(name = "building_number", length = 20)
+    private String buildingNumber;
+
+    @Column(name = "nace_code", length = 20)
+    private String naceCode;
+
+    @Column(name = "accountant_name", length = 200)
+    private String accountantName;
+
+    @Column(name = "accountant_engagement", length = 300)
+    private String accountantEngagement;
+
+    @Column(name = "accountant_phone", length = 30)
+    private String accountantPhone;
+
+    @Column(name = "accountant_email", length = 150)
+    private String accountantEmail;
+
+    @Column(name = "accountant_building_no", length = 20)
+    private String accountantBuildingNo;
+
+    @Column(name = "accountant_street", length = 200)
+    private String accountantStreet;
+
+    @Column(name = "accountant_city", length = 100)
+    private String accountantCity;
+
+    @Column(name = "accountant_zip", length = 10)
+    private String accountantZip;
+
+    @Column(name = "accountant_country", length = 100)
+    private String accountantCountry;
 }

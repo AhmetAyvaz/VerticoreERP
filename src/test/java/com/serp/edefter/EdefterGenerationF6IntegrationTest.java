@@ -110,6 +110,13 @@ class EdefterGenerationF6IntegrationTest {
 
     // ═══════════════════════════════════════════════════════════════════════
 
+    @Autowired com.serp.repository.CompanyRepository companyRepositoryForProfile;
+
+    @org.junit.jupiter.api.BeforeEach
+    void completeEdefterProfile() {
+        EdefterTestProfile.complete(companyRepositoryForProfile);
+    }
+
     @Test
     void generate_producesJournalAndLedgerXmlAndBerats_thenGenerated() {
         EdefterPeriod p = lockedPeriodWithEntries(2070, 3);
@@ -127,7 +134,7 @@ class EdefterGenerationF6IntegrationTest {
         assertThat(arts).allSatisfy(a -> {
             assertThat(a.getSha256Hash()).hasSize(64);
             assertThat(a.getFileSize()).isPositive();
-            assertThat(a.getGeneratorVersion()).isEqualTo("verticore-edefter-xml/1.0.0");
+            assertThat(a.getGeneratorVersion()).isEqualTo(com.serp.service.edefter.EdefterXmlGenerator.GENERATOR_VERSION);
             assertThat(a.getIsImmutable()).isTrue();
         });
 
@@ -153,8 +160,8 @@ class EdefterGenerationF6IntegrationTest {
         var journalXml = artifactRepository.findByPeriodIdAndArtifactType(p.getId(), EdefterArtifactType.JOURNAL_XML).get(0);
         String xml = new String(artifactStorage.readBytes(journalXml.getStorageKey()), java.nio.charset.StandardCharsets.UTF_8);
 
-        assertThat(xml).contains("<edefter:journal").contains("journalNumber=\"1\"").contains("journalNumber=\"2\"");
-        assertThat(xml).contains("balanced=\"true\"");
+        assertThat(xml).contains("<edefter:defter").contains(">000001<").contains(">000002<"); // GİB XBRL-GL yevmiye madde numaraları
+        assertThat(xml).contains("<gl-bus:totalDebit").contains("<gl-bus:totalCredit");
         // well-formed parse
         javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
                 .parse(new java.io.ByteArrayInputStream(xml.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
@@ -228,7 +235,7 @@ class EdefterGenerationF6IntegrationTest {
         var artifact = artifactRepository.findByPeriodIdAndArtifactType(p.getId(), EdefterArtifactType.JOURNAL_XML).get(0);
         var run = generationRunRepository.findById(artifact.getGenerationRunId()).orElseThrow();
         assertThat(run.getPeriodId()).isEqualTo(p.getId());
-        assertThat(run.getGeneratorVersion()).isEqualTo("verticore-edefter-xml/1.0.0");
+        assertThat(run.getGeneratorVersion()).isEqualTo(com.serp.service.edefter.EdefterXmlGenerator.GENERATOR_VERSION);
 
         List<JournalEntry> entries = journalEntryRepository.findByEdefterPeriodIdOrderByEdefterJournalNumberAsc(p.getId());
         for (JournalEntry e : entries) {

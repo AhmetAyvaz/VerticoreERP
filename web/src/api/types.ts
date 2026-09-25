@@ -2062,6 +2062,17 @@ export interface CompanyProfile {
   fax?: string
   email?: string
   website?: string
+  buildingNumber?: string
+  naceCode?: string
+  accountantName?: string
+  accountantEngagement?: string
+  accountantPhone?: string
+  accountantEmail?: string
+  accountantBuildingNo?: string
+  accountantStreet?: string
+  accountantCity?: string
+  accountantZip?: string
+  accountantCountry?: string
   mersisNo?: string
   tradeRegistryNo?: string
   /** bkz. PROGRESS madde 153 — e-Belge / fatura PDF markası için firma logosu (tam data URI);

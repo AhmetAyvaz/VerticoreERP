@@ -157,6 +157,13 @@ class EdefterSigningF7IntegrationTest {
 
     // ═══════════════════════════════════════════════════════════════════════
 
+    @Autowired com.serp.repository.CompanyRepository companyRepositoryForProfile;
+
+    @org.junit.jupiter.api.BeforeEach
+    void completeEdefterProfile() {
+        EdefterTestProfile.complete(companyRepositoryForProfile);
+    }
+
     @Test
     void notConfiguredProvider_isDefault_andRejectsSign() {
         SignerProvider p = signerRegistry.resolve(COMPANY);

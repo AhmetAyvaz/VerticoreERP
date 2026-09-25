@@ -195,6 +195,13 @@ class EdefterSubmissionF8IntegrationTest {
 
     // ═══════════════════════════════════════════════════════════════════════
 
+    @Autowired com.serp.repository.CompanyRepository companyRepositoryForProfile;
+
+    @org.junit.jupiter.api.BeforeEach
+    void completeEdefterProfile() {
+        EdefterTestProfile.complete(companyRepositoryForProfile);
+    }
+
     @Test
     void submit_notConfigured_returnsToSigned() {
         // aktif e-Defter entegrasyonu YOK (activateEdefterIntegration çağrılmadı) - ama SIGNED'a

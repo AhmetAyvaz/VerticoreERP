@@ -209,6 +209,13 @@ class EdefterEndToEndF11IntegrationTest {
 
     // ═══════════════════════════════════════ MUTLU YOL ═══════════════════════════════════════
 
+    @Autowired com.serp.repository.CompanyRepository companyRepositoryForProfile;
+
+    @org.junit.jupiter.api.BeforeEach
+    void completeEdefterProfile() {
+        EdefterTestProfile.complete(companyRepositoryForProfile);
+    }
+
     @Test
     void fullChain_journalToArchive_reachesArchived_withImmutableArtifactsAndAuditTrail() throws Exception {
         activateEdefterIntegration();

@@ -177,6 +177,55 @@ export function CompanyProfilePage() {
           </div>
         </FormSectionCard>
 
+        <FormSectionCard icon={Building2} title="e-Defter Bilgileri">
+          <div className="form-grid-3">
+            <label>
+              Bina / Kapı No
+              <input value={form.buildingNumber ?? ''} onChange={(e) => set('buildingNumber', e.target.value)} />
+            </label>
+            <label>
+              Faaliyet Kodu (NACE)
+              <input value={form.naceCode ?? ''} onChange={(e) => set('naceCode', e.target.value)} />
+            </label>
+            <label>
+              Mali Müşavir Adı (SMMM/YMM)
+              <input value={form.accountantName ?? ''} onChange={(e) => set('accountantName', e.target.value)} />
+            </label>
+            <label>
+              Sözleşme Bilgisi (tür, tarih, no)
+              <input value={form.accountantEngagement ?? ''} onChange={(e) => set('accountantEngagement', e.target.value)} />
+            </label>
+            <label>
+              Mali Müşavir Telefon
+              <input value={form.accountantPhone ?? ''} onChange={(e) => set('accountantPhone', e.target.value)} />
+            </label>
+            <label>
+              Mali Müşavir E-Posta
+              <input value={form.accountantEmail ?? ''} onChange={(e) => set('accountantEmail', e.target.value)} />
+            </label>
+            <label>
+              Mali Müşavir Bina No
+              <input value={form.accountantBuildingNo ?? ''} onChange={(e) => set('accountantBuildingNo', e.target.value)} />
+            </label>
+            <label>
+              Mali Müşavir Cadde/Sokak
+              <input value={form.accountantStreet ?? ''} onChange={(e) => set('accountantStreet', e.target.value)} />
+            </label>
+            <label>
+              Mali Müşavir İl
+              <input value={form.accountantCity ?? ''} onChange={(e) => set('accountantCity', e.target.value)} />
+            </label>
+            <label>
+              Mali Müşavir Posta Kodu
+              <input value={form.accountantZip ?? ''} onChange={(e) => set('accountantZip', e.target.value)} />
+            </label>
+            <label>
+              Mali Müşavir Ülke
+              <input value={form.accountantCountry ?? ''} onChange={(e) => set('accountantCountry', e.target.value)} />
+            </label>
+          </div>
+        </FormSectionCard>
+
         <FormSectionCard icon={Wallet} title="Finansal">
           <div className="form-grid-3">
             <label className="form-col-span-2">

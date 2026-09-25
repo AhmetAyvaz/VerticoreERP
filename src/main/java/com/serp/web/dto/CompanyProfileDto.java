@@ -31,6 +31,17 @@ public class CompanyProfileDto {
     private String defaultCurrency;
     /** bkz. madde 159 (V165) — GİB UBL-TR Country; öncesinde sendToGib'te hardcoded "Türkiye" idi. */
     private String country;
+    private String buildingNumber;
+    private String naceCode;
+    private String accountantName;
+    private String accountantEngagement;
+    private String accountantPhone;
+    private String accountantEmail;
+    private String accountantBuildingNo;
+    private String accountantStreet;
+    private String accountantCity;
+    private String accountantZip;
+    private String accountantCountry;
 
     // bkz. madde 160 devam (kullanıcı direktifi) — "Şirketler" tablosunda "anlık görülmesi
     // gereken bilgiler" - PlatformAdminController#listCompanies TARAFINDAN doldurulur, salt-okunur

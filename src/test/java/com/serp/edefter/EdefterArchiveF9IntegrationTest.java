@@ -197,6 +197,13 @@ class EdefterArchiveF9IntegrationTest {
 
     // ═══════════════════════════════════════════════════════════════════════
 
+    @Autowired com.serp.repository.CompanyRepository companyRepositoryForProfile;
+
+    @org.junit.jupiter.api.BeforeEach
+    void completeEdefterProfile() {
+        EdefterTestProfile.complete(companyRepositoryForProfile);
+    }
+
     @Test
     void archive_createsPrimaryRecords_withRetention_thenArchived() throws Exception {
         EdefterPeriod p = approvedJanuary(3010);
