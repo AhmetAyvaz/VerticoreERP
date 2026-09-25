@@ -64,6 +64,9 @@ public class PurchaseOrderAttachmentController {
                 .toList();
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.SystemParameterService systemParameterService;
+
     @PostMapping("/{orderId}/attachments")
     @Transactional
     public AttachmentDto upload(@PathVariable Long orderId, @RequestParam("file") MultipartFile file) {
@@ -75,7 +78,9 @@ public class PurchaseOrderAttachmentController {
             Path dir = uploadRoot.resolve(String.valueOf(orderId));
             Files.createDirectories(dir);
             String original = file.getOriginalFilename() == null ? "dosya" : file.getOriginalFilename();
-            String ext = com.serp.service.UploadSafety.checkedExtension(original, file.getSize());
+            String ext = com.serp.service.UploadSafety.checkedExtension(original, file.getSize(),
+                    systemParameterService.getInteger(com.serp.security.CurrentUser.get().companyId(), "SYS_UPLOAD_MAX_MB", 10),
+                    systemParameterService.getString(com.serp.security.CurrentUser.get().companyId(), "SYS_UPLOAD_ALLOWED_EXTENSIONS", com.serp.service.UploadSafety.DEFAULT_ALLOWED));
             Path target = dir.resolve(UUID.randomUUID() + ext);
             file.transferTo(target);
 

@@ -702,13 +702,17 @@ public class UyumsoftEInvoiceClient {
      * {@code inboxListOperation} / {@code inboxDespatchListOperation} config'leriyle override
      * edilebilir. SOAP fault veya {@code IsSucceded=false} → {@link BusinessRuleViolationException}.
      */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.SystemParameterService systemParameterService;
+
     public java.util.List<String> listInboxUuids(IntegrationContext ctx, DocumentKind kind, java.time.LocalDate since) {
         long t0 = System.nanoTime();
         boolean despatch = kind == DocumentKind.DESPATCH_ADVICE;
         String op = despatch
                 ? ctx.get("inboxDespatchListOperation", "GetInboxDespatchList")
                 : ctx.get("inboxListOperation", "GetInboxInvoiceList");
-        java.time.LocalDate from = since != null ? since : java.time.LocalDate.now().minusDays(30);
+        java.time.LocalDate from = since != null ? since : java.time.LocalDate.now().minusDays(
+                systemParameterService.getInteger(ctx.companyId(), "EDOC_INBOX_LOOKBACK_DAYS", 30));
         java.time.LocalDate to = java.time.LocalDate.now().plusDays(1);
         int pageSize = ctx.getInt("inboxPageSize", 500);
 

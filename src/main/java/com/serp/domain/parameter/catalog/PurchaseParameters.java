@@ -16,6 +16,10 @@ final class PurchaseParameters {
     private PurchaseParameters() {}
 
     static final List<ParameterDefinition> LIST = List.of(
+        of("EDOC_INBOX_LOOKBACK_DAYS", PURCHASE, INTEGER, "30").title("Gelen Kutusu Geriye Dönük Tarama").unit("gün").range("1", "365")
+            .desc("Gelen e-belge kutusu ilk taramada (başlangıç tarihi verilmediğinde) kaç gün geriye bakılacağı.")
+            .consumedBy("service.einvoice.UyumsoftEInvoiceClient").build(),
+
         of("PURCH_DN_INVOICING_DEADLINE_DAYS", PURCHASE, INTEGER, "7").title("Gelen İrsaliye Takip Süresi").unit("Gün").range("0", "365")
             .desc("Açık bir gelen irsaliyenin faturasının beklendiği azami süre.")
             .consumedBy("events.webhook.ScheduledWebhookEvents").build(),

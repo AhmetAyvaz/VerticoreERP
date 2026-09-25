@@ -181,16 +181,31 @@ public class EdefterJobService {
 
     // ── stuck-job süpürme (spec §73) ─────────────────────────────────────────
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.SystemParameterService systemParameterService;
+
+
+    /** Her şirketin EDEFTER_STUCK_JOB_MINUTES değerine göre takılı işleri süpürür. */
+    @Transactional
+    public int sweepStuckJobs() {
+        return sweep(companyId -> LocalDateTime.now().minusMinutes(
+                systemParameterService.getInteger(companyId, "EDEFTER_STUCK_JOB_MINUTES", 30)));
+    }
+
     @Transactional
     public int sweepStuckJobs(LocalDateTime cutoff) {
+        return sweep(companyId -> cutoff);
+    }
+
+    private int sweep(java.util.function.Function<Long, LocalDateTime> cutoffOf) {
         List<EdefterJob> running = jobRepository.findByStatusIn(List.of(EdefterJobStatus.RUNNING));
         int swept = 0;
         for (EdefterJob j : running) {
-            if (j.getStartedAt() != null && j.getStartedAt().isBefore(cutoff)) {
+            if (j.getStartedAt() != null && j.getStartedAt().isBefore(cutoffOf.apply(j.getCompanyId()))) {
                 j.setStatus(EdefterJobStatus.FAILED);
                 j.setFinishedAt(LocalDateTime.now());
                 j.setErrorCode("STUCK");
-                j.setErrorMessage("İş " + cutoff + " tarihinden önce başladı ve tamamlanmadı - takılı kabul edildi.");
+                j.setErrorMessage("İş " + cutoffOf.apply(j.getCompanyId()) + " tarihinden önce başladı ve tamamlanmadı - takılı kabul edildi.");
                 jobRepository.save(j);
                 auditLogService.edefter(AuditSeverity.WARNING, j.getCompanyId(), "EDEFTER_JOB_STUCK",
                         j.getOperation() + " takılı iş süpürüldü", "EdefterJob", j.getId(), null,

@@ -50,6 +50,9 @@ public class EmployeeDocumentService {
                 .orElseThrow(() -> new IllegalArgumentException("Personel bulunamadı: id=" + employeeId));
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private SystemParameterService systemParameterService;
+
     public List<EmployeeDocument> list(Long employeeId) {
         requireOwnEmployee(employeeId);
         return employeeDocumentRepository.findByEmployeeId(employeeId);
@@ -65,7 +68,9 @@ public class EmployeeDocumentService {
             Path dir = uploadRoot.resolve(String.valueOf(employeeId));
             Files.createDirectories(dir);
             String originalName = file.getOriginalFilename() == null ? "dosya" : file.getOriginalFilename();
-            String extension = UploadSafety.checkedExtension(originalName, file.getSize());
+            String extension = UploadSafety.checkedExtension(originalName, file.getSize(),
+                    systemParameterService.getInteger(com.serp.security.CurrentUser.get().companyId(), "SYS_UPLOAD_MAX_MB", 10),
+                    systemParameterService.getString(com.serp.security.CurrentUser.get().companyId(), "SYS_UPLOAD_ALLOWED_EXTENSIONS", UploadSafety.DEFAULT_ALLOWED));
             String storedFileName = UUID.randomUUID() + extension;
             Path target = dir.resolve(storedFileName);
             file.transferTo(target);

@@ -1,6 +1,5 @@
 package com.serp.service.edefter;
 
-import java.time.LocalDateTime;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -17,9 +16,6 @@ public class EdefterScheduledJobs {
 
     private static final Logger log = LoggerFactory.getLogger(EdefterScheduledJobs.class);
 
-    /** RUNNING'de bu kadar dakikadan uzun kalan job takılı sayılır. */
-    private static final int STUCK_AFTER_MINUTES = 30;
-
     private final EdefterJobService jobService;
 
     public EdefterScheduledJobs(EdefterJobService jobService) {
@@ -30,7 +26,7 @@ public class EdefterScheduledJobs {
     @Scheduled(initialDelay = 120_000, fixedDelay = 600_000)
     public void sweepStuckJobs() {
         try {
-            int swept = jobService.sweepStuckJobs(LocalDateTime.now().minusMinutes(STUCK_AFTER_MINUTES));
+            int swept = jobService.sweepStuckJobs();
             if (swept > 0) {
                 log.warn("e-Defter: {} takılı iş FAILED olarak işaretlendi.", swept);
             }

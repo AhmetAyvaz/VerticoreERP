@@ -28,6 +28,14 @@ final class HrParameters {
             .desc("Yemek yardımı nakit günlük GV/SGK istisnası.")
             .consumedBy("service.PayrollService").build(),
 
+        of("HR_OVERTIME_RATE_50", HR, DECIMAL, "1.5").title("Fazla Mesai Çarpanı (%50 zamlı)").unit("kat").range("1", "5")
+            .desc("Yasal parametre: fazla çalışma saat ücreti = normal saat ücreti × bu çarpan (4857 sayılı İş Kanunu m.41: %50 zam → 1,5).")
+            .consumedBy("service.PayrollService").build(),
+
+        of("HR_OVERTIME_RATE_100", HR, DECIMAL, "2.0").title("Fazla Mesai Çarpanı (%100 zamlı)").unit("kat").range("1", "5")
+            .desc("Yasal parametre: %100 zamlı (ör. genel tatil çalışması, İş Kanunu m.47) saat ücreti çarpanı; varsayılan 2,0.")
+            .consumedBy("service.PayrollService").build(),
+
         of("HR_MONTHLY_WORK_HOURS", HR, DECIMAL, "225").title("Aylık Normal Çalışma Saati").unit("saat").range("0", "400")
             .desc("Fazla mesai saatlik ücreti = aylık brüt / bu değer. Varsayılan 225 (30 gün × 7,5 saat). 0 → 225.")
             .consumedBy("service.PayrollService").build(),

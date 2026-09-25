@@ -316,8 +316,8 @@ public class PayrollService {
         BigDecimal refMonthlyGross = fullMonthGross.signum() > 0 ? fullMonthGross
                 : fullMonthNet.multiply(new BigDecimal("1.55")); // gross-up öncesi kaba tahmin (yalnızca mesai saatlik ücreti için)
         BigDecimal hourly = refMonthlyGross.divide(monthlyWorkHours, 4, RoundingMode.HALF_UP);
-        BigDecimal ot50 = hourly.multiply(nz(line.getOvertime50Hours())).multiply(new BigDecimal("1.5"));
-        BigDecimal ot100 = hourly.multiply(nz(line.getOvertime100Hours())).multiply(new BigDecimal("2.0"));
+        BigDecimal ot50 = hourly.multiply(nz(line.getOvertime50Hours())).multiply(param(companyId, at, "HR_OVERTIME_RATE_50", "1.5"));
+        BigDecimal ot100 = hourly.multiply(nz(line.getOvertime100Hours())).multiply(param(companyId, at, "HR_OVERTIME_RATE_100", "2.0"));
         BigDecimal overtimeAmount = ot50.add(ot100).setScale(2, RoundingMode.HALF_UP);
         line.setOvertimeAmount(overtimeAmount);
 

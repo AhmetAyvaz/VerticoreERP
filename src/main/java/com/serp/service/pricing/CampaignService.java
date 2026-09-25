@@ -343,12 +343,16 @@ public class CampaignService {
                 .orElseThrow(() -> new IllegalArgumentException("Kampanya bulunamadı: id=" + id));
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.SystemParameterService systemParameterService;
+
     private void applyHeader(Campaign c, CampaignDto dto, Long companyId) {
         c.setCode(resolveCode(companyId, dto, c.getCode()));
         c.setName(req(dto.getName(), "name"));
         c.setCampaignType(CampaignType.valueOf(req(dto.getCampaignType(), "campaignType").toUpperCase()));
         c.setStartDate(dto.getStartDate() != null ? dto.getStartDate() : LocalDateTime.now());
-        c.setEndDate(dto.getEndDate() != null ? dto.getEndDate() : LocalDateTime.now().plusMonths(1));
+        c.setEndDate(dto.getEndDate() != null ? dto.getEndDate() : LocalDateTime.now().plusMonths(
+                systemParameterService.getInteger(companyId, "PRICING_CAMPAIGN_DEFAULT_MONTHS", 1)));
         if (c.getEndDate().isBefore(c.getStartDate())) {
             throw new BusinessRuleViolationException("Bitiş tarihi başlangıçtan önce olamaz.");
         }

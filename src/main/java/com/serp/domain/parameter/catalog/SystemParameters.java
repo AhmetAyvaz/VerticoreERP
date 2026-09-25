@@ -64,6 +64,14 @@ final class SystemParameters {
             .desc("Ürün kartında KDV oranı tanımlı değilse irsaliyeden fatura ve gelen e-belge içe aktarmada kullanılan oran.")
             .consumedBy("service.DeliveryNoteToInvoiceService", "service.einvoice.inbound.InboundEDocumentService").build(),
 
+        of("SYS_UPLOAD_MAX_MB", SYSTEM, INTEGER, "10").title("Dosya Yükleme Üst Sınırı").unit("MB").range("1", "100")
+            .desc("Personel belgesi ve sipariş eki gibi yüklemelerde izin verilen en büyük dosya boyutu.")
+            .consumedBy("service.EmployeeDocumentService", "web.PurchaseOrderAttachmentController").build(),
+
+        of("SYS_UPLOAD_ALLOWED_EXTENSIONS", SYSTEM, STRING, "pdf,png,jpg,jpeg,gif,txt,csv,doc,docx,xls,xlsx,odt,ods").title("İzinli Dosya Uzantıları")
+            .desc("Yüklemede kabul edilen uzantılar (virgülle). Çalıştırılabilir/aktif içerik uzantıları (exe, html, svg, js, php…) buraya yazılsa da HER ZAMAN reddedilir.")
+            .consumedBy("service.EmployeeDocumentService", "web.PurchaseOrderAttachmentController").build(),
+
         of("SEC_TOTP_ENABLED", SYSTEM, BOOLEAN, "true").title("2FA (TOTP) Özelliği Açık")
             .desc("Kapatılırsa kullanıcılar 2FA (Authenticator App) kuramaz/zorunlu tutulamaz.")
             .consumedBy("service.PasswordPolicyService").build(),

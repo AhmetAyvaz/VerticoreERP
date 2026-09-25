@@ -40,6 +40,10 @@ final class SalesParameters {
             .desc("POS Terminali ve Sıcak Satış Kasa Fişleri menüleri kullanıma açılsın mı?")
             .consumedBy("web.PosShiftController", "service.PosReceiptService", "service.PresetWizardService").build(),
 
+        of("PRICING_CAMPAIGN_DEFAULT_MONTHS", SALES, INTEGER, "1").title("Kampanya Varsayılan Süresi").unit("ay").range("1", "60")
+            .desc("Bitiş tarihi girilmeyen kampanya, başlangıçtan itibaren bu kadar ay sürer.")
+            .consumedBy("service.pricing.CampaignService").build(),
+
         of("POS_PRINT_AUTO", SALES, BOOLEAN, "false").title("Fiş Otomatik Yazdırılsın mı?")
             .desc("POS satışı tamamlandığında 80mm termal fiş otomatik yazdırma önizlemesine gitsin mi?")
             .consumedBy("web.pages.pos.PosTerminalPage (frontend - satış sonrası yazdırma)").build(),

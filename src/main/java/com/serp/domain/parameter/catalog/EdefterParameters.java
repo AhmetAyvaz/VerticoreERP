@@ -1,6 +1,7 @@
 package com.serp.domain.parameter.catalog;
 
 import static com.serp.domain.parameter.ParameterDataType.ENUM;
+import static com.serp.domain.parameter.ParameterDataType.INTEGER;
 import static com.serp.domain.parameter.ParameterDataType.STRING;
 import static com.serp.domain.parameter.catalog.ParameterDefinition.of;
 import static com.serp.domain.parameter.catalog.ParameterModule.EDEFTER;
@@ -23,6 +24,10 @@ final class EdefterParameters {
     private EdefterParameters() {}
 
     static final List<ParameterDefinition> LIST = List.of(
+        of("EDEFTER_STUCK_JOB_MINUTES", EDEFTER, INTEGER, "30").title("Takılı İş Zaman Aşımı").unit("dakika").range("5", "1440")
+            .desc("Çalışıyor durumunda bu süreden uzun kalan e-Defter işi takılı sayılıp Başarısız yapılır.")
+            .consumedBy("service.edefter.EdefterJobService").build(),
+
         of("EDEFTER_SECONDARY_STORAGE_ROOT", EDEFTER, STRING, "").title("e-Defter İkincil Arşiv Dizini").advanced()
             .desc("e-Defter arşivinin ikincil kopyasının yazılacağı kök dizin. Boşsa ikincil kopya oluşturulmaz.")
             .consumedBy("service.edefter.EdefterArchiveService").build(),
