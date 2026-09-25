@@ -265,6 +265,7 @@ public class SalesInvoiceController {
 
         Invoice invoice = new Invoice();
         invoice.setCompanyId(companyId);
+        invoice.setCreatedBy(CurrentUser.get().userId());
         // bkz. PROGRESS madde 115 - Numaratör Yönetimi (SALES_INVOICE) tek kaynak; tanımlı
         // değilse eski format param + atomik sequence fallback (bkz. DocumentNumberGenerator).
         invoice.setInvoiceNumber(

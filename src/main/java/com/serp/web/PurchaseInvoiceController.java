@@ -208,6 +208,7 @@ public class PurchaseInvoiceController {
         }
         PurchaseInvoice invoice = new PurchaseInvoice();
         invoice.setCompanyId(companyId);
+        invoice.setCreatedBy(CurrentUser.get().userId());
         invoice.setInvoiceNumber(
                 request.getInvoiceNumber() != null
                         ? request.getInvoiceNumber()
