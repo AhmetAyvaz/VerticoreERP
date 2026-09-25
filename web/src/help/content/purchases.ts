@@ -140,7 +140,7 @@ export const PURCHASE_PAGES: HelpEntry[] = [
     summary: ["Tedarikçiye geri gönderdiğiniz malların iade kayıtları. İadeyi malı geri gönderen siz düzenlersiniz: onaydan sonra 'GİB'e Gönder' ile tedarikçinin faturasına bağlı IADE tipli e-fatura gönderilir."],
     steps: ['Yeni iade: Gelen Faturalar listesinde ilgili faturada "İade Et".', 'Taslak iadeyi "Onayla": stok düşer, tedarikçi bakiyesi azalır.', '"GİB\'e Gönder", sonra cevap bekleniyorken "Sorgula".'],
     buttons: [{ name: 'Onayla', effect: 'Stok çıkışı ve 320/153/191 muhasebe kaydı.' }, { name: "GİB'e Gönder", effect: 'IADE tipli e-faturayı entegratöre gönderir (orijinal fatura numarası referans olarak eklenir).' }, { name: 'Sorgula', effect: 'Entegratörden faturanın kabul/red sonucunu alır.' }],
-    warnings: ['Red gelirse iade otomatik İPTAL olur: stok geri girer, tedarikçi bakiyesi ve yevmiye kaydı ters çevrilir; hata metni ⚠ üzerinde görünür. Onaylı ama GİB'e gönderilmemiş iadeyi "İptal Et" ile elle de geri alabilirsiniz. Lot/seri takipli veya kit ürün içeren iade otomatik iptal edilemez.'],
+    warnings: ['Red gelirse iade otomatik İPTAL olur: stok geri girer, tedarikçi bakiyesi ve yevmiye kaydı ters çevrilir; hata metni ⚠ üzerinde görünür. Onaylı ama GİB e gönderilmemiş iadeyi İptal Et düğmesiyle elle de geri alabilirsiniz. Lot/seri takipli veya kit ürün içeren iade otomatik iptal edilemez.'],
   },
   {
     route: '/purchases/returns/form',
