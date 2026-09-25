@@ -23,13 +23,18 @@ const STATE_LABELS: Record<string, string> = {
   CANCELLED: 'İptal', CANCELED: 'İptal', COMPLETED: 'Tamamlandı', CLOSED: 'Kapandı', OPEN: 'Açık', SENT: 'Gönderildi',
   CONFIRMED: 'Onaylı', INVOICED: 'Faturalandı', DELIVERED: 'Teslim Edildi', PAID: 'Ödendi', PARTIALLY_PAID: 'Kısmen Ödendi',
   PARTIAL: 'Kısmi', RECEIVED: 'Teslim Alındı', EXPIRED: 'Süresi Doldu', ACCEPTED: 'Kabul Edildi', POSTED: 'Muhasebeleşti',
+  PARTIALLY_FULFILLED: 'Kısmen Karşılandı', FULFILLED: 'Karşılandı', PARTIALLY_RECEIVED: 'Kısmen Teslim Alındı',
+  CONVERTED_TO_ORDER: 'Siparişe Dönüştü', TASLAK: 'Taslak', KAYDEDILDI: 'Kaydedildi', ONAYLANDI: 'Onaylandı',
+  HATA_ALINDI: 'Hata Alındı', GIB_ONAYLANDI: 'GİB Onayladı', KISMI_ONAYLANDI: 'Kısmen Onaylandı', GIB_REDDEDILDI: 'GİB Reddetti',
+  PORTFOYDE: 'Portföyde', TAHSILDE: 'Tahsilde', TEMINATA_VERILDI: 'Teminata Verildi', TAHSIL_EDILDI: 'Tahsil Edildi',
+  CIRO_EDILDI: 'Ciro Edildi', KARSILIKSIZ: 'Karşılıksız', IADE_EDILDI: 'İade Edildi',
 }
 const stateLabel = (s: string) => (STATE_LABELS[s] ? `${STATE_LABELS[s]} (${s})` : s)
 
 // Koşul oluşturucu: "#doc.grandTotal.doubleValue() <= 50000" biçimindeki ifadeleri alan/operatör/değer olarak düzenler.
 const GUARD_RE = /^#doc\.grandTotal\.doubleValue\(\)\s*(<=|>=|<|>|==)\s*(\d+(?:\.\d+)?)$/
 const GUARD_OPS = ['<=', '<', '>=', '>', '==']
-const OP_LABEL: Record<string, string> = { '<=': 'en fazla', '<': 'küçük', '>=': 'en az', '>': 'büyük', '==': 'eşit' }
+const OP_LABEL: Record<string, string> = { '<=': 'en fazla', '<': 'küçüktür', '>=': 'en az', '>': 'büyüktür', '==': 'eşittir' }
 
 function describeGuard(expr?: string | null) {
   if (!expr) return '—'

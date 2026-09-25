@@ -4761,3 +4761,6 @@ tbody tr:last-child td {
 .form-grid-2 > *, .form-grid-3 > *, .form-section-flow > * { min-width: 0; }
 .form-grid-2 input, .form-grid-2 select, .form-grid-3 input, .form-grid-3 select { max-width: 100%; }
 @media (max-width: 1000px) { .form-grid-3 { grid-template-columns: 1fr 1fr; } }
+
+/* Denetim: <fieldset> varsayılan min-width:min-content olduğundan geniş kalem tablosu sayfayı yatay taşırıyordu. */
+fieldset { min-width: 0; }

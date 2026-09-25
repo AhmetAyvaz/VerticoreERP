@@ -451,7 +451,7 @@ export function CustomerFormPage() {
               <label>KVKK Aydınlatma Tarihi<input type="date" value={ext.kvkkNoticeDate} onChange={(e) => setExt({ ...ext, kvkkNoticeDate: e.target.value })} /></label>
               <label className="field-checkbox">
                 <input type="checkbox" checked={ext.commercialMessageConsent} onChange={(e) => setExt({ ...ext, commercialMessageConsent: e.target.checked, commercialMessageConsentDate: e.target.checked ? ext.commercialMessageConsentDate || todayLocalDate() : '' })} />
-                Ticari elektronik ileti onayı (6563 / İYS){ext.commercialMessageConsent && ext.commercialMessageConsentDate ? ` — ` : ''}
+                Ticari elektronik ileti onayı (6563 / İYS){ext.commercialMessageConsent && ext.commercialMessageConsentDate ? ` — ${ext.commercialMessageConsentDate}` : ''}
               </label>
               <label>KEP Adresi<input value={ext.kepAddress} onChange={(e) => setExt({ ...ext, kepAddress: e.target.value })} placeholder="ornek@hs01.kep.tr" /></label>
               <label>MERSİS No<input value={ext.mersisNo} onChange={(e) => setExt({ ...ext, mersisNo: e.target.value })} /></label>
