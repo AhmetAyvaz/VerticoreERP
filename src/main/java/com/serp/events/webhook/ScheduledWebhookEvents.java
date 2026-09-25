@@ -58,10 +58,16 @@ public class ScheduledWebhookEvents {
     }
 
     private void scanOverdueDeliveryNotes(Long companyId) {
-        int deadlineDays = systemParameterService.getInteger(companyId, "SALES_DN_INVOICING_DEADLINE_DAYS", 7);
-        LocalDate cutoff = LocalDate.now().minusDays(deadlineDays);
+        // Giden irsaliye SALES_, gelen irsaliye PURCH_ takip süresine tabidir.
+        int salesDays = systemParameterService.getInteger(companyId, "SALES_DN_INVOICING_DEADLINE_DAYS", 7);
+        int purchDays = systemParameterService.getInteger(companyId, "PURCH_DN_INVOICING_DEADLINE_DAYS", 7);
+        LocalDate cutoff = LocalDate.now().minusDays(Math.min(salesDays, purchDays));
         for (DeliveryNote deliveryNote :
                 deliveryNoteRepository.findByCompanyIdAndStatusAndDeliveryDateBefore(companyId, DeliveryNoteStatus.OPEN, cutoff)) {
+            int deadlineDays = deliveryNote.getDirection() == com.serp.domain.common.Direction.PURCHASE ? purchDays : salesDays;
+            if (!deliveryNote.getDeliveryDate().isBefore(LocalDate.now().minusDays(deadlineDays))) {
+                continue;
+            }
             domainEventDispatcher.publish(DomainEvent.of(
                     DomainEventType.DELIVERY_NOTE_OVERDUE,
                     companyId,

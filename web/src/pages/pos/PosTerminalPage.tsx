@@ -151,8 +151,17 @@ export function PosTerminalPage() {
   const { showNotification } = useNotification()
   const [receiptToPrint, setReceiptToPrint] = useState<PosReceipt | null>(null)
   const barcodeInputRef = useRef<HTMLInputElement>(null)
+  // POS_PRINT_AUTO: satış tamamlanınca fiş yazdırma penceresi kendiliğinden açılır.
+  const printAuto = useRef(false)
 
   useEffect(() => {
+    apiClient
+      .get<Array<{ paramKey: string; value?: string; paramValue?: string }>>('/api/settings/parameters', { params: { module: 'SALES' } })
+      .then((r) => {
+        const row = r.data.find((p) => p.paramKey === 'POS_PRINT_AUTO')
+        printAuto.current = (row?.value ?? row?.paramValue) === 'true'
+      })
+      .catch(() => { /* okunamazsa otomatik yazdırma kapalı */ })
     apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => {
       setWarehouses(res.data)
       const def = res.data.find((w) => w.isDefault) ?? res.data[0]
@@ -409,6 +418,7 @@ export function PosTerminalPage() {
       const receipt = receiptRes.data
 
       setReceiptToPrint(receipt)
+      if (printAuto.current) window.setTimeout(() => window.print(), 400)
       showNotification({ type: 'success', title: 'Satış Tamamlandı', message: `${receipt.receiptNumber} numaralı fiş oluşturuldu.` })
       resetSale()
     } catch (err: any) {

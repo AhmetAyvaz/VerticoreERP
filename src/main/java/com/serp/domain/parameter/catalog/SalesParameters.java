@@ -41,16 +41,12 @@ final class SalesParameters {
             .consumedBy("web.PosShiftController", "service.PosReceiptService", "service.PresetWizardService").build(),
 
         of("POS_PRINT_AUTO", SALES, BOOLEAN, "false").title("Fiş Otomatik Yazdırılsın mı?")
-            .desc("POS satışı tamamlandığında 80mm termal fiş otomatik yazdırma önizlemesine gitsin mi? (Henüz iş mantığına bağlı değil.)")
-            .consumedBy().build(),
+            .desc("POS satışı tamamlandığında 80mm termal fiş otomatik yazdırma önizlemesine gitsin mi?")
+            .consumedBy("web.pages.pos.PosTerminalPage (frontend - satış sonrası yazdırma)").build(),
 
         of("PRICING_ENGINE_DOCUMENT_ENFORCEMENT", SALES, BOOLEAN, "true").title("Fiyat Motoru Belge Zorlaması")
             .desc("Belge kaydında Pricing & Contract Engine devrede mi? true = cari anlaşma / fiyat listesi / minimum fiyat sunucuda zorlanır.")
             .consumedBy("service.pricing.DocumentPricingService").build(),
-
-        of("SALES_CUST_BALANCE_DISPLAY_MODE", SALES, ENUM, "NET").enumOpts("NET,SEPARATE").title("Bakiye Gösterim Modu")
-            .desc("Müşteri cari bakiyesi tek net rakam mı, borç/alacak ayrı mı gösterilsin? (Henüz iş mantığına bağlı değil.)")
-            .consumedBy().build(),
 
         of("SALES_CUST_DELETE_WITH_BALANCE_ACTION", SALES, ENUM, "WARN_AND_ALLOW").enumOpts("BLOCK,WARN_AND_ALLOW,ALLOW")
             .title("Bakiyeli Müşteri Silinmek İstendiğinde")
@@ -111,15 +107,6 @@ final class SalesParameters {
         of("SALES_OPEN_DELIVERY_NOTE_ENABLED", SALES, BOOLEAN, "true").title("Açık İrsaliye Aktif mi?")
             .desc("Faturasız (açık) irsaliye kesme akışı kullanıma açılsın mı?")
             .consumedBy("web.DeliveryNoteController", "service.MenuService", "service.PresetWizardService").build(),
-
-        of("SALES_REP_PROFIT_CALCULATION_BASE", SALES, ENUM, "WEIGHTED_AVERAGE_COST")
-            .enumOpts("FIFO_COST,WEIGHTED_AVERAGE_COST,LAST_PURCHASE_PRICE").title("Kârlılık Hesap Bazı")
-            .desc("Satış raporlarında kâr/zarar hesaplanırken maliyet olarak hangi yöntem esas alınsın? (Henüz iş mantığına bağlı değil.)")
-            .consumedBy().build(),
-
-        of("SALES_REP_SHOW_SALESMAN_PERFORMANCE", SALES, BOOLEAN, "false").title("Plasiyer Performansı Gösterilsin mi?")
-            .desc("Satış raporlarında plasiyer bazlı performans karşılaştırması gösterilsin mi? (Henüz iş mantığına bağlı değil.)")
-            .consumedBy().build(),
 
         of("SALES_RETURN_DOCUMENT_MODE", SALES, ENUM, "CREDIT_NOTE").enumOpts("CREDIT_NOTE,NEGATIVE_INVOICE")
             .title("Satış İade Belge Modu")

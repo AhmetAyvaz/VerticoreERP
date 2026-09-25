@@ -60,8 +60,8 @@ final class InventoryParameters {
             .consumedBy("web.ProductController").build(),
 
         of("INV_TX_ALLOW_MANUAL_ADJUSTMENT", INVENTORY, BOOLEAN, "true").title("Manuel Stok Düzeltme Girilebilir mi?")
-            .desc("Kullanıcılar elle stok artış/azalış (düzeltme) fişi girebilsin mi? (Henüz iş mantığına bağlı değil.)")
-            .consumedBy().build(),
+            .desc("Kullanıcılar elle stok artış/azalış (düzeltme) fişi girebilsin mi?")
+            .consumedBy("service.StockVoucherService").build(),
 
         of("INV_VALUATION_METHOD", INVENTORY, ENUM, "WEIGHTED_AVERAGE").enumOpts("FIFO,WEIGHTED_AVERAGE,LAST_PURCHASE_PRICE")
             .title("Değerleme Yöntemi").desc("Stok maliyeti hesaplanırken hangi değerleme yöntemi kullanılsın?")

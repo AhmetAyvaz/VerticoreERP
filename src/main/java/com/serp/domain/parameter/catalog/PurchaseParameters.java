@@ -17,8 +17,8 @@ final class PurchaseParameters {
 
     static final List<ParameterDefinition> LIST = List.of(
         of("PURCH_DN_INVOICING_DEADLINE_DAYS", PURCHASE, INTEGER, "7").title("Gelen İrsaliye Takip Süresi").unit("Gün").range("0", "365")
-            .desc("Açık bir gelen irsaliyenin faturasının beklendiği azami süre. (Henüz iş mantığına bağlı değil - satış tarafı bağlıdır.)")
-            .consumedBy().build(),
+            .desc("Açık bir gelen irsaliyenin faturasının beklendiği azami süre.")
+            .consumedBy("events.webhook.ScheduledWebhookEvents").build(),
 
         of("PURCH_INV_AUTO_STOCK_ENTRY", PURCHASE, BOOLEAN, "true").title("Fatura Onayında Stok Artsın mı?")
             .desc("Alış faturası onaylandığında ürünlerin stok miktarı otomatik artırılsın mı?")
@@ -49,11 +49,6 @@ final class PurchaseParameters {
         of("PURCH_OPEN_DELIVERY_NOTE_ENABLED", PURCHASE, BOOLEAN, "true").title("Açık İrsaliye Aktif mi? (Tedarikçi Yönü)")
             .desc("Gelen mal için faturasız (açık) irsaliye kaydı kullanıma açılsın mı?")
             .consumedBy("web.DeliveryNoteController", "service.MenuService", "service.PresetWizardService").build(),
-
-        of("PURCH_RETURN_DOCUMENT_MODE", PURCHASE, ENUM, "CREDIT_NOTE").enumOpts("CREDIT_NOTE,NEGATIVE_INVOICE")
-            .title("Alış İade Belge Modu")
-            .desc("Satın alma iadeleri ayrı bir İade Faturası mı, yoksa negatif tutarlı bir fatura olarak mı? (Henüz iş mantığına bağlı değil - her zaman CreditNote.)")
-            .consumedBy().build(),
 
         of("PURCH_SUPP_DELETE_WITH_BALANCE_ACTION", PURCHASE, ENUM, "WARN_AND_ALLOW").enumOpts("BLOCK,WARN_AND_ALLOW,ALLOW")
             .title("Bakiyeli Tedarikçi Silinmek İstendiğinde")

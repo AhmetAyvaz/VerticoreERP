@@ -93,9 +93,6 @@ final class SystemParameters {
         of("SYS_COMPANY_MODE", SYSTEM, ENUM, "SINGLE").enumOpts("SINGLE,MULTI_SHARED_DB,MULTI_SAAS").title("Şirket Modu")
             .desc("Sistemin tek/çoklu şirket modu. (Henüz iş mantığına bağlı değil - her zaman SINGLE.)")
             .consumedBy().build(),
-        of("SYS_DEFAULT_CURRENCY", SYSTEM, STRING, "TRY").title("Varsayılan Para Birimi").regex("^[A-Z]{3}$")
-            .desc("Yeni kayıtlarda varsayılan para birimi. (Henüz iş mantığına bağlı değil - kod 'TRY' sabiti kullanır.)")
-            .consumedBy().build(),
         of("SYS_DELETE_POLICY", SYSTEM, ENUM, "SOFT_DELETE").enumOpts("SOFT_DELETE,HARD_DELETE").title("Silme Politikası")
             .desc("Kayıtlar kalıcı mı silinsin, pasif mi işaretlensin? (Henüz iş mantığına bağlı değil - her zaman soft-delete.)")
             .consumedBy().build(),

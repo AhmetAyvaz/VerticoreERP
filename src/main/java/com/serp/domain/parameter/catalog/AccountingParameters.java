@@ -60,10 +60,6 @@ final class AccountingParameters {
             .desc("Dövizli fatura farklı kurla kapandığında KDV'li kur farkı faturası otomatik önerilsin mi (KDV GUT III/A-5.3).")
             .consumedBy("service.FxDifferenceInvoiceService").build(),
 
-        of("FX_FORWARD_FILL_DAYS", ACCOUNTING, DECIMAL, "7").title("Kur Forward-Fill Gün Sınırı").unit("gün").min("0").advanced()
-            .desc("Kur bulunamayan bir tarih için en fazla kaç iş günü geriye giderek son kur kullanılır. (Henüz iş mantığına bağlı değil.)")
-            .consumedBy().build(),
-
         of("FX_RATE_POLICY", ACCOUNTING, ENUM, "SAME_DAY").enumOpts("SAME_DAY,PREVIOUS_DAY_FIXED")
             .title("Kur Politikası")
             .desc("Bugün tarihli bir belge hangi kuru kullansın? SAME_DAY: TCMB o günün kurunu yayınlar "
@@ -103,10 +99,6 @@ final class AccountingParameters {
         of("TAX_SMM_WITHHOLDING_RATE", ACCOUNTING, DECIMAL, "20").title("e-SMM Stopaj Oranı").unit("%").range("0", "100")
             .desc("e-SMM (serbest meslek) GVK 94 gelir vergisi stopaj oranı %.")
             .consumedBy("service.ProfessionalReceiptService").build(),
-
-        of("TAX_SPECIAL_ENABLED", ACCOUNTING, BOOLEAN, "false").title("Özel Vergiler (ÖTV/Konaklama) Aktif")
-            .desc("ÖTV / Konaklama / ÖİV çoklu vergi motoru aktif mi. (Fatura alanları üzerinden dolaylı çalışır.)")
-            .consumedBy().build(),
 
         of("VERGI_TEVKIFAT_ALT_SINIR", ACCOUNTING, DECIMAL, "6900").title("KDV Tevkifatı Alt Sınırı").unit("TL").min("0")
             .desc("KDV tevkifatı alt sınırı - bu tutarın altındaki KDV dahil işlemlerde kısmi tevkifat uygulanmaz.")

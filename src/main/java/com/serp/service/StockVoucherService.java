@@ -84,6 +84,8 @@ public class StockVoucherService {
     private final KitComponentService kitComponentService;
     private final ConsignmentMemoService consignmentMemoService;
 
+    private final SystemParameterService systemParameterService;
+
     public StockVoucherService(StockVoucherRepository repository, StockVoucherItemRepository itemRepository,
             ProductRepository productRepository, StockMovementService stockMovementService,
             JournalPostingService journalPostingService, DocumentNumberGenerator documentNumberGenerator,
@@ -91,7 +93,9 @@ public class StockVoucherService {
             WarehouseLocationRepository warehouseLocationRepository, WarehouseLocationService warehouseLocationService,
             DomainEventDispatcher domainEventDispatcher, WmsStagingGateService wmsStagingGateService,
             StockLotService stockLotService, OrderReferenceValidator orderReferenceValidator,
-            KitComponentService kitComponentService, ConsignmentMemoService consignmentMemoService) {
+            KitComponentService kitComponentService, ConsignmentMemoService consignmentMemoService,
+            SystemParameterService systemParameterService) {
+        this.systemParameterService = systemParameterService;
         this.kitComponentService = kitComponentService;
         this.consignmentMemoService = consignmentMemoService;
         this.repository = repository;
@@ -153,6 +157,10 @@ public class StockVoucherService {
     @Transactional
     public StockVoucher create(Long companyId, Long userId, StockVoucher draft, List<StockVoucherItem> items,
             boolean enforceActiveProductGuard) {
+        if (draft.getVoucherType() == StockVoucherType.OPENING
+                && !systemParameterService.getBoolean(companyId, "INV_TX_ALLOW_MANUAL_ADJUSTMENT", true)) {
+            throw new BusinessRuleViolationException("Elle stok düzeltme/açılış fişi girişi kapalıdır (INV_TX_ALLOW_MANUAL_ADJUSTMENT).");
+        }
         draft.setId(null);
         draft.setCompanyId(companyId);
         draft.setCreatedBy(userId);
