@@ -37,6 +37,9 @@ import org.springframework.web.bind.annotation.*;
 public class CustomerController {
 
     @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.PartyAccountProvisioner partyAccountProvisioner;
+
+    @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.MasterDataLinkResolver masterDataLinkResolver;
 
     private static final String SCREEN_KEY = "sales.customers.form";
@@ -175,6 +178,9 @@ public class CustomerController {
         fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, toFieldValues(request, customerCode));
         partyTaxNumberUniquenessService.assertCustomerTaxNumberUnique(companyId, request.getTaxNumber(), null);
         validateCustomerPayload(request);
+        if (request.getAccountCode() == null || request.getAccountCode().isBlank()) {
+            request.setAccountCode(partyAccountProvisioner.createSubAccount(companyId, "120", request.getCompanyName()));
+        }
         requireAccountCode(request);
 
         Customer customer = new Customer();

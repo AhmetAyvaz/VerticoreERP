@@ -140,6 +140,16 @@ export function ProductFormPage() {
   // gelir (herhangi bir özel tip de stoksuz işaretlenebilir).
   const isService = productTypes.some((t) => t.code === productType && t.isService)
 
+  // Yeni üründe hesap bağlantısı boş kalırsa fatura onayında "hesap bağlantısı tanımlı değil" hatası çıkar;
+  // hesap planında standart alt hesaplar varsa varsayılan olarak önerilir (kullanıcı değiştirebilir).
+  useEffect(() => {
+    if (idParam || chartOfAccounts.length === 0) return
+    const has = (code: string) => chartOfAccounts.some((a) => a.accountCode === code)
+    setStockAccountCode((v) => v || (has('153.01') ? '153.01' : v))
+    setSalesAccountCode((v) => v || (has('600.01') ? '600.01' : v))
+    setCogsAccountCode((v) => v || (has('621.01') ? '621.01' : v))
+  }, [idParam, chartOfAccounts])
+
   useEffect(() => {
     apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => setWarehouses(res.data))
     apiClient.get<ChartOfAccount[]>('/api/accounting/chart-of-accounts').then((res) => setChartOfAccounts(res.data)).catch(() => {})

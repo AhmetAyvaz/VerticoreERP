@@ -56,6 +56,9 @@ public class SupplierController {
     private final PartyCommunicationChannelUpsertService partyCommunicationChannelUpsertService;
     private final AccountMappingRuleService accountMappingRuleService;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.PartyAccountProvisioner partyAccountProvisioner;
+
     public SupplierController(
             SupplierRepository supplierRepository,
             DocumentNumberGenerator documentNumberGenerator,
@@ -162,6 +165,9 @@ public class SupplierController {
         resolveCurrencyTextFromId(request, companyId);
         fieldDefinitionValidationService.validateCreate(companyId, SCREEN_KEY, toFieldValues(request, supplierCode));
         partyTaxNumberUniquenessService.assertSupplierTaxNumberUnique(companyId, request.getTaxNumber(), null);
+        if (request.getAccountCode() == null || request.getAccountCode().isBlank()) {
+            request.setAccountCode(partyAccountProvisioner.createSubAccount(companyId, "320", request.getCompanyName()));
+        }
         requireAccountCode(request);
 
         Supplier supplier = new Supplier();

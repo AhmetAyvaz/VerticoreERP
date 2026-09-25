@@ -213,7 +213,7 @@ export function SupplierFormPage() {
       scrollToAndFocus(bankAccountsCardRef.current)
       return
     }
-    if (!accountCode.trim()) {
+    if (!accountCode.trim() && idParam) {
       showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Muhasebe Hesap Kodu alanı zorunludur' })
       scrollToAndFocus(accountCodeCardRef.current)
       return
@@ -347,7 +347,7 @@ export function SupplierFormPage() {
           >
             <div className="form-grid-flow">
               <label className="form-col-span-2">
-                Muhasebe Hesap Kodu <span style={{ color: 'var(--color-danger)' }}>*</span>
+                Muhasebe Hesap Kodu <span className="form-hint">(boş bırakılırsa yeni alt hesap otomatik açılır)</span>
                 <AccountOrTokenPicker
                   accounts={chartOfAccounts}
                   tokens={[]}
