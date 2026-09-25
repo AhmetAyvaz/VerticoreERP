@@ -1,3 +1,4 @@
+import { parameterEnumLabel } from '../../utils/parameterEnumLabels'
 import { useState } from 'react'
 import { Info, Layers } from 'lucide-react'
 import type { ParameterCatalogEntry } from '../../api/types'
@@ -132,7 +133,7 @@ export function ParameterCard({
           <select className="parameter-card-select" value={value} disabled={saving} onChange={(e) => save(e.target.value)}>
             {enumOptions.map((opt) => (
               <option key={opt} value={opt}>
-                {opt}
+                {parameterEnumLabel(opt)}
               </option>
             ))}
           </select>

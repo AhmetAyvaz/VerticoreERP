@@ -112,7 +112,7 @@ export function StockCountingDiffAnalysisPage() {
       <PageHeader
         breadcrumb={['Stok Yönetimi', 'İşlemler', 'Sayım Fark ve Onay']}
         title={`Sayım Fark ve Onay Ekrani (${counting.countingNumber})`}
-        badge={{ icon: ClipboardCheck, text: `${counting.warehouseName ?? ''} - ${counting.status}` }}
+        badge={{ icon: ClipboardCheck, X }}
       />
 
       <div className="kpi-grid">
