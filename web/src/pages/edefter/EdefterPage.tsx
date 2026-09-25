@@ -763,6 +763,16 @@ export function EdefterPage() {
               {artifacts.length > 0 && (
                 <>
                   <h4 style={{ margin: '1rem 0 0.4rem' }}>XML / Berat Dosyaları</h4>
+                  {artifacts.some((a) => a.artifactType.endsWith('_SIGNED')) && (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      style={{ marginBottom: '0.5rem' }}
+                      onClick={() => downloadFromApi(edefterApi.exportUrl(selectedId!), 'e-defter.zip').catch(() => showNotification({ type: 'error', title: 'İndirilemedi', message: 'İmzalı dosyalar indirilemedi.' }))}
+                    >
+                      İmzalı Dosyaları İndir (GİB yükleme zip)
+                    </button>
+                  )}
                   <table className="items-table" style={{ fontSize: '0.8rem' }}>
                     <thead>
                       <tr><th>Tür</th><th>Parça</th><th>Dosya</th><th>Boyut</th><th>SHA-256</th><th></th></tr>

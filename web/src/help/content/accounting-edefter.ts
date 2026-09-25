@@ -10,6 +10,7 @@ export const ACCOUNTING_EDEFTER_PAGES: HelpEntry[] = [
     ],
     whenToUse: ['Ay bittiğinde o ayın yasal defterini oluşturup GİB’e yüklemek için.', 'Yükleme son tarihlerini takip etmek için.', 'Yüklenmiş bir defterde hata bulunduğunda düzeltme vakası açmak için.'],
     steps: [
+      'Defter ve berat GİB biçiminde (XBRL-GL) üretilir; imzalamak için Sistem > Entegrasyonlar > "e-Defter Yerel İmza (PKCS#12)" tanımlayın ve Şirket Profili > e-Defter Bilgileri alanlarını (bina no, faaliyet kodu, mali müşavir) doldurun. İmzalanınca "İmzalı Dosyaları İndir" ile resmî adlı zip alıp GİB e-Defter Uygulamasına yükleyin.',
       'İlk kez kullanıyorsanız mali yıl için "e-Defter’i Etkinleştir" deyin: Yükleme Tercihi (Aylık veya Vergilendirme Dönemine Göre), İmza Yöntemi (yerel nitelikli e-imza, yerel mali mühür, bulut HSM veya entegratör) ve başlangıç tarihini seçin. 12 aylık dönem oluşur.',
       'Ay bittikten ve o ayın tüm fişleri kesinleştikten sonra ay kartını seçip "Ön Kontrol"e basın. Sistem fişlerin dengeli olduğunu, eksik hesap/belge bilgisi bulunmadığını ve teknik kuralları denetler. "Önizle" ile hangi fişlerin hangi numarayla defterde yer alacağını görebilirsiniz.',
       '"Numaralandır ve Kilitle": fişler müteselsil (kesintisiz) numara alır ve o ayın fişleri artık değiştirilemez. Önceki aylar numaralandırılmadan sonraki ay numaralandırılamaz.',

@@ -53,6 +53,16 @@ public class EdefterOutputValidator {
         this.schematron = schematron;
     }
 
+    /** İmzalı dosya: resmî XSD + imza dahil TÜM resmî Schematron kuralları. */
+    public void assertSignedCompliant(EdefterSchematron.Kind kind, String officialFileName, String signedXml) {
+        assertOfficialSchema(officialFileName, signedXml);
+        List<String> errors = schematron.validate(kind, officialFileName, signedXml);
+        if (!errors.isEmpty()) {
+            throw EdefterException.conflict("XML_RULES_INVALID", "İmzalı dosya GİB e-Defter kurallarına uymuyor: " + officialFileName + " ("
+                    + String.join("; ", errors.subList(0, Math.min(5, errors.size()))) + ")");
+        }
+    }
+
     /** GİB Schematron kuralları (imza hariç): madde/satır sayaçları, tarih sırası, toplam eşitliği, hesap kodu vb. */
     public void assertOfficialRules(EdefterSchematron.Kind kind, String officialFileName, String xml) {
         List<String> errors = schematron.validateUnsigned(kind, officialFileName, xml);

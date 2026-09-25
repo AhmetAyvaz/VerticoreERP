@@ -133,7 +133,12 @@ public final class EdefterEnums {
         GIB_APPROVED_JOURNAL_BERAT,
         GIB_APPROVED_GENERAL_LEDGER_BERAT,
         SUBMISSION_RESPONSE,
-        SIGNATURE_ENVELOPE
+        SIGNATURE_ENVELOPE,
+        /** İmzalı (XAdES) defter/berat dosyaları - GİB'e yüklenen resmî dosyalar. */
+        JOURNAL_XML_SIGNED,
+        GENERAL_LEDGER_XML_SIGNED,
+        JOURNAL_BERAT_SIGNED,
+        GENERAL_LEDGER_BERAT_SIGNED
     }
 
     public enum EdefterBeratStatus {
@@ -239,6 +244,8 @@ public final class EdefterEnums {
         NOT_CONFIGURED,
         INTEGRATOR,
         LOCAL_MALI_MUHUR,
+        /** Yerel PKCS#12 (.p12/.pfx) sertifika dosyasıyla zarflı XAdES imzası (dosya içine gömülür). */
+        LOCAL_PKCS12,
         CLOUD_HSM
     }
 

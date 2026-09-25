@@ -42,6 +42,9 @@ public class EdefterController {
     private final UserPermissionService userPermissionService;
     private final com.serp.service.edefter.EdefterNumberingEngine numberingEngine;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.repository.CompanyRepository companyRepository;
+
     public EdefterController(
             EdefterPeriodService periodService,
             EdefterStateTransitionService stateTransitionService,
@@ -213,6 +216,44 @@ public class EdefterController {
         periodService.getPeriod(u.companyId(), periodId);
         var r = archiveService.verifyIntegrity(u.companyId(), periodId);
         return Map.of("checked", r.checked(), "ok", r.ok(), "mismatch", r.mismatch(), "missing", r.missing());
+    }
+
+    /** İmzalı defter + berat dosyalarını GİB'in resmî adlarıyla (VKN-YYYYMM-Y/YB/K/KB-PARÇA.xml) tek zip'te indirir; e-Defter Uygulaması'na yüklenir. */
+    @GetMapping("/periods/{periodId}/export")
+    public ResponseEntity<byte[]> export(@PathVariable Long periodId) throws java.io.IOException {
+        var u = CurrentUser.get();
+        EdefterPeriod period = periodService.getPeriod(u.companyId(), periodId);
+        String vkn = companyRepository.findById(u.companyId()).map(c -> c.getTaxNumber()).orElse("");
+        var signed = artifactRepository.findByPeriodIdOrderByArtifactTypeAscPartNumberAsc(periodId).stream()
+                .filter(a -> a.getGenerationRunId() != null && a.getGenerationRunId().equals(period.getGenerationRunId()))
+                .filter(a -> switch (a.getArtifactType()) {
+                    case JOURNAL_XML_SIGNED, GENERAL_LEDGER_XML_SIGNED, JOURNAL_BERAT_SIGNED, GENERAL_LEDGER_BERAT_SIGNED -> true;
+                    default -> false;
+                }).toList();
+        if (signed.isEmpty()) {
+            throw EdefterException.conflict("NOT_SIGNED", "İndirilecek imzalı dosya yok: önce yerel imza ile imzalayın.");
+        }
+        long journalParts = signed.stream().filter(a -> a.getArtifactType() == com.serp.domain.edefter.EdefterEnums.EdefterArtifactType.JOURNAL_XML_SIGNED).count();
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(bos)) {
+            for (var a : signed) {
+                String type = switch (a.getArtifactType()) {
+                    case JOURNAL_XML_SIGNED -> "Y";
+                    case GENERAL_LEDGER_XML_SIGNED -> "K";
+                    case JOURNAL_BERAT_SIGNED -> "YB";
+                    default -> "KB";
+                };
+                boolean journal = type.startsWith("Y");
+                String name = com.serp.service.edefter.EdefterSchematron.officialName(vkn, period.getPeriodYear(), period.getPeriodMonth(), type,
+                        journal && journalParts > 1 ? a.getPartNumber() : 0);
+                zip.putNextEntry(new java.util.zip.ZipEntry(name));
+                zip.write(artifactStorage.readBytes(a.getStorageKey()));
+                zip.closeEntry();
+            }
+        }
+        return ResponseEntity.ok()
+                .header("Content-Disposition", "attachment; filename=\"" + vkn + "-" + period.getPeriodYear() + String.format("%02d", period.getPeriodMonth()) + "-edefter.zip\"")
+                .header("Content-Type", "application/zip").body(bos.toByteArray());
     }
 
     /** spec §51 - Download. */

@@ -30,8 +30,10 @@ public class SignerProviderRegistry {
     }
 
     public SignerProvider resolve(Long companyId) {
-        boolean active = integrationConfigService.resolveActive(companyId, IntegrationCategory.EDEFTER).isPresent();
-        SignerProviderType type = active ? SignerProviderType.INTEGRATOR : SignerProviderType.NOT_CONFIGURED;
+        var active = integrationConfigService.resolveActive(companyId, IntegrationCategory.EDEFTER);
+        SignerProviderType type = active.isEmpty() ? SignerProviderType.NOT_CONFIGURED
+                : com.serp.service.integration.handler.EdefterLocalSignerProviderHandler.CODE.equals(active.get().providerCode())
+                        ? SignerProviderType.LOCAL_PKCS12 : SignerProviderType.INTEGRATOR;
         return byType.getOrDefault(type, byType.get(SignerProviderType.NOT_CONFIGURED));
     }
 }

@@ -78,6 +78,7 @@ class EdefterSigningF7IntegrationTest {
     @Autowired FiscalYearRepository fiscalYearRepository;
     @Autowired JournalEntryRepository journalEntryRepository;
     @Autowired IntegrationConfigService integrationConfigService;
+    @Autowired com.serp.repository.edefter.EdefterArtifactRepository artifactRepository;
 
     private long seq = System.nanoTime() % 100000;
     private HttpServer signServer;
@@ -209,6 +210,47 @@ class EdefterSigningF7IntegrationTest {
         assertThat(beratRepository.findByPeriodId(p.getId())).allSatisfy(b ->
                 assertThat(b.getStatus()).isEqualTo(EdefterBeratStatus.SIGNED));
         assertThat(periodRepository.findById(p.getId()).orElseThrow().getStatus()).isEqualTo(EdefterState.SIGNED);
+    }
+
+    private void activateLocalPkcs12(String password) {
+        var dto = new IntegrationConfigDto();
+        dto.setProviderCode("EDEFTER_LOCAL_PKCS12");
+        dto.setName("Test yerel imza " + (seq++));
+        dto.setActive(true);
+        dto.setTestMode(true);
+        dto.setValues(Map.of(
+                "pkcs12Path", java.nio.file.Paths.get("src/test/resources/edefter/test-signer.p12").toAbsolutePath().toString(),
+                "pkcs12Password", password));
+        integrationConfigService.create(COMPANY, 1L, dto);
+    }
+
+    @Test
+    void localPkcs12_signsDefterAndBerat_asCompliantSignedArtifacts() {
+        activateLocalPkcs12("testpass");
+        assertThat(signerRegistry.resolve(COMPANY).type()).isEqualTo(SignerProviderType.LOCAL_PKCS12);
+        EdefterPeriod p = generatedPeriod(2082);
+
+        var r = signingRunner.run(job(p.getId()), Map.of());
+
+        assertThat(r).contains("signed 2");
+        var arts = artifactRepository.findByPeriodIdOrderByArtifactTypeAscPartNumberAsc(p.getId()).stream()
+                .map(a -> a.getArtifactType().name()).toList();
+        assertThat(arts).contains("JOURNAL_XML_SIGNED", "GENERAL_LEDGER_XML_SIGNED", "JOURNAL_BERAT_SIGNED", "GENERAL_LEDGER_BERAT_SIGNED");
+        var sigs = signatureRepository.findAll().stream().filter(x -> p.getId().equals(x.getPeriodId())).toList();
+        assertThat(sigs).hasSize(2).allSatisfy(x -> {
+            assertThat(x.getSignatureFormat()).isEqualTo("XAdES-BES-ENVELOPED");
+            assertThat(x.getSignerProvider()).isEqualTo(SignerProviderType.LOCAL_PKCS12);
+            assertThat(x.getCertificateSubject()).contains("Test Mali Muhur");
+        });
+        assertThat(periodRepository.findById(p.getId()).orElseThrow().getStatus()).isEqualTo(EdefterState.SIGNED);
+    }
+
+    @Test
+    void localPkcs12_wrongPassword_failsWithReadableError() {
+        activateLocalPkcs12("yanlis");
+        EdefterPeriod p = generatedPeriod(2083);
+        assertThatThrownBy(() -> signingRunner.run(job(p.getId()), Map.of()))
+                .isInstanceOf(EdefterException.class).hasMessageContaining("PKCS#12");
     }
 
     private EdefterJob job(Long periodId) {
