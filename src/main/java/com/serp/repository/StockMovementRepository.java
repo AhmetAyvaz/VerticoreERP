@@ -35,4 +35,14 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
             + "FROM StockMovement sm WHERE sm.companyId = :companyId AND sm.warehouseId = :warehouseId AND sm.productId = :productId")
     java.math.BigDecimal sumBalanceByWarehouseAndProduct(
             @Param("companyId") Long companyId, @Param("warehouseId") Long warehouseId, @Param("productId") Long productId);
+
+    /** e-Envanter: {@code before} anına kadar ürün bazlı net miktar (tüm depolar). Dizi: [productId, netQuantity]. */
+    @Query("SELECT sm.productId, COALESCE(SUM(sm.quantityIn), 0) - COALESCE(SUM(sm.quantityOut), 0) FROM StockMovement sm "
+            + "WHERE sm.companyId = :companyId AND sm.movementDate < :before GROUP BY sm.productId")
+    List<Object[]> netQuantitiesBefore(@Param("companyId") Long companyId, @Param("before") java.time.LocalDateTime before);
+
+    /** e-Envanter: {@code before} anına kadarki son hareketin ağırlıklı ortalama maliyeti. Dizi: [productId, runningAvgCost]. */
+    @Query("SELECT sm.productId, sm.runningAvgCost FROM StockMovement sm WHERE sm.companyId = :companyId AND sm.movementDate < :before "
+            + "AND sm.id = (SELECT MAX(s2.id) FROM StockMovement s2 WHERE s2.companyId = :companyId AND s2.productId = sm.productId AND s2.movementDate < :before)")
+    List<Object[]> lastAvgCostsBefore(@Param("companyId") Long companyId, @Param("before") java.time.LocalDateTime before);
 }

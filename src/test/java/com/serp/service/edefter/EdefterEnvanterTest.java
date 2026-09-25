@@ -9,6 +9,7 @@ import java.security.KeyStore;
 import java.security.PrivateKey;
 import java.security.cert.X509Certificate;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -23,7 +24,9 @@ class EdefterEnvanterTest {
                 Map.of("100", "KASA", "320", "SATICILAR"), id -> null);
         var gen = new EdefterEnvanterGenerator(new EdefterXmlGenerator());
         String e = gen.generateDefter(ctx, asOf, Map.of("100.01", new BigDecimal("150.50"), "100.02", new BigDecimal("10"),
-                "320.01", new BigDecimal("-160.50"), "600.01", new BigDecimal("-5"), "102", BigDecimal.ZERO));
+                "320.01", new BigDecimal("-160.50"), "600.01", new BigDecimal("-5"), "102", BigDecimal.ZERO, "153.01", new BigDecimal("100")),
+                List.of(new EdefterEnvanterGenerator.StockLine("153.01", "STK-1", "Ekran & Kablo", new BigDecimal("3"), "C62", new BigDecimal("60.00"))));
+        assertThat(e).contains("<gl-bus:measurableID contextRef=\"assets_context\">STK-1<").contains(">C62<").contains(">40.00<");
         assertThat(e).contains(">assets<").contains(">ENV202601000001<").doesNotContain(">600<");
         String eName = EdefterSchematron.officialName("1234567890", 2026, 1, "E", 0);
         String ebName = EdefterSchematron.officialName("1234567890", 2026, 1, "EB", 0);
@@ -42,5 +45,15 @@ class EdefterEnvanterTest {
         String eb = EdefterXadesSigner.signBerat(gen.generateBerat(signed.xml(), signed.xml().length()), signed.signatureValue(), key, cert);
         assertThat(new EdefterOfficialSchema().validateEnvanter(eb)).as("eb xsd").isEmpty();
         assertThat(new EdefterSchematron().validate(EdefterSchematron.Kind.ENVANTER_BERAT, ebName, eb)).as("eb tam").isEmpty();
+    }
+
+    @Test
+    void stockExceedingLedgerBalanceStopsExport() {
+        var ctx = new EdefterXmlGenerator.Ctx(EdefterDefterRaporuTest.company(), LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), Map.of(), id -> null);
+        var gen = new EdefterEnvanterGenerator(new EdefterXmlGenerator());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> gen.generateDefter(ctx, LocalDate.of(2026, 1, 1),
+                Map.of("153.01", new BigDecimal("10")),
+                List.of(new EdefterEnvanterGenerator.StockLine("153.01", "S", "Ürün", BigDecimal.ONE, "C62", new BigDecimal("20")))))
+                .hasMessageContaining("uzlaştırılmalı");
     }
 }

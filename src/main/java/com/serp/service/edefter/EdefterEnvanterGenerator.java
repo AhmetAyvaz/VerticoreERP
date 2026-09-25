@@ -4,6 +4,8 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -24,8 +26,14 @@ public class EdefterEnvanterGenerator {
         this.base = base;
     }
 
-    /** @param balances hesap kodu → net bakiye (borç−alacak), tarih itibarıyla */
-    public String generateDefter(EdefterXmlGenerator.Ctx ctx, LocalDate asOf, Map<String, BigDecimal> balances) {
+    /** Ürün bazlı stok satırı: {@code account} çözülmüş stok hesap kodu (ör. 153 veya 153.02). */
+    public record StockLine(String account, String code, String name, BigDecimal quantity, String unit, BigDecimal amount) {}
+
+    /**
+     * @param balances hesap kodu → net bakiye (borç−alacak), tarih itibarıyla
+     * @param stock    ürün satırları; satırı olan ana hesabın GL satırları yerine ürün satırları + (varsa) "Değerleme farkı" yazılır
+     */
+    public String generateDefter(EdefterXmlGenerator.Ctx ctx, LocalDate asOf, Map<String, BigDecimal> balances, List<StockLine> stock) {
         EdefterXmlGenerator.requireEntityProfile(ctx.company());
         Map<String, Map<String, BigDecimal>> byMain = new TreeMap<>();
         balances.forEach((code, net) -> {
@@ -36,6 +44,23 @@ public class EdefterEnvanterGenerator {
             int dot = code.indexOf('.');
             byMain.computeIfAbsent(dot < 0 ? code : code.substring(0, dot), k -> new TreeMap<>()).put(code, amount);
         });
+        Map<String, List<StockLine>> stockByMain = new TreeMap<>();
+        for (StockLine l : stock) {
+            stockByMain.computeIfAbsent(l.account().substring(0, 3), k -> new ArrayList<>()).add(l);
+        }
+        for (Map.Entry<String, List<StockLine>> e : stockByMain.entrySet()) {
+            BigDecimal gl = byMain.getOrDefault(e.getKey(), Map.of()).values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal products = e.getValue().stream().map(StockLine::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal diff = gl.subtract(products);
+            if (diff.signum() < 0) {
+                throw EdefterException.conflict("INVENTORY_STOCK_MISMATCH", "Stok ürün toplamı (" + products.toPlainString() + ") "
+                        + e.getKey() + " hesap bakiyesini (" + gl.toPlainString() + ") aşıyor: önce stok uzlaştırılmalı.");
+            }
+            byMain.put(e.getKey(), new TreeMap<>());
+            if (diff.signum() > 0) {
+                byMain.get(e.getKey()).put(e.getKey(), diff);
+            }
+        }
         String uniqueId = String.format("ENV%d%02d%06d", asOf.getYear(), asOf.getMonthValue(), 1);
         LocalDate creation = LocalDate.now().isBefore(asOf) ? asOf : LocalDate.now();
         String by = "SERP";
@@ -57,26 +82,46 @@ public class EdefterEnvanterGenerator {
             el(sb, "gl-cor:entryNumber", String.format("%04d", header));
             el(sb, "gl-cor:entryComment", "Envanter kaydı " + main.getKey());
             counter(sb, "gl-cor:entryNumberCounter", header);
+            for (StockLine l : stockByMain.getOrDefault(main.getKey(), List.of())) {
+                detail(sb, ctx, main.getKey(), l.account(), l.amount(), l, line++, header);
+            }
             for (Map.Entry<String, BigDecimal> d : main.getValue().entrySet()) {
-                sb.append("<gl-cor:entryDetail>");
-                el(sb, "gl-cor:lineNumber", line++);
-                counter(sb, "gl-cor:lineNumberCounter", header);
-                sb.append("<gl-cor:account>");
-                el(sb, "gl-cor:accountMainID", main.getKey());
-                el(sb, "gl-cor:accountMainDescription", name(ctx, main.getKey()));
-                if (!d.getKey().equals(main.getKey())) {
-                    sb.append("<gl-cor:accountSub>");
-                    el(sb, "gl-cor:accountSubDescription", name(ctx, d.getKey()));
-                    el(sb, "gl-cor:accountSubID", d.getKey());
-                    sb.append("</gl-cor:accountSub>");
-                }
-                sb.append("</gl-cor:account><gl-cor:amount contextRef=\"" + CTX + "\" decimals=\"INF\" unitRef=\"try\">")
-                        .append(d.getValue().toPlainString()).append("</gl-cor:amount></gl-cor:entryDetail>");
+                boolean diff = stockByMain.containsKey(main.getKey());
+                detail(sb, ctx, main.getKey(), d.getKey(), d.getValue(), diff ? DIFF : null, line++, header);
             }
             sb.append("</gl-cor:entryHeader>");
         }
         sb.append("</gl-cor:accountingEntries></xbrli:xbrl><HashValue/></envanter:defter>\n");
         return sb.toString();
+    }
+
+    private static final StockLine DIFF = new StockLine(null, null, "Değerleme farkı", null, null, null);
+
+    private static void detail(StringBuilder sb, EdefterXmlGenerator.Ctx ctx, String main, String code, BigDecimal amount, StockLine m, int line, int header) {
+        sb.append("<gl-cor:entryDetail>");
+        el(sb, "gl-cor:lineNumber", line);
+        counter(sb, "gl-cor:lineNumberCounter", header);
+        sb.append("<gl-cor:account>");
+        el(sb, "gl-cor:accountMainID", main);
+        el(sb, "gl-cor:accountMainDescription", name(ctx, main));
+        if (!code.equals(main)) {
+            sb.append("<gl-cor:accountSub>");
+            el(sb, "gl-cor:accountSubDescription", name(ctx, code));
+            el(sb, "gl-cor:accountSubID", code);
+            sb.append("</gl-cor:accountSub>");
+        }
+        sb.append("</gl-cor:account><gl-cor:amount contextRef=\"" + CTX + "\" decimals=\"INF\" unitRef=\"try\">").append(amount.toPlainString()).append("</gl-cor:amount>");
+        if (m == DIFF) {
+            el(sb, "gl-cor:detailComment", "Değerleme farkı");
+        } else if (m != null) {
+            sb.append("<gl-bus:measurable>");
+            el(sb, "gl-bus:measurableID", m.code());
+            el(sb, "gl-bus:measurableDescription", m.name());
+            sb.append("<gl-bus:measurableQuantity contextRef=\"" + CTX + "\" unitRef=\"countable\">").append(m.quantity().toPlainString()).append("</gl-bus:measurableQuantity>");
+            el(sb, "gl-bus:measurableUnitOfMeasure", m.unit());
+            sb.append("</gl-bus:measurable>");
+        }
+        sb.append("</gl-cor:entryDetail>");
     }
 
     /** Envanter beratı (nosign): defterin belge/mükellef bilgisi aynen alınır; kayıt satırı içermez. */

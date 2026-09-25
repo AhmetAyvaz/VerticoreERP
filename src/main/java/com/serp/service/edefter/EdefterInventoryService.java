@@ -6,6 +6,10 @@ import com.serp.repository.JournalEntryLineRepository;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
@@ -28,10 +32,20 @@ public class EdefterInventoryService {
     private final LocalPkcs12SignerProvider signer;
     private final EdefterOfficialSchema officialSchema;
     private final EdefterSchematron schematron;
+    private final com.serp.repository.ProductRepository productRepository;
+    private final com.serp.repository.StockMovementRepository movementRepository;
+    private final com.serp.service.ProductAccountMappingResolverService accountResolver;
+    private final com.serp.service.UnitService unitService;
 
     public EdefterInventoryService(CompanyRepository companyRepository, ChartOfAccountRepository chartOfAccountRepository,
             JournalEntryLineRepository lineRepository, EdefterEnvanterGenerator generator, LocalPkcs12SignerProvider signer,
-            EdefterOfficialSchema officialSchema, EdefterSchematron schematron) {
+            EdefterOfficialSchema officialSchema, EdefterSchematron schematron, com.serp.repository.ProductRepository productRepository,
+            com.serp.repository.StockMovementRepository movementRepository,
+            com.serp.service.ProductAccountMappingResolverService accountResolver, com.serp.service.UnitService unitService) {
+        this.productRepository = productRepository;
+        this.movementRepository = movementRepository;
+        this.accountResolver = accountResolver;
+        this.unitService = unitService;
         this.companyRepository = companyRepository;
         this.chartOfAccountRepository = chartOfAccountRepository;
         this.lineRepository = lineRepository;
@@ -53,8 +67,30 @@ public class EdefterInventoryService {
             balances.put((String) r[0], (BigDecimal) r[1]);
         }
         var ctx = new EdefterXmlGenerator.Ctx(company, LocalDate.of(asOf.getYear(), 1, 1), LocalDate.of(asOf.getYear(), 12, 31), names, id -> null);
-        String defter = generator.generateDefter(ctx, asOf, balances);
+        String defter = generator.generateDefter(ctx, asOf, balances, stockLines(companyId, asOf));
         return new String[] {defter, generator.generateBerat(defter, defter.getBytes(java.nio.charset.StandardCharsets.UTF_8).length)};
+    }
+
+    /** Ürün bazlı stok satırları: miktar (tüm depolar) × son ağırlıklı ortalama maliyet; hesap = Stok Hesap Bağlantısı override'ı, yoksa 153. */
+    private List<EdefterEnvanterGenerator.StockLine> stockLines(Long companyId, LocalDate asOf) {
+        LocalDateTime before = asOf.plusDays(1).atStartOfDay();
+        Map<Long, BigDecimal> qty = new HashMap<>();
+        movementRepository.netQuantitiesBefore(companyId, before).forEach(r -> qty.put((Long) r[0], (BigDecimal) r[1]));
+        Map<Long, BigDecimal> cost = new HashMap<>();
+        movementRepository.lastAvgCostsBefore(companyId, before).forEach(r -> cost.put((Long) r[0], (BigDecimal) r[1]));
+        List<EdefterEnvanterGenerator.StockLine> lines = new ArrayList<>();
+        for (var p : productRepository.findByCompanyIdAndIsDeletedFalse(companyId)) {
+            BigDecimal q = qty.getOrDefault(p.getId(), BigDecimal.ZERO);
+            BigDecimal amount = q.multiply(cost.getOrDefault(p.getId(), BigDecimal.ZERO)).setScale(2, RoundingMode.HALF_UP);
+            if (q.signum() <= 0 || amount.signum() <= 0) {
+                continue;
+            }
+            String account = accountResolver.resolveOverride(companyId, "153", p.getId(), p.getCategoryId());
+            lines.add(new EdefterEnvanterGenerator.StockLine(account == null ? "153" : account, p.getStockCode(), p.getProductName(),
+                    q,
+                    unitService.eInvoiceUnit(companyId, p.getUnit()), amount));
+        }
+        return lines;
     }
 
     /** İmzalı E + EB'yi resmî adlarıyla zip olarak döndürür. */
