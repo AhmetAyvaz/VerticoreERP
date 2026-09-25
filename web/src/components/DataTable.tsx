@@ -1095,7 +1095,7 @@ export function DataTable<T>({
 
       <div className="data-table-pagination">
         <button type="button" className="data-table-page-btn" disabled={safePage === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
-          &laquo; Onceki
+          &laquo; Önceki
         </button>
         {/* bkz. "GLOBAL LİSTE EKRANLARI UI/UX STANDARTLAŞTIRMASI" master prompt bölüm 1.D
          * "Aktif kayıt durumu" - eski "Sayfa X / Y (Z kayıt)" ifadesi GÖREV'in istediği

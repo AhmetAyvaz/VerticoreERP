@@ -239,7 +239,7 @@ export function StockCountingScannerPage() {
       )}
 
       <h3>
-        Sayilan Urun Listesi (Toplam: {totalItems} Kalem / {totalPieces} Parca)
+        Sayılan Ürün Listesi (Toplam: {totalItems} Kalem / {totalPieces} Parça)
       </h3>
       <div className="report-table-scroll">
         <table className="items-table">
@@ -300,8 +300,7 @@ export function StockCountingScannerPage() {
       {showCompleteModal && (
         <Modal title="Sayımı Tamamla" onClose={() => setShowCompleteModal(false)}>
           <p>
-            Sayimi tamamlamak istediginize emin misiniz? Deponun anlik stok durumu bu anda kilitlenecek ve fatura durumu &quot;Onay Bekliyor&quot;a
-            gececektir. Tamamlandiktan sonra bu sayimda degisiklik yapilamaz.
+            Sayımı tamamlamak istediğinize emin misiniz? Deponun anlık stok durumu bu anda kilitlenecek ve sayım durumu &quot;Onay Bekliyor&quot;a geçecektir. Tamamlandıktan sonra bu sayımda değişiklik yapılamaz.
           </p>
           <div className="card-actions">
             <button type="button" className="btn btn-secondary" onClick={() => setShowCompleteModal(false)}>

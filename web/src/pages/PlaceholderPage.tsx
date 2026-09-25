@@ -6,10 +6,10 @@ export function PlaceholderPage() {
   const route = location.pathname.replace(/^\/soon/, '')
   return (
     <div className="placeholder-page">
-      <h2>Yakinda</h2>
+      <h2>Yakında</h2>
       <p>
-        <code>{route}</code> ekranı backend üzerinde tam çalışır durumda (bkz. ilgili REST/GraphQL uc noktalari),
-        ancak bu web arayuzu iskeletinde henüz oluşturulmadı.
+        <code>{route}</code> ekranı bu sürümde henüz kullanıma açılmadı. Bu işlem için ilgili listedeki eylem menüsünü kullanabilir
+        veya sistem yöneticinizle iletişime geçebilirsiniz.
       </p>
     </div>
   )

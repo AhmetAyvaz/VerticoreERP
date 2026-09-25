@@ -343,7 +343,7 @@ export function CustomerFormPage() {
             <div className="form-grid-flow">
               {companyNameActive && (
                 <label className="form-col-span-2">
-                  Ticaret Unvani / Musteri Adi Soyadi{companyNameRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                  Ticaret Unvanı / Müşteri Adı Soyadı{companyNameRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
                   <input ref={companyNameRef} value={companyName} onChange={(e) => setCompanyName(e.target.value)} required={companyNameRequired} />
                 </label>
               )}

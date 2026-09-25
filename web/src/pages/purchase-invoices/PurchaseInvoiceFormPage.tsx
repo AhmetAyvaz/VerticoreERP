@@ -597,7 +597,7 @@ export function PurchaseInvoiceFormPage() {
           <table className="items-table">
             <thead>
               <tr>
-                {productIdActive && <th>Urun{productIdRequired && ' *'}</th>}
+                {productIdActive && <th>Ürün{productIdRequired && ' *'}</th>}
                 <th>Birim</th>
                 {quantityActive && <th>Miktar{quantityRequired && ' *'}</th>}
                 {unitPriceActive && <th>Birim Fiyat{unitPriceRequired && ' *'}</th>}

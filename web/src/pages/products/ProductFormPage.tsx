@@ -433,7 +433,7 @@ export function ProductFormPage() {
               </label>
               {productNameActive && (
                 <label>
-                  Urun Adi{productNameRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                  Ürün Adı{productNameRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
                   <input ref={productNameRef} value={productName} onChange={(e) => setProductName(e.target.value)} required={productNameRequired} />
                 </label>
               )}
@@ -450,7 +450,7 @@ export function ProductFormPage() {
               </label>
               {productTypeActive && (
                 <label>
-                  Urun Tipi
+                  Ürün Tipi
                   {/* bkz. PROGRESS madde 123 bölüm 3 - seçenekler "Ürün Tip Listesi" tablosundan.
                    * Düzenlemede mevcut değer aktif listede yoksa (pasife alınmış) yine gösterilir. */}
                   <select value={productType} onChange={(e) => setProductType(e.target.value)}>
@@ -602,17 +602,17 @@ export function ProductFormPage() {
             <div className="form-grid-flow">
               <label className="field-checkbox">
                 <input type="checkbox" checked={vatIncludedEntry} onChange={(e) => setVatIncludedEntry(e.target.checked)} />
-                Fiyatlari KDV Dahil Gir
+                Fiyatları KDV Dahil Gir
               </label>
               {purchasePriceActive && (
                 <label>
-                  Alis Fiyati {vatIncludedEntry ? '(KDV Dahil)' : '(KDV Hariç)'}
+                  Alış Fiyatı {vatIncludedEntry ? '(KDV Dahil)' : '(KDV Hariç)'}
                   <input type="number" value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} />
                 </label>
               )}
               {salesPriceActive && (
                 <label>
-                  Satis Fiyati {vatIncludedEntry ? '(KDV Dahil)' : '(KDV Hariç)'}
+                  Satış Fiyatı {vatIncludedEntry ? '(KDV Dahil)' : '(KDV Hariç)'}
                   <input type="number" value={salesPrice} onChange={(e) => setSalesPrice(e.target.value)} />
                 </label>
               )}
@@ -771,7 +771,7 @@ export function ProductFormPage() {
                 </label>
               )}
               <label>
-                Ikincil Birim
+                İkincil Birim
                 {/* bkz. UI/UX Yeniden Tasarım Paketi madde 2 - serbest metin/sabit liste yerine
                     "Birim Tanımlama" (Stok > Tanımlamalar) katalogundan seçim. */}
                 <select value={secondaryUnit} onChange={(e) => setSecondaryUnit(e.target.value)}>
@@ -784,7 +784,7 @@ export function ProductFormPage() {
                 </select>
               </label>
               <label>
-                Ikincil Birim Carpani{secondaryUnit && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                İkincil Birim Çarpanı{secondaryUnit && <span style={{ color: 'var(--color-danger)' }}> *</span>}
                 <input
                   type="number"
                   min={0}
