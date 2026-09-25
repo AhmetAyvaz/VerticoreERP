@@ -45,7 +45,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class DeliveryNoteToInvoiceService {
 
-    private static final BigDecimal DEFAULT_VAT_RATE = new BigDecimal("20");
 
     private final DeliveryNoteRepository deliveryNoteRepository;
     private final InvoiceRepository invoiceRepository;
@@ -172,7 +171,8 @@ public class DeliveryNoteToInvoiceService {
      * varsayılanına düşülür. */
     private BigDecimal resolveVatRate(Product product, boolean forSales) {
         BigDecimal productRate = forSales ? product.getSalesVatRate() : product.getPurchaseVatRate();
-        BigDecimal rate = productRate == null ? DEFAULT_VAT_RATE : productRate;
+        BigDecimal rate = productRate == null
+                ? systemParameterService.getBigDecimal(product.getCompanyId(), "SYS_DEFAULT_VAT_RATE", new BigDecimal("20")) : productRate;
         // bkz. PROGRESS madde 131 (test.md LOGIC-15) - irsaliye→fatura yolunda da KDV oranı
         // ORDER_ALLOWED_VAT_RATES beyaz listesiyle doğrulanır (eski %18 gibi mevzuat-dışı bir
         // ürün kartı oranı sessizce faturaya taşınmaz).

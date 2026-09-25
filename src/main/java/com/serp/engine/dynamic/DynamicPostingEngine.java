@@ -34,7 +34,6 @@ public class DynamicPostingEngine {
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.AccountRoleService accountRoleService;
 
-    private static final BigDecimal ROUNDING_TOLERANCE = new BigDecimal("1.00");
 
     private final PostingBlueprintRegistry blueprintRegistry;
     private final SystemParameterService systemParameterService;
@@ -65,7 +64,7 @@ public class DynamicPostingEngine {
         BigDecimal debit = sumSide(lines, PostingSide.DEBIT);
         BigDecimal credit = sumSide(lines, PostingSide.CREDIT);
         BigDecimal diff = debit.subtract(credit).setScale(2, RoundingMode.HALF_UP);
-        if (diff.compareTo(BigDecimal.ZERO) == 0 || diff.abs().compareTo(ROUNDING_TOLERANCE) > 0) {
+        if (diff.compareTo(BigDecimal.ZERO) == 0 || diff.abs().compareTo(systemParameterService.getBigDecimal(context.getCompanyId(), "ACCT_ROUNDING_TOLERANCE", new BigDecimal("1.00"))) > 0) {
             return lines;
         }
         String gainAccount = diff.signum() > 0

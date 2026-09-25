@@ -767,7 +767,8 @@ public class InboundEDocumentService {
             item.setProductId(productId);
             item.setQuantity(nz(l.quantity(), BigDecimal.ONE));
             item.setUnitPrice(nz(l.unitPrice(), BigDecimal.ZERO));
-            item.setVatRate(l.vatRate() != null ? l.vatRate() : new BigDecimal("20"));
+            item.setVatRate(l.vatRate() != null ? l.vatRate()
+                    : systemParameterService.getBigDecimal(companyId, "SYS_DEFAULT_VAT_RATE", new BigDecimal("20")));
             item.setUnitCode(l.unitCode());
             BigDecimal lineNet = l.lineExtensionAmount() != null
                     ? l.lineExtensionAmount()

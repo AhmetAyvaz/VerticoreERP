@@ -1,6 +1,7 @@
 package com.serp.domain.parameter.catalog;
 
 import static com.serp.domain.parameter.ParameterDataType.BOOLEAN;
+import static com.serp.domain.parameter.ParameterDataType.DECIMAL;
 import static com.serp.domain.parameter.ParameterDataType.ENUM;
 import static com.serp.domain.parameter.ParameterDataType.INTEGER;
 import static com.serp.domain.parameter.ParameterDataType.STRING;
@@ -59,6 +60,14 @@ final class SystemParameters {
         of("SEC_SESSION_TIMEOUT_MINUTES", SYSTEM, INTEGER, "30").title("Oturum Zaman Aşımı (Inactivity)").unit("dakika").range("1", "1440")
             .desc("Bu süre işlem yapılmazsa oturum sonlandırılır (frontend inaktivite takibi - madde 135).")
             .consumedBy("web.auth.AuthContext (frontend - bosta-kalma oturum zaman asimi)").build(),
+
+        of("SEC_INVITE_EXPIRY_DAYS", SYSTEM, INTEGER, "7").title("Kullanıcı Daveti Geçerlilik Süresi").unit("gün").range("1", "90")
+            .desc("Kullanıcıya gönderilen davet bağlantısının geçerlilik süresi.")
+            .consumedBy("service.UserService").build(),
+
+        of("SYS_DEFAULT_VAT_RATE", SYSTEM, DECIMAL, "20").title("Varsayılan KDV Oranı").unit("%").range("0", "100")
+            .desc("Ürün kartında KDV oranı tanımlı değilse irsaliyeden fatura ve gelen e-belge içe aktarmada kullanılan oran.")
+            .consumedBy("service.DeliveryNoteToInvoiceService", "service.einvoice.inbound.InboundEDocumentService").build(),
 
         of("SEC_TOTP_ENABLED", SYSTEM, BOOLEAN, "true").title("2FA (TOTP) Özelliği Açık")
             .desc("Kapatılırsa kullanıcılar 2FA (Authenticator App) kuramaz/zorunlu tutulamaz.")

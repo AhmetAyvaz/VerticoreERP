@@ -45,7 +45,6 @@ public class FinanceJournalPostingService {
 
     /** bkz. sinif yorumu - kurus yuvarlama toleransi; bunun USTUNDEKI bir dengesizlik
      * gercek bir hesaplama hatasidir, sessizce "yuvarlama farki" olarak yutulmaz. */
-    private static final BigDecimal ROUNDING_TOLERANCE = new BigDecimal("1.00");
 
     private final JournalEntryRepository journalEntryRepository;
     private final DocumentNumberingService documentNumberingService;
@@ -141,7 +140,7 @@ public class FinanceJournalPostingService {
         if (diff.compareTo(BigDecimal.ZERO) == 0) {
             return lines;
         }
-        if (diff.abs().compareTo(ROUNDING_TOLERANCE) > 0) {
+        if (diff.abs().compareTo(systemParameterService.getBigDecimal(companyId, "ACCT_ROUNDING_TOLERANCE", new BigDecimal("1.00"))) > 0) {
             throw new IllegalStateException(
                     "Fis dengesiz (kurus yuvarlamasinin cok otesinde bir fark): borc=" + debitTotal + " alacak=" + creditTotal);
         }

@@ -83,7 +83,8 @@ public class UserService {
         user.setIsActive(true);
         user.setMustChangePassword(true);
         user.setInviteToken(UUID.randomUUID().toString());
-        user.setInviteTokenExpiresAt(LocalDateTime.now().plusDays(7));
+        user.setInviteTokenExpiresAt(LocalDateTime.now().plusDays(
+                systemParameterService.getInteger(user.getCompanyId(), "SEC_INVITE_EXPIRY_DAYS", 7)));
         user.setCreatedAt(LocalDateTime.now());
         user = userRepository.save(user);
         assignRoles(user.getId(), req.getRoleIds());
@@ -104,7 +105,8 @@ public class UserService {
                     + user.getStatus() + ") - yeni davet bağlantısı üretilmez.");
         }
         user.setInviteToken(UUID.randomUUID().toString());
-        user.setInviteTokenExpiresAt(LocalDateTime.now().plusDays(7));
+        user.setInviteTokenExpiresAt(LocalDateTime.now().plusDays(
+                systemParameterService.getInteger(user.getCompanyId(), "SEC_INVITE_EXPIRY_DAYS", 7)));
         user = userRepository.save(user);
         sendInviteEmail(user);
         return user;

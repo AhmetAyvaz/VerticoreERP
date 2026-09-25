@@ -52,6 +52,14 @@ final class AccountingParameters {
             .desc("Yeni duran varlıkların amortisman esası: VUK (yıllık, mali yıl esaslı, hurda yok, kıst yalnız binek oto) veya TFRS (aylık kıst, hurda düşülür). Varlık kartında değiştirilebilir.")
             .consumedBy("service.DepreciationService").build(),
 
+        of("ACCT_ROUNDING_TOLERANCE", ACCOUNTING, DECIMAL, "1.00").title("Yevmiye Yuvarlama Toleransı").unit("TL").range("0", "100")
+            .desc("Fişte borç-alacak farkı bu tutara kadarsa fark yuvarlama hesabına yazılır; üstündeyse fiş reddedilir.")
+            .consumedBy("service.FinanceJournalPostingService", "engine.dynamic.DynamicPostingEngine").build(),
+
+        of("ACCT_SUBLEDGER_TOLERANCE", ACCOUNTING, DECIMAL, "1.00").title("Alt Defter Mutabakat Toleransı").unit("TL").range("0", "1000")
+            .desc("Alt defter (cari, kasa, banka, stok) ile mizan farkı bu tutarı aşarsa mutabakat raporunda FARKLI görünür.")
+            .consumedBy("service.SubLedgerReconciliationService").build(),
+
         of("ACCT_LOCK_DATE", ACCOUNTING, STRING, "").title("Muhasebe Kilit Tarihi").regex(CatalogRegex.DATE_OR_EMPTY)
             .desc("Bu tarihte veya öncesinde tarihli yevmiye fişi girilemez/değiştirilemez/iptal edilemez. Boş = kilit yok.")
             .consumedBy("service.AccountingPeriodLockService", "service.edefter.EdefterPeriodService").build(),

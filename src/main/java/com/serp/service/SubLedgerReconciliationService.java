@@ -30,19 +30,19 @@ import org.springframework.stereotype.Service;
 @Service
 public class SubLedgerReconciliationService {
 
-    private static final BigDecimal TOLERANCE = new BigDecimal("1.00");
-
     private final JournalEntryLineRepository journalEntryLineRepository;
     private final CustomerRepository customerRepository;
     private final SupplierRepository supplierRepository;
     private final CashBankAccountRepository cashBankAccountRepository;
     private final CheckNoteRepository checkNoteRepository;
     private final ProductRepository productRepository;
+    private final SystemParameterService systemParameterService;
 
     public SubLedgerReconciliationService(JournalEntryLineRepository journalEntryLineRepository,
             CustomerRepository customerRepository, SupplierRepository supplierRepository,
             CashBankAccountRepository cashBankAccountRepository, CheckNoteRepository checkNoteRepository,
-            ProductRepository productRepository) {
+            ProductRepository productRepository, SystemParameterService systemParameterService) {
+        this.systemParameterService = systemParameterService;
         this.journalEntryLineRepository = journalEntryLineRepository;
         this.customerRepository = customerRepository;
         this.supplierRepository = supplierRepository;
@@ -53,6 +53,7 @@ public class SubLedgerReconciliationService {
 
     public List<Row> audit(Long companyId, LocalDate asOf) {
         LocalDate date = asOf != null ? asOf : LocalDate.now();
+        BigDecimal tol = systemParameterService.getBigDecimal(companyId, "ACCT_SUBLEDGER_TOLERANCE", new BigDecimal("1.00"));
 
         // Mizan: her hesabın net bakiyesi (borç − alacak)
         Map<String, BigDecimal> gl = new TreeMap<>();
@@ -67,35 +68,35 @@ public class SubLedgerReconciliationService {
 
         BigDecimal customers = customerRepository.findByCompanyIdAndIsDeletedFalse(companyId).stream()
                 .map(c -> nz(c.getBalance())).reduce(BigDecimal.ZERO, BigDecimal::add);
-        rows.add(row("Alıcılar (120)", "120", customers, glOriented(gl, "120", true)));
+        rows.add(row(tol, "Alıcılar (120)", "120", customers, glOriented(gl, "120", true)));
 
         BigDecimal suppliers = supplierRepository.findByCompanyIdAndIsDeletedFalse(companyId).stream()
                 .map(s -> nz(s.getBalance())).reduce(BigDecimal.ZERO, BigDecimal::add);
-        rows.add(row("Satıcılar (320)", "320", suppliers, glOriented(gl, "320", false)));
+        rows.add(row(tol, "Satıcılar (320)", "320", suppliers, glOriented(gl, "320", false)));
 
         var accounts = cashBankAccountRepository.findByCompanyIdAndIsDeletedFalseOrderByIdAsc(companyId);
         BigDecimal cash = accounts.stream().filter(a -> a.getAccountType() == AccountType.KASA)
                 .map(a -> nz(a.getCurrentBalance())).reduce(BigDecimal.ZERO, BigDecimal::add);
-        rows.add(row("Kasa (100)", "100", cash, glOriented(gl, "100", true)));
+        rows.add(row(tol, "Kasa (100)", "100", cash, glOriented(gl, "100", true)));
 
         BigDecimal bank = accounts.stream().filter(a -> a.getAccountType() == AccountType.BANKA)
                 .map(a -> nz(a.getCurrentBalance())).reduce(BigDecimal.ZERO, BigDecimal::add);
-        rows.add(row("Bankalar (102)", "102", bank, glOriented(gl, "102", true)));
+        rows.add(row(tol, "Bankalar (102)", "102", bank, glOriented(gl, "102", true)));
 
-        rows.add(row("Alınan Çekler (101)", "101",
+        rows.add(row(tol, "Alınan Çekler (101)", "101",
                 checkSum(openChecks, CheckDirection.ALINAN, InstrumentType.CEK), glOriented(gl, "101", true)));
-        rows.add(row("Alacak Senetleri (121)", "121",
+        rows.add(row(tol, "Alacak Senetleri (121)", "121",
                 checkSum(openChecks, CheckDirection.ALINAN, InstrumentType.SENET), glOriented(gl, "121", true)));
-        rows.add(row("Verilen Çekler (103)", "103",
+        rows.add(row(tol, "Verilen Çekler (103)", "103",
                 checkSum(openChecks, CheckDirection.VERILEN, InstrumentType.CEK), glOriented(gl, "103", true)));
-        rows.add(row("Borç Senetleri (321)", "321",
+        rows.add(row(tol, "Borç Senetleri (321)", "321",
                 checkSum(openChecks, CheckDirection.VERILEN, InstrumentType.SENET), glOriented(gl, "321", false)));
 
         BigDecimal stockValue = productRepository.findByCompanyIdAndIsDeletedFalse(companyId).stream()
                 .map(p -> nz(p.getCurrentStock()).multiply(nz(p.getMovingAvgCost())))
                 .reduce(BigDecimal.ZERO, BigDecimal::add)
                 .setScale(2, RoundingMode.HALF_UP);
-        rows.add(row("Ticari Mallar (153)", "153", stockValue, glOriented(gl, "153", true)));
+        rows.add(row(tol, "Ticari Mallar (153)", "153", stockValue, glOriented(gl, "153", true)));
 
         return rows;
     }
@@ -118,11 +119,11 @@ public class SubLedgerReconciliationService {
                 .map(c -> nz(c.getAmount())).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
-    private static Row row(String label, String account, BigDecimal subLedger, BigDecimal gl) {
+    private static Row row(BigDecimal tol, String label, String account, BigDecimal subLedger, BigDecimal gl) {
         BigDecimal sub = subLedger.setScale(2, RoundingMode.HALF_UP);
         BigDecimal g = gl.setScale(2, RoundingMode.HALF_UP);
         BigDecimal diff = sub.subtract(g);
-        String status = diff.abs().compareTo(TOLERANCE) <= 0 ? "OK" : "MISMATCH";
+        String status = diff.abs().compareTo(tol) <= 0 ? "OK" : "MISMATCH";
         return new Row(label, account, sub, g, diff, status);
     }
 
