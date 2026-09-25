@@ -51,6 +51,7 @@ class Madde133DepreciationTest {
         a.setSalvageValue(BigDecimal.ZERO);
         a.setUsefulLifeYears(lifeYears);
         a.setMethod(method);
+        a.setDepreciationBasis("TFRS"); // bu test aylık (TFRS) plan mekaniğini sınar; VUK: DepreciationVukTest
         return a;
     }
 

@@ -85,6 +85,7 @@ public class FixedAssetController {
         a.setMethod(b.get("method") == null ? "STRAIGHT_LINE" : str(b, "method"));
         a.setDecliningRate(b.get("decliningRate") == null ? null : dec(b, "decliningRate"));
         a.setProRataFirstYear(Boolean.parseBoolean(String.valueOf(b.getOrDefault("proRataFirstYear", false))));
+        if (b.get("depreciationBasis") != null) a.setDepreciationBasis(str(b, "depreciationBasis"));
         if (b.get("assetAccount") != null) a.setAssetAccount(str(b, "assetAccount"));
         if (b.get("accumDeprAccount") != null) a.setAccumDeprAccount(str(b, "accumDeprAccount"));
         if (b.get("expenseAccount") != null) a.setExpenseAccount(str(b, "expenseAccount"));
@@ -104,6 +105,7 @@ public class FixedAssetController {
         m.put("method", a.getMethod());
         m.put("decliningRate", a.getDecliningRate());
         m.put("proRataFirstYear", a.getProRataFirstYear());
+        m.put("depreciationBasis", a.getDepreciationBasis());
         m.put("assetAccount", a.getAssetAccount());
         m.put("accumDeprAccount", a.getAccumDeprAccount());
         m.put("expenseAccount", a.getExpenseAccount());

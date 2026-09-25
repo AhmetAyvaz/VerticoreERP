@@ -48,6 +48,10 @@ final class AccountingParameters {
             .desc("Kurumlar vergisi oranı % - yıl sonu kapanışında dönem kârından 370 (Vergi Karşılığı) ayrılır; 590'a vergi sonrası kâr aktarılır.")
             .consumedBy("service.FiscalYearClosingService").build(),
 
+        of("ACCT_DEPRECIATION_BASIS", ACCOUNTING, ENUM, "VUK").enumOpts("VUK,TFRS").title("Amortisman Esası (Varsayılan)")
+            .desc("Yeni duran varlıkların amortisman esası: VUK (yıllık, mali yıl esaslı, hurda yok, kıst yalnız binek oto) veya TFRS (aylık kıst, hurda düşülür). Varlık kartında değiştirilebilir.")
+            .consumedBy("service.DepreciationService").build(),
+
         of("ACCT_LOCK_DATE", ACCOUNTING, STRING, "").title("Muhasebe Kilit Tarihi").regex(CatalogRegex.DATE_OR_EMPTY)
             .desc("Bu tarihte veya öncesinde tarihli yevmiye fişi girilemez/değiştirilemez/iptal edilemez. Boş = kilit yok.")
             .consumedBy("service.AccountingPeriodLockService", "service.edefter.EdefterPeriodService").build(),

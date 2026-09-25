@@ -21,6 +21,7 @@ interface FixedAsset {
   method: 'STRAIGHT_LINE' | 'DECLINING_BALANCE'
   decliningRate?: number | null
   proRataFirstYear?: boolean
+  depreciationBasis?: 'VUK' | 'TFRS'
   // bkz. PROGRESS madde 239 FAZ 1 - bu 3 alan backend'de (FixedAsset entity) ZATEN vardı ve
   // DepreciationService#postPeriod artık BUNLARI okuyor (madde 235/238'in "hesaba göre merge"
   // deseniyle) - ama form bugüne kadar bunları hiç GÖSTERMİYORDU, kullanıcı fiilen hiçbir zaman
@@ -167,7 +168,16 @@ export function FixedAssetsPage() {
           <label>Kategori<input value={form.category ?? ''} onChange={(e) => setForm({ ...form, category: e.target.value })} /></label>
           <label>Aktife Giriş Tarihi<DateField value={form.acquisitionDate} onChange={(e) => setForm({ ...form, acquisitionDate: e.target.value })} /></label>
           <label>Maliyet Bedeli<input type="number" step="0.01" value={form.acquisitionCost} onChange={(e) => setForm({ ...form, acquisitionCost: Number(e.target.value) })} /></label>
-          <label>Hurda Değeri<input type="number" step="0.01" value={form.salvageValue} onChange={(e) => setForm({ ...form, salvageValue: Number(e.target.value) })} /></label>
+          <label>
+            Amortisman Esası
+            <select value={form.depreciationBasis ?? 'VUK'} onChange={(e) => setForm({ ...form, depreciationBasis: e.target.value as 'VUK' | 'TFRS' })}>
+              <option value="VUK">VUK (yıllık, mali yıl)</option>
+              <option value="TFRS">TFRS (aylık kıst)</option>
+            </select>
+          </label>
+          {form.depreciationBasis === 'TFRS' && (
+            <label>Hurda Değeri<input type="number" step="0.01" value={form.salvageValue} onChange={(e) => setForm({ ...form, salvageValue: Number(e.target.value) })} /></label>
+          )}
           <label>Faydalı Ömür (yıl)<input type="number" min={1} value={form.usefulLifeYears} onChange={(e) => setForm({ ...form, usefulLifeYears: Number(e.target.value) })} /></label>
           <label>
             Yöntem

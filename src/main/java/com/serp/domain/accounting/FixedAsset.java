@@ -56,6 +56,10 @@ public class FixedAsset {
     @Column(name = "declining_rate", precision = 6, scale = 3)
     private BigDecimal decliningRate;
 
+    /** VUK (313-321: yıllık/mali yıl, hurda yok, kıst yalnız binek oto) veya TFRS (aylık kıst, hurda düşülür). */
+    @Column(name = "depreciation_basis", nullable = false, length = 10)
+    private String depreciationBasis; // boşsa save() firma varsayılanını (ACCT_DEPRECIATION_BASIS) yazar
+
     @Column(name = "pro_rata_first_year", nullable = false)
     private Boolean proRataFirstYear = false;
 

@@ -76,6 +76,12 @@ public class DepreciationService {
     @Transactional
     public FixedAsset save(Long companyId, Long userId, FixedAsset asset) {
         asset.setCompanyId(companyId);
+        if (asset.getDepreciationBasis() == null || asset.getDepreciationBasis().isBlank()) {
+            asset.setDepreciationBasis(systemParameterService.getString(companyId, "ACCT_DEPRECIATION_BASIS", "VUK"));
+        }
+        if ("VUK".equals(asset.getDepreciationBasis())) {
+            asset.setSalvageValue(BigDecimal.ZERO); // VUK'ta hurda/kalıntı değer düşülmez
+        }
         if (asset.getId() == null) {
             if (assetRepository.existsByCompanyIdAndAssetCode(companyId, asset.getAssetCode())) {
                 throw new BusinessRuleViolationException("Bu demirbaş kodu zaten kayıtlı: " + asset.getAssetCode());
@@ -106,6 +112,10 @@ public class DepreciationService {
         }
         scheduleRepository.flush(); // (asset_id, year, month) UNIQUE - insert'ten önce delete'ler DB'ye gitmeli
 
+        if ("VUK".equals(asset.getDepreciationBasis())) {
+            scheduleRepository.saveAll(planVuk(asset, existing.stream().filter(e -> Boolean.TRUE.equals(e.getPosted())).toList()));
+            return;
+        }
         BigDecimal cost = asset.getAcquisitionCost();
         BigDecimal salvage = nz(asset.getSalvageValue());
         BigDecimal depreciableBase = cost.subtract(salvage).max(BigDecimal.ZERO);
@@ -151,6 +161,66 @@ public class DepreciationService {
             }
         }
         scheduleRepository.saveAll(plan);
+    }
+
+    /** VUK 313-321: amortisman mali yıl (takvim yılı) esaslıdır; her yılın tutarı yıl sonunda (Aralık) ayrılır.
+     * Kıst (aktife giriş ayından itibaren) yalnız binek otomobilde (VUK 320) — varlık kartındaki "Kıst" işaretiyle.
+     * Azalan bakiyelerde oran 2×normal, en çok %50; ilk yıl alış bedeli, sonrası net defter değeri üzerinden; normal
+     * yöntemle bulunan tutar daha yüksekse normale geçilir (VUK 315 serbest), son dönemde kalan bakiye tümüyle yok edilir.
+     * Aktarılmış (posted) yıllar aynen korunur; plan yalnız kalan yıllar için yeniden kurulur. */
+    private List<DepreciationScheduleEntry> planVuk(FixedAsset asset, List<DepreciationScheduleEntry> posted) {
+        BigDecimal cost = asset.getAcquisitionCost();
+        int life = Math.max(1, asset.getUsefulLifeYears());
+        int firstMonth = asset.getAcquisitionDate().getMonthValue();
+        boolean prorata = Boolean.TRUE.equals(asset.getProRataFirstYear()) && firstMonth > 1;
+        BigDecimal firstFraction = prorata
+                ? BigDecimal.valueOf(13 - firstMonth).divide(BigDecimal.valueOf(12), 6, RoundingMode.HALF_UP) : BigDecimal.ONE;
+        int periods = prorata ? life + 1 : life;
+        boolean declining = "DECLINING_BALANCE".equalsIgnoreCase(asset.getMethod());
+        BigDecimal rate = asset.getDecliningRate() != null && asset.getDecliningRate().signum() > 0
+                ? asset.getDecliningRate().divide(BigDecimal.valueOf(100), 6, RoundingMode.HALF_UP)
+                : BigDecimal.valueOf(2).divide(BigDecimal.valueOf(life), 6, RoundingMode.HALF_UP);
+        if (rate.compareTo(new BigDecimal("0.50")) > 0) {
+            rate = new BigDecimal("0.50");
+        }
+        Map<Integer, BigDecimal> postedByYear = new HashMap<>();
+        for (DepreciationScheduleEntry e : posted) {
+            postedByYear.merge(e.getPeriodYear(), e.getDepreciationAmount(), BigDecimal::add);
+        }
+        BigDecimal annual = cost.divide(BigDecimal.valueOf(life), 2, RoundingMode.HALF_UP);
+        BigDecimal accum = BigDecimal.ZERO;
+        boolean switched = false;
+        List<DepreciationScheduleEntry> plan = new ArrayList<>();
+        for (int i = 0; i < periods; i++) {
+            int year = asset.getAcquisitionDate().getYear() + i;
+            BigDecimal book = cost.subtract(accum);
+            BigDecimal amt;
+            if (postedByYear.containsKey(year)) {
+                accum = accum.add(postedByYear.get(year));
+                continue;
+            }
+            if (i == periods - 1) {
+                amt = book;
+            } else if (declining) {
+                BigDecimal decl = book.multiply(rate).multiply(i == 0 ? firstFraction : BigDecimal.ONE).setScale(2, RoundingMode.HALF_UP);
+                BigDecimal normal = prorata ? decl : book.divide(BigDecimal.valueOf(periods - i), 2, RoundingMode.HALF_UP);
+                if (switched || normal.compareTo(decl) > 0) {
+                    switched = true;
+                    amt = normal;
+                } else {
+                    amt = decl;
+                }
+            } else {
+                amt = i == 0 ? annual.multiply(firstFraction).setScale(2, RoundingMode.HALF_UP) : annual;
+            }
+            amt = amt.min(book).max(BigDecimal.ZERO);
+            if (amt.signum() <= 0) {
+                continue;
+            }
+            accum = accum.add(amt);
+            plan.add(entry(asset, LocalDate.of(year, 12, 1), amt, accum, cost.subtract(accum)));
+        }
+        return plan;
     }
 
     private DepreciationScheduleEntry entry(FixedAsset asset, LocalDate period, BigDecimal amt, BigDecimal accumAfter, BigDecimal bookAfter) {

@@ -34,6 +34,7 @@ class Madde239DepreciationAccountRoutingTest {
         FixedAsset a = new FixedAsset();
         a.setAssetCode("M239FA-" + (seq++));
         a.setName("Demirbas");
+        a.setDepreciationBasis("TFRS"); // aylık plan mekaniği
         a.setAcquisitionDate(LocalDate.of(2033, 1, 1));
         a.setAcquisitionCost(new BigDecimal(cost));
         a.setSalvageValue(BigDecimal.ZERO);
