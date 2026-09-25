@@ -236,6 +236,10 @@ public class PurchaseInvoiceService {
             throw new IllegalStateException("Sadece Taslak veya Onay Bekliyor durumundaki fatura onaylanabilir: id=" + purchaseInvoiceId);
         }
 
+        if (approvedByUserId != null && approvedByUserId.equals(invoice.getCreatedBy())
+                && systemParameterService.getBoolean(invoice.getCompanyId(), "PURCH_INV_APPROVER_MUST_DIFFER", false)) {
+            throw new BusinessRuleViolationException("Görev ayrılığı: faturayı oluşturan kullanıcı aynı faturayı onaylayamaz.");
+        }
         accountingPeriodLockService.assertDocumentDate(invoice.getCompanyId(), invoice.getInvoiceDate());
         if (invoice.getEfaturaStatus() == EfaturaStatus.REJECTED) {
             throw new BusinessRuleViolationException("Reddedilen fatura onaylanamaz.");

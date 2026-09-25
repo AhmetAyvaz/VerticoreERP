@@ -197,6 +197,10 @@ public class SalesInvoiceService {
             throw new IllegalStateException("Sadece Taslak veya Onay Bekliyor durumundaki fatura onaylanabilir: id=" + invoiceId);
         }
         accountingPeriodLockService.assertDocumentDate(invoice.getCompanyId(), invoice.getInvoiceDate());
+        if (approvedByUserId != null && approvedByUserId.equals(invoice.getCreatedBy())
+                && systemParameterService.getBoolean(invoice.getCompanyId(), "SALES_INV_APPROVER_MUST_DIFFER", false)) {
+            throw new BusinessRuleViolationException("Görev ayrılığı: faturayı oluşturan kullanıcı aynı faturayı onaylayamaz.");
+        }
         // Denetim bulgusu: sıfır tutarlı fatura onaylanıp yevmiye/stok hareketi üretiyordu.
         if (invoice.getGrandTotal() == null || invoice.getGrandTotal().signum() <= 0) {
             throw new BusinessRuleViolationException("Genel toplamı sıfır olan fatura onaylanamaz: id=" + invoiceId);

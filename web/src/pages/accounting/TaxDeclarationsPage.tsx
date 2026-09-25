@@ -120,10 +120,10 @@ export function TaxDeclarationsPage() {
 
         {tab === 'KDV1' && kdv && (
           <div style={{ maxWidth: '520px' }}>
-            <h4>Hesaplanan KDV (oran bazında)</h4>
+            <h4>Hesaplanan KDV (391 alt hesap bazında)</h4>
             {Object.entries(kdv.hesaplananByAccount).map(([acc, v]) => kv(acc, v))}
             {kv('Toplam Hesaplanan KDV', kdv.hesaplananTotal, true)}
-            <h4 style={{ marginTop: '1rem' }}>İndirilecek KDV</h4>
+            <h4 style={{ marginTop: "1rem" }}>İndirilecek KDV (191 alt hesap bazında)</h4>
             {Object.entries(kdv.indirilecekByAccount).map(([acc, v]) => kv(acc, v))}
             {kv('Toplam İndirilecek KDV', kdv.indirilecekTotal, true)}
             <h4 style={{ marginTop: '1rem' }}>Sonuç</h4>

@@ -1034,6 +1034,15 @@ export function SalesInvoiceFormPage() {
                       required={customerIdRequired}
                       placeholder="Müşteri ara..."
                     />
+                    {selectedCustomer && Number(selectedCustomer.riskLimit) > 0 && (() => {
+                      const limit = Number(selectedCustomer.riskLimit)
+                      const remaining = limit - Number(selectedCustomer.balance ?? 0)
+                      return (
+                        <span className="form-hint" style={remaining < 0 ? { color: 'var(--color-danger, #dc2626)' } : undefined}>
+                          Risk limiti {money(limit)} · Bakiye {money(Number(selectedCustomer.balance ?? 0))} · Kalan {money(remaining)}
+                        </span>
+                      )
+                    })()}
                   </label>
                 )}
                 {warehouseIdActive && (

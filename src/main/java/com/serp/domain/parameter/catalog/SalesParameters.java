@@ -57,6 +57,10 @@ final class SalesParameters {
             .desc("Bakiyesi veya faturası olan bir müşteri silinmek istendiğinde davranış.")
             .consumedBy("web.CustomerController").build(),
 
+        of("SALES_INV_APPROVER_MUST_DIFFER", SALES, BOOLEAN, "false").title("Faturayı Giren Kişi Onaylayamasın")
+            .desc("Açıksa satış faturasını oluşturan kullanıcı aynı faturayı onaylayamaz (görev ayrılığı).")
+            .consumedBy("service.SalesInvoiceService").build(),
+
         of("SALES_CUST_RISK_EXCEEDED_ACTION", SALES, ENUM, "WARN_AND_ALLOW").enumOpts("ALLOW,WARN_AND_ALLOW,BLOCK")
             .title("Risk Limiti Aşıldığında")
             .desc("Müşterinin risk limiti aşıldığında sistem ne yapsın: izin ver, uyarıp izin ver, ya da engelle.")
