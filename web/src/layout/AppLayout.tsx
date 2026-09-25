@@ -376,6 +376,9 @@ const IMPLEMENTED_ROUTES = new Set([
   '/purchases/requisitions/new',
   '/purchases/orders',
   '/sales/representatives',
+  // İade listeleri gerçek sayfa (ReturnListPage); sidebar "Yakında" placeholder'ına düşmesin
+  '/sales/returns',
+  '/purchases/returns',
   '/sales/returns/form',
   '/purchases/returns/form',
   // bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 1 - eski 6 modül ayar rotası

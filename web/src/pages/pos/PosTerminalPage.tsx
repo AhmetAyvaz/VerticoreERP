@@ -19,6 +19,7 @@ import { Modal } from '../../components/Modal'
 import { customerLookupColumns, partySearchText, warehouseLookupColumns, warehouseDisplayLabel, warehouseSearchText, cashBankAccountLookupColumns, cashBankAccountDisplayLabel, cashBankAccountSearchText } from '../../components/lookupColumns'
 import { LookupField } from '../../components/LookupField'
 import { useNotification } from '../../layout/NotificationContext'
+import { useSystemSettings } from '../../layout/SystemSettingsContext'
 import { formatMoney } from '../../utils/reportExport'
 
 const MULTIPLIER_PATTERN = /^(\d+)[xX*](.+)$/
@@ -149,6 +150,9 @@ export function PosTerminalPage() {
   const [splitCredit, setSplitCredit] = useState('')
   const [saving, setSaving] = useState(false)
   const { showNotification } = useNotification()
+  const { getBoolean } = useSystemSettings()
+  const posEnabled = getBoolean('POS_ENABLED', false)
+  const retailErrorShown = useRef(false)
   const [receiptToPrint, setReceiptToPrint] = useState<PosReceipt | null>(null)
   const barcodeInputRef = useRef<HTMLInputElement>(null)
   // POS_PRINT_AUTO: satış tamamlanınca fiş yazdırma penceresi kendiliğinden açılır.
@@ -228,6 +232,9 @@ export function PosTerminalPage() {
         setCustomers((prev) => [...prev, created.data])
         setCustomer((prev) => prev ?? created.data)
       } catch (err) {
+        // sayfa açılışında (ve React StrictMode çift çağrısında) aynı hata birden çok kez basılmasın
+        if (retailErrorShown.current) return
+        retailErrorShown.current = true
         showNotification({
           type: 'error',
           title: 'Perakende Müşteri Oluşturulamadı',
@@ -444,6 +451,12 @@ export function PosTerminalPage() {
 
   return (
     <div className="pos-terminal">
+      {!posEnabled && (
+        <div className="form-hint" role="alert" style={{ background: '#fff4e5', padding: '0.75rem 1rem', borderRadius: 8, margin: '0 0 0.75rem' }}>
+          POS modülü bu şirket için kapalı; vardiya başlatılamaz. Sistem &gt; Kontrol Paneli &gt; Satış sekmesinde &quot;Hızlı Satış (POS) Aktif mi?&quot; ayarını açın
+          (ya da Sistem &gt; Sektörel Profil Sihirbazı&apos;ndan bir profil uygulayın).
+        </div>
+      )}
       {/* bkz. PROGRESS madde 136 - kasa seçili + açık vardiya yoksa terminal karartılır, zorunlu modal. */}
       {registerId != null && shiftChecked && !currentShift && (
         <div className="pos-lock-overlay">
@@ -456,7 +469,7 @@ export function PosTerminalPage() {
             <label style={{ color: 'inherit' }}>Açılış Kasası<br />
               <input type="number" value={openFloat} onChange={(e) => setOpenFloat(e.target.value)} autoFocus />
             </label>
-            <button type="button" className="btn btn-primary" onClick={startShift}>
+            <button type="button" className="btn btn-primary" onClick={startShift} disabled={!posEnabled}>
               <Unlock size={16} /> Vardiyayı Başlat
             </button>
           </div>
