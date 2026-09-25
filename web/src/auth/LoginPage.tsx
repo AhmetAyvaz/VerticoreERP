@@ -92,7 +92,7 @@ export function LoginPage() {
         return
       }
       setLoggedInCompany({ name: option.name })
-      window.setTimeout(() => navigate('/'), 700)
+      window.setTimeout(() => navigate(result.scope === 'PLATFORM' ? '/platform' : '/'), 700)
     } catch (e) {
       const serverMessage = (e as { response?: { data?: { message?: string } } }).response?.data?.message
       setError(serverMessage ?? 'Şirkete geçilemedi')

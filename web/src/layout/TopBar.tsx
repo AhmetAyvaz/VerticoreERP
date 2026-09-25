@@ -102,7 +102,7 @@ export function TopBar({ menuTitleByRoute, onToggleSidebar }: { menuTitleByRoute
     try {
       await selectCompany(option.companyId)
       // Tüm önbellekler (izinler, seçili depo/yıl, listeler) yeni şirketle yeniden yüklenir.
-      window.location.assign('/')
+      window.location.assign(option.companyId === 0 ? '/platform' : '/')
     } catch {
       showNotification({ type: 'error', title: 'Şirket değiştirilemedi', message: 'Bu şirkete erişim yok ya da şirket kullanıma kapalı.' })
     }

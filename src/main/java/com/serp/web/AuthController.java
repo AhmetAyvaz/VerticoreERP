@@ -134,7 +134,7 @@ public class AuthController {
                 token = null;
             }
             return new LoginResponse(token, user.getId(), null, user.getUsername(), user.getRole().name(), false,
-                    Boolean.TRUE.equals(user.getMustChangePassword()), true, options, Boolean.TRUE.equals(user.getIsPlatformAdmin()));
+                    Boolean.TRUE.equals(user.getMustChangePassword()), true, options, Boolean.TRUE.equals(user.getIsPlatformAdmin()), "PENDING");
         }
         return completeLogin(user, options.get(0).companyId(), ip, httpRequest, httpResponse, request.isRememberMe());
     }
@@ -161,7 +161,62 @@ public class AuthController {
         if (principal.sessionId() != null) {
             sessionService.revoke(principal.sessionId(), "COMPANY_SWITCH");
         }
+        if (target == PLATFORM_OPTION_ID) {
+            return completePlatformLogin(user, clientIp(httpRequest), httpRequest, httpResponse);
+        }
         return completeLogin(user, target, clientIp(httpRequest), httpRequest, httpResponse, false);
+    }
+
+    /** Platform paneli (şirket üstü) için "şirket" kimliği; gerçek bir şirket kimliği olamaz. */
+    public static final long PLATFORM_OPTION_ID = 0L;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.PlatformPresenceService presenceService;
+
+    /**
+     * Tarayıcının "buradayım" sinyali (yaklaşık 45 sn'de bir): {@code active=true} yalnızca sekme öndeyken ve son bir dakikada
+     * fare/klavye kullanıldıysa gönderilir. Platform panosundaki aktif/pasif/kullanmıyor durumunu besler.
+     */
+    @PostMapping("/heartbeat")
+    public Map<String, Object> heartbeat(@RequestBody Map<String, Boolean> body) {
+        var principal = requirePrincipal();
+        presenceService.heartbeat(principal.sessionId(), Boolean.TRUE.equals(body.get("active")));
+        return Map.of("ok", true);
+    }
+
+    /** Platform panosuna giriş: yalnızca iki adımlı doğrulaması (TOTP) açık platform yöneticisi; şirketsiz, PLATFORM kapsamlı oturum. */
+    private LoginResponse completePlatformLogin(User user, String ip, HttpServletRequest httpRequest,
+            jakarta.servlet.http.HttpServletResponse httpResponse) {
+        if (!Boolean.TRUE.equals(user.getIsPlatformAdmin())) {
+            throw new com.serp.service.ForbiddenOperationException("Platform paneli yalnızca platform yöneticileri içindir.");
+        }
+        if (!Boolean.TRUE.equals(user.getTotpEnabled())) {
+            throw new com.serp.service.ForbiddenOperationException(
+                    "Platform paneli için iki adımlı doğrulama (TOTP) zorunludur; önce Profil > Güvenlik'ten etkinleştirin.");
+        }
+        UserSession session = sessionService.open(user.getId(), null, ip, httpRequest.getHeader("User-Agent"));
+        auditLogService.record(
+                com.serp.domain.audit.AuditSeverity.WARNING,
+                user.getCompanyId(),
+                "PLATFORM_LOGIN",
+                user.getUsername() + " platform paneline giriş yaptı.",
+                "User",
+                user.getId(),
+                user.getId(),
+                ip,
+                httpRequest.getHeader("User-Agent"),
+                "LOGIN",
+                "PLATFORM",
+                null,
+                null,
+                null);
+        String token = jwtService.generateToken(user, session.getId(), null, user.getRole(), com.serp.security.AuthenticatedPrincipal.PLATFORM);
+        if (com.serp.security.AuthTokens.isWebClient(httpRequest)) {
+            com.serp.security.AuthTokens.writeCookie(httpRequest, httpResponse, token, false, jwtService.lifetime());
+            token = null;
+        }
+        return new LoginResponse(token, user.getId(), null, user.getUsername(), user.getRole().name(), false, false, false,
+                List.of(), true, "PLATFORM");
     }
 
     /** Seçilen şirkette oturum açar: üyelik rolüyle JWT üretir, oturum/denetim kaydı yazar, çerezi ayarlar. */
@@ -196,7 +251,7 @@ public class AuthController {
         }
         return new LoginResponse(
                 token, user.getId(), companyId, user.getUsername(), role.name(), false, Boolean.TRUE.equals(user.getMustChangePassword()),
-                false, companyOptions(user, companyId), Boolean.TRUE.equals(user.getIsPlatformAdmin()));
+                false, companyOptions(user, companyId), Boolean.TRUE.equals(user.getIsPlatformAdmin()), "COMPANY");
     }
 
     private com.serp.security.AuthenticatedPrincipal requirePrincipal() {
@@ -221,6 +276,10 @@ public class AuthController {
                             c.getId().equals(activeCompanyId))));
         }
         out.sort(java.util.Comparator.comparing(LoginResponse.CompanyOption::name, String.CASE_INSENSITIVE_ORDER));
+        // Platform paneli: yalnızca iki adımlı doğrulaması açık platform yöneticileri için ayrı bir "şirket" olarak listelenir.
+        if (Boolean.TRUE.equals(user.getIsPlatformAdmin()) && Boolean.TRUE.equals(user.getTotpEnabled())) {
+            out.add(new LoginResponse.CompanyOption(PLATFORM_OPTION_ID, "Platform Paneli (şirket üstü)", "PLATFORM", "ACTIVE", false));
+        }
         return out;
     }
 

@@ -84,7 +84,7 @@ export function CompanyProfilePage() {
                 devam, kullanıcı direktifi); başka bir şirketi görüntülerken "geri" bağlantısı
                 farklı bir amaç taşıdığından (o listeye dönüş) KORUNUR. */}
             {viewingOtherCompanyId && (
-              <Link to="/system/companies" className="btn btn-secondary">
+              <Link to="/platform/companies" className="btn btn-secondary">
                 <ArrowLeft size={14} /> Şirketler
               </Link>
             )}

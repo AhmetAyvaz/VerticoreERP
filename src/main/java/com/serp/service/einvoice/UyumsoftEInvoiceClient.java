@@ -893,6 +893,91 @@ public class UyumsoftEInvoiceClient {
      * erişim hem kullanıcı adı/şifre doğrular; (3) ikisi de başarısızsa GERÇEK hata (SSL/DNS/404/timeout)
      * mesaja yansıtılır. TLS 1.2/1.3 + HTTP/1.1 zorunlu ({@link #httpClient}).
      */
+    /** Uyumsoft kontör (kredi) bilgisi: ürün, kalan kontör, son alınan miktar, sözleşme bitişi, ön ödemeli mi, satın alma gerekli mi. */
+    public record CreditInfo(String product, Integer credits, Integer lastBoughtQuantity, java.time.LocalDate contractEnd,
+            Boolean prepaid, Boolean needToBuy) {}
+
+    /** {@code GetCustomerCreditInfo} sonucu; {@code error} doluysa sorgu başarısızdır. */
+    public record CreditResult(boolean success, java.util.List<CreditInfo> items, String error) {}
+
+    private static final Pattern CREDIT_ENTRY = Pattern.compile("(?s)<(?:\\w+:)?CustomerCreditInfo\\b([^>]*?)(?:/>|>(.*?)</(?:\\w+:)?CustomerCreditInfo>)");
+
+    /**
+     * bkz. Uyumsoft {@code Integration} WSDL — {@code GetCustomerCreditInfo} (parametresiz) müşteri kontör listesini döner
+     * (VknTckn, Product, Credits, LastBuyedQuantity, ContractEndDate, IsPrepaid, IsNeedToBuy). Yanıt alanları hem öznitelik
+     * hem alt eleman biçiminde ayrıştırılır (servis sürümüne göre değişebilir).
+     */
+    public CreditResult getCustomerCreditInfo(IntegrationContext ctx) {
+        long t0 = System.nanoTime();
+        if (ctx.get("username", "").isBlank() || ctx.get("password", "").isBlank()) {
+            return new CreditResult(false, java.util.List.of(), "Uyumsoft kullanıcı adı / şifre girilmedi.");
+        }
+        Route route = routeFor(ctx, DocumentKind.SALES_INVOICE, null).withOperation("GetCustomerCreditInfo");
+        String body = "<tem:GetCustomerCreditInfo/>";
+        HttpCall resp = call(ctx, route, body);
+        CreditResult result;
+        if (resp.status() == null) {
+            result = new CreditResult(false, java.util.List.of(), "Uyumsoft servisine erişilemedi: " + resp.error());
+        } else {
+            String fault = faultOf(resp.body());
+            result = fault != null
+                    ? new CreditResult(false, java.util.List.of(), fault)
+                    : new CreditResult(true, parseCreditInfo(resp.body()), null);
+        }
+        logExchange(ctx, "CREDIT_INFO", route, body, resp, result.success(), result.error(), t0);
+        return result;
+    }
+
+    /** Test edilebilir ayrıştırıcı: yanıt gövdesindeki tüm CustomerCreditInfo kayıtlarını çıkarır. */
+    static java.util.List<CreditInfo> parseCreditInfo(String xml) {
+        java.util.List<CreditInfo> out = new java.util.ArrayList<>();
+        if (xml == null) {
+            return out;
+        }
+        java.util.regex.Matcher m = CREDIT_ENTRY.matcher(xml);
+        while (m.find()) {
+            String attrs = m.group(1) == null ? "" : m.group(1);
+            String inner = m.group(2) == null ? "" : m.group(2);
+            out.add(new CreditInfo(
+                    creditField("Product", attrs, inner),
+                    toInt(creditField("Credits", attrs, inner)),
+                    toInt(creditField("LastBuyedQuantity", attrs, inner)),
+                    toDate(creditField("ContractEndDate", attrs, inner)),
+                    toBool(creditField("IsPrepaid", attrs, inner)),
+                    toBool(creditField("IsNeedToBuy", attrs, inner))));
+        }
+        return out;
+    }
+
+    private static String creditField(String name, String attrs, String inner) {
+        java.util.regex.Matcher a = Pattern.compile("\\b" + name + "=\"([^\"]*)\"").matcher(attrs);
+        if (a.find()) {
+            return a.group(1);
+        }
+        java.util.regex.Matcher e = Pattern.compile("(?s)<(?:\\w+:)?" + name + "\\b[^>]*>(.*?)</(?:\\w+:)?" + name + ">").matcher(inner);
+        return e.find() ? e.group(1).trim() : null;
+    }
+
+    private static Integer toInt(String v) {
+        try {
+            return v == null || v.isBlank() ? null : Integer.valueOf(v.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static java.time.LocalDate toDate(String v) {
+        try {
+            return v == null || v.length() < 10 ? null : java.time.LocalDate.parse(v.substring(0, 10));
+        } catch (java.time.format.DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    private static Boolean toBool(String v) {
+        return v == null || v.isBlank() ? null : Boolean.valueOf(v.trim());
+    }
+
     public IntegrationResult healthCheck(IntegrationContext ctx) {
         if (ctx.get("username", "").isBlank() || ctx.get("password", "").isBlank()) {
             return IntegrationResult.notConfigured("Uyumsoft kullanıcı adı / şifre girilmedi.");

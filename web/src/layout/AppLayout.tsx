@@ -85,6 +85,7 @@ import { SystemSettingsProvider } from './SystemSettingsContext'
 import { TopBar } from './TopBar'
 import { ToastContainer } from '../components/ToastContainer'
 import { ConfirmHost } from '../components/ConfirmDialog'
+import { usePresence } from '../hooks/usePresence'
 
 const MODULE_LABELS: Record<string, string> = {
   SALES: 'Satış',
@@ -587,6 +588,7 @@ function ModuleGuardedOutlet() {
 }
 
 export function AppLayout() {
+  usePresence(true)
   const [menu, setMenu] = useState<MenuItem[]>([])
   // bkz. kullanıcının "Sidebar (Yan Menü) Mimarisi" spesifikasyonu - "varsayılan olarak
   // sadece ikonların göründüğü, üzerine gelindiğinde VEYA menü ikonuna tıklandığında yana

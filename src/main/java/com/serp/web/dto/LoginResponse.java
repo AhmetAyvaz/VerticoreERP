@@ -21,12 +21,13 @@ public record LoginResponse(
         boolean mustChangePassword,
         boolean requiresCompanySelection,
         List<CompanyOption> companies,
-        boolean platformAdmin) {
+        boolean platformAdmin,
+        String scope) {
 
     /** Geriye uyum: tek şirketli / TOTP adımı yanıtı. */
     public LoginResponse(String token, Long userId, Long companyId, String username, String role, boolean requiresTotp,
             boolean mustChangePassword) {
-        this(token, userId, companyId, username, role, requiresTotp, mustChangePassword, false, List.of(), false);
+        this(token, userId, companyId, username, role, requiresTotp, mustChangePassword, false, List.of(), false, null);
     }
 
     /** Şirket seçim listesindeki bir kayıt. */

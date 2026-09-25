@@ -48,6 +48,16 @@ public class PlatformAdminController {
     private com.serp.repository.UserRoleAssignmentRepository userRoleAssignmentRepository;
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.CompanyEntitlementService entitlementService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.PlatformPresenceService presenceService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.EInvoiceCreditService creditService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.repository.UserSessionRepository userSessionRepository;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.repository.SystemParameterRepository systemParameterRepository;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.repository.AuditLogRepository auditLogRepository;
 
     public PlatformAdminController(
             CompanyRepository companyRepository,
@@ -71,6 +81,11 @@ public class PlatformAdminController {
     }
 
     private void requirePlatformAdmin() {
+        // Platform işlemleri yalnızca iki adımlı doğrulamayla açılan PLATFORM kapsamlı oturumla yapılır (şirket oturumuyla değil).
+        if (!com.serp.security.AuthenticatedPrincipal.PLATFORM.equals(CurrentUser.get().scope())) {
+            throw new com.serp.service.ForbiddenOperationException(
+                    "Platform işlemleri için Platform Paneli oturumu gerekir (giriş sonrası 'Platform Paneli' seçin).");
+        }
         Long userId = CurrentUser.get().userId();
         User user = userRepository.findById(userId).orElseThrow();
         permissionService.requirePlatformAdmin(user.getIsPlatformAdmin());
@@ -98,6 +113,193 @@ public class PlatformAdminController {
         companyProfileService.applyRequest(c, request);
         Company saved = companyRepository.save(c);
         return toSummaryDto(saved);
+    }
+
+    // ── Platform panosu: özet, aktiflik, kontör ──
+
+    public record CreditSummary(Integer credits, Boolean needToBuy, java.time.LocalDate contractEnd,
+            java.time.LocalDateTime capturedAt, String error, long sentLast30Days) {}
+
+    public record PresenceCounts(int active, int passive, int idle) {}
+
+    public record CompanyRow(Long id, String name, String status, String planCode, java.time.LocalDate trialEndsAt,
+            Integer maxUsers, int members, PresenceCounts presence, java.time.LocalDateTime lastLoginAt, CreditSummary credit) {}
+
+    public record Totals(int companies, int active, int trial, int suspended, int closed, int activeUsers, int passiveUsers,
+            int idleUsers, int lowCredit) {}
+
+    public record Overview(Totals totals, List<CompanyRow> rows) {}
+
+    /** Kontör bu değerin altındaysa "düşük" sayılır (panoda uyarı). */
+    private static final int LOW_CREDIT_THRESHOLD = 100;
+
+    private CreditSummary creditSummary(Long companyId) {
+        long sent = creditService.sentDocumentsLastDays(companyId, 30);
+        return creditService.latest(companyId)
+                .map(s -> new CreditSummary(s.getCredits(), s.getNeedToBuy(), s.getContractEnd(), s.getCapturedAt(), s.getErrorMessage(), sent))
+                .orElse(new CreditSummary(null, null, null, null, null, sent));
+    }
+
+    /** Şirketin üyeleri için kullanıcı → aktiflik durumu (yalnızca aktif üyelikler). */
+    private java.util.Map<Long, com.serp.service.PlatformPresenceService.State> presenceOf(Long companyId, java.util.Collection<Long> memberIds) {
+        var now = java.time.LocalDateTime.now();
+        var sessionsByUser = userSessionRepository.findByCompanyIdAndRevokedAtIsNull(companyId).stream()
+                .collect(java.util.stream.Collectors.groupingBy(com.serp.domain.user.UserSession::getUserId));
+        java.util.Map<Long, com.serp.service.PlatformPresenceService.State> out = new java.util.LinkedHashMap<>();
+        for (Long uid : memberIds) {
+            out.put(uid, presenceService.stateOf(sessionsByUser.getOrDefault(uid, List.of()), now));
+        }
+        return out;
+    }
+
+    @GetMapping("/overview")
+    public Overview overview() {
+        requirePlatformAdmin();
+        List<CompanyRow> rows = new java.util.ArrayList<>();
+        int a = 0, p = 0, i = 0, low = 0;
+        for (Company c : companyRepository.findAll()) {
+            var members = membershipRepository.findByCompanyId(c.getId()).stream()
+                    .filter(m -> Boolean.TRUE.equals(m.getIsActive())).map(com.serp.domain.user.UserCompanyMembership::getUserId).toList();
+            var states = presenceOf(c.getId(), members);
+            int ca = (int) states.values().stream().filter(s -> s == com.serp.service.PlatformPresenceService.State.ACTIVE).count();
+            int cp = (int) states.values().stream().filter(s -> s == com.serp.service.PlatformPresenceService.State.PASSIVE).count();
+            int ci = members.size() - ca - cp;
+            java.time.LocalDateTime lastLogin = userRepository.findAllById(members).stream()
+                    .map(User::getLastLoginAt).filter(java.util.Objects::nonNull).max(java.util.Comparator.naturalOrder()).orElse(null);
+            CreditSummary credit = creditSummary(c.getId());
+            if (credit.credits() != null && credit.credits() < LOW_CREDIT_THRESHOLD) {
+                low++;
+            }
+            a += ca;
+            p += cp;
+            i += ci;
+            rows.add(new CompanyRow(c.getId(), c.getName(), c.getStatus(), c.getPlanCode(), c.getTrialEndsAt(), c.getMaxUsers(),
+                    members.size(), new PresenceCounts(ca, cp, ci), lastLogin, credit));
+        }
+        rows.sort(java.util.Comparator.comparing(CompanyRow::name, String.CASE_INSENSITIVE_ORDER));
+        Totals t = new Totals(rows.size(), count(rows, "ACTIVE"), count(rows, "TRIAL"), count(rows, "SUSPENDED"), count(rows, "CLOSED"),
+                a, p, i, low);
+        return new Overview(t, rows);
+    }
+
+    private static int count(List<CompanyRow> rows, String status) {
+        return (int) rows.stream().filter(r -> status.equals(r.status())).count();
+    }
+
+    public record MemberPresence(Long userId, String username, String fullName, String role, String state,
+            java.time.LocalDateTime lastActivityAt) {}
+
+    /** Bir şirketin kullanıcıları ve şu anki aktiflik durumları. */
+    @GetMapping("/companies/{id}/presence")
+    public List<MemberPresence> presence(@PathVariable Long id) {
+        requirePlatformAdmin();
+        var memberships = membershipRepository.findByCompanyId(id).stream()
+                .filter(m -> Boolean.TRUE.equals(m.getIsActive())).toList();
+        var states = presenceOf(id, memberships.stream().map(com.serp.domain.user.UserCompanyMembership::getUserId).toList());
+        var sessionsByUser = userSessionRepository.findByCompanyIdAndRevokedAtIsNull(id).stream()
+                .collect(java.util.stream.Collectors.groupingBy(com.serp.domain.user.UserSession::getUserId));
+        List<MemberPresence> out = new java.util.ArrayList<>();
+        for (var m : memberships) {
+            User u = userRepository.findById(m.getUserId()).orElse(null);
+            if (u == null) {
+                continue;
+            }
+            var last = sessionsByUser.getOrDefault(u.getId(), List.of()).stream()
+                    .map(s -> s.getLastActivityAt() != null ? s.getLastActivityAt() : s.getCreatedAt())
+                    .filter(java.util.Objects::nonNull).max(java.util.Comparator.naturalOrder()).orElse(null);
+            out.add(new MemberPresence(u.getId(), u.getUsername(), u.getFullName(), m.getRole().name(), states.get(u.getId()).name(), last));
+        }
+        return out;
+    }
+
+    public record CreditDetail(CreditSummary current, List<com.serp.domain.integration.CompanyEinvoiceCreditSnapshot> history,
+            boolean configured) {}
+
+    /** e-Fatura kontör bilgisi (son anlık görüntü + geçmiş). Entegrasyon yoksa configured=false. */
+    @GetMapping("/companies/{id}/credit")
+    public CreditDetail credit(@PathVariable Long id) {
+        requirePlatformAdmin();
+        return new CreditDetail(creditSummary(id), creditService.history(id), !creditService.history(id).isEmpty());
+    }
+
+    /** Entegratörden kontörü şimdi çeker (Uyumsoft {@code GetCustomerCreditInfo}). */
+    @PostMapping("/companies/{id}/credit/refresh")
+    public CreditDetail refreshCredit(@PathVariable Long id) {
+        requirePlatformAdmin();
+        companyRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Şirket bulunamadı: id=" + id));
+        boolean configured = creditService.refresh(id).isPresent();
+        if (!configured) {
+            throw new com.serp.service.BusinessRuleViolationException(
+                    "Bu şirket için aktif bir Uyumsoft e-Dönüşüm entegrasyonu tanımlı değil; kontör sorgulanamaz.");
+        }
+        return new CreditDetail(creditSummary(id), creditService.history(id), true);
+    }
+
+    // ── "Standarttan farklar" ve platform denetim ekranı ──
+
+    public record ConfigDiffRow(String key, String title, String module, String value, String defaultValue) {}
+
+    public record IntegrationInfo(String category, String provider, boolean active, boolean testMode) {}
+
+    public record ConfigDiff(List<ConfigDiffRow> changedParameters, List<String> closedModules, int customRoleCount,
+            List<IntegrationInfo> integrations, int parameterTotal) {}
+
+    /** İki parametre değeri aynı mı: boşluk/büyük-küçük harf ve sayısal biçim farkları yok sayılır. */
+    static boolean sameValue(String a, String b) {
+        String x = a == null ? "" : a.trim();
+        String y = b == null ? "" : b.trim();
+        if (x.equalsIgnoreCase(y)) {
+            return true;
+        }
+        try {
+            return new java.math.BigDecimal(x).compareTo(new java.math.BigDecimal(y)) == 0;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    /** Şirketin, katalog varsayılanından farklı yaptığı ayarlar (gizli değerler hariç), kapalı modüller, özel roller ve entegrasyonlar. */
+    @GetMapping("/companies/{id}/config-diff")
+    public ConfigDiff configDiff(@PathVariable Long id) {
+        requirePlatformAdmin();
+        companyRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Şirket bulunamadı: id=" + id));
+        List<com.serp.domain.parameter.SystemParameter> params = systemParameterRepository.findByCompanyIdOrderByModuleAscParamKeyAsc(id);
+        List<ConfigDiffRow> changed = new java.util.ArrayList<>();
+        for (var p : params) {
+            if (SystemParameterController.isSecretKey(p.getParamKey())) {
+                continue;
+            }
+            var def = com.serp.domain.parameter.catalog.ParameterCatalog.byKey(p.getParamKey()).orElse(null);
+            if (def == null || def.secret() || sameValue(p.getParamValue(), def.defaultValue())) {
+                continue;
+            }
+            changed.add(new ConfigDiffRow(p.getParamKey(), def.displayTitle() == null ? p.getParamKey() : def.displayTitle(),
+                    p.getModule(), p.getParamValue(), def.defaultValue()));
+        }
+        List<String> closed = entitlementService.modules(id).entrySet().stream().filter(e -> !e.getValue()).map(java.util.Map.Entry::getKey).toList();
+        int customRoles = (int) roleRepository.findByCompanyIdOrderByNameAsc(id).stream().filter(r -> !Boolean.TRUE.equals(r.getIsSystem())).count();
+        List<IntegrationInfo> integrations = integrationConfigRepository.findByCompanyIdOrderByCategoryAscNameAsc(id).stream()
+                .map(c -> new IntegrationInfo(String.valueOf(c.getCategory()), c.getProviderCode(), c.isActive(), c.isTestMode()))
+                .toList();
+        return new ConfigDiff(changed, closed, customRoles, integrations, params.size());
+    }
+
+    public record PlatformAuditRow(Long id, java.time.LocalDateTime createdAt, String eventType, String severity, String message,
+            Long companyId, String companyName, String actor) {}
+
+    /** Platform işlemlerinin (giriş, durum/paket/modül değişikliği, üye ekleme) şirketler arası denetim izi. */
+    @GetMapping("/audit")
+    public List<PlatformAuditRow> platformAudit() {
+        requirePlatformAdmin();
+        var names = new java.util.HashMap<Long, String>();
+        companyRepository.findAll().forEach(c -> names.put(c.getId(), c.getName()));
+        var users = new java.util.HashMap<Long, String>();
+        return auditLogRepository.findTop300ByModuleOrderByCreatedAtDesc("PLATFORM").stream()
+                .map(a -> new PlatformAuditRow(a.getId(), a.getCreatedAt(), a.getEventType(), String.valueOf(a.getSeverity()), a.getMessage(),
+                        a.getCompanyId(), names.get(a.getCompanyId()),
+                        a.getCreatedBy() == null ? null : users.computeIfAbsent(a.getCreatedBy(),
+                                uid -> userRepository.findById(uid).map(User::getUsername).orElse("#" + uid))))
+                .toList();
     }
 
     public record LifecycleRequest(String status, java.time.LocalDate trialEndsAt, String planCode, Integer maxUsers,

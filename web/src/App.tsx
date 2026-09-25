@@ -2,7 +2,11 @@ import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { AcceptInvitePage } from './auth/AcceptInvitePage'
 import { AuthProvider } from './auth/AuthContext'
 import { LoginPage } from './auth/LoginPage'
-import { ProtectedRoute } from './auth/ProtectedRoute'
+import { PlatformRoute, ProtectedRoute } from './auth/ProtectedRoute'
+import { PlatformLayout } from './platform/PlatformLayout'
+import { PlatformDashboardPage } from './platform/PlatformDashboardPage'
+import { PlatformCompanyManagePage } from './platform/PlatformCompanyManagePage'
+import { PlatformAuditPage } from './platform/PlatformAuditPage'
 import { ResetPasswordPage } from './auth/ResetPasswordPage'
 import { AppLayout } from './layout/AppLayout'
 import { ChartOfAccountsPage } from './pages/accounting/ChartOfAccountsPage'
@@ -179,6 +183,20 @@ function App() {
         {/* bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
             REFACTORING" bölüm 9.A - LoginPage.tsx ile AYNI, kimliksiz erişilebilir seviyede. */}
         <Route path="/accept-invite" element={<AcceptInvitePage />} />
+        <Route
+          path="/platform"
+          element={
+            <PlatformRoute>
+              <PlatformLayout />
+            </PlatformRoute>
+          }
+        >
+          <Route index element={<PlatformDashboardPage />} />
+          <Route path="companies" element={<CompaniesPage />} />
+          <Route path="companies/:id" element={<CompanyProfilePage />} />
+          <Route path="companies/:id/manage" element={<PlatformCompanyManagePage />} />
+          <Route path="audit" element={<PlatformAuditPage />} />
+        </Route>
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route
           path="/"
@@ -504,8 +522,6 @@ function App() {
           {/* bkz. madde 159 (kullanıcı direktifi) - Çoklu Şirket FAZ 2. Kasıtlı olarak
               MenuService.java/sidebar'da DEĞİL - CompanyProfilePage.tsx'teki koşullu
               bağlantıdan (yalnızca isPlatformAdmin) ulaşılır. */}
-          <Route path="system/companies" element={<CompaniesPage />} />
-          <Route path="system/companies/:id" element={<CompanyProfilePage />} />
           {/* bkz. kullanicinin "PARAMETRİK SMTP E-MAİL VE SMS AYARLARI MODÜLÜ" talimati
               bolum 3 - "Sistem" basligi altina E-Mail (SMTP)/SMS ayarlari yonetim sayfalari
               (V68, system_parameters). `system/integrations` ile AYNI, RequirePermission

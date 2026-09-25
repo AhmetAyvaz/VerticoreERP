@@ -11,4 +11,7 @@ public interface UserSessionRepository extends JpaRepository<UserSession, Long> 
     List<UserSession> findByUserIdAndRevokedAtIsNull(Long userId);
 
     Optional<UserSession> findByIdAndRevokedAtIsNull(Long id);
+
+    /** Şirketin açık (iptal edilmemiş) oturumları - platform panosu aktiflik hesabı için. */
+    List<UserSession> findByCompanyIdAndRevokedAtIsNull(Long companyId);
 }

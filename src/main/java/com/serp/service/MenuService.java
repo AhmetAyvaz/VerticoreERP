@@ -431,11 +431,7 @@ public class MenuService {
             MenuEntryDefinition.adminManagerOnly("/system/sms-settings", "SMS Ayarları", "SYSTEM"),
             // bkz. madde 159 (kullanıcı direktifi) - Çoklu Şirket FAZ 1: Şirket Profili artık
             // düzenlenebilir (V42'de "Kurulum ekranı kapsam dışı" notuyla salt-okunur bırakılmıştı).
-            MenuEntryDefinition.adminManagerOnly("/system/company-profile", "Şirket Profili", "SYSTEM"),
-            // bkz. madde 160 devam (kullanıcı direktifi) - "Şirketlere ayrı bir sayfa aç" - artık
-            // Şirket Profili'ndeki gizli/koşullu bağlantı DEĞİL, kendi sidebar kaydı (yalnızca
-            // platform admin'e görünür).
-            MenuEntryDefinition.platformAdminOnly("/system/companies", "Şirketler", "SYSTEM")
+            MenuEntryDefinition.adminManagerOnly("/system/company-profile", "Şirket Profili", "SYSTEM")
 
             // bkz. "MUHASEBE KURULUM SEKMELERİ REFACTORING & SİSTEM TANIMLAMALARI MODÜLÜNÜN
             // KALDIRILMASI" master prompt bölüm 2.3 - eski "SISTEM TANIMLAMALARI / MASTER DATA"

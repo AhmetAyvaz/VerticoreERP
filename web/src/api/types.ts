@@ -21,6 +21,7 @@ export interface LoginResponse {
   requiresCompanySelection?: boolean
   companies?: CompanyOption[]
   platformAdmin?: boolean
+  scope?: string | null
 }
 
 export interface MenuItem {

@@ -6,6 +6,7 @@ import type { LoginResponse } from '../api/types'
 const USERNAME_FIELD_KEY = 'serp.username'
 const ROLE_FIELD_KEY = 'serp.role'
 const COMPANY_FIELD_KEY = 'serp.companyId'
+const SCOPE_FIELD_KEY = 'serp.scope'
 
 interface AuthState {
   token: string | null
@@ -24,6 +25,8 @@ interface AuthState {
   selectCompany: (companyId: number) => Promise<LoginResponse>
   /** Aktif şirket kimliği (oturum açık değilse null). */
   companyId: number | null
+  /** Oturum kapsamı: 'COMPANY' (şirket uygulaması) ya da 'PLATFORM' (şirket üstü panel). */
+  scope: string | null
   logout: () => void
 }
 
@@ -32,6 +35,7 @@ const AuthContext = createContext<AuthState | undefined>(undefined)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [username, setUsername] = useState<string | null>(readSessionField(USERNAME_FIELD_KEY))
   const [role, setRole] = useState<string | null>(readSessionField(ROLE_FIELD_KEY))
+  const [scope, setScope] = useState<string | null>(readSessionField(SCOPE_FIELD_KEY))
   const [companyId, setCompanyId] = useState<number | null>(() => {
     const raw = readSessionField(COMPANY_FIELD_KEY)
     return raw ? Number(raw) : null
@@ -56,9 +60,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     writeSessionField(USERNAME_FIELD_KEY, response.data.username, rememberMe)
     writeSessionField(ROLE_FIELD_KEY, response.data.role, rememberMe)
     writeSessionField(COMPANY_FIELD_KEY, String(response.data.companyId ?? ''), rememberMe)
+    writeSessionField(SCOPE_FIELD_KEY, response.data.scope ?? 'COMPANY', rememberMe)
     setUsername(response.data.username)
     setRole(response.data.role)
     setCompanyId(response.data.companyId)
+    setScope(response.data.scope ?? 'COMPANY')
     return response.data
   }
 
@@ -70,6 +76,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     writeSessionField(USERNAME_FIELD_KEY, response.data.username, remember)
     writeSessionField(ROLE_FIELD_KEY, response.data.role, remember)
     writeSessionField(COMPANY_FIELD_KEY, String(response.data.companyId ?? ''), remember)
+    writeSessionField(SCOPE_FIELD_KEY, response.data.scope ?? 'COMPANY', remember)
+    setScope(response.data.scope ?? 'COMPANY')
     setUsername(response.data.username)
     setRole(response.data.role)
     setCompanyId(response.data.companyId)
@@ -84,6 +92,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearSessionField(USERNAME_FIELD_KEY)
     clearSessionField(ROLE_FIELD_KEY)
     clearSessionField(COMPANY_FIELD_KEY)
+    clearSessionField(SCOPE_FIELD_KEY)
+    setScope(null)
     setUsername(null)
     setRole(null)
     setCompanyId(null)
@@ -94,7 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const idleTimer = useRef<number | undefined>(undefined)
   const timeoutMinutes = useRef<number>(0)
   useEffect(() => {
-    if (!token) return
+    if (!token || scope === 'PLATFORM') return
     let cancelled = false
     const arm = () => {
       window.clearTimeout(idleTimer.current)
@@ -120,9 +130,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       events.forEach((e) => window.removeEventListener(e, arm))
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token])
+  }, [token, scope])
 
-  const value = useMemo(() => ({ token, username, role, companyId, login, selectCompany, logout }), [token, username, role, companyId])
+  const value = useMemo(() => ({ token, username, role, companyId, scope, login, selectCompany, logout }), [token, username, role, companyId, scope])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

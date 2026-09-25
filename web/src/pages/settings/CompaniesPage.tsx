@@ -1,4 +1,4 @@
-import { Building2, Copy, Eye, Mail, Plus } from 'lucide-react'
+import { Building2, Copy, Eye, Mail, Plus, Settings2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -254,15 +254,23 @@ export function CompaniesPage() {
               )}
               <button
                 type="button"
+                className="icon-btn"
+                title="Yönet (durum, paket, modüller, kullanıcılar, kontör)"
+                onClick={() => navigate(`/platform/companies/${r.id}/manage`)}
+              >
+                <Settings2 size={15} />
+              </button>
+              <button
+                type="button"
                 className="icon-btn icon-btn-edit"
                 title="Profili Ziyaret Et"
-                onClick={() => navigate(`/system/companies/${r.id}`)}
+                onClick={() => navigate(`/platform/companies/${r.id}`)}
               >
                 <Eye size={15} />
               </button>
             </>
           )}
-          actionsWidth="120px"
+          actionsWidth="160px"
         />
       )}
 

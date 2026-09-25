@@ -48,7 +48,7 @@ class PlatformCompanyInviteIntegrationTest {
 
     private void authAsPlatformAdmin() {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
-                new AuthenticatedPrincipal(PLATFORM_ADMIN_ID, 1L, "admin", UserRole.ADMIN, 0L), "x", List.of()));
+                new AuthenticatedPrincipal(PLATFORM_ADMIN_ID, 1L, "admin", UserRole.ADMIN, 0L, AuthenticatedPrincipal.PLATFORM), "x", List.of()));
     }
 
     private com.serp.service.CompanyProvisioningService.ProvisionResult createCompany(String adminUsername) {
