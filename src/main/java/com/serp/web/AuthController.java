@@ -120,12 +120,17 @@ public class AuthController {
         }
         userRepository.save(user);
 
+        // Şirketsiz platform hesabı (superadmin): şirket seçici yok; doğrudan platform paneli (TOTP kurulu değilse önce kurulum).
+        if (Boolean.TRUE.equals(user.getPlatformOnly())) {
+            return loginPlatformOnly(user, ip, httpRequest, httpResponse, request.isRememberMe());
+        }
         // Çoklu şirket: kullanıcının kullanılabilir (aktif üyelik + ACTIVE/TRIAL) şirketleri.
         List<LoginResponse.CompanyOption> options = companyOptions(user, null);
         if (options.isEmpty()) {
             throw new InvalidCredentialsException(unusableCompanyMessage(user));
         }
-        if (options.size() > 1) {
+        // Web istemcisi tek şirketi olsa bile şirket seçim ekranını (logo + ad) görür; API/mobil istemci doğrudan girer.
+        if (options.size() > 1 || request.isChooseCompany()) {
             // Şirket seçilene kadar yalnız /api/auth/companies ve /select-company için geçerli PENDING oturumu.
             UserSession pending = sessionService.open(user.getId(), null, ip, httpRequest.getHeader("User-Agent"));
             String token = jwtService.generateToken(user, pending.getId(), null, user.getRole(), com.serp.security.AuthenticatedPrincipal.PENDING);
@@ -137,6 +142,25 @@ public class AuthController {
                     Boolean.TRUE.equals(user.getMustChangePassword()), true, options, Boolean.TRUE.equals(user.getIsPlatformAdmin()), "PENDING");
         }
         return completeLogin(user, options.get(0).companyId(), ip, httpRequest, httpResponse, request.isRememberMe());
+    }
+
+    /**
+     * Şirketsiz platform hesabının girişi. İki adımlı doğrulama (TOTP) açıksa doğrudan PLATFORM oturumu; açık değilse yalnızca
+     * TOTP kurulumuna izin veren SETUP oturumu (kurulumdan sonra yeniden giriş yapılır).
+     */
+    private LoginResponse loginPlatformOnly(User user, String ip, HttpServletRequest httpRequest,
+            jakarta.servlet.http.HttpServletResponse httpResponse, boolean rememberMe) {
+        if (Boolean.TRUE.equals(user.getTotpEnabled())) {
+            return completePlatformLogin(user, ip, httpRequest, httpResponse);
+        }
+        UserSession session = sessionService.open(user.getId(), null, ip, httpRequest.getHeader("User-Agent"));
+        String token = jwtService.generateToken(user, session.getId(), null, user.getRole(), com.serp.security.AuthenticatedPrincipal.SETUP);
+        if (com.serp.security.AuthTokens.isWebClient(httpRequest)) {
+            com.serp.security.AuthTokens.writeCookie(httpRequest, httpResponse, token, rememberMe, jwtService.lifetime());
+            token = null;
+        }
+        return new LoginResponse(token, user.getId(), null, user.getUsername(), user.getRole().name(), false,
+                Boolean.TRUE.equals(user.getMustChangePassword()), false, List.of(), true, "SETUP");
     }
 
     /** Şirket seçimi için kullanıcının erişebildiği şirketler (giriş sonrası ve şirket değiştirici). */
@@ -359,17 +383,19 @@ public class AuthController {
         for (var m : membershipRepository.findByUserIdAndIsActiveTrue(user.getId())) {
             roles.put(m.getCompanyId(), m.getRole());
         }
-        roles.putIfAbsent(user.getCompanyId(), user.getRole());
+        if (!Boolean.TRUE.equals(user.getPlatformOnly())) {
+            roles.putIfAbsent(user.getCompanyId(), user.getRole());
+        }
         List<LoginResponse.CompanyOption> out = new java.util.ArrayList<>();
         for (var e : roles.entrySet()) {
             companyRepository.findById(e.getKey()).filter(com.serp.domain.company.Company::usable).ifPresent(c ->
                     out.add(new LoginResponse.CompanyOption(c.getId(), c.getName(), e.getValue().name(), c.getStatus(),
-                            c.getId().equals(activeCompanyId))));
+                            c.getId().equals(activeCompanyId), c.getLogoDataUri())));
         }
         out.sort(java.util.Comparator.comparing(LoginResponse.CompanyOption::name, String.CASE_INSENSITIVE_ORDER));
         // Platform paneli: yalnızca iki adımlı doğrulaması açık platform yöneticileri için ayrı bir "şirket" olarak listelenir.
         if (Boolean.TRUE.equals(user.getIsPlatformAdmin()) && Boolean.TRUE.equals(user.getTotpEnabled())) {
-            out.add(new LoginResponse.CompanyOption(PLATFORM_OPTION_ID, "Platform Paneli (şirket üstü)", "PLATFORM", "ACTIVE", false));
+            out.add(new LoginResponse.CompanyOption(PLATFORM_OPTION_ID, "Platform Paneli (şirket üstü)", "PLATFORM", "ACTIVE", false, null));
         }
         return out;
     }

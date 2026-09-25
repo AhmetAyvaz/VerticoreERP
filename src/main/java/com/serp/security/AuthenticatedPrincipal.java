@@ -22,6 +22,8 @@ public record AuthenticatedPrincipal(Long userId, Long companyId, String usernam
     public static final String COMPANY = "COMPANY";
     public static final String PENDING = "PENDING";
     public static final String PLATFORM = "PLATFORM";
+    /** Şirketsiz platform hesabı, iki adımlı doğrulamayı henüz kurmadı: yalnızca TOTP kurulumu için geçerli oturum. */
+    public static final String SETUP = "SETUP";
 
     /** Geriye uyum: destek oturumu olmayan, kapsamı açıkça verilen kimlik. */
     public AuthenticatedPrincipal(Long userId, Long companyId, String username, UserRole role, Long sessionId, String scope) {

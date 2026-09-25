@@ -104,4 +104,8 @@ public class User {
      * onu temsil eder, normal rolden BAĞIMSIZ ayrıca işaretlenir. */
     @Column(name = "is_platform_admin", nullable = false)
     private Boolean isPlatformAdmin = false;
+
+    /** Hiçbir şirkete üyeliği olmayan, yalnızca platform paneline girebilen hesap (superadmin); şirket seçici görmez. */
+    @Column(name = "platform_only", nullable = false)
+    private Boolean platformOnly = false;
 }

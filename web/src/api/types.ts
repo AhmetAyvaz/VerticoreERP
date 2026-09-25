@@ -7,6 +7,7 @@ export interface CompanyOption {
   role: string
   status: string
   active: boolean
+  logoDataUri?: string | null
 }
 
 export interface LoginResponse {
@@ -557,6 +558,7 @@ export interface IntegrationConfig {
   providerDisplayName: string
   name: string
   active: boolean
+  logoDataUri?: string | null
   testMode: boolean
   wired: boolean
   values: Record<string, string>

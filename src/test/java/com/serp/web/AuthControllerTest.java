@@ -27,6 +27,18 @@ class AuthControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
+    @Autowired
+    private com.serp.repository.UserRepository userRepository;
+
+    /** Geliştirme veritabanında admin için 2FA açılmış olabilir; bu testler parolayla girer (değişiklik test işleminde geri alınır). */
+    @org.junit.jupiter.api.BeforeEach
+    void disableAdminTotp() {
+        userRepository.findByUsername("admin").ifPresent(u -> {
+            u.setTotpEnabled(false);
+            userRepository.saveAndFlush(u);
+        });
+    }
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Test

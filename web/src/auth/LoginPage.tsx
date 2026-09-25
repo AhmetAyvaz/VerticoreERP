@@ -1,59 +1,89 @@
-import { Building2, Eye, EyeOff } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { ArrowRight, Boxes, Building2, Eye, EyeOff, Lock, ShieldCheck, User } from 'lucide-react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient, getRememberedUsername, setRememberedUsername } from '../api/client'
 import type { CompanyOption } from '../api/types'
 import { useAuth } from './AuthContext'
 import { ForcedPasswordChangePage } from './ForcedPasswordChangePage'
+import './login.css'
+import { LoginShowcase } from './LoginShowcase'
+import { TotpSetup } from './TotpSetup'
+
+/** Giriş düzeni: solda 5 sn'de bir değişen kurumsal vitrin, sağda giriş adımları. */
+function Shell({ children }: { children: ReactNode }) {
+  return (
+    <div className="lx-shell">
+      <LoginShowcase />
+      <main className="lx-panel">
+        <div className="lx-panel-inner">{children}</div>
+        <footer className="lx-panel-foot">© {new Date().getFullYear()} VertiCore · Parametrik KOBİ ERP</footer>
+      </main>
+    </div>
+  )
+}
+
+/** Panelin üstünde her adımda görünen marka satırı. */
+function PanelBrand() {
+  return (
+    <div className="lx-panel-brand">
+      <span className="lx-panel-brand-mark">
+        <Boxes size={20} strokeWidth={2.25} />
+      </span>
+      <span>VertiCore</span>
+    </div>
+  )
+}
 
 export function LoginPage() {
   const { login, selectCompany, logout } = useAuth()
-  // Çoklu şirket: birden çok şirkete üye kullanıcı kimliğini doğruladıktan sonra şirketini buradan seçer.
+  const navigate = useNavigate()
+  // Çoklu şirket: kimlik doğrulandıktan sonra kullanıcı kendi şirketini (logo + ad) buradan seçer; tek şirketi olsa da görür.
   const [companyChoices, setCompanyChoices] = useState<CompanyOption[] | null>(null)
   const [selecting, setSelecting] = useState<number | null>(null)
-  const navigate = useNavigate()
-  const [username, setUsername] = useState(getRememberedUsername() || 'admin')
+  const [username, setUsername] = useState(getRememberedUsername() || '')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  // bkz. "MASTER PROMPT: KULLANICI YÖNETİMİ MODÜLÜ VE LOGİN EKRANI YENİLEMESİ" bölüm 2 - "Şifre
-  // Göster / Gizle" - salt istemci tarafı bir UI durumu, sunucuya hiçbir etkisi yok.
   const [showPassword, setShowPassword] = useState(false)
-  // bkz. AYNI bölüm - "Beni Hatırla" - varsayılan, önceden hatırlanmış bir kullanıcı adı VARSA
-  // işaretli başlar (bir önceki oturumda da işaretlenmiş olduğunun doğal göstergesi).
   const [rememberMe, setRememberMe] = useState(() => Boolean(getRememberedUsername()))
-  // bkz. AYNI bölüm - "Şifremi Unuttum?" - AuthController#forgotPassword'u (mevcut, GERÇEK
-  // e-posta gönderen uç nokta - bkz. PROGRESS.md madde 112) tetikleyen KİMLİKSİZ mini akış;
-  // requiresTotp adımıyla AYNI "formu yerinde değiştir" deseniyle, ayrı bir rota AÇILMADI.
   const [forgotPasswordMode, setForgotPasswordMode] = useState(false)
   const [forgotUsername, setForgotUsername] = useState('')
   const [forgotSubmitting, setForgotSubmitting] = useState(false)
   const [forgotMessage, setForgotMessage] = useState<string | null>(null)
-  // bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
-  // REFACTORING" bölüm 9.C "2FA / MFA" - backend `requiresTotp:true` dönerse (bkz.
-  // AuthContext#login) kullanıcı adı/şifre alanları gizlenip 6 haneli kod adımına geçilir.
   const [requiresTotp, setRequiresTotp] = useState(false)
   const [totpCode, setTotpCode] = useState('')
-  // bkz. GÖREV bölüm 9.A "İlk Girişte Şifre Değiştirme Zorunluluğu" - bkz.
-  // ForcedPasswordChangePage.tsx sınıf yorumu.
   const [mustChangePassword, setMustChangePassword] = useState(false)
-  // bkz. kullanıcının "login ekranı hangi şirkete gireceğimizi anlayamıyor" talimatı (madde 160
-  // devam) - başarılı girişten HEMEN sonra (önceden hiçbir yerde gösterilmiyordu), hangi şirket
-  // hesabına girildiğini kısaca gösterir. Kullanıcı adı/şifre alanları DEĞİL - önceden kimlik
-  // doğrulanmadan şirket bilgisi sorgulanmaz (kullanıcı-adı numaralandırma riski).
-  const [loggedInCompany, setLoggedInCompany] = useState<{ name: string; logoDataUri?: string } | null>(null)
+  // Şirketsiz platform hesabı iki adımlı doğrulamayı henüz kurmadıysa önce kurulum (bkz. TotpSetup).
+  const [needsTotpSetup, setNeedsTotpSetup] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+  // Girişten hemen sonra hangi şirkete girildiğini kısaca gösterir.
+  const [loggedInCompany, setLoggedInCompany] = useState<{ name: string; logoDataUri?: string | null } | null>(null)
+
+  const resetToLogin = () => {
+    setCompanyChoices(null)
+    setRequiresTotp(false)
+    setTotpCode('')
+    setNeedsTotpSetup(false)
+    setPassword('')
+    setError(null)
+  }
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setError(null)
+    setNotice(null)
     setLoading(true)
     try {
-      const result = await login(username, password, requiresTotp ? totpCode : undefined, rememberMe)
+      const result = await login(username.trim(), password, requiresTotp ? totpCode : undefined, rememberMe)
       if (result.requiresTotp) {
         setRequiresTotp(true)
         return
       }
-      setRememberedUsername(username, rememberMe)
+      setRememberedUsername(username.trim(), rememberMe)
+      if (result.scope === 'SETUP') {
+        setNeedsTotpSetup(true)
+        return
+      }
       if (result.requiresCompanySelection) {
         setCompanyChoices(result.companies ?? [])
         return
@@ -62,8 +92,10 @@ export function LoginPage() {
         setMustChangePassword(true)
         return
       }
-      // bkz. yukarıdaki loggedInCompany yorumu - token zaten yazıldığından (bkz. AuthContext#login)
-      // bu istek doğru şirkete scope'lu döner.
+      if (result.scope === 'PLATFORM') {
+        navigate('/platform')
+        return
+      }
       try {
         const profile = await apiClient.get<{ name: string; logoDataUri?: string }>('/api/company/profile')
         setLoggedInCompany(profile.data)
@@ -91,8 +123,12 @@ export function LoginPage() {
         setMustChangePassword(true)
         return
       }
-      setLoggedInCompany({ name: option.name })
-      window.setTimeout(() => navigate(result.scope === 'PLATFORM' ? '/platform' : '/'), 700)
+      if (result.scope === 'PLATFORM') {
+        navigate('/platform')
+        return
+      }
+      setLoggedInCompany({ name: option.name, logoDataUri: option.logoDataUri })
+      window.setTimeout(() => navigate('/'), 700)
     } catch (e) {
       const serverMessage = (e as { response?: { data?: { message?: string } } }).response?.data?.message
       setError(serverMessage ?? 'Şirkete geçilemedi')
@@ -109,9 +145,6 @@ export function LoginPage() {
       const res = await apiClient.post<{ message?: string }>('/api/auth/forgot-password', { username: forgotUsername })
       setForgotMessage(res.data.message ?? 'Bu kullanıcı adına kayıtlı bir hesap varsa şifre sıfırlama bağlantısı gönderildi.')
     } catch {
-      // bkz. AuthController#forgotPassword yorumu - backend zaten kullanıcı-adı numaralandırmasını
-      // önlemek için HER ZAMAN 200/success döner; buraya düşülmesi yalnızca ağ/sunucu hatası
-      // anlamına gelir.
       setForgotMessage('İstek gönderilemedi, lütfen daha sonra tekrar deneyin.')
     } finally {
       setForgotSubmitting(false)
@@ -122,175 +155,195 @@ export function LoginPage() {
     return <ForcedPasswordChangePage currentPassword={password} />
   }
 
+  if (needsTotpSetup) {
+    return (
+      <Shell>
+        <PanelBrand />
+        <TotpSetup
+          onDone={() => {
+            logout()
+            resetToLogin()
+            setNotice('İki adımlı doğrulama etkinleştirildi. Şimdi tekrar giriş yapabilirsiniz.')
+          }}
+        />
+      </Shell>
+    )
+  }
+
   if (loggedInCompany) {
     return (
-      <div className="login-page">
-        <div className="login-form" style={{ textAlign: 'center', gap: '0.75rem' }}>
+      <Shell>
+        <div className="lx-welcome">
           {loggedInCompany.logoDataUri ? (
-            <img
-              src={loggedInCompany.logoDataUri}
-              alt=""
-              style={{ height: 56, maxWidth: 220, objectFit: 'contain', margin: '0 auto' }}
-            />
+            <img src={loggedInCompany.logoDataUri} alt="" className="lx-welcome-logo" />
           ) : (
-            <h1 style={{ margin: 0 }}>VertiCore</h1>
+            <span className="lx-company-icon lx-company-icon-lg">
+              <Building2 size={30} />
+            </span>
           )}
-          <p className="login-subtitle" style={{ margin: 0 }}>
-            ✅ <strong>{loggedInCompany.name}</strong> hesabına giriş yapıldı
-          </p>
-          <p className="login-subtitle" style={{ margin: 0, fontSize: '0.82rem' }}>
-            Yönlendiriliyor...
-          </p>
+          <h1>{loggedInCompany.name}</h1>
+          <p className="login-subtitle">Hesabınıza giriş yapıldı, yönlendiriliyorsunuz…</p>
+          <div className="lx-spinner" />
         </div>
-      </div>
+      </Shell>
     )
   }
 
   if (companyChoices) {
+    const single = companyChoices.length === 1
     return (
-      <div className="login-page">
-        <div className="login-form">
-          <h1>VertiCore</h1>
-          <p className="login-subtitle">Hangi şirkete girmek istiyorsunuz?</p>
-          <div className="login-company-list">
-            {companyChoices.map((c) => (
-              <button
-                key={c.companyId}
-                type="button"
-                className="login-company-option"
-                disabled={selecting !== null}
-                onClick={() => void onPickCompany(c)}
-              >
-                <Building2 size={18} />
-                <span className="login-company-name">{c.name}</span>
-                <span className="login-company-role">{c.role}</span>
-                {selecting === c.companyId && <span className="login-company-role">…</span>}
-              </button>
-            ))}
-          </div>
-          {error && <p className="login-error">{error}</p>}
-          <button
-            type="button"
-            className="login-secondary"
-            onClick={() => {
-              logout()
-              setCompanyChoices(null)
-              setPassword('')
-            }}
-          >
-            Farklı kullanıcıyla giriş yap
-          </button>
+      <Shell>
+        <PanelBrand />
+        <h1 className="lx-title">{single ? 'Şirketinize devam edin' : 'Hangi şirkete girmek istiyorsunuz?'}</h1>
+        <p className="lx-lead">{single ? 'Hesabınıza bağlı şirketi seçerek uygulamaya girin.' : 'Hesabınız birden çok şirkete bağlı; devam etmek istediğiniz şirketi seçin.'}</p>
+        <div className="lx-company-list">
+          {companyChoices.map((c) => (
+            <button key={c.companyId} type="button" className="lx-company" disabled={selecting !== null} onClick={() => void onPickCompany(c)}>
+              {c.logoDataUri ? (
+                <img src={c.logoDataUri} alt="" className="lx-company-logo" />
+              ) : (
+                <span className="lx-company-icon">
+                  {c.companyId === 0 ? <ShieldCheck size={22} /> : <Building2 size={22} />}
+                </span>
+              )}
+              <span className="lx-company-body">
+                <strong>{c.name}</strong>
+                <small>{c.companyId === 0 ? 'Şirket üstü yönetim' : c.role}</small>
+              </span>
+              {selecting === c.companyId ? <span className="lx-spinner lx-spinner-sm" /> : <ArrowRight size={18} className="lx-company-go" />}
+            </button>
+          ))}
         </div>
-      </div>
+        {error && <p className="login-error">{error}</p>}
+        <button
+          type="button"
+          className="lx-link"
+          onClick={() => {
+            logout()
+            resetToLogin()
+          }}
+        >
+          Farklı kullanıcıyla giriş yap
+        </button>
+      </Shell>
     )
   }
 
   if (forgotPasswordMode) {
     return (
-      <div className="login-page">
-        <form className="login-form" onSubmit={onForgotPasswordSubmit}>
-          <h1>VertiCore</h1>
-          <p className="login-subtitle">Şifre Sıfırlama</p>
+      <Shell>
+        <PanelBrand />
+        <h1 className="lx-title">Şifre sıfırlama</h1>
+        <p className="lx-lead">Kullanıcı adınızı girin; hesabınız varsa sıfırlama bağlantısı gönderilir.</p>
+        <form className="lx-form" onSubmit={onForgotPasswordSubmit}>
           {!forgotMessage ? (
             <>
-              <label>
-                Kullanıcı adı
-                <input value={forgotUsername} onChange={(e) => setForgotUsername(e.target.value)} autoFocus />
+              <label className="lx-field">
+                <span>Kullanıcı adı</span>
+                <div className="lx-input">
+                  <User size={17} />
+                  <input value={forgotUsername} onChange={(e) => setForgotUsername(e.target.value)} autoFocus />
+                </div>
               </label>
-              <button type="submit" disabled={forgotSubmitting || !forgotUsername.trim()}>
-                {forgotSubmitting ? 'Gönderiliyor...' : 'Sıfırlama Bağlantısı Gönder'}
+              <button type="submit" className="lx-primary" disabled={forgotSubmitting || !forgotUsername.trim()}>
+                {forgotSubmitting ? 'Gönderiliyor…' : 'Sıfırlama bağlantısı gönder'}
               </button>
             </>
           ) : (
-            <p className="login-subtitle" style={{ margin: 0 }}>
-              {forgotMessage}
-            </p>
+            <p className="lx-lead">{forgotMessage}</p>
           )}
-          <button
-            type="button"
-            className="login-secondary"
-            onClick={() => {
-              setForgotPasswordMode(false)
-              setForgotUsername('')
-              setForgotMessage(null)
-            }}
-          >
-            Girişe Dön
-          </button>
         </form>
-      </div>
+        <button
+          type="button"
+          className="lx-link"
+          onClick={() => {
+            setForgotPasswordMode(false)
+            setForgotUsername('')
+            setForgotMessage(null)
+          }}
+        >
+          ← Girişe dön
+        </button>
+      </Shell>
     )
   }
 
   return (
-    <div className="login-page">
-      <form className="login-form" onSubmit={onSubmit}>
-        <h1>VertiCore</h1>
-        <p className="login-subtitle">Parametrik KOBİ ERP</p>
+    <Shell>
+      <PanelBrand />
+      <h1 className="lx-title">{requiresTotp ? 'Doğrulama kodu' : 'Hoş geldiniz'}</h1>
+      <p className="lx-lead">
+        {requiresTotp ? 'Authenticator uygulamanızdaki 6 haneli kodu girin.' : 'Hesabınıza giriş yaparak işinizi yönetmeye devam edin.'}
+      </p>
+      {notice && <p className="lx-notice">{notice}</p>}
+      <form className="lx-form" onSubmit={onSubmit}>
         {!requiresTotp ? (
           <>
-            <label>
-              Kullanıcı adı
-              <input value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
+            <label className="lx-field">
+              <span>Kullanıcı adı</span>
+              <div className="lx-input">
+                <User size={17} />
+                <input value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoComplete="username" placeholder="Kullanıcı adınız" />
+              </div>
             </label>
-            <label>
-              Parola
-              <div className="login-password-field">
+            <label className="lx-field">
+              <span>Parola</span>
+              <div className="lx-input">
+                <Lock size={17} />
                 <input
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  placeholder="Parolanız"
                 />
-                <button
-                  type="button"
-                  className="login-password-toggle"
-                  onClick={() => setShowPassword((v) => !v)}
-                  title={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
-                  tabIndex={-1}
-                >
-                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                <button type="button" className="lx-eye" onClick={() => setShowPassword((v) => !v)} title={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'} tabIndex={-1}>
+                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                 </button>
               </div>
             </label>
-            <div className="login-form-options">
-              <label className="login-remember-me">
+            <div className="lx-options">
+              <label className="lx-check">
                 <input type="checkbox" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} />
-                Beni Hatırla
+                Beni hatırla
               </label>
-              <button type="button" className="login-forgot-link" onClick={() => setForgotPasswordMode(true)}>
-                Şifremi Unuttum?
+              <button type="button" className="lx-link" onClick={() => setForgotPasswordMode(true)}>
+                Şifremi unuttum?
               </button>
             </div>
           </>
         ) : (
-          <label>
-            Doğrulama Kodu (Authenticator App)
-            <input
-              value={totpCode}
-              onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              autoFocus
-              inputMode="numeric"
-              placeholder="6 haneli kod"
-            />
+          <label className="lx-field">
+            <span>Doğrulama kodu (Authenticator)</span>
+            <div className="lx-input">
+              <ShieldCheck size={17} />
+              <input
+                value={totpCode}
+                onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                autoFocus
+                inputMode="numeric"
+                placeholder="6 haneli kod"
+              />
+            </div>
           </label>
         )}
         {error && <p className="login-error">{error}</p>}
-        <button type="submit" disabled={loading}>
-          {loading ? 'Giriş yapılıyor...' : requiresTotp ? 'Doğrula' : 'Giriş Yap'}
+        <button type="submit" className="lx-primary" disabled={loading}>
+          {loading ? 'Giriş yapılıyor…' : requiresTotp ? 'Doğrula' : 'Giriş yap'}
         </button>
         {requiresTotp && (
           <button
             type="button"
-            className="login-secondary"
+            className="lx-link"
             onClick={() => {
               setRequiresTotp(false)
               setTotpCode('')
             }}
           >
-            Geri Dön
+            ← Geri dön
           </button>
         )}
       </form>
-    </div>
+    </Shell>
   )
 }

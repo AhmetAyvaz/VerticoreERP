@@ -1,0 +1,165 @@
+/* ───────────── Giriş ekranı: solda kurumsal vitrin, sağda giriş adımları (lx-*) ───────────── */
+.lx-shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(420px, 0.8fr);
+  background: #fff;
+}
+.lx {
+  position: relative;
+  overflow: hidden;
+  min-height: 100vh;
+  color: #fff;
+  background: linear-gradient(140deg, #0a1a4f 0%, #1e40af 52%, #2563eb 100%);
+}
+.lx-slide {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.9s ease;
+  pointer-events: none;
+}
+.lx-slide-active { opacity: 1; pointer-events: auto; }
+.lx-slide:nth-child(2) { background: linear-gradient(140deg, #0c2a6b 0%, #2563eb 60%, #38bdf8 130%); }
+.lx-slide:nth-child(3) { background: linear-gradient(140deg, #0b1d4a 0%, #1d4ed8 55%, #6366f1 130%); }
+.lx-art {
+  position: absolute;
+  right: -2%;
+  top: 46%;
+  width: 82%;
+  max-width: 760px;
+  height: auto;
+  transform: translateY(-58%) scale(1.05);
+  opacity: 0.96;
+}
+.lx-slide-active .lx-art { animation: lx-drift 6s ease-out both; }
+@keyframes lx-drift {
+  from { transform: translateY(-56%) scale(1.09); }
+  to { transform: translateY(-58%) scale(1.02); }
+}
+.lx-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.lx-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(6, 16, 52, 0.9) 0%, rgba(6, 16, 52, 0.45) 42%, rgba(6, 16, 52, 0) 72%);
+}
+.lx-copy {
+  position: absolute;
+  left: clamp(32px, 5vw, 72px);
+  right: clamp(32px, 5vw, 72px);
+  bottom: 96px;
+  max-width: 540px;
+  transform: translateY(14px);
+  opacity: 0;
+  transition: opacity 0.7s ease 0.25s, transform 0.7s ease 0.25s;
+}
+.lx-slide-active .lx-copy { opacity: 1; transform: none; }
+.lx-copy h2 { margin: 0 0 0.6rem; font-size: clamp(1.7rem, 2.6vw, 2.35rem); line-height: 1.15; letter-spacing: -0.01em; font-weight: 700; }
+.lx-copy p { margin: 0 0 1rem; font-size: 1.02rem; line-height: 1.55; color: rgba(255, 255, 255, 0.88); }
+.lx-copy ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.lx-copy li {
+  font-size: 0.82rem; font-weight: 600; padding: 0.35rem 0.75rem; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.28); backdrop-filter: blur(6px);
+}
+.lx-brand {
+  position: absolute; top: 34px; left: clamp(32px, 5vw, 72px); z-index: 3;
+  display: flex; align-items: center; gap: 0.6rem; font-size: 1.25rem; font-weight: 700; letter-spacing: -0.01em;
+}
+.lx-brand-mark, .lx-panel-brand-mark {
+  width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center;
+  background: rgba(255, 255, 255, 0.18); border: 1px solid rgba(255, 255, 255, 0.35);
+}
+.lx-dots { position: absolute; left: clamp(32px, 5vw, 72px); bottom: 44px; z-index: 3; display: flex; gap: 10px; }
+.lx-dot {
+  position: relative; width: 44px; height: 5px; padding: 0; border: none; border-radius: 999px; cursor: pointer;
+  background: rgba(255, 255, 255, 0.3); overflow: hidden;
+}
+.lx-dot-active { background: rgba(255, 255, 255, 0.4); }
+.lx-dot-fill { position: absolute; inset: 0; background: #fff; transform-origin: left; animation: lx-fill linear forwards; }
+@keyframes lx-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+.lx-panel {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2rem 1.5rem 1.25rem;
+  background: radial-gradient(1100px 500px at 100% -10%, #eff6ff 0%, #fff 55%);
+}
+.lx-panel-inner { width: 100%; max-width: 396px; margin: auto 0; display: flex; flex-direction: column; gap: 1rem; }
+.lx-panel-foot { font-size: 0.75rem; color: var(--color-text-muted); margin-top: 1.5rem; }
+.lx-panel-brand { display: none; align-items: center; gap: 0.55rem; font-weight: 700; font-size: 1.15rem; color: var(--color-text); }
+.lx-panel-brand-mark { background: var(--gradient-brand); color: #fff; border: none; }
+.lx-title { margin: 0; font-size: 1.85rem; letter-spacing: -0.02em; line-height: 1.15; color: var(--color-text); }
+.lx-lead { margin: -0.35rem 0 0.4rem; color: var(--color-text-muted); font-size: 0.95rem; line-height: 1.5; }
+.lx-notice { margin: 0; padding: 0.65rem 0.85rem; border-radius: 10px; background: #ecfdf5; color: #047857; font-size: 0.87rem; border: 1px solid #a7f3d0; }
+.lx-form { display: flex; flex-direction: column; gap: 1rem; }
+.lx-field { display: flex; flex-direction: column; gap: 0.4rem; }
+.lx-field > span { font-size: 0.82rem; font-weight: 600; color: var(--color-text); }
+.lx-input {
+  display: flex; align-items: center; gap: 0.6rem; height: 48px; padding: 0 0.85rem; background: #fff; color: var(--color-text-muted);
+  border: 1px solid var(--color-border-strong, #cbd5e1); border-radius: 12px; transition: border-color 0.15s, box-shadow 0.15s;
+}
+.lx-input:focus-within { border-color: var(--color-primary); box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.14); color: var(--color-primary); }
+.lx-input input { flex: 1; min-width: 0; height: 100%; border: none; outline: none; background: transparent; font-size: 0.97rem; color: var(--color-text); font-family: inherit; padding: 0; }
+.lx-input input::placeholder { color: #94a3b8; }
+.lx-eye { background: none; border: none; padding: 0.25rem; cursor: pointer; color: var(--color-text-muted); display: grid; place-items: center; }
+.lx-eye:hover { color: var(--color-text); }
+.lx-options { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
+.lx-check { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.88rem; color: var(--color-text); cursor: pointer; }
+.lx-link { background: none; border: none; padding: 0; cursor: pointer; font-size: 0.88rem; font-weight: 600; color: var(--color-primary); font-family: inherit; }
+.lx-link:hover { text-decoration: underline; }
+.lx-primary {
+  height: 48px; border: none; border-radius: 12px; cursor: pointer; font-size: 1rem; font-weight: 700; color: #fff; font-family: inherit;
+  background: var(--gradient-brand); box-shadow: 0 8px 20px -8px rgba(37, 99, 235, 0.65); transition: transform 0.12s, box-shadow 0.12s, filter 0.12s;
+}
+.lx-primary:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.05); box-shadow: 0 12px 24px -8px rgba(37, 99, 235, 0.7); }
+.lx-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+
+/* Şirket seçim kartları (logo + ad) */
+.lx-company-list { display: flex; flex-direction: column; gap: 0.65rem; max-height: 360px; overflow-y: auto; padding: 2px; }
+.lx-company {
+  display: flex; align-items: center; gap: 0.9rem; width: 100%; padding: 0.85rem 1rem; text-align: left; cursor: pointer; font-family: inherit;
+  background: #fff; border: 1px solid var(--color-border-strong, #cbd5e1); border-radius: 14px; transition: border-color 0.15s, box-shadow 0.15s, transform 0.12s;
+}
+.lx-company:hover:not(:disabled) { border-color: var(--color-primary); box-shadow: 0 10px 24px -14px rgba(37, 99, 235, 0.55); transform: translateY(-1px); }
+.lx-company:disabled { opacity: 0.6; cursor: wait; }
+.lx-company-logo { width: 46px; height: 46px; object-fit: contain; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0; padding: 4px; flex-shrink: 0; }
+.lx-company-icon { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; background: #eff6ff; color: var(--color-primary); flex-shrink: 0; }
+.lx-company-icon-lg { width: 72px; height: 72px; border-radius: 18px; margin: 0 auto; }
+.lx-company-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lx-company-body strong { font-size: 0.98rem; color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lx-company-body small { font-size: 0.75rem; color: var(--color-text-muted); letter-spacing: 0.02em; }
+.lx-company-go { color: var(--color-text-muted); flex-shrink: 0; }
+.lx-company:hover .lx-company-go { color: var(--color-primary); }
+.lx-welcome { text-align: center; display: flex; flex-direction: column; gap: 0.6rem; align-items: center; }
+.lx-welcome h1 { margin: 0.4rem 0 0; font-size: 1.6rem; }
+.lx-welcome-logo { height: 72px; max-width: 240px; object-fit: contain; }
+.lx-spinner { width: 26px; height: 26px; border-radius: 50%; border: 3px solid #dbeafe; border-top-color: var(--color-primary); animation: lx-spin 0.8s linear infinite; }
+.lx-spinner-sm { width: 18px; height: 18px; border-width: 2px; }
+@keyframes lx-spin { to { transform: rotate(360deg); } }
+.lx-qr { width: 200px; height: 200px; align-self: center; border: 1px solid #e2e8f0; border-radius: 12px; padding: 6px; }
+.lx-secret { font-size: 0.78rem; color: var(--color-text-muted); word-break: break-all; text-align: center; margin: 0; }
+.lx-backup { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.lx-backup code { padding: 0.45rem; text-align: center; background: #f1f5f9; border-radius: 8px; font-size: 0.85rem; }
+/* TotpSetup gibi eski .login-form içerikleri sağ panelde çerçevesiz görünür. */
+.lx-panel .login-form { background: none; border: none; box-shadow: none; backdrop-filter: none; padding: 0; width: 100%; }
+.lx-panel .login-form h1 { font-size: 1.6rem; letter-spacing: -0.02em; }
+.lx-panel .login-form input { height: 46px; border: 1px solid var(--color-border-strong, #cbd5e1); border-radius: 12px; padding: 0 0.85rem; }
+.lx-panel .login-form > button { height: 46px; border-radius: 12px; }
+
+@media (max-width: 960px) {
+  .lx-shell { grid-template-columns: 1fr; }
+  .lx { display: none; }
+  .lx-panel-brand { display: flex; }
+  .lx-panel { padding-top: 2.5rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lx-slide, .lx-copy { transition: none; }
+  .lx-slide-active .lx-art { animation: none; }
+  .lx-dot-fill { animation-duration: 0s !important; }
+}
+
+/* Düzeltmeler: global h2/input stillerinin ezilmesi ve SVG taşmaları */
+.lx .lx-copy h2 { color: #fff; }
+.lx .lx-copy p { color: rgba(255, 255, 255, 0.9); }
+.lx-art { overflow: visible; }
+.lx-panel .lx-input input { border: 0 !important; box-shadow: none !important; background: transparent !important; padding: 0 !important; height: 100%; border-radius: 0; }
+.lx-panel .lx-input input:focus { outline: none; }
+.lx-panel .lx-input input:-webkit-autofill { -webkit-box-shadow: 0 0 0 40px #fff inset !important; }

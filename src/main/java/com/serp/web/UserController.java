@@ -202,7 +202,10 @@ public class UserController {
 
     @PutMapping("/api/users/me")
     public UserDto updateMe(@RequestBody UserDto request) {
-        return userService.update(CurrentUser.get().companyId(), CurrentUser.get().userId(), request);
+        Long companyId = CurrentUser.get().companyId() != null
+                ? CurrentUser.get().companyId()
+                : userRepository.findById(CurrentUser.get().userId()).orElseThrow().getCompanyId();
+        return userService.update(companyId, CurrentUser.get().userId(), request);
     }
 
     @GetMapping("/api/users/me/permissions")
@@ -264,10 +267,12 @@ public class UserController {
      * aktif etmez (bkz. TotpService sınıf yorumu). */
     @PostMapping("/api/users/me/totp/enroll")
     public Map<String, Object> enrollTotp() {
-        if (!passwordPolicyService.totpFeatureEnabled(CurrentUser.get().companyId())) {
+        User user = userRepository.findById(CurrentUser.get().userId()).orElseThrow();
+        // Şirketsiz platform hesabında oturumun şirketi yoktur; ayar ev şirketinden okunur.
+        Long policyCompanyId = CurrentUser.get().companyId() != null ? CurrentUser.get().companyId() : user.getCompanyId();
+        if (!passwordPolicyService.totpFeatureEnabled(policyCompanyId)) {
             throw new com.serp.service.BusinessRuleViolationException("2FA özelliği bu şirket için kapalı.");
         }
-        User user = userRepository.findById(CurrentUser.get().userId()).orElseThrow();
         byte[] secretBytes = totpService.generateSecretBytes();
         String base32Secret = totpService.encodeBase32(secretBytes);
         user.setTotpSecret(base32Secret);

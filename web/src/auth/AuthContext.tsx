@@ -52,8 +52,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       password,
       totpCode,
       rememberMe,
+      chooseCompany: true,
     })
-    if (response.data.requiresTotp || response.data.requiresCompanySelection) {
+    if (response.data.requiresTotp || response.data.requiresCompanySelection || response.data.scope === 'SETUP') {
       // Şirket seçilene kadar oturum yalnızca seçim içindir; henüz "giriş yapılmış" sayılmaz.
       return response.data
     }

@@ -49,6 +49,9 @@ class MultiCompanyLoginTest {
     @BeforeEach
     void setUp() {
         admin = userRepository.findByUsername("admin").orElseThrow();
+        // Geliştirme veritabanında admin için 2FA açılmış olabilir; testler parola ile girer (değişiklik test işleminde geri alınır).
+        admin.setTotpEnabled(false);
+        userRepository.saveAndFlush(admin);
         home = companyRepository.findById(admin.getCompanyId()).orElseThrow();
         second = companyRepository.findAll().stream()
                 .filter(c -> !c.getId().equals(home.getId())).findFirst()

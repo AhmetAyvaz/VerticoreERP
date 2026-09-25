@@ -6,6 +6,8 @@ import { PlatformRoute, ProtectedRoute } from './auth/ProtectedRoute'
 import { PlatformLayout } from './platform/PlatformLayout'
 import { PlatformDashboardPage } from './platform/PlatformDashboardPage'
 import { PlatformCompanyManagePage } from './platform/PlatformCompanyManagePage'
+import { PlatformUsersPage } from './platform/PlatformUsersPage'
+import { PlatformRoleTemplatesPage } from './platform/PlatformRoleTemplatesPage'
 import { PlatformAuditPage } from './platform/PlatformAuditPage'
 import { ResetPasswordPage } from './auth/ResetPasswordPage'
 import { AppLayout } from './layout/AppLayout'
@@ -195,6 +197,8 @@ function App() {
           <Route path="companies" element={<CompaniesPage />} />
           <Route path="companies/:id" element={<CompanyProfilePage />} />
           <Route path="companies/:id/manage" element={<PlatformCompanyManagePage />} />
+          <Route path="users" element={<PlatformUsersPage />} />
+          <Route path="roles" element={<PlatformRoleTemplatesPage />} />
           <Route path="audit" element={<PlatformAuditPage />} />
         </Route>
         <Route path="/reset-password" element={<ResetPasswordPage />} />

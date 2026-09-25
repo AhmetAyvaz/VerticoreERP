@@ -124,6 +124,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (AuthenticatedPrincipal.PENDING.equals(scope)) {
             return uri.equals("/api/auth/companies") || uri.equals("/api/auth/select-company") || uri.equals("/api/auth/logout");
         }
+        if (AuthenticatedPrincipal.SETUP.equals(scope)) {
+            return uri.equals("/api/users/me") || uri.equals("/api/users/me/totp/enroll") || uri.equals("/api/users/me/totp/enable")
+                    || uri.equals("/api/auth/logout");
+        }
         if (AuthenticatedPrincipal.PLATFORM.equals(scope)) {
             boolean admin = user != null && Boolean.TRUE.equals(user.getIsPlatformAdmin());
             return admin && (uri.startsWith("/api/platform") || uri.startsWith("/api/auth/") || uri.equals("/api/users/me")

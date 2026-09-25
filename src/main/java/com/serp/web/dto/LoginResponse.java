@@ -31,5 +31,5 @@ public record LoginResponse(
     }
 
     /** Şirket seçim listesindeki bir kayıt. */
-    public record CompanyOption(Long companyId, String name, String role, String status, boolean active) {}
+    public record CompanyOption(Long companyId, String name, String role, String status, boolean active, String logoDataUri) {}
 }

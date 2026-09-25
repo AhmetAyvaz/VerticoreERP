@@ -19,4 +19,6 @@ public class LoginRequest {
 
     /** "Beni hatırla": web çerezi kalıcı (belirteç ömrü kadar) olur; aksi halde oturum çerezi. */
     private boolean rememberMe;
+    /** Web istemcisi: tek şirketi olsa bile giriş sonrası şirket seçim ekranı (logo + ad) gösterilsin. */
+    private boolean chooseCompany;
 }

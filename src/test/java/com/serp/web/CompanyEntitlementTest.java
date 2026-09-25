@@ -24,6 +24,16 @@ class CompanyEntitlementTest {
 
     @Autowired MockMvc mockMvc;
     @Autowired CompanyEntitlementService entitlementService;
+    @Autowired com.serp.repository.UserRepository userRepository;
+
+    /** Geliştirme veritabanında admin için 2FA açılmış olabilir; test parolayla girer (test işleminde geri alınır). */
+    @org.junit.jupiter.api.BeforeEach
+    void disableAdminTotp() {
+        userRepository.findByUsername("admin").ifPresent(u -> {
+            u.setTotpEnabled(false);
+            userRepository.saveAndFlush(u);
+        });
+    }
     private final ObjectMapper mapper = new ObjectMapper();
 
     private String adminToken() throws Exception {
