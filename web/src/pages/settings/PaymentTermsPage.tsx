@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { CalendarClock } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
+import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 
@@ -56,20 +57,8 @@ export function PaymentTermsPage() {
         breadcrumb={['Sistem', 'Kurulum', 'Ödeme Koşulları']}
         title="Ödeme Koşulları"
         badge={{ icon: CalendarClock, text: 'Vade / İskonto / Vade Farkı' }}
-        actions={<button className="btn btn-primary" onClick={() => { setForm(empty); setShowForm((v) => !v) }}>+ Yeni Ödeme Koşulu Ekle</button>}
+        actions={<button type="button" className="btn btn-primary" onClick={() => { setForm(empty); setShowForm(true) }}>+ Yeni Ödeme Koşulu Ekle</button>}
       />
-      {showForm && (
-        <div className="card">
-          <div className="form-grid-3">
-            <label>Kod *<input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} /></label>
-            <label>Ad *<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
-            <label>Vade (gün)<input type="number" value={form.termDays} onChange={(e) => setForm({ ...form, termDays: Number(e.target.value) })} /></label>
-            <label>Erken Ödeme İskontosu (%)<input type="number" step="0.001" value={form.promptDiscountPct} onChange={(e) => setForm({ ...form, promptDiscountPct: Number(e.target.value) })} /></label>
-            <label>Aylık Vade Farkı (%)<input type="number" step="0.001" value={form.lateInterestMonthlyPct} onChange={(e) => setForm({ ...form, lateInterestMonthlyPct: Number(e.target.value) })} /></label>
-            <div style={{ display: 'flex', alignItems: 'flex-end' }}><button className="btn btn-primary" onClick={save}>Kaydet</button></div>
-          </div>
-        </div>
-      )}
       <DataTable
         rows={rows}
         columns={columns}
@@ -78,6 +67,21 @@ export function PaymentTermsPage() {
         storageKey="table_payment_terms_v1"
         emptyMessage="Tanım yok."
       />
+      {showForm && (
+        <Modal title="Yeni Ödeme Koşulu" onClose={() => setShowForm(false)}>
+          <div className="form-grid-2">
+            <label>Kod *<input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} /></label>
+            <label>Ad *<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+            <label>Vade (gün)<input type="number" value={form.termDays} onChange={(e) => setForm({ ...form, termDays: Number(e.target.value) })} /></label>
+            <label>Erken Ödeme İskontosu (%)<input type="number" step="0.001" value={form.promptDiscountPct} onChange={(e) => setForm({ ...form, promptDiscountPct: Number(e.target.value) })} /></label>
+            <label>Aylık Vade Farkı (%)<input type="number" step="0.001" value={form.lateInterestMonthlyPct} onChange={(e) => setForm({ ...form, lateInterestMonthlyPct: Number(e.target.value) })} /></label>
+          </div>
+          <div className="card-actions">
+            <button type="button" className="btn btn-secondary" onClick={() => setShowForm(false)}>Vazgeç</button>
+            <button type="button" className="btn btn-primary" onClick={save}>Kaydet</button>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }

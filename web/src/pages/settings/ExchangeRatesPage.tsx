@@ -1,7 +1,10 @@
 import { confirmDialog } from '../../components/ConfirmDialog'
-import { Ban, CalendarSearch, Coins, Plus, RefreshCw } from 'lucide-react'
+import { Ban, CalendarSearch, Coins, History, RefreshCw, Settings } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { apiClient } from '../../api/client'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
+import { Drawer } from '../../components/Drawer'
+import { HeaderActionsMenu } from '../../components/HeaderActionsMenu'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
@@ -48,6 +51,8 @@ export function ExchangeRatesPage() {
   const [history, setHistory] = useState<HistoryRow[]>([])
   const [syncing, setSyncing] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [policyOpen, setPolicyOpen] = useState(false)
   const [addCode, setAddCode] = useState('')
   // bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233) Bölüm H - "Belirli Tarih İçin Çek".
   const [dateSyncOpen, setDateSyncOpen] = useState(false)
@@ -117,6 +122,37 @@ export function ExchangeRatesPage() {
     }
   }
 
+  const trackedRows = tracked.filter((c) => c.code.toUpperCase() !== 'TRY')
+  const rows: CurrencyRow[] = [
+    { id: 0, code: 'TRY', name: 'Türk Lirası (sistem)', tracked: true, systemCurrency: true, forexBuying: 1, forexSelling: 1, banknoteBuying: 1, banknoteSelling: 1 },
+    ...trackedRows,
+  ]
+
+  const columns: ColumnDef<CurrencyRow>[] = [
+    { key: 'code', header: 'Kod', accessor: (c) => c.code, filterType: 'text', width: '110px', render: (c) => <span className="doc-number-badge">{c.code}</span> },
+    { key: 'name', header: 'Para Birimi', accessor: (c) => c.name, filterType: 'text' },
+    {
+      key: 'rateDate',
+      header: 'Kur Tarihi',
+      accessor: (c) => c.rateDate ?? '',
+      filterType: 'dateRange',
+      render: (c) => (c.systemCurrency ? '-' : c.rateDate ? displayCellText(c.rateDate) : <span style={{ color: 'var(--color-text-muted)' }}>henüz çekilmedi</span>),
+    },
+    { key: 'forexBuying', header: 'Döviz Alış', accessor: (c) => c.forexBuying ?? 0, filterType: 'numberRange', render: (c) => fmt(c.forexBuying) },
+    { key: 'forexSelling', header: 'Döviz Satış', accessor: (c) => c.forexSelling ?? 0, filterType: 'numberRange', render: (c) => fmt(c.forexSelling) },
+    { key: 'banknoteBuying', header: 'Efektif Alış', accessor: (c) => c.banknoteBuying ?? 0, filterType: 'numberRange', render: (c) => fmt(c.banknoteBuying) },
+    { key: 'banknoteSelling', header: 'Efektif Satış', accessor: (c) => c.banknoteSelling ?? 0, filterType: 'numberRange', render: (c) => fmt(c.banknoteSelling) },
+  ]
+
+  const historyColumns: ColumnDef<HistoryRow>[] = [
+    { key: 'rateDate', header: 'Tarih', accessor: (r) => r.rateDate, filterType: 'dateRange', render: (r) => displayCellText(r.rateDate) },
+    { key: 'currencyCode', header: 'Döviz', accessor: (r) => r.currencyCode, filterType: 'text', render: (r) => <span className="doc-number-badge">{r.currencyCode}</span> },
+    { key: 'buyingRate', header: 'Döviz Alış', accessor: (r) => r.buyingRate ?? 0, filterType: 'numberRange', render: (r) => fmt(r.buyingRate) },
+    { key: 'sellingRate', header: 'Döviz Satış', accessor: (r) => r.sellingRate, filterType: 'numberRange', render: (r) => fmt(r.sellingRate) },
+    { key: 'effectiveBuying', header: 'Efektif Alış', accessor: (r) => r.effectiveBuying ?? 0, filterType: 'numberRange', render: (r) => fmt(r.effectiveBuying) },
+    { key: 'effectiveSelling', header: 'Efektif Satış', accessor: (r) => r.effectiveSelling ?? 0, filterType: 'numberRange', render: (r) => fmt(r.effectiveSelling) },
+  ]
+
   return (
     <div>
       <PageHeader
@@ -124,19 +160,37 @@ export function ExchangeRatesPage() {
         title="Döviz Kurları"
         badge={{ icon: Coins, text: 'TCMB Otomasyonu · Günlük 15:30 & 00:01' }}
         actions={
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <HeaderActionsMenu
+              items={[
+                { key: 'sync', label: syncing ? 'Senkronize ediliyor…' : 'Kurları Şimdi Senkronize Et', icon: <RefreshCw size={14} />, onClick: syncNow, disabled: syncing },
+                { key: 'date', label: 'Belirli Tarih İçin Çek', icon: <CalendarSearch size={14} />, onClick: () => setDateSyncOpen(true) },
+                { key: 'history', label: 'Kur Geçmişi (Son 90 Gün)', icon: <History size={14} />, onClick: () => setHistoryOpen(true) },
+                { key: 'policy', label: 'Kur Politikası', icon: <Settings size={14} />, onClick: () => setPolicyOpen(true) },
+              ]}
+            />
             <IfPageAction action="CREATE">
-              <button type="button" className="btn btn-secondary" onClick={() => setAddOpen(true)}>
-                <Plus size={14} /> Takip Edilecek Para Birimi Ekle
+              <button type="button" className="btn btn-primary" onClick={() => setAddOpen(true)}>
+                + Para Birimi Ekle
               </button>
             </IfPageAction>
-            <button type="button" className="btn btn-primary" onClick={syncNow} disabled={syncing}>
-              <RefreshCw size={14} /> {syncing ? 'Senkronize ediliyor…' : 'Kurları Şimdi Senkronize Et'}
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => setDateSyncOpen(true)}>
-              <CalendarSearch size={14} /> Belirli Tarih İçin Çek
-            </button>
           </div>
+        }
+      />
+
+      <DataTable
+        rows={rows}
+        columns={columns}
+        getRowId={(c) => c.code}
+        searchPlaceholder="Para birimi ara..."
+        storageKey="table_exchange_rates_v1"
+        emptyMessage="Takip edilen döviz yok. Yukarıdan ekleyin."
+        renderRowActions={(c) =>
+          c.systemCurrency ? null : (
+            <button type="button" title="Pasife Al / Kullanımdan Kaldır" onClick={() => untrack(c)}>
+              <Ban size={16} />
+            </button>
+          )
         }
       />
 
@@ -146,10 +200,8 @@ export function ExchangeRatesPage() {
             Tarih
             <DateField value={dateSyncDate} onChange={(e) => setDateSyncDate(e.target.value)} required />
           </label>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '1rem' }}>
-            <button type="button" className="btn btn-secondary" onClick={() => setDateSyncOpen(false)}>
-              Vazgeç
-            </button>
+          <div className="card-actions">
+            <button type="button" className="btn btn-secondary" onClick={() => setDateSyncOpen(false)}>Vazgeç</button>
             <button type="button" className="btn btn-primary" onClick={syncForDate} disabled={dateSyncing}>
               {dateSyncing ? 'Çekiliyor…' : 'Bu Tarih İçin Çek'}
             </button>
@@ -157,73 +209,24 @@ export function ExchangeRatesPage() {
         </Modal>
       )}
 
-      <FxRatePolicySection />
+      {policyOpen && (
+        <Modal title="Kur Politikası" onClose={() => setPolicyOpen(false)}>
+          <FxRatePolicySection />
+        </Modal>
+      )}
 
-      <div className="card">
-        <h3 style={{ margin: '0 0 0.75rem' }}>Takip Edilen Para Birimleri</h3>
-        <div className="report-table-scroll">
-          <table className="items-table">
-            <thead>
-              <tr>
-                <th>Kod</th><th>Para Birimi</th><th>Kur Tarihi</th>
-                <th style={{ textAlign: 'right' }}>Döviz Alış</th>
-                <th style={{ textAlign: 'right' }}>Döviz Satış</th>
-                <th style={{ textAlign: 'right' }}>Efektif Alış</th>
-                <th style={{ textAlign: 'right' }}>Efektif Satış</th>
-                <th className="no-print" style={{ width: '48px' }}></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>TRY</strong></td><td>Türk Lirası (sistem)</td><td>-</td>
-                <td style={{ textAlign: 'right' }}>1,0000</td><td style={{ textAlign: 'right' }}>1,0000</td>
-                <td style={{ textAlign: 'right' }}>1,0000</td><td style={{ textAlign: 'right' }}>1,0000</td>
-                <td></td>
-              </tr>
-              {tracked.filter((c) => c.code.toUpperCase() !== 'TRY').map((c) => (
-                <tr key={c.id}>
-                  <td><strong>{c.code}</strong></td>
-                  <td>{c.name}</td>
-                  <td>{c.rateDate ? displayCellText(c.rateDate) : <span style={{ color: 'var(--color-text-muted)' }}>henüz çekilmedi</span>}</td>
-                  <td style={{ textAlign: 'right' }}>{fmt(c.forexBuying)}</td>
-                  <td style={{ textAlign: 'right' }}>{fmt(c.forexSelling)}</td>
-                  <td style={{ textAlign: 'right' }}>{fmt(c.banknoteBuying)}</td>
-                  <td style={{ textAlign: 'right' }}>{fmt(c.banknoteSelling)}</td>
-                  <td className="no-print" style={{ textAlign: 'center' }}>
-                    <button type="button" className="icon-btn icon-btn-danger" title="Pasife Al / Kullanımdan Kaldır" onClick={() => untrack(c)}>
-                      <Ban size={15} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {tracked.filter((c) => c.code.toUpperCase() !== 'TRY').length === 0 && (
-                <tr><td colSpan={8} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>Takip edilen döviz yok. Yukarıdan ekleyin.</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div className="card">
-        <h3 style={{ margin: '0 0 0.75rem' }}>Kur Geçmişi (Son 90 Gün)</h3>
-        <div className="report-table-scroll">
-          <table className="items-table">
-            <thead><tr><th>Tarih</th><th>Döviz</th><th style={{ textAlign: 'right' }}>Döviz Alış</th><th style={{ textAlign: 'right' }}>Döviz Satış</th><th style={{ textAlign: 'right' }}>Efektif Alış</th><th style={{ textAlign: 'right' }}>Efektif Satış</th></tr></thead>
-            <tbody>
-              {history.length === 0 && <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>Kayıt yok.</td></tr>}
-              {history.map((r) => (
-                <tr key={r.id}>
-                  <td>{displayCellText(r.rateDate)}</td><td>{r.currencyCode}</td>
-                  <td style={{ textAlign: 'right' }}>{fmt(r.buyingRate)}</td>
-                  <td style={{ textAlign: 'right' }}>{fmt(r.sellingRate)}</td>
-                  <td style={{ textAlign: 'right' }}>{fmt(r.effectiveBuying)}</td>
-                  <td style={{ textAlign: 'right' }}>{fmt(r.effectiveSelling)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      {historyOpen && (
+        <Drawer title="Kur Geçmişi (Son 90 Gün)" onClose={() => setHistoryOpen(false)} width="760px">
+          <DataTable
+            rows={history}
+            columns={historyColumns}
+            getRowId={(r) => r.id ?? `${r.currencyCode}-${r.rateDate}`}
+            searchPlaceholder="Döviz ara..."
+            storageKey="table_exchange_rate_history_v1"
+            emptyMessage="Kayıt yok."
+          />
+        </Drawer>
+      )}
 
       {addOpen && (
         <Modal title="Takip Edilecek Para Birimi Ekle" onClose={() => setAddOpen(false)}>
@@ -240,7 +243,7 @@ export function ExchangeRatesPage() {
             </select>
           </label>
           {untracked.length === 0 && <p className="form-hint">Eklenebilecek tanımlı para birimi kalmadı.</p>}
-          <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', marginTop: '1rem' }}>
+          <div className="card-actions">
             <button type="button" className="btn btn-secondary" onClick={() => setAddOpen(false)}>Vazgeç</button>
             <button type="button" className="btn btn-primary" onClick={addTracked} disabled={!addCode}>Ekle ve Kurları Çek</button>
           </div>
@@ -283,7 +286,7 @@ function FxRatePolicySection() {
   }
 
   return (
-    <div className="card">
+    <div>
       <strong>Kur Politikası</strong>
       <p className="form-hint" style={{ marginTop: '0.25rem' }}>
         Bugün tarihli bir belge hangi kuru kullansın? <strong>Aynı Gün Kuru:</strong> TCMB o günün
