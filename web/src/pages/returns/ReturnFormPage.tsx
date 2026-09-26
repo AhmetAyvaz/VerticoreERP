@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { ComponentSerialSelection, Product, ProductKitComponent, ReturnPrefill } from '../../api/types'
+import { FormPageHeader } from '../../components/FormPageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 import { todayLocalDate } from '../../utils/date'
 import { DateField } from '../../components/DateField'
@@ -275,7 +276,14 @@ export function ReturnFormPage({ direction }: { direction: 'SALES' | 'PURCHASE' 
   }
 
   if (!originalInvoiceId) {
-    return <p className="form-error">Orijinal fatura belirtilmedi. Fatura Listesi'nden "İade Et" ile bu ekrana gelinmelidir.</p>
+    return (
+      <div className="form-page-wide">
+        <FormPageHeader backRoute={invoiceListRoute} backLabel="Fatura Listesine Dön" title={direction === 'SALES' ? 'İade Oluştur (Satış)' : 'İade Oluştur (Satın Alma)'} hideActions />
+        <div className="card">
+          <p className="form-hint">Orijinal fatura belirtilmedi. Fatura Listesi'nden &quot;İade Et&quot; ile bu ekrana gelinmelidir.</p>
+        </div>
+      </div>
+    )
   }
 
   return (

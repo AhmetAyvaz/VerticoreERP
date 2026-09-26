@@ -165,7 +165,7 @@ export function WmsOutboundListPage() {
       <PageHeader
         breadcrumb={['Depo Lojistik', 'İşlemler', 'Sevkiyat Listesi']}
         title="Sevkiyat Listesi"
-        subtitle={`${rows.filter((r) => r.status === 'PENDING').length} beklemede`}
+        badge={{ icon: Truck, text: `${rows.filter((r) => r.status === 'PENDING').length} Beklemede` }}
         actions={
           <div className="no-print" style={{ display: 'flex', gap: '0.5rem' }}>
             <button type="button" className="btn btn-secondary" onClick={createWave}>Bekleyenleri Dalgaya Al</button>

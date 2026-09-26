@@ -1,3 +1,4 @@
+import { ListOrdered } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -54,7 +55,7 @@ export function WmsPutawayListPage() {
 
   return (
     <div>
-      <PageHeader breadcrumb={['Depo Lojistik', 'İşlemler', 'Lokasyon Yerleştirme']} title="Lokasyon Yerleştirme" />
+      <PageHeader breadcrumb={['Depo Lojistik', 'İşlemler', 'Lokasyon Yerleştirme']} title="Lokasyon Yerleştirme" badge={{ icon: ListOrdered, text: `${headers.length} Kayıt` }} />
       <DataTable
         rows={headers}
         columns={columns}

@@ -1,5 +1,5 @@
 import { confirmDialog } from '../../components/ConfirmDialog'
-import { Ban, CheckCircle2, Eye, Pencil, Trash2 } from 'lucide-react'
+import { Ban, CheckCircle2, Eye, Pencil, Trash2, ClipboardList } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -153,7 +153,7 @@ export function StockVouchersPage() {
       <PageHeader
         breadcrumb={['Stok Yönetimi', 'İşlemler', 'Stok Fişleri']}
         title="Stok Fişleri Konsolu"
-        subtitle={`${counts.draft} taslak · ${counts.approved} onaylı`}
+        badge={{ icon: ClipboardList, text: `${counts.draft} Taslak / ${counts.approved} Onaylı` }}
         actions={
           <>
             {/* bkz. PROGRESS madde 173 - konsinye ile sevk edilen malın faturalaşması buradan

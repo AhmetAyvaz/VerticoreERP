@@ -1,3 +1,4 @@
+import { MapPin } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { apiClient } from '../../api/client'
 import type { Warehouse } from '../../api/types'
@@ -58,6 +59,7 @@ export function WmsLocationInventoryReportPage() {
       <PageHeader
         breadcrumb={['Depo Lojistik', 'Raporlar', 'Lokasyon Stok Raporu']}
         title="Lokasyon Stok Raporu"
+        badge={{ icon: MapPin, text: `${rows.length} Kayıt` }}
       />
       <DataTable
         rows={rows}

@@ -123,7 +123,7 @@ export function WmsInboundListPage() {
       <PageHeader
         breadcrumb={['Depo Lojistik', 'İşlemler', 'Mal Kabul Listesi']}
         title="Mal Kabul Listesi"
-        subtitle={`${rows.filter((r) => r.status === 'PENDING').length} beklemede`}
+        badge={{ icon: PackageCheck, text: `${rows.filter((r) => r.status === 'PENDING').length} Beklemede` }}
         actions={
           <div className="no-print" style={{ display: 'flex', gap: '0.5rem' }}>
             <button ref={actionsRef} type="button" className="btn btn-secondary" onClick={() => setActionsOpen((v) => !v)}>

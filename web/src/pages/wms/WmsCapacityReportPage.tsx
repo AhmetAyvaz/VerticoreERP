@@ -1,3 +1,4 @@
+import { Warehouse } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { apiClient } from '../../api/client'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
@@ -43,7 +44,7 @@ export function WmsCapacityReportPage() {
 
   return (
     <div>
-      <PageHeader breadcrumb={['Depo Lojistik', 'Raporlar', 'Depo Doluluk Raporu']} title="Depo Doluluk Raporu" />
+      <PageHeader breadcrumb={['Depo Lojistik', 'Raporlar', 'Depo Doluluk Raporu']} title="Depo Doluluk Raporu" badge={{ icon: Warehouse, text: `${rows.length} Depo` }} />
       <DataTable
         rows={rows}
         columns={columns}
