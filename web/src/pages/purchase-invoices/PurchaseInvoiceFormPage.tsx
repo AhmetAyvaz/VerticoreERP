@@ -1,5 +1,5 @@
-import { HelpButton } from '../../help/HelpButton'
-import { ArrowLeft, Printer } from 'lucide-react'
+import { FormPageHeader } from '../../components/FormPageHeader'
+import { Printer } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -369,19 +369,18 @@ export function PurchaseInvoiceFormPage() {
   return (
     <div>
       {/* bkz. GÖREV bölüm 3 (madde 46) - belirgin "Listeye Dön" yönlendirmesi. */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', marginBottom: 'var(--space-3)' }}>
-        <button type="button" className="form-page-back" onClick={() => navigate('/purchases/invoices')}>
-          <ArrowLeft size={16} /> Listeye Dön
-        </button>
-        <h2 style={{ margin: 0 }}>{editId ? `Satın Alma Faturası ${isReadOnly ? 'İncele (Salt Okunur)' : 'Düzenle'}` : 'Satın Alma Faturası'}</h2><HelpButton />
-        {/* bkz. PROGRESS madde 161 FAZ 2 - SalesInvoiceFormPage/DeliveryNoteFormPage ile AYNI
-            "Belge Çağır" (SourceDocumentService/BelgeCagirModal) paritesi. */}
-        {!isReadOnly && (
-          <button type="button" className="btn btn-secondary" style={{ marginLeft: 'auto' }} onClick={() => setBelgeCagirOpen(true)}>
-            🔗 Belge Çağır
-          </button>
-        )}
-      </div>
+      <FormPageHeader
+        backRoute="/purchases/invoices"
+        title={editId ? `Satın Alma Faturası ${isReadOnly ? 'İncele (Salt Okunur)' : 'Düzenle'}` : 'Satın Alma Faturası'}
+        hideActions
+        extraActions={
+          !isReadOnly && (
+            <button type="button" className="btn btn-secondary" onClick={() => setBelgeCagirOpen(true)}>
+              🔗 Belge Çağır
+            </button>
+          )
+        }
+      />
       {belgeCagirOpen && (
         <BelgeCagirModal
           targetType="INVOICE"

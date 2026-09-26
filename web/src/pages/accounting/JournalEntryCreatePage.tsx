@@ -1,5 +1,4 @@
-import { HelpButton } from '../../help/HelpButton'
-import { ArrowLeft } from 'lucide-react'
+import { FormPageHeader } from '../../components/FormPageHeader'
 import { useNavigate } from 'react-router-dom'
 import { JournalEntryForm } from './JournalEntryForm'
 
@@ -20,12 +19,7 @@ export function JournalEntryCreatePage() {
 
   return (
     <div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', marginBottom: 'var(--space-3)' }}>
-        <button type="button" className="form-page-back" onClick={() => navigate('/accounting/journal-entries')}>
-          <ArrowLeft size={16} /> Yevmiye Fiş Listesine Dön
-        </button>
-        <h2 style={{ margin: 0 }}>Yeni Yevmiye Fişi</h2><HelpButton />
-      </div>
+      <FormPageHeader backRoute="/accounting/journal-entries" backLabel="Yevmiye Fiş Listesine Dön" title="Yeni Yevmiye Fişi" hideActions />
       <JournalEntryForm onSaved={onSaved} />
     </div>
   )

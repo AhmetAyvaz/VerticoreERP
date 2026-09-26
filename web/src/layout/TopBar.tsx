@@ -23,6 +23,14 @@ const TITLE_OVERRIDES: Record<string, string> = {
   '/sales/customers/new': 'Yeni Müşteri',
   '/purchases/suppliers/new': 'Yeni Tedarikçi',
   '/inventory/products/new': 'Yeni Ürün',
+  '/inventory/warehouses/new': 'Yeni Depo',
+  '/inventory/vouchers/new': 'Yeni Stok Fişi',
+  '/finance/meal-tickets/providers/new': 'Yeni Yemek Çeki Firması',
+  '/hr/operations/employees/create': 'Yeni Personel',
+  '/accounting/journal-entries/create': 'Yeni Yevmiye Fişi',
+  '/accounting/operations/professional-receipts/new': 'Yeni Makbuz',
+  '/purchases/requisitions/new': 'Yeni Satınalma Talebi',
+  '/sales/representatives/new': 'Yeni Plasiyer',
 }
 
 // bkz. GÖREV bölüm 1-2 (madde 44) - `/sales/customers/:id/edit` gibi ID

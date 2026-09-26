@@ -1,4 +1,4 @@
-import { HelpButton } from '../../help/HelpButton'
+import { FormPageHeader } from '../../components/FormPageHeader'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -399,12 +399,7 @@ export function StockVoucherFormPage() {
     <div>
       {/* bkz. JournalEntryCreatePage.tsx ile BİREBİR AYNI üst satır - sticky aksiyon barı YOK,
           yalnızca geri linki + başlık. */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', marginBottom: '0.35rem' }}>
-        <button type="button" className="form-page-back" onClick={() => navigate('/inventory/vouchers')}>
-          ← Stok Fiş Listesine Dön
-        </button>
-        <h2 style={{ margin: 0 }}>{title}</h2><HelpButton />
-      </div>
+      <FormPageHeader backRoute="/inventory/vouchers" backLabel="Stok Fiş Listesine Dön" title={title} hideActions />
       <p className="form-hint" style={{ marginTop: 0, marginBottom: 'var(--space-3)' }}>
         {TYPE_OPTIONS.find((t) => t.value === voucherType)?.hint}
       </p>

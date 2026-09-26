@@ -1,5 +1,5 @@
 import { useDefaultVatRate } from '../../hooks/useDefaultVatRate'
-import { HelpButton } from '../../help/HelpButton'
+import { FormPageHeader } from '../../components/FormPageHeader'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -189,12 +189,7 @@ export function ProfessionalReceiptFormPage() {
 
   return (
     <div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', marginBottom: '0.35rem' }}>
-        <button type="button" className="form-page-back" onClick={() => navigate('/accounting/operations/professional-receipts')}>
-          ← Makbuz Listesine Dön
-        </button>
-        <h2 style={{ margin: 0 }}>{title}</h2><HelpButton />
-      </div>
+      <FormPageHeader backRoute="/accounting/operations/professional-receipts" backLabel="Makbuz Listesine Dön" title={title} hideActions />
 
       <div className="card">
         <fieldset disabled={readOnly} style={{ border: 0, padding: 0, margin: 0 }}>

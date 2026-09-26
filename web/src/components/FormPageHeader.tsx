@@ -16,6 +16,7 @@ export function FormPageHeader({
   backLabel = 'Listeye Dön',
   title,
   formId,
+  hideActions,
   saving,
   savingLabel,
   extraActions,
@@ -25,7 +26,9 @@ export function FormPageHeader({
   backLabel?: string
   title: string
   /** Kaydet butonunun `type="submit"` olarak baglandigi form'un id'si (bkz. `<form id={formId}>`). */
-  formId: string
+  formId?: string
+  /** Formun kendi eylem düğmeleri (Taslak/Onayla vb.) gövdede kalıyorsa: yalnız geri bağlantısı + başlık (+ extraActions) gösterilir. */
+  hideActions?: boolean
   saving?: boolean
   /** bkz. GÖREV bölüm 2 (madde 45) - `saving` true iken "Kaydediliyor..." yerine gosterilecek ozel metin
    * (orn. asenkron Sistem Barkodu uretimi surerken "Barkod Bekleniyor..."). Verilmezse varsayilan kullanilir. */
@@ -49,10 +52,12 @@ export function FormPageHeader({
       </div>
       <div className="form-page-actions">
         {extraActions}
-        <button type="button" className="btn btn-secondary" onClick={() => navigate(backRoute)}>
-          {hideSave ? 'Kapat' : 'Vazgeç'}
-        </button>
-        {!hideSave && (
+        {!hideActions && (
+          <button type="button" className="btn btn-secondary" onClick={() => navigate(backRoute)}>
+            {hideSave ? 'Kapat' : 'Vazgeç'}
+          </button>
+        )}
+        {!hideActions && !hideSave && (
           <button type="submit" form={formId} className="btn btn-primary" disabled={saving}>
             {saving ? (savingLabel ?? 'Kaydediliyor...') : 'Kaydet'}
           </button>

@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { useNotification } from '../../layout/NotificationContext'
 import type { StockCounting, StockCountingSummary, Warehouse } from '../../api/types'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { LookupField } from '../../components/LookupField'
 import { warehouseLookupColumns, warehouseDisplayLabel, warehouseSearchText } from '../../components/lookupColumns'
 import { Modal } from '../../components/Modal'
@@ -90,6 +91,55 @@ export function StockCountingListPage() {
     navigate(`/inventory/counting/scanner/${id}`)
   }
 
+  const columns: ColumnDef<StockCountingSummary>[] = [
+    {
+      key: 'countingNumber',
+      header: 'Fiş No',
+      accessor: (c) => c.countingNumber,
+      filterType: 'text',
+      render: (c) => <span className="doc-number-badge">{c.countingNumber}</span>,
+    },
+    { key: 'warehouseName', header: 'Depo Adı', accessor: (c) => c.warehouseName, filterType: 'text' },
+    {
+      key: 'isBlindCounting',
+      header: 'Sayım Tipi',
+      accessor: (c) => (c.isBlindCounting ? 'Kör Sayım' : 'Açık Sayım'),
+      filterType: 'enum',
+      enumOptions: ['Kör Sayım', 'Açık Sayım'],
+      render: (c) => <span className={`status-badge ${c.isBlindCounting ? 'status-default' : 'status-open'}`}>{c.isBlindCounting ? 'Kör Sayım' : 'Açık Sayım'}</span>,
+    },
+    {
+      key: 'participantNames',
+      header: 'Katılan Personeller',
+      accessor: (c) => c.participantNames.join(', '),
+      filterType: 'text',
+      render: (c) =>
+        c.participantNames.length === 0
+          ? '-'
+          : c.participantNames.map((name, idx) => (
+              <span key={idx} className="status-badge status-default" style={{ marginRight: '0.25rem' }}>
+                {name}
+              </span>
+            )),
+    },
+    {
+      key: 'createdAt',
+      header: 'Tarih',
+      accessor: (c) => c.createdAt ?? '',
+      filterType: 'dateRange',
+      render: (c) => (c.createdAt ? new Date(c.createdAt).toLocaleDateString('tr-TR') : '-'),
+    },
+    {
+      key: 'status',
+      header: 'Durum',
+      accessor: (c) => STATUS_LABELS[c.status],
+      filterType: 'enum',
+      enumOptions: Object.values(STATUS_LABELS),
+      render: (c) => <span className={`status-badge ${STATUS_BADGE[c.status]}`}>{STATUS_LABELS[c.status]}</span>,
+    },
+    { key: 'totalQuantity', header: 'Toplam Miktar', accessor: (c) => c.totalQuantity ?? 0, filterType: 'numberRange' },
+  ]
+
   return (
     <div>
       <PageHeader
@@ -105,73 +155,34 @@ export function StockCountingListPage() {
         }
       />
 
-      <div className="report-table-scroll">
-        <table className="items-table">
-          <thead>
-            <tr>
-              <th>Fiş No</th>
-              <th>Depo Adı</th>
-              <th style={{ textAlign: 'center' }}>Sayım Tipi</th>
-              <th>Katılan Personeller</th>
-              <th style={{ textAlign: 'center' }}>Tarih</th>
-              <th style={{ textAlign: 'center' }}>Durum</th>
-              <th style={{ textAlign: 'right' }}>Toplam Miktar</th>
-              <th style={{ textAlign: 'center' }}>Aksiyonlar</th>
-            </tr>
-          </thead>
-          <tbody>
-            {countings.length === 0 && (
-              <tr>
-                <td colSpan={8} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
-                  Kayıt bulunamadı.
-                </td>
-              </tr>
+      <DataTable
+        rows={countings}
+        columns={columns}
+        getRowId={(c) => c.id}
+        searchPlaceholder="Sayım fişi ara..."
+        storageKey="table_stock_counting_v1"
+        actionsWidth="110px"
+        emptyMessage="Kayıt bulunamadı."
+        renderRowActions={(c) => (
+          <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end' }}>
+            {c.status === 'SAYIMDA' && (
+              <button type="button" title="Sayıma Katıl" onClick={() => navigate(`/inventory/counting/scanner/${c.id}`)}>
+                <ScanLine size={16} />
+              </button>
             )}
-            {countings.map((c) => (
-              <tr key={c.id}>
-                <td>{c.countingNumber}</td>
-                <td>{c.warehouseName}</td>
-                <td style={{ textAlign: 'center' }}>
-                  <span className={`status-badge ${c.isBlindCounting ? 'status-default' : 'status-open'}`}>
-                    {c.isBlindCounting ? 'Kör Sayım' : 'Açık Sayım'}
-                  </span>
-                </td>
-                <td>
-                  {c.participantNames.length === 0
-                    ? '-'
-                    : c.participantNames.map((name, idx) => (
-                        <span key={idx} className="status-badge status-default" style={{ marginRight: '0.25rem' }}>
-                          {name}
-                        </span>
-                      ))}
-                </td>
-                <td style={{ textAlign: 'center' }}>{c.createdAt ? new Date(c.createdAt).toLocaleDateString('tr-TR') : '-'}</td>
-                <td style={{ textAlign: 'center' }}>
-                  <span className={`status-badge ${STATUS_BADGE[c.status]}`}>{STATUS_LABELS[c.status]}</span>
-                </td>
-                <td style={{ textAlign: 'right' }}>{c.totalQuantity ?? 0}</td>
-                <td style={{ textAlign: 'center' }}>
-                  {c.status === 'SAYIMDA' && (
-                    <button type="button" className="btn btn-primary btn-sm" onClick={() => navigate(`/inventory/counting/scanner/${c.id}`)}>
-                      <ScanLine size={13} /> Sayima Katil
-                    </button>
-                  )}
-                  {c.status === 'DURDURULDU' && (
-                    <button type="button" className="btn btn-primary btn-sm" onClick={() => resumeAndJoin(c.id)}>
-                      <Play size={13} /> Sayima Devam Et
-                    </button>
-                  )}
-                  {(c.status === 'ONAY_BEKLIYOR' || c.status === 'TAMAMLANDI') && (
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate(`/inventory/counting/diff-analysis/${c.id}`)}>
-                      <Eye size={13} /> Fark & Analiz
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            {c.status === 'DURDURULDU' && (
+              <button type="button" title="Sayıma Devam Et" onClick={() => resumeAndJoin(c.id)}>
+                <Play size={16} />
+              </button>
+            )}
+            {(c.status === 'ONAY_BEKLIYOR' || c.status === 'TAMAMLANDI') && (
+              <button type="button" title="Fark & Analiz" onClick={() => navigate(`/inventory/counting/diff-analysis/${c.id}`)}>
+                <Eye size={16} />
+              </button>
+            )}
+          </div>
+        )}
+      />
 
       {showModal && (
         <Modal title="Yeni Sayım Başlat" onClose={() => setShowModal(false)}>
