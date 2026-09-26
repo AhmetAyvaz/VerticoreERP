@@ -15,6 +15,9 @@ import {
   type EdefterPrecheckResult,
   type EdefterPreviewResult,
 } from '../../api/edefter'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
+import { Drawer } from '../../components/Drawer'
+import { HeaderActionsMenu } from '../../components/HeaderActionsMenu'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
@@ -340,6 +343,8 @@ export function EdefterPage() {
   const [periods, setPeriods] = useState<EdefterPeriod[]>([])
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
+  const [enableOpen, setEnableOpen] = useState(false)
+  const [inventoryOpen, setInventoryOpen] = useState(false)
   const [precheck, setPrecheck] = useState<EdefterPrecheckResult[]>([])
   const [artifacts, setArtifacts] = useState<EdefterArtifact[]>([])
   const [jobs, setJobs] = useState<EdefterJob[]>([])
@@ -383,9 +388,8 @@ export function EdefterPage() {
     if (!fyId) return
     edefterApi.periods(fyId).then((p) => {
       setPeriods(p)
-      if (p.length && selectedId == null) setSelectedId(p[0].id)
     })
-  }, [fyId, selectedId])
+  }, [fyId])
   useEffect(loadPeriods, [loadPeriods])
 
   const loadDetail = useCallback(() => {
@@ -550,6 +554,50 @@ export function EdefterPage() {
     }
   }
 
+  const periodColumns: ColumnDef<EdefterPeriod>[] = [
+    {
+      key: 'periodMonth',
+      header: 'Ay',
+      accessor: (p) => `${String(p.periodMonth).padStart(2, '0')} ${MONTHS[p.periodMonth - 1]}`,
+      filterType: 'text',
+      render: (p) => (
+        <button type="button" className="doc-number-badge" onClick={() => setSelectedId(p.id)}>
+          {MONTHS[p.periodMonth - 1]} {p.periodYear}
+        </button>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Durum',
+      accessor: (p) => STATUS_LABEL[p.status] ?? p.status,
+      filterType: 'enum',
+      enumOptions: [...new Set(periods.map((p) => STATUS_LABEL[p.status] ?? p.status))],
+      render: (p) => <span className={`status-badge ${badgeClass(p.status)}`}>{STATUS_LABEL[p.status] ?? p.status}</span>,
+    },
+    { key: 'journalEntryCount', header: 'Fiş Sayısı', accessor: (p) => p.journalEntryCount, filterType: 'numberRange' },
+    {
+      key: 'journalRange',
+      header: 'Fiş No Aralığı',
+      accessor: (p) => (p.startJournalNumber ? `${p.startJournalNumber}-${p.endJournalNumber}` : ''),
+      filterType: 'text',
+      render: (p) => (p.startJournalNumber ? `${p.startJournalNumber}-${p.endJournalNumber}` : '-'),
+    },
+    {
+      key: 'submissionDeadline',
+      header: 'Son Gönderim',
+      accessor: (p) => p.submissionDeadline ?? '',
+      filterType: 'dateRange',
+      render: (p) => {
+        const overdue = isOverdue(p)
+        return p.submissionDeadline ? (
+          <span style={overdue ? { color: 'var(--color-danger, #dc2626)', fontWeight: 700 } : undefined}>
+            {overdue && <AlertTriangle size={13} style={{ verticalAlign: '-2px' }} />} {displayCellText(p.submissionDeadline)}{overdue ? ' (SÜRESİ GEÇTİ)' : ''}
+          </span>
+        ) : '-'
+      },
+    },
+  ]
+
   const action = selected ? nextAction(selected.status) : null
 
   return (
@@ -560,31 +608,36 @@ export function EdefterPage() {
         badge={{ icon: BookLock, text: fy ? `Mali Yıl ${fy.year ?? ''}` : '' }}
         actions={
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-            <select value={fyId} onChange={(e) => { setFyId(Number(e.target.value)); setSelectedId(null) }}>
-              {fiscalYears.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.year ?? f.startDate?.slice(0, 4)} {f.edefterEnabled ? '• e-Defter aktif' : ''}
-                </option>
-              ))}
-            </select>
-            <button type="button" className="btn btn-secondary" onClick={() => { loadFiscalYears(); loadPeriods(); loadDetail() }}>
-              <RefreshCw size={14} /> Yenile
-            </button>
-            <input type="date" value={inventoryDate} onChange={(e) => setInventoryDate(e.target.value)} aria-label="Envanter tarihi" />
-            <button type="button" className="btn btn-secondary" disabled={!inventoryDate}
-              title="Seçilen tarihteki bilanço bakiyeleri ve ürün stoklarından Envanter Defteri (E) ve Beratı (EB) üretir, yerel imzayla imzalar, GİB adlı zip olarak indirir."
-              onClick={() => downloadFromApi(edefterApi.inventoryExportUrl(inventoryDate), `envanter-${inventoryDate}.zip`).catch(() => showNotification({ type: 'error', title: 'Envanter üretilemedi', message: 'Yerel imza tanımlı mı ve ürün stok değeri 153 bakiyesiyle uyumlu mu kontrol edin.' }))}>
-              Envanter Defteri (E/EB) İndir
-            </button>
-            {fy?.edefterEnabled && (
-              <button type="button" className="btn btn-secondary" disabled={batchRunning || busy} onClick={runBatch}
-                title="Bekleyen tüm ayları sırayla, o an durumun izin verdiği bir sonraki adıma göre ilerletir (GİB'e gönderim dahil) - bir adım başarısız olursa durur.">
-                <FastForward size={14} /> {batchRunning ? 'İşleniyor…' : 'Bekleyen Ayları Sırayla İşlet'}
+            <HeaderActionsMenu
+              items={[
+                { key: 'refresh', label: 'Yenile', icon: <RefreshCw size={14} />, onClick: () => { loadFiscalYears(); loadPeriods(); loadDetail() } },
+                { key: 'inventory', label: 'Envanter Defteri (E/EB) İndir', icon: <BookLock size={14} />, onClick: () => setInventoryOpen(true) },
+                ...(fy?.edefterEnabled
+                  ? [{ key: 'batch', label: batchRunning ? 'İşleniyor…' : 'Bekleyen Ayları Sırayla İşlet', icon: <FastForward size={14} />, onClick: runBatch, disabled: batchRunning || busy }]
+                  : []),
+              ]}
+            />
+            {fy && !fy.edefterEnabled && (
+              <button type="button" className="btn btn-primary" onClick={() => setEnableOpen(true)}>
+                + e-Defter'i Etkinleştir
               </button>
             )}
           </div>
         }
       />
+
+      <div className="report-toolbar">
+        <label>
+          Mali Yıl
+          <select value={fyId} onChange={(e) => { setFyId(Number(e.target.value)); setSelectedId(null) }}>
+            {fiscalYears.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.year ?? f.startDate?.slice(0, 4)} {f.edefterEnabled ? '• e-Defter aktif' : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
 
       {batchLog.length > 0 && (
         <div className="card" style={{ marginBottom: '0.75rem', fontSize: '0.8rem', fontFamily: 'monospace', maxHeight: 160, overflow: 'auto' }}>
@@ -593,12 +646,17 @@ export function EdefterPage() {
       )}
 
       {fy && !fy.edefterEnabled && (
-        <div className="card" style={{ borderLeft: '4px solid var(--color-primary, #2563eb)' }}>
-          <p style={{ margin: 0 }}>
-            Bu mali yıl için e-Defter henüz etkinleştirilmedi. Etkinleştirildiğinde <strong>12 aylık</strong> e-Defter
-            dönemi oluşturulur.
+        <p className="form-hint">
+          Bu mali yıl için e-Defter henüz etkinleştirilmedi. Etkinleştirildiğinde <strong>12 aylık</strong> e-Defter dönemi oluşturulur.
+        </p>
+      )}
+
+      {enableOpen && (
+        <Modal title="e-Defter'i Etkinleştir" onClose={() => setEnableOpen(false)}>
+          <p className="form-hint" style={{ marginTop: 0 }}>
+            Etkinleştirildiğinde <strong>12 aylık</strong> e-Defter dönemi oluşturulur.
           </p>
-          <div className="form-grid-2" style={{ marginTop: '0.75rem' }}>
+          <div className="form-grid-2">
             <label>
               Yükleme Tercihi
               <select value={enableUploadPreference} onChange={(e) => setEnableUploadPreference(e.target.value)}>
@@ -611,7 +669,7 @@ export function EdefterPage() {
                 {Object.entries(SIGNATURE_METHOD_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </label>
-            <label>
+            <label className="form-col-span-2">
               e-Defter Başlangıç Tarihi
               <input type="date" value={enableStartDate} onChange={(e) => setEnableStartDate(e.target.value)} />
               <span className="form-hint" style={{ display: 'block', marginTop: 2 }}>
@@ -620,54 +678,57 @@ export function EdefterPage() {
             </label>
           </div>
           <div className="card-actions">
-            <button type="button" className="btn btn-primary" onClick={enable} disabled={busy}>
-              e-Defter'i Etkinleştir
+            <button type="button" className="btn btn-secondary" onClick={() => setEnableOpen(false)}>Vazgeç</button>
+            <button type="button" className="btn btn-primary" onClick={enable} disabled={busy}>e-Defter'i Etkinleştir</button>
+          </div>
+        </Modal>
+      )}
+
+      {inventoryOpen && (
+        <Modal title="Envanter Defteri (E) ve Beratı (EB)" onClose={() => setInventoryOpen(false)}>
+          <p className="form-hint" style={{ marginTop: 0 }}>
+            Seçilen tarihteki bilanço bakiyeleri ve ürün stoklarından Envanter Defteri (E) ve Beratı (EB) üretir, yerel imzayla imzalar, GİB adlı zip olarak indirir.
+          </p>
+          <label>
+            Envanter Tarihi
+            <input type="date" value={inventoryDate} onChange={(e) => setInventoryDate(e.target.value)} aria-label="Envanter tarihi" />
+          </label>
+          <div className="card-actions">
+            <button type="button" className="btn btn-secondary" onClick={() => setInventoryOpen(false)}>Vazgeç</button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!inventoryDate}
+              onClick={() => {
+                setInventoryOpen(false)
+                downloadFromApi(edefterApi.inventoryExportUrl(inventoryDate), `envanter-${inventoryDate}.zip`).catch(() => showNotification({ type: 'error', title: 'Envanter üretilemedi', message: 'Envanter Defteri (E/EB) üretilemedi.' }))
+              }}
+            >
+              İndir
             </button>
           </div>
-        </div>
+        </Modal>
       )}
 
       {fy && fy.edefterEnabled && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 360px) 1fr', gap: '1rem', marginTop: '1rem' }}>
-          {/* dönem kartları */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', alignContent: 'start' }}>
-            {periods.map((p) => {
-              const overdue = isOverdue(p)
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => setSelectedId(p.id)}
-                  className="card"
-                  style={{
-                    textAlign: 'left',
-                    padding: '0.65rem',
-                    cursor: 'pointer',
-                    border: p.id === selectedId
-                      ? '2px solid var(--color-primary, #2563eb)'
-                      : overdue ? '2px solid var(--color-danger, #dc2626)' : '1px solid var(--color-border)',
-                  }}
-                >
-                  <div style={{ fontWeight: 700, fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 4 }}>
-                    {MONTHS[p.periodMonth - 1]}
-                    {overdue && <AlertTriangle size={13} color="var(--color-danger, #dc2626)" />}
-                  </div>
-                  <span className={`status-badge ${badgeClass(p.status)}`} style={{ marginTop: '0.25rem', display: 'inline-block' }}>
-                    {STATUS_LABEL[p.status] ?? p.status}
-                  </span>
-                  <div style={{ fontSize: '0.72rem', color: overdue ? 'var(--color-danger, #dc2626)' : 'var(--color-text-muted)', marginTop: '0.3rem', fontWeight: overdue ? 700 : 400 }}>
-                    {p.journalEntryCount} fiş
-                    {p.startJournalNumber ? ` · No ${p.startJournalNumber}-${p.endJournalNumber}` : ''}
-                    {p.submissionDeadline ? ` · Son: ${displayCellText(p.submissionDeadline)}${overdue ? ' (SÜRESİ GEÇTİ)' : ''}` : ''}
-                  </div>
-                </button>
-              )
-            })}
-          </div>
+        <DataTable
+          rows={periods}
+          columns={periodColumns}
+          getRowId={(p) => p.id}
+          searchPlaceholder="Dönem ara..."
+          storageKey="table_edefter_periods_v1"
+          emptyMessage="Bu mali yıl için e-Defter dönemi yok."
+          renderRowActions={(p) => (
+            <button type="button" title="Dönem Detayı" onClick={() => setSelectedId(p.id)}>
+              <Eye size={16} />
+            </button>
+          )}
+        />
+      )}
 
-          {/* seçili dönem detayı */}
-          {selected && (
-            <div className="card">
+      {selected && (
+        <Drawer title={`${MONTHS[selected.periodMonth - 1]} ${selected.periodYear} — e-Defter Dönemi`} onClose={() => setSelectedId(null)} width="960px">
+          <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
                 <h3 style={{ margin: 0 }}>
                   {MONTHS[selected.periodMonth - 1]} {selected.periodYear}{' '}
@@ -863,9 +924,8 @@ export function EdefterPage() {
                   </table>
                 </>
               )}
-            </div>
-          )}
-        </div>
+          </div>
+        </Drawer>
       )}
 
       {previewOpen && (

@@ -399,6 +399,7 @@ select:disabled {
   flex-direction: column;
   gap: 0.375rem;
   min-width: 180px;
+  max-width: 300px;
   flex: 1 1 180px;
   font-size: 0.75rem; /* text-xs */
   font-weight: 500;
