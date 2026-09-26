@@ -69,6 +69,9 @@ services:
       # .env.example) - burada bırakılan varsayılan yalnızca "ilk çalıştırma
       # sorunsuz olsun" diye var, gerçek/kalıcı bir kurulumda DEĞİŞTİRİN.
       SERP_SECRET_KEY: ${SERP_SECRET_KEY:-B6GuyxrpzrMZLPwuIpA0YhcAf4Rp1/GTJGwHxOjKo/Y=}
+      # Şirketsiz platform yöneticisi (bkz. PlatformBootstrapRunner): yalnızca ikisi de doluysa ve kullanıcı yoksa oluşturulur.
+      SERP_SUPERADMIN_USERNAME: ${SERP_SUPERADMIN_USERNAME:-}
+      SERP_SUPERADMIN_PASSWORD: ${SERP_SUPERADMIN_PASSWORD:-}
       serp.uploads.base-path: /app/uploads
       edefter.storage.root: /app/uploads/edefter
     volumes:
