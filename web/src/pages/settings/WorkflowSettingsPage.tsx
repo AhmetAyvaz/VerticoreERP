@@ -125,12 +125,12 @@ export function WorkflowSettingsPage() {
         50.000". Değişiklikler anında etkilidir.
       </p>
 
-      <div className="tab-bar" style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 'var(--space-3)' }}>
+      <div className="pill-tabs" style={{ marginBottom: 'var(--space-3)' }}>
         {defs.map((d) => (
           <button
             key={d.documentType}
             type="button"
-            className={`btn btn-sm ${d.documentType === activeType ? 'btn-primary' : 'btn-ghost'}`}
+            className={`pill-tab${d.documentType === activeType ? ' pill-tab-active' : ''}`}
             onClick={() => setActiveType(d.documentType)}
           >
             {d.label}

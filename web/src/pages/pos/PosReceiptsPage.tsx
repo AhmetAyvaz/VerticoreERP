@@ -32,13 +32,17 @@ const PAYMENT_COLOR: Record<string, string> = { NAKIT: 'status-badge-green', KRE
  * doğrudan çağırır - bkz. PosReceiptService'in sınıf yorumu, AYNI gerekçe (ikinci bir kopya iş
  * mantığı YAZILMADI).
  */
-export function PosReceiptsPage({ embedded = false }: { embedded?: boolean }) {
+export function PosReceiptsPage({ embedded = false, dayEndSignal = 0 }: { embedded?: boolean; dayEndSignal?: number }) {
   const [receipts, setReceipts] = useState<PosReceipt[]>([])
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
   const [detailReceipt, setDetailReceipt] = useState<PosReceipt | null>(null)
   const [convertReceipt, setConvertReceipt] = useState<PosReceipt | null>(null)
   const [showZReport, setShowZReport] = useState(false)
+  // Konsol başlığındaki "Gün Sonu Yap" düğmesi bu sayacı artırarak diyaloğu açar (gömülü modda kendi birincil düğmesi yok).
+  useEffect(() => {
+    if (dayEndSignal > 0) setShowZReport(true)
+  }, [dayEndSignal])
   const { showNotification } = useNotification()
 
   const load = () => {
@@ -132,13 +136,6 @@ export function PosReceiptsPage({ embedded = false }: { embedded?: boolean }) {
             </button>
           }
         />
-      )}
-      {embedded && (
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 'var(--space-3)' }}>
-          <button type="button" className="btn btn-primary" onClick={() => setShowZReport(true)}>
-            <Moon size={14} /> Gün Sonu Yap ve Faturalandır
-          </button>
-        </div>
       )}
 
       <div className="kpi-grid" style={embedded ? { display: 'none' } : undefined}>

@@ -2203,29 +2203,35 @@ tbody tr:last-child td {
 
 /* Sekmeli form yapisi (bkz. Tabs.tsx, PROGRESS.md madde 34). */
 .tabs-bar {
+  /* Ekran standardı: alt çizgili sekme yok; hap (pill) sekme stili her yerde aynı (.pill-tabs ile aynı görünüm). */
   display: flex;
-  gap: 0.25rem;
-  border-bottom: 2px solid var(--color-border);
+  gap: 0.4rem;
+  padding: 0.25rem;
+  background: var(--color-surface-alt, #f1f5f9);
+  border-radius: 10px;
+  width: fit-content;
+  max-width: 100%;
   margin-bottom: 1.25rem;
   flex-wrap: wrap;
 }
 .tabs-tab {
-  background: none;
-  border: none;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -2px;
-  padding: 0.6rem 1rem;
-  font-size: 0.92rem;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 0.4rem 0.85rem;
+  font-size: 0.85rem;
   font-weight: 600;
-  color: #666;
+  color: var(--color-text-muted, #64748b);
   cursor: pointer;
 }
 .tabs-tab:hover {
-  color: var(--color-primary);
+  color: var(--color-text, #0f172a);
 }
 .tabs-tab-active {
-  color: var(--color-primary);
-  border-bottom-color: var(--color-primary);
+  background: var(--color-surface, #fff);
+  color: var(--color-primary, #2563eb);
+  border-color: var(--color-border, #e2e8f0);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
 }
 
 /* Coklu sutun Grid yapisi - tanimlama formlarindaki alanlarin 2'li/3'lu yan

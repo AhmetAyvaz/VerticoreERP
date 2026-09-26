@@ -75,9 +75,9 @@ export function DocumentTemplatesPage() {
         actions={<button className="btn btn-primary" onClick={save} disabled={saving}>Kaydet</button>}
       />
       <div className="card">
-        <div className="tab-row" style={{ display: 'flex', gap: '0.5rem', marginBottom: 'var(--space-3)' }}>
+        <div className="pill-tabs" style={{ marginBottom: 'var(--space-3)' }}>
           {DOC_TYPES.map((d) => (
-            <button key={d.key} className={`btn btn-sm ${docType === d.key ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setDocType(d.key)}>{d.label}</button>
+            <button key={d.key} className={`pill-tab${docType === d.key ? ' pill-tab-active' : ''}`} onClick={() => setDocType(d.key)}>{d.label}</button>
           ))}
         </div>
         <div className="form-grid-2">

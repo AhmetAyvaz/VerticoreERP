@@ -97,17 +97,17 @@ export function EDocumentViewerModal({
 
   return (
     <Modal title={`e-Belge — ${title}`} onClose={onClose} wide>
-      <div className="tab-bar no-print" style={{ display: 'flex', gap: 4, marginBottom: 'var(--space-3)' }}>
+      <div className="pill-tabs no-print" style={{ marginBottom: 'var(--space-3)' }}>
         <button
           type="button"
-          className={`btn btn-sm ${tab === 'preview' ? 'btn-primary' : 'btn-ghost'}`}
+          className={`pill-tab${tab === 'preview' ? ' pill-tab-active' : ''}`}
           onClick={() => setTab('preview')}
         >
           <FileText size={13} /> Önizleme {officialHtml ? '(Resmi XSLT)' : '(Yerel)'}
         </button>
         <button
           type="button"
-          className={`btn btn-sm ${tab === 'xml' ? 'btn-primary' : 'btn-ghost'}`}
+          className={`pill-tab${tab === 'xml' ? ' pill-tab-active' : ''}`}
           onClick={() => {
             setTab('xml')
             loadXml()

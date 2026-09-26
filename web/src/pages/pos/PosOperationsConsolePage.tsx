@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, CreditCard, LayoutDashboard, Moon, Printer, ReceiptText, Store, Wallet } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import { PageHeader } from '../../components/PageHeader'
+import { IfPageAction } from '../../components/PermissionGuard'
+import { SummaryToggleButton } from '../../components/SummaryToggleButton'
 import { formatMoney } from '../../utils/reportExport'
 import type { PosReceipt } from '../../api/types'
 import { PosReceiptsPage } from './PosReceiptsPage'
@@ -23,6 +25,8 @@ type Tab = 'hot' | 'shifts' | 'okc'
  */
 export function PosOperationsConsolePage() {
   const [tab, setTab] = useState<Tab>('hot')
+  const [summaryCollapsed, setSummaryCollapsed] = useState(true)
+  const [dayEndSignal, setDayEndSignal] = useState(0)
   const [receipts, setReceipts] = useState<PosReceipt[]>([])
   const [registers, setRegisters] = useState<Register[]>([])
   const [shifts, setShifts] = useState<Shift[]>([])
@@ -56,8 +60,19 @@ export function PosOperationsConsolePage() {
         breadcrumb={['Satış Yönetimi', 'İşlemler', 'POS Operasyon & Kasa Yönetimi']}
         title="POS Operasyon & Kasa Yönetimi"
         badge={{ icon: LayoutDashboard, text: `${kpi.openRegisters} açık kasa` }}
+        actions={
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <SummaryToggleButton collapsed={summaryCollapsed} onToggle={() => setSummaryCollapsed((v) => !v)} />
+            <IfPageAction action="CREATE">
+              <button type="button" className="btn btn-primary" onClick={() => { setTab('hot'); setDayEndSignal((n) => n + 1) }}>
+                <Moon size={14} /> Gün Sonu Yap ve Faturalandır
+              </button>
+            </IfPageAction>
+          </div>
+        }
       />
 
+      {!summaryCollapsed && (
       <div className="kpi-grid">
         {/* Widget 1 — Canlı Satış & Hacim */}
         <div className="kpi-card">
@@ -89,27 +104,23 @@ export function PosOperationsConsolePage() {
           <div className="kpi-card-value" style={{ fontSize: '1rem' }}>
             <span className={kpi.pending > 0 ? 'text-danger' : ''}>{kpi.pending} bekleyen</span> · {kpi.invoiced} faturalaşan · {kpi.directEinvoice} münferit e-Fatura
           </div>
-          <div className="kpi-card-sub">
-            <button className="btn btn-primary btn-sm" onClick={() => setTab('hot')}><Moon size={13} /> Gün Sonu Yap ve Faturalandır</button>
-          </div>
         </div>
       </div>
+      )}
 
-      <div className="card" style={{ paddingBottom: 0 }}>
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
-          <button className={`btn btn-sm ${tab === 'hot' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('hot')}>
+      <div className="pill-tabs" style={{ marginBottom: 'var(--space-4)' }}>
+          <button type="button" className={`pill-tab${tab === 'hot' ? ' pill-tab-active' : ''}`} onClick={() => setTab('hot')}>
             <ReceiptText size={14} /> Sıcak Satış & Fiş İcmali
           </button>
-          <button className={`btn btn-sm ${tab === 'shifts' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('shifts')}>
+          <button type="button" className={`pill-tab${tab === 'shifts' ? ' pill-tab-active' : ''}`} onClick={() => setTab('shifts')}>
             <Store size={14} /> Vardiya & Çoklu Kasa
           </button>
-          <button className={`btn btn-sm ${tab === 'okc' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab('okc')}>
+          <button type="button" className={`pill-tab${tab === 'okc' ? ' pill-tab-active' : ''}`} onClick={() => setTab('okc')}>
             <Printer size={14} /> ÖKC & Yazarkasa Mutabakatı
           </button>
-        </div>
       </div>
 
-      {tab === 'hot' && <PosReceiptsPage embedded />}
+      {tab === 'hot' && <PosReceiptsPage embedded dayEndSignal={dayEndSignal} />}
       {tab === 'shifts' && <PosShiftPage embedded />}
       {tab === 'okc' && <OkcPage embedded />}
     </div>

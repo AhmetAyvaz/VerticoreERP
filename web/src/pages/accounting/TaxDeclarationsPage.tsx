@@ -77,9 +77,9 @@ export function TaxDeclarationsPage() {
 
       <div className="card">
         <div className="report-toolbar">
-          <div className="tab-buttons" style={{ display: 'flex', gap: '0.25rem' }}>
+          <div className="pill-tabs">
             {(['BABS', 'KDV1', 'MUHTASAR'] as Tab[]).map((t) => (
-              <button key={t} type="button" className={`btn ${tab === t ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setTab(t)}>
+              <button key={t} type="button" className={`pill-tab${tab === t ? ' pill-tab-active' : ''}`} onClick={() => setTab(t)}>
                 {t === 'BABS' ? 'Form Ba / Bs' : t === 'KDV1' ? 'KDV Beyannamesi (1 No.lu)' : 'Muhtasar (MUHSGK)'}
               </button>
             ))}
