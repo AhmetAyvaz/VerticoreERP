@@ -4835,3 +4835,9 @@ fieldset { min-width: 0; }
 .profile-doc dl > div { display: grid; grid-template-columns: 200px 1fr; gap: 1rem; padding: 0.4rem 0; border-bottom: 1px solid var(--color-border); font-size: 0.875rem; }
 .profile-doc dt { color: var(--color-text-muted, #6b7280); }
 .profile-doc dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+
+/* Platform duyuruları / bakım penceresi */
+.announcement-banner { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 1rem; font-size: 0.85rem; border-bottom: 1px solid var(--color-border); background: #eff6ff; color: #1e3a8a; }
+.announcement-banner span { flex: 1; }
+.announcement-banner button { background: transparent; border: 0; cursor: pointer; color: inherit; display: inline-flex; }
+.announcement-maintenance { background: #fffbeb; color: #92400e; }

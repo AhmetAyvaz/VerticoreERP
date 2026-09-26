@@ -101,6 +101,7 @@ import { ToastContainer } from '../components/ToastContainer'
 import { ConfirmHost } from '../components/ConfirmDialog'
 import { usePresence } from '../hooks/usePresence'
 import { useScreenTracking } from '../hooks/useScreenTracking'
+import { AnnouncementBanner } from './AnnouncementBanner'
 import { SupportBanner } from './SupportBanner'
 
 const MODULE_LABELS: Record<string, string> = {
@@ -781,6 +782,7 @@ export function AppLayout() {
         </div>
         <div className="main-area">
           <SupportBanner />
+          <AnnouncementBanner />
           <TopBar menuTitleByRoute={menuTitleByRoute} onToggleSidebar={() => setCollapsed((v) => !v)} />
           <main className="content">
             <ModuleGuardedOutlet />

@@ -57,6 +57,10 @@ public class PlatformAdminController {
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.BillingLifecycleService billingLifecycleService;
     @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.AnnouncementService announcementService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+    @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.PlatformPresenceService presenceService;
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.EInvoiceCreditService creditService;
@@ -430,6 +434,53 @@ public class PlatformAdminController {
         requirePlatformAdmin();
         companyHealthService.addNote(id, req.note(), CurrentUser.get().userId());
         return companyHealthService.notes(id);
+    }
+
+    @GetMapping("/announcements")
+    public java.util.List<com.serp.service.AnnouncementService.Announcement> announcements() {
+        requirePlatformAdmin();
+        return announcementService.all();
+    }
+
+    public record AnnouncementRequest(String title, String body, String kind, String targetType, String targetValue,
+            java.time.LocalDateTime startsAt, java.time.LocalDateTime endsAt) {}
+
+    @PostMapping("/announcements")
+    public java.util.List<com.serp.service.AnnouncementService.Announcement> createAnnouncement(@RequestBody AnnouncementRequest r) {
+        requirePlatformAdmin();
+        announcementService.create(r.title(), r.body(), r.kind(), r.targetType(), r.targetValue(), r.startsAt(), r.endsAt(),
+                CurrentUser.get().userId());
+        return announcementService.all();
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/announcements/{id}")
+    public java.util.List<com.serp.service.AnnouncementService.Announcement> deleteAnnouncement(@PathVariable Long id) {
+        requirePlatformAdmin();
+        announcementService.delete(id);
+        return announcementService.all();
+    }
+
+    public record QuotaRequest(Integer rateLimitPerMinute) {}
+
+    @GetMapping("/companies/{id}/quota")
+    public java.util.Map<String, Object> quota(@PathVariable Long id) {
+        requirePlatformAdmin();
+        Integer limit = jdbcTemplate.query("SELECT rate_limit_per_minute FROM companies WHERE id = ?", rs -> rs.next() ? (Integer) rs.getObject(1) : null, id);
+        return java.util.Collections.singletonMap("rateLimitPerMinute", limit);
+    }
+
+    @PutMapping("/companies/{id}/quota")
+    public java.util.Map<String, Object> setQuota(@PathVariable Long id, @RequestBody QuotaRequest req) {
+        requirePlatformAdmin();
+        if (req.rateLimitPerMinute() != null && req.rateLimitPerMinute() < 10) {
+            throw new com.serp.service.BusinessRuleViolationException("Dakikalık istek sınırı en az 10 olmalıdır (boş = sınırsız).");
+        }
+        companyRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Şirket bulunamadı: id=" + id));
+        jdbcTemplate.update("UPDATE companies SET rate_limit_per_minute = ? WHERE id = ?", req.rateLimitPerMinute(), id);
+        auditLogService.record(com.serp.domain.audit.AuditSeverity.WARNING, id, "PLATFORM_COMPANY_QUOTA",
+                "Platform yöneticisi istek kotasını değiştirdi: " + req.rateLimitPerMinute(), "Company", id, CurrentUser.get().userId(),
+                null, null, "UPDATE", "PLATFORM", null, null, null);
+        return quota(id);
     }
 
     @GetMapping("/plans")

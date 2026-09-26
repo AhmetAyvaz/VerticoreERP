@@ -9,6 +9,7 @@ import { PlatformCompanyManagePage } from './platform/PlatformCompanyManagePage'
 import { PlatformUsersPage } from './platform/PlatformUsersPage'
 import { PlatformRoleTemplatesPage } from './platform/PlatformRoleTemplatesPage'
 import { PlatformAuditPage } from './platform/PlatformAuditPage'
+import { PlatformAnnouncementsPage } from './platform/PlatformAnnouncementsPage'
 import { ResetPasswordPage } from './auth/ResetPasswordPage'
 import { AppLayout } from './layout/AppLayout'
 import { ChartOfAccountsPage } from './pages/accounting/ChartOfAccountsPage'
@@ -199,6 +200,7 @@ function App() {
           <Route path="companies/:id/manage" element={<PlatformCompanyManagePage />} />
           <Route path="users" element={<PlatformUsersPage />} />
           <Route path="roles" element={<PlatformRoleTemplatesPage />} />
+          <Route path="announcements" element={<PlatformAnnouncementsPage />} />
           <Route path="audit" element={<PlatformAuditPage />} />
         </Route>
         <Route path="/reset-password" element={<ResetPasswordPage />} />

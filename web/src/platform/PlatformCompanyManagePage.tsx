@@ -116,7 +116,12 @@ export function PlatformCompanyManagePage() {
           </button>
         ))}
       </div>
-      {tab === 'STATUS' && <StatusTab company={company} onSaved={loadCompany} notify={showNotification} />}
+      {tab === 'STATUS' && (
+        <>
+          <StatusTab company={company} onSaved={loadCompany} notify={showNotification} />
+          <QuotaCard companyId={company.id} notify={showNotification} />
+        </>
+      )}
       {tab === 'HEALTH' && <HealthTab companyId={company.id} notify={showNotification} onChanged={loadCompany} />}
       {tab === 'ACTIVITY' && <ActivityTab companyId={company.id} notify={showNotification} />}
       {tab === 'CONFIG' && (
@@ -187,6 +192,35 @@ export function PlatformCompanyManagePage() {
 }
 
 type Notify = ReturnType<typeof useNotification>['showNotification']
+
+/** Şirket başına dakikalık istek kotası (gürültülü komşu koruması); boş = sınırsız. */
+function QuotaCard({ companyId, notify }: { companyId: number; notify: Notify }) {
+  const [value, setValue] = useState('')
+  useEffect(() => {
+    apiClient.get<{ rateLimitPerMinute: number | null }>(`/api/platform/companies/${companyId}/quota`).then((r) => setValue(r.data.rateLimitPerMinute ? String(r.data.rateLimitPerMinute) : ''))
+  }, [companyId])
+  const save = async () => {
+    try {
+      await apiClient.put(`/api/platform/companies/${companyId}/quota`, { rateLimitPerMinute: value.trim() ? Number(value) : null })
+      notify({ type: 'success', title: 'Kaydedildi', message: 'İstek kotası güncellendi (yaklaşık 30 sn içinde etkinleşir).' })
+    } catch (e) {
+      notify({ type: 'error', title: 'Kaydedilemedi', message: errMsg(e, 'Hata') })
+    }
+  }
+  return (
+    <div className="card" style={{ maxWidth: 640, marginTop: 'var(--space-3)' }}>
+      <h3 style={{ marginTop: 0 }}>Kota</h3>
+      <p className="form-hint">Şirketin dakikada yapabileceği en fazla istek. Aşılırsa 429 döner ve bir süre beklenir. Boş bırakılırsa sınırsızdır (en az 10).</p>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'end' }}>
+        <label>
+          İstek / dakika
+          <input type="number" min={10} value={value} onChange={(e) => setValue(e.target.value)} placeholder="Sınırsız" style={{ width: 140 }} />
+        </label>
+        <button type="button" className="btn btn-primary" onClick={save}>Kaydet</button>
+      </div>
+    </div>
+  )
+}
 
 function StatusTab({ company, onSaved, notify }: { company: CompanyInfo; onSaved: () => void; notify: Notify }) {
   const [status, setStatus] = useState(company.status)

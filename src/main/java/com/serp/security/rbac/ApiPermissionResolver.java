@@ -66,6 +66,7 @@ public final class ApiPermissionResolver {
             "/api/config",
             "/api/audit-logs/client-event",
             "/api/activity/screen-visit",
+            "/api/announcements/active",
             "/api/v1/pricing/calculate",
             "/api/v1/pricing/calculate-batch",
             "/api/v1/pricing/campaigns/simulate",
