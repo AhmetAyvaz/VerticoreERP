@@ -2,7 +2,10 @@ import { confirmDialog } from '../../components/ConfirmDialog'
 import { useEffect, useState } from 'react'
 import { Percent, Zap, Undo2 } from 'lucide-react'
 import { apiClient } from '../../api/client'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
+import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { IfPageAction } from '../../components/PermissionGuard'
 import { useNotification } from '../../layout/NotificationContext'
 import { formatMoney } from '../../utils/reportExport'
 import { DateField } from '../../components/DateField'
@@ -37,6 +40,7 @@ export function NoteRediscountPage() {
   const [preview, setPreview] = useState<{ lines: RediscountLine[]; totalReceivable: number; totalPayable: number } | null>(null)
   const [runs, setRuns] = useState<RediscountRun[]>([])
   const [busy, setBusy] = useState(false)
+  const [open, setOpen] = useState(false)
 
   const loadRuns = () => apiClient.get<RediscountRun[]>('/api/accounting/note-rediscount/runs').then((r) => setRuns(r.data))
 
@@ -73,6 +77,7 @@ export function NoteRediscountPage() {
         message: `Alacak senetleri ${formatMoney(posted.data.totalReceivable)} / Borç senetleri ${formatMoney(posted.data.totalPayable)} TL`,
       })
       setPreview(null)
+      setOpen(false)
       loadRuns()
     } catch (err) {
       const e = err as { response?: { data?: { message?: string } } }
@@ -94,139 +99,110 @@ export function NoteRediscountPage() {
     }
   }
 
+  const runLabel = (s: RediscountRun['status']) => (s === 'POSTED' ? 'Aktarıldı' : s === 'REVERSED' ? 'Geri Alındı' : 'Taslak')
+
+  const columns: ColumnDef<RediscountRun>[] = [
+    { key: 'valuationDate', header: 'Değerleme Tarihi', accessor: (r) => r.valuationDate, filterType: 'dateRange', render: (r) => <span className="doc-number-badge">{r.valuationDate}</span> },
+    { key: 'annualRatePct', header: 'Faiz %', accessor: (r) => r.annualRatePct, filterType: 'numberRange' },
+    { key: 'totalReceivable', header: 'Alacak Senetleri', accessor: (r) => r.totalReceivable, filterType: 'numberRange', render: (r) => formatMoney(r.totalReceivable) },
+    { key: 'totalPayable', header: 'Borç Senetleri', accessor: (r) => r.totalPayable, filterType: 'numberRange', render: (r) => formatMoney(r.totalPayable) },
+    {
+      key: 'status',
+      header: 'Durum',
+      accessor: (r) => runLabel(r.status),
+      filterType: 'enum',
+      enumOptions: ['Taslak', 'Aktarıldı', 'Geri Alındı'],
+      render: (r) => (
+        <span className={`status-badge ${r.status === 'POSTED' ? 'status-approved' : r.status === 'REVERSED' ? 'status-rejected' : 'status-pending'}`}>{runLabel(r.status).toUpperCase()}</span>
+      ),
+    },
+  ]
+
+  const lineColumns: ColumnDef<RediscountLine>[] = [
+    { key: 'direction', header: 'Yön', accessor: (l) => (l.direction === 'ALINAN' ? 'Alacak Senedi' : 'Borç Senedi'), filterType: 'enum', enumOptions: ['Alacak Senedi', 'Borç Senedi'] },
+    { key: 'referenceLabel', header: 'Senet', accessor: (l) => l.referenceLabel ?? '', filterType: 'text', render: (l) => (l.referenceLabel ? <span className="doc-number-badge">{l.referenceLabel}</span> : '-') },
+    { key: 'nominalAmount', header: 'Nominal', accessor: (l) => l.nominalAmount, filterType: 'numberRange', render: (l) => formatMoney(l.nominalAmount) },
+    { key: 'daysToMaturity', header: 'Vadeye Gün', accessor: (l) => l.daysToMaturity, filterType: 'numberRange' },
+    { key: 'rediscountAmount', header: 'Reeskont Tutarı', accessor: (l) => l.rediscountAmount, filterType: 'numberRange', render: (l) => formatMoney(l.rediscountAmount) },
+  ]
+
   return (
     <div>
       <PageHeader
         breadcrumb={['Muhasebe Yönetimi', 'İşlemler', 'Senet Reeskontu']}
         title="Senet Reeskontu (VUK 281 / 285)"
         badge={{ icon: Percent, text: '657 / 647 · 122 / 322' }}
+        actions={
+          <IfPageAction action="CREATE">
+            <button type="button" className="btn btn-primary" onClick={() => { setPreview(null); setOpen(true) }}>
+              + Yeni Reeskont
+            </button>
+          </IfPageAction>
+        }
       />
 
-      <div className="card">
-        <div className="report-toolbar">
-          <label>
-            Değerleme Tarihi
-            <DateField value={valuationDate} onChange={(e) => setValuationDate(e.target.value)} />
-          </label>
-          <label>
-            Yıllık Faiz Oranı (%)
-            <input
-              type="number"
-              step="0.01"
-              placeholder="Parametre varsayılanı"
-              value={rate}
-              onChange={(e) => setRate(e.target.value)}
-              style={{ width: '10rem' }}
-            />
-          </label>
-          <button type="button" className="btn btn-primary" onClick={runPreview} disabled={busy}>
-            {busy ? 'Hesaplanıyor…' : 'Reeskonta Tabi Senetleri Getir'}
-          </button>
-          {preview && preview.lines.length > 0 && (
-            <button type="button" className="btn btn-primary" onClick={createAndPost} disabled={busy}>
+      <DataTable
+        rows={runs}
+        columns={columns}
+        getRowId={(r) => r.id}
+        searchPlaceholder="Reeskont ara..."
+        storageKey="table_note_rediscount_runs_v1"
+        emptyMessage="Henüz reeskont yapılmadı."
+        renderRowActions={(r) =>
+          r.status === 'POSTED' ? (
+            <button type="button" title="Geri Al (ters kayıt)" onClick={() => reverse(r.id)}>
+              <Undo2 size={16} />
+            </button>
+          ) : null
+        }
+      />
+
+      {open && (
+        <Modal title="Yeni Senet Reeskontu" onClose={() => setOpen(false)} wide>
+          <div className="report-toolbar">
+            <label>
+              Değerleme Tarihi
+              <DateField value={valuationDate} onChange={(e) => setValuationDate(e.target.value)} />
+            </label>
+            <label>
+              Yıllık Faiz Oranı (%)
+              <input type="number" step="0.01" placeholder="Parametre varsayılanı" value={rate} onChange={(e) => setRate(e.target.value)} />
+            </label>
+            <button type="button" className="btn btn-secondary" onClick={runPreview} disabled={busy}>
+              {busy ? 'Hesaplanıyor…' : 'Reeskonta Tabi Senetleri Getir'}
+            </button>
+          </div>
+
+          {preview && (
+            <>
+              <div className="kpi-grid">
+                <div className="kpi-card">
+                  <div className="kpi-card-label">Alacak Sen. Reeskontu (657 gider)</div>
+                  <div className="kpi-card-value">{formatMoney(preview.totalReceivable)} TL</div>
+                </div>
+                <div className="kpi-card">
+                  <div className="kpi-card-label">Borç Sen. Reeskontu (647 gelir)</div>
+                  <div className="kpi-card-value">{formatMoney(preview.totalPayable)} TL</div>
+                </div>
+              </div>
+              <DataTable
+                rows={preview.lines}
+                columns={lineColumns}
+                getRowId={(l) => l.checkNoteId}
+                searchPlaceholder="Senet ara..."
+                emptyMessage="Bu tarihte reeskonta tabi (vadesi ileri) senet yok."
+              />
+            </>
+          )}
+
+          <div className="card-actions">
+            <button type="button" className="btn btn-secondary" onClick={() => setOpen(false)}>Vazgeç</button>
+            <button type="button" className="btn btn-primary" onClick={createAndPost} disabled={busy || !preview || preview.lines.length === 0}>
               <Zap size={14} /> Reeskont Fişi Oluştur
             </button>
-          )}
-        </div>
-
-        {preview && (
-          <>
-            <div className="kpi-grid">
-              <div className="kpi-card">
-                <div className="kpi-card-label">Alacak Sen. Reeskontu (657 gider)</div>
-                <div className="kpi-card-value">{formatMoney(preview.totalReceivable)} TL</div>
-              </div>
-              <div className="kpi-card">
-                <div className="kpi-card-label">Borç Sen. Reeskontu (647 gelir)</div>
-                <div className="kpi-card-value">{formatMoney(preview.totalPayable)} TL</div>
-              </div>
-            </div>
-
-            <div className="report-table-scroll">
-              <table className="items-table">
-                <thead>
-                  <tr>
-                    <th>Yön</th>
-                    <th>Senet</th>
-                    <th style={{ textAlign: 'right' }}>Nominal</th>
-                    <th style={{ textAlign: 'right' }}>Vadeye Gün</th>
-                    <th style={{ textAlign: 'right' }}>Reeskont Tutarı</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {preview.lines.length === 0 && (
-                    <tr>
-                      <td colSpan={5} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
-                        Bu tarihte reeskonta tabi (vadesi ileri) senet yok.
-                      </td>
-                    </tr>
-                  )}
-                  {preview.lines.map((l, i) => (
-                    <tr key={i}>
-                      <td>{l.direction === 'ALINAN' ? 'Alacak Senedi' : 'Borç Senedi'}</td>
-                      <td>{l.referenceLabel}</td>
-                      <td style={{ textAlign: 'right' }}>{formatMoney(l.nominalAmount)}</td>
-                      <td style={{ textAlign: 'right' }}>{l.daysToMaturity}</td>
-                      <td style={{ textAlign: 'right' }}>{formatMoney(l.rediscountAmount)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
-
-        <h4 style={{ marginTop: 'var(--space-5)' }}>Geçmiş Reeskont Koşuları</h4>
-        <div className="report-table-scroll">
-          <table className="items-table">
-            <thead>
-              <tr>
-                <th>Tarih</th>
-                <th style={{ textAlign: 'right' }}>Faiz %</th>
-                <th style={{ textAlign: 'right' }}>Alacak Sen.</th>
-                <th style={{ textAlign: 'right' }}>Borç Sen.</th>
-                <th style={{ textAlign: 'center' }}>Durum</th>
-                <th className="no-print" style={{ textAlign: 'center' }}>
-                  İşlem
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {runs.length === 0 && (
-                <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
-                    Henüz reeskont yapılmadı.
-                  </td>
-                </tr>
-              )}
-              {runs.map((r) => (
-                <tr key={r.id}>
-                  <td>{r.valuationDate}</td>
-                  <td style={{ textAlign: 'right' }}>{r.annualRatePct}</td>
-                  <td style={{ textAlign: 'right' }}>{formatMoney(r.totalReceivable)}</td>
-                  <td style={{ textAlign: 'right' }}>{formatMoney(r.totalPayable)}</td>
-                  <td style={{ textAlign: 'center' }}>
-                    <span
-                      className={`status-badge ${
-                        r.status === 'POSTED' ? 'status-approved' : r.status === 'REVERSED' ? 'status-rejected' : 'status-pending'
-                      }`}
-                    >
-                      {r.status === 'POSTED' ? 'AKTARILDI' : r.status === 'REVERSED' ? 'GERİ ALINDI' : 'TASLAK'}
-                    </span>
-                  </td>
-                  <td className="no-print" style={{ textAlign: 'center' }}>
-                    {r.status === 'POSTED' && (
-                      <button type="button" className="btn btn-secondary" onClick={() => reverse(r.id)}>
-                        <Undo2 size={14} /> Geri Al
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }

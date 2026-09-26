@@ -2,7 +2,10 @@ import { confirmDialog } from '../../components/ConfirmDialog'
 import { useEffect, useMemo, useState } from 'react'
 import { CalendarCheck, Undo2, Zap } from 'lucide-react'
 import { apiClient } from '../../api/client'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
+import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { IfPageAction } from '../../components/PermissionGuard'
 import { useNotification } from '../../layout/NotificationContext'
 import { formatMoney } from '../../utils/reportExport'
 
@@ -28,6 +31,7 @@ export function PeriodEndClosePage() {
   const [month, setMonth] = useState(now.getMonth() + 1)
   const [preview, setPreview] = useState<{ byAccount: Record<string, number>; total: number } | null>(null)
   const [runs, setRuns] = useState<Run[]>([])
+  const [open, setOpen] = useState(false)
 
   const loadRuns = () => apiClient.get<Run[]>('/api/accounting/period-end/runs').then((r) => setRuns(r.data))
   useEffect(() => {
@@ -46,6 +50,7 @@ export function PeriodEndClosePage() {
       await apiClient.post(`/api/accounting/period-end/${path}`, { year, month })
       showNotification({ type: 'success', title: 'Oluşturuldu', message: `${label} fişi oluşturuldu.` })
       setPreview(null)
+      setOpen(false)
       loadRuns()
     } catch (err) {
       const e = err as { response?: { data?: { message?: string } } }
@@ -67,83 +72,97 @@ export function PeriodEndClosePage() {
 
   const previewRows = useMemo(() => (preview ? Object.entries(preview.byAccount) : []), [preview])
 
+  const columns: ColumnDef<Run>[] = [
+    {
+      key: 'period',
+      header: 'Dönem',
+      accessor: (r) => `${r.periodYear}-${String(r.periodMonth).padStart(2, '0')}`,
+      filterType: 'text',
+      render: (r) => <span className="doc-number-badge">{r.periodYear}-{String(r.periodMonth).padStart(2, '0')}</span>,
+    },
+    {
+      key: 'kind',
+      header: 'Tür',
+      accessor: (r) => (r.kind === 'REFLECTION' ? 'Gider Yansıtma' : 'Sonuç Aktarımı'),
+      filterType: 'enum',
+      enumOptions: ['Gider Yansıtma', 'Sonuç Aktarımı'],
+    },
+    { key: 'totalAmount', header: 'Tutar', accessor: (r) => r.totalAmount, filterType: 'numberRange', render: (r) => formatMoney(r.totalAmount) },
+    {
+      key: 'status',
+      header: 'Durum',
+      accessor: (r) => (r.status === 'POSTED' ? 'Aktif' : 'Geri Alındı'),
+      filterType: 'enum',
+      enumOptions: ['Aktif', 'Geri Alındı'],
+      render: (r) => <span className={`status-badge ${r.status === 'POSTED' ? 'status-approved' : 'status-rejected'}`}>{r.status === 'POSTED' ? 'AKTİF' : 'GERİ ALINDI'}</span>,
+    },
+    { key: 'journalEntryId', header: 'Yevmiye', accessor: (r) => r.journalEntryId ?? '', render: (r) => (r.journalEntryId ? <span className="doc-number-badge">#{r.journalEntryId}</span> : '-') },
+  ]
+
   return (
     <div>
       <PageHeader
         breadcrumb={['Muhasebe Yönetimi', 'İşlemler', 'Dönem Sonu Kapatma (7/A → 7/B)']}
         title="Dönem Sonu Kapatma (7/A → 7/B)"
         badge={{ icon: CalendarCheck, text: '632 / 771 / 690' }}
+        actions={
+          <IfPageAction action="CREATE">
+            <button type="button" className="btn btn-primary" onClick={() => { setPreview(null); setOpen(true) }}>
+              + Yeni Kapanış
+            </button>
+          </IfPageAction>
+        }
       />
 
-      <div className="card">
-        <div className="report-toolbar">
-          <label>Yıl<input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} style={{ width: '90px' }} /></label>
-          <label>Ay<input type="number" min={1} max={12} value={month} onChange={(e) => setMonth(Number(e.target.value))} style={{ width: '70px' }} /></label>
-          <button type="button" className="btn btn-secondary" onClick={loadPreview}>7/A Gider Bakiyelerini Getir</button>
-          <button type="button" className="btn btn-primary" onClick={() => act('reflect', 'Gider Yansıtma (7/A → 632)')}>
-            <Zap size={14} /> Yansıtma Fişi
-          </button>
-          <button type="button" className="btn btn-primary" onClick={() => act('transfer-result', 'Sonuç Aktarımı (→ 690)')}>
-            <Zap size={14} /> Sonuç Aktarım Fişi
-          </button>
-        </div>
+      <DataTable
+        rows={runs}
+        columns={columns}
+        getRowId={(r) => r.id}
+        searchPlaceholder="Kapanış ara..."
+        storageKey="table_period_end_runs_v1"
+        emptyMessage="Henüz kapanış koşusu yok."
+        renderRowActions={(r) =>
+          r.status === 'POSTED' ? (
+            <button type="button" title="Geri Al (ters kayıt)" onClick={() => reverse(r.id)}>
+              <Undo2 size={16} />
+            </button>
+          ) : null
+        }
+      />
 
-        {preview && (
-          <div className="report-table-scroll">
-            <table className="items-table">
-              <thead>
-                <tr><th>Hesap</th><th style={{ textAlign: 'right' }}>Dönem Borç Bakiyesi</th></tr>
-              </thead>
-              <tbody>
-                {previewRows.length === 0 && (
-                  <tr><td colSpan={2} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>Bu dönemde yansıtılacak 7/A gider bakiyesi yok.</td></tr>
-                )}
-                {previewRows.map(([acc, amt]) => (
-                  <tr key={acc}><td>{acc}</td><td style={{ textAlign: 'right' }}>{formatMoney(amt)}</td></tr>
-                ))}
-                {previewRows.length > 0 && (
-                  <tr><td><strong>TOPLAM</strong></td><td style={{ textAlign: 'right' }}><strong>{formatMoney(preview.total)}</strong></td></tr>
-                )}
-              </tbody>
-            </table>
+      {open && (
+        <Modal title="Yeni Dönem Sonu Kapanışı" onClose={() => setOpen(false)}>
+          <div className="report-toolbar">
+            <label>Yıl<input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} /></label>
+            <label>Ay<input type="number" min={1} max={12} value={month} onChange={(e) => setMonth(Number(e.target.value))} /></label>
+            <button type="button" className="btn btn-secondary" onClick={loadPreview}>7/A Gider Bakiyelerini Getir</button>
           </div>
-        )}
 
-        <h4 style={{ marginTop: 'var(--space-5)' }}>Geçmiş Kapanış Koşuları</h4>
-        <div className="report-table-scroll">
-          <table className="items-table">
-            <thead>
-              <tr>
-                <th>Dönem</th><th>Tür</th><th style={{ textAlign: 'right' }}>Tutar</th>
-                <th style={{ textAlign: 'center' }}>Durum</th><th style={{ textAlign: 'center' }}>Yevmiye</th><th className="no-print"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {runs.length === 0 && (
-                <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>Henüz kapanış koşusu yok.</td></tr>
-              )}
-              {runs.map((r) => (
-                <tr key={r.id}>
-                  <td>{r.periodYear}-{String(r.periodMonth).padStart(2, '0')}</td>
-                  <td>{r.kind === 'REFLECTION' ? 'Gider Yansıtma' : 'Sonuç Aktarımı'}</td>
-                  <td style={{ textAlign: 'right' }}>{formatMoney(r.totalAmount)}</td>
-                  <td style={{ textAlign: 'center' }}>
-                    <span className={`status-badge ${r.status === 'POSTED' ? 'status-approved' : 'status-rejected'}`}>{r.status === 'POSTED' ? 'AKTİF' : 'GERİ ALINDI'}</span>
-                  </td>
-                  <td style={{ textAlign: 'center' }}>#{r.journalEntryId}</td>
-                  <td className="no-print">
-                    {r.status === 'POSTED' && (
-                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => reverse(r.id)}>
-                        <Undo2 size={14} /> Geri Al
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+          {preview && (
+            <DataTable
+              rows={previewRows.map(([acc, amt]) => ({ acc, amt }))}
+              columns={[
+                { key: 'acc', header: 'Hesap', accessor: (r: { acc: string; amt: number }) => r.acc, filterType: 'text' },
+                { key: 'amt', header: 'Dönem Borç Bakiyesi', accessor: (r: { acc: string; amt: number }) => r.amt, filterType: 'numberRange', render: (r: { acc: string; amt: number }) => formatMoney(r.amt) },
+              ]}
+              getRowId={(r) => r.acc}
+              searchPlaceholder="Hesap ara..."
+              emptyMessage="Bu dönemde yansıtılacak 7/A gider bakiyesi yok."
+            />
+          )}
+          {preview && previewRows.length > 0 && <p className="form-hint">Toplam: <strong>{formatMoney(preview.total)}</strong></p>}
+
+          <div className="card-actions">
+            <button type="button" className="btn btn-secondary" onClick={() => setOpen(false)}>Vazgeç</button>
+            <button type="button" className="btn btn-secondary" onClick={() => act('transfer-result', 'Sonuç Aktarımı (→ 690)')}>
+              <Zap size={14} /> Sonuç Aktarım Fişi
+            </button>
+            <button type="button" className="btn btn-primary" onClick={() => act('reflect', 'Gider Yansıtma (7/A → 632)')}>
+              <Zap size={14} /> Yansıtma Fişi
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }
