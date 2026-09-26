@@ -1,3 +1,4 @@
+import { X } from 'lucide-react'
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { apiClient } from '../../api/client'
 import { useNotification } from '../../layout/NotificationContext'
@@ -333,7 +334,7 @@ export function JournalEntryForm({ onSaved, editEntry }: { onSaved: () => void; 
                   </td>
                   <td>
                     <button type="button" className="btn btn-danger btn-sm" onClick={() => removeLine(line._key)} title="Sil" style={{ padding: '0.35rem 0.5rem' }}>
-                      ✕
+                      <X size={14} />
                     </button>
                   </td>
                 </tr>

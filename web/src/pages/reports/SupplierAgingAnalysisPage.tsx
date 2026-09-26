@@ -119,7 +119,7 @@ export function SupplierAgingAnalysisPage() {
   const columns: ColumnDef<SupplierAgingRow>[] = [
     {
       key: 'supplierCode', header: 'Tedarikçi Kodu', accessor: (r) => r.supplierCode, filterType: 'text', searchable: true, width: '140px',
-      render: (r) => <Link to={`/accounting/reports/ledger?supplier_id=${r.supplierId}`}>{r.supplierCode}</Link>,
+      render: (r) => <Link className="doc-number-badge" to={`/accounting/reports/ledger?supplier_id=${r.supplierId}`}>{r.supplierCode}</Link>,
     },
     { key: 'supplierName', header: 'Tedarikçi Ünvanı', accessor: (r) => r.supplierName, filterType: 'text', searchable: true },
     { key: 'totalPayable', header: 'Toplam Borç', accessor: (r) => r.totalPayable, filterType: 'numberRange', width: '140px', render: (r) => amountCell(r.totalPayable, 'ALL')(r) },
@@ -239,7 +239,7 @@ export function SupplierAgingAnalysisPage() {
             <tbody>
               {drilldownRows.map((r) => (
                 <tr key={r.invoiceId}>
-                  <td>{r.invoiceNumber}</td>
+                  <td><Link className="doc-number-badge" to={`/purchases/invoices?invoice_no=${encodeURIComponent(r.invoiceNumber)}`}>{r.invoiceNumber}</Link></td>
                   <td>{r.dueDate}</td>
                   <td>{r.overdueDays > 0 ? r.overdueDays : '-'}</td>
                   <td>{formatMoney(r.remainingBalance)}</td>

@@ -288,7 +288,7 @@ export function SupplierPurchaseAnalysisPage() {
               {(data?.rows ?? []).map((row) => (
                 <tr key={row.supplierId}>
                   <td>
-                    <Link to={`/purchases/suppliers/${row.supplierId}/edit`}>{row.supplierCode}</Link>
+                    <Link className="doc-number-badge" to={`/purchases/suppliers/${row.supplierId}/edit`}>{row.supplierCode}</Link>
                   </td>
                   <td>{row.supplierName}</td>
                   <td>{row.supplierGroupName && <span className="status-badge status-default">{row.supplierGroupName}</span>}</td>

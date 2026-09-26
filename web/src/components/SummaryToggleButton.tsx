@@ -15,7 +15,7 @@ export function SummaryToggleButton({
   onToggle: () => void
 }) {
   return (
-    <button type="button" className="btn btn-primary no-print" onClick={onToggle}>
+    <button type="button" className="btn btn-secondary no-print" onClick={onToggle}>
       {collapsed ? <ChevronsUpDown size={15} /> : <ChevronsDownUp size={15} />}
       {collapsed ? ' Özeti Göster' : ' Özeti Gizle'}
     </button>

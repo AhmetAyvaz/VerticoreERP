@@ -1,7 +1,7 @@
 import { confirmDialog, alertDialog } from './ConfirmDialog'
 import { displayCellText } from '../utils/date'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { CalendarRange, Search, SlidersHorizontal } from 'lucide-react'
+import { CalendarRange, Eye, Pencil, Search, SlidersHorizontal, Trash2 } from 'lucide-react'
 import {
   Children,
   cloneElement,
@@ -1056,17 +1056,17 @@ export function DataTable<T>({
                     {renderRowActions ? filterActionButtons(renderRowActions(row), canByTitle) : null}
                     {canEdit && (
                       <button type="button" title="Düzenle" onClick={() => onEdit!(row)}>
-                        &#9998;
+                        <Pencil size={16} />
                       </button>
                     )}
                     {canView && (
                       <button type="button" title="Görüntüle" onClick={() => onEdit!(row)}>
-                        &#128065;
+                        <Eye size={16} />
                       </button>
                     )}
                     {canDelete && (
                       <button type="button" title="Sil" onClick={() => onDelete!(row)}>
-                        &#128465;
+                        <Trash2 size={16} />
                       </button>
                     )}
                   </div>

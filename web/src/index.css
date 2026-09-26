@@ -538,7 +538,7 @@ select:disabled {
   font-weight: 600;
 }
 .table-link:hover {
-  text-decoration: underline;
+  color: #1e40af;
 }
 
 /* Durum rozeti (bkz. SS5, web/src/components/StatusBadge.tsx). */
@@ -696,6 +696,7 @@ select:disabled {
   cursor: pointer;
   transition: background-color 0.12s, border-color 0.12s, color 0.12s;
 }
+a.doc-number-badge { text-decoration: none; }
 .doc-number-badge:hover {
   background: #dbeafe;
   border-color: #93c5fd;

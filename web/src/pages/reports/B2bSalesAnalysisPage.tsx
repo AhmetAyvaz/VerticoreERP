@@ -365,7 +365,7 @@ export function B2bSalesAnalysisPage() {
                   <tr key={row.customerId} style={{ cursor: 'pointer' }} onClick={() => toggleRow(row)}>
                     <td>
                       {expandedId === row.customerId ? <ChevronDown size={13} /> : <ChevronRight size={13} />}{' '}
-                      <Link to={`/sales/customers/${row.customerId}/edit`} onClick={(e) => e.stopPropagation()}>
+                      <Link className="doc-number-badge" to={`/sales/customers/${row.customerId}/edit`} onClick={(e) => e.stopPropagation()}>
                         {row.customerCode}
                       </Link>
                     </td>

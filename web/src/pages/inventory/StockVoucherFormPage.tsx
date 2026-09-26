@@ -1,3 +1,4 @@
+import { X } from 'lucide-react'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -742,7 +743,7 @@ export function StockVoucherFormPage() {
                           disabled={rows.length === 1}
                           style={{ padding: '0.35rem 0.5rem' }}
                         >
-                          ✕
+                          <X size={14} />
                         </button>
                       </td>
                     </tr>

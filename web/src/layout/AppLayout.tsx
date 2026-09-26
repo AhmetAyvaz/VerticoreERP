@@ -73,6 +73,21 @@ import {
   Warehouse as WarehouseIcon,
   Wrench,
   type LucideIcon,
+  CalendarClock,
+  MapPin,
+  Banknote,
+  Timer,
+  ClipboardCheck,
+  Tags,
+  GitCompareArrows,
+  LockKeyhole,
+  FileCog,
+  ReceiptText,
+  HandCoins,
+  RefreshCw,
+  Factory,
+  Undo2,
+  Handshake,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
@@ -119,6 +134,9 @@ const MODULE_LABELS: Record<string, string> = {
 // kutuphanesi (lucide-react) ile monokrom (currentColor) semantik ikonlara
 // gecirildi.
 const ROUTE_ICONS: Record<string, LucideIcon> = {
+  '/sales/returns': Undo2,
+  '/purchases/returns': Undo2,
+  '/inventory/reports/consignment-stock': Handshake,
   '/sales/customers': Users,
   '/sales/invoices': FileText,
   // bkz. PROGRESS madde 122 bölüm 2 - bu 5 rota `ROUTE_ICONS`'ta yoktu, `FolderCog` (klasör)
@@ -156,7 +174,7 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/inventory/reports/movements': Repeat,
   '/inventory/reports/current-status': Gauge,
   '/inventory/reports/reorder-alerts': AlertTriangle,
-  '/inventory/reports/expiring-lots': AlertTriangle,
+  '/inventory/reports/expiring-lots': CalendarClock,
   '/inventory/reports/stock-valuation': Scale,
   '/inventory/reports/traceability': GitBranch,
   '/inventory/settings/categories': ListTree,
@@ -174,11 +192,11 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/finance/accounts/form': Landmark,
   '/finance/transactions/form': CreditCard,
   '/finance/transactions': Repeat,
-  '/finance/check-portfolio': Wallet,
+  '/finance/check-portfolio': Banknote,
   '/finance/reports': BarChart3,
   // bkz. "FİNANS MODÜLÜ RAPORLARI VE REFACTORING" master prompt bölüm 2/3.
   '/finance/reports/customer-aging': Hourglass,
-  '/finance/reports/supplier-aging': Hourglass,
+  '/finance/reports/supplier-aging': Timer,
   '/finance/reports/cash-bank-balances': Wallet,
   '/finance/reports/profit-loss-statement': TrendingUp,
   // bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ..." master prompt bölüm 1.
@@ -193,8 +211,8 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   // bölüm 1 - YENİ Kurulum alt-akordiyonu.
   '/hr/setup/departments': Building2,
   '/hr/setup/titles': IdCard,
-  '/hr/setup/employment-types': Clock,
-  '/hr/setup/leave-types': Palmtree,
+  '/hr/setup/employment-types': Briefcase,
+  '/hr/setup/leave-types': Tags,
   '/hr/setup/leave-type-rules': CalendarCheck,
   '/hr/setup/payroll-parameters': SlidersHorizontal,
   '/hr/setup/payroll-item-definitions': ListPlus,
@@ -212,21 +230,21 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/accounting/journal-entries': NotebookPen,
   // bkz. PROGRESS madde 128 - e-Defter Listesi (eski EDEFTER modül ikonu korunur).
   '/accounting/operations/e-defter': BookLock,
-  '/accounting/operations/fx-revaluation': Coins,
-  '/accounting/operations/fixed-assets': Building2,
-  '/accounting/operations/period-end-close': CalendarRange,
-  '/accounting/operations/note-rediscount': Percent,
+  '/accounting/operations/fx-revaluation': RefreshCw,
+  '/accounting/operations/fixed-assets': Factory,
+  '/accounting/operations/period-end-close': LockKeyhole,
+  '/accounting/operations/note-rediscount': HandCoins,
   '/finance/meal-tickets': CreditCard,
-  '/finance/meal-tickets/reconciliation': CreditCard,
+  '/finance/meal-tickets/reconciliation': ClipboardCheck,
   '/accounting/fiscal-years': CalendarRange,
   '/accounting/reports/transactions': Repeat,
   '/accounting/reports/trial-balance': Scale,
-  '/accounting/reports/sub-ledger-reconciliation': Scale,
+  '/accounting/reports/sub-ledger-reconciliation': GitCompareArrows,
   '/accounting/reports/tax-declarations': FileSpreadsheet,
-  '/accounting/operations/professional-receipts': FileSpreadsheet,
+  '/accounting/operations/professional-receipts': ReceiptText,
   '/settings/payment-terms': CalendarRange,
   '/settings/exchange-rates': Coins,
-  '/inventory/warehouse-locations': Boxes,
+  '/inventory/warehouse-locations': MapPin,
   '/settings/document-templates': FileText,
   '/accounting/reports/balance-sheet': Columns2,
   '/accounting/reports/income-statement': TrendingUp,
@@ -247,11 +265,11 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/accounting/setup/account-mappings': Link2,
   // bkz. "Hesap Eşleştirme Kuralları" Faz 3 (Bölüm C) - domain-bazlı bağlantı sayfaları.
   '/accounting/setup/tax-account-mappings': Receipt,
-  '/accounting/setup/cash-bank-account-mappings': Landmark,
+  '/accounting/setup/cash-bank-account-mappings': Banknote,
   // bkz. PROGRESS madde 235 - "Stok Hesap Bağlantısı".
   '/accounting/setup/product-account-mappings': Boxes,
   '/accounting/setup/account-roles': ListChecks,
-  '/accounting/setup/edefter-rules': ScrollText,
+  '/accounting/setup/edefter-rules': FileCog,
   // bkz. PROGRESS madde 238 - "Personel Hesap Bağlantısı" (İK > Kurulum'dan taşındı).
   '/accounting/setup/payroll-account-mappings': Users,
   // bkz. "SİSTEM KONTROL PANELİ" master promptu bölüm 1 - eski "Sistem Kurulumu" (ve

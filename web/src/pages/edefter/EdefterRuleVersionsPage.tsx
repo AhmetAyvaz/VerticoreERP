@@ -1,5 +1,5 @@
 import { confirmDialog } from '../../components/ConfirmDialog'
-import { ScrollText } from 'lucide-react'
+import { ScrollText, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { edefterApi, type EdefterRuleVersion } from '../../api/edefter'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
@@ -118,7 +118,7 @@ export function EdefterRuleVersionsPage() {
         actionsWidth="110px"
         renderRowActions={(r) => (
           r.isActive
-            ? <button type="button" className="icon-btn icon-btn-danger" title="Pasife Al" onClick={() => deactivate(r)}>✕</button>
+            ? <button type="button" className="icon-btn icon-btn-danger" title="Pasife Al" onClick={() => deactivate(r)}><X size={14} /></button>
             : null
         )}
       />

@@ -111,7 +111,7 @@ export function AgingAnalysisPage() {
   const columns: ColumnDef<AgingRow>[] = [
     {
       key: 'customerCode', header: 'Cari Kodu', accessor: (r) => r.customerCode, filterType: 'text', searchable: true, width: '130px',
-      render: (r) => <Link to={`/accounting/reports/ledger?customer_id=${r.customerId}`}>{r.customerCode}</Link>,
+      render: (r) => <Link className="doc-number-badge" to={`/accounting/reports/ledger?customer_id=${r.customerId}`}>{r.customerCode}</Link>,
     },
     { key: 'customerName', header: 'Müşteri Ticari Unvanı', accessor: (r) => r.customerName, filterType: 'text', searchable: true },
     {
@@ -237,7 +237,7 @@ export function AgingAnalysisPage() {
             <tbody>
               {drilldownRows.map((r) => (
                 <tr key={r.invoiceId}>
-                  <td>{r.invoiceNumber}</td>
+                  <td><Link className="doc-number-badge" to={`/sales/invoices?invoice_no=${encodeURIComponent(r.invoiceNumber)}`}>{r.invoiceNumber}</Link></td>
                   <td>{r.dueDate}</td>
                   <td>{r.overdueDays > 0 ? r.overdueDays : '-'}</td>
                   <td>{formatMoney(r.remainingBalance)}</td>
