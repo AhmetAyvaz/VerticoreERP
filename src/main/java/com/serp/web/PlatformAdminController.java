@@ -53,6 +53,10 @@ public class PlatformAdminController {
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.ActivityTrackingService activityTrackingService;
     @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.CompanyHealthService companyHealthService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.BillingLifecycleService billingLifecycleService;
+    @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.PlatformPresenceService presenceService;
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.EInvoiceCreditService creditService;
@@ -383,6 +387,49 @@ public class PlatformAdminController {
                     CurrentUser.get().userId(), null, null, "READ", "PLATFORM", null, null, null);
         }
         return activityTrackingService.summary(id, days, reveal);
+    }
+
+    @GetMapping("/companies/{id}/health")
+    public java.util.Map<String, Object> health(@PathVariable Long id) {
+        requirePlatformAdmin();
+        return java.util.Map.of("health", companyHealthService.health(id), "billing", billingLifecycleService.info(id),
+                "segment", java.util.Optional.ofNullable(companyHealthService.segment(id)).orElse(""));
+    }
+
+    public record BillingRequest(String status, Integer graceDays) {}
+
+    @PutMapping("/companies/{id}/billing")
+    public com.serp.service.BillingLifecycleService.BillingInfo changeBilling(@PathVariable Long id, @RequestBody BillingRequest req) {
+        requirePlatformAdmin();
+        companyRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Şirket bulunamadı: id=" + id));
+        var info = billingLifecycleService.change(id, req.status(), req.graceDays());
+        auditLogService.record(com.serp.domain.audit.AuditSeverity.WARNING, id, "PLATFORM_COMPANY_BILLING",
+                "Platform yöneticisi abonelik durumunu değiştirdi: " + req.status(), "Company", id, CurrentUser.get().userId(),
+                null, null, "UPDATE", "PLATFORM", null, null, null);
+        return info;
+    }
+
+    public record SegmentRequest(String segment) {}
+
+    @PutMapping("/companies/{id}/segment")
+    public void setSegment(@PathVariable Long id, @RequestBody SegmentRequest req) {
+        requirePlatformAdmin();
+        companyHealthService.setSegment(id, req.segment());
+    }
+
+    @GetMapping("/companies/{id}/notes")
+    public java.util.List<com.serp.service.CompanyHealthService.Note> notes(@PathVariable Long id) {
+        requirePlatformAdmin();
+        return companyHealthService.notes(id);
+    }
+
+    public record NoteRequest(String note) {}
+
+    @PostMapping("/companies/{id}/notes")
+    public java.util.List<com.serp.service.CompanyHealthService.Note> addNote(@PathVariable Long id, @RequestBody NoteRequest req) {
+        requirePlatformAdmin();
+        companyHealthService.addNote(id, req.note(), CurrentUser.get().userId());
+        return companyHealthService.notes(id);
     }
 
     @GetMapping("/plans")

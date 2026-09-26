@@ -47,9 +47,10 @@ interface CreditDetail {
   configured: boolean
 }
 
-type Tab = 'STATUS' | 'ACTIVITY' | 'CONFIG' | 'MODULES' | 'USERS' | 'CREDIT' | 'DIFF'
+type Tab = 'STATUS' | 'HEALTH' | 'ACTIVITY' | 'CONFIG' | 'MODULES' | 'USERS' | 'CREDIT' | 'DIFF'
 const TABS: { key: Tab; label: string }[] = [
   { key: 'STATUS', label: 'Durum & Paket' },
+  { key: 'HEALTH', label: 'Sağlık & Abonelik' },
   { key: 'ACTIVITY', label: 'Faaliyet' },
   { key: 'CONFIG', label: 'Yapılandırma' },
   { key: 'MODULES', label: 'Paket & Erişim' },
@@ -116,6 +117,7 @@ export function PlatformCompanyManagePage() {
         ))}
       </div>
       {tab === 'STATUS' && <StatusTab company={company} onSaved={loadCompany} notify={showNotification} />}
+      {tab === 'HEALTH' && <HealthTab companyId={company.id} notify={showNotification} onChanged={loadCompany} />}
       {tab === 'ACTIVITY' && <ActivityTab companyId={company.id} notify={showNotification} />}
       {tab === 'CONFIG' && (
         <div className="card">
@@ -189,7 +191,7 @@ type Notify = ReturnType<typeof useNotification>['showNotification']
 function StatusTab({ company, onSaved, notify }: { company: CompanyInfo; onSaved: () => void; notify: Notify }) {
   const [status, setStatus] = useState(company.status)
   const [trialEndsAt, setTrialEndsAt] = useState(company.trialEndsAt ?? '')
-  const [planCode, setPlanCode] = useState(company.planCode ?? '')
+  const [planCode] = useState(company.planCode ?? '')
   const [maxUsers, setMaxUsers] = useState(company.maxUsers ? String(company.maxUsers) : '')
   const [reason, setReason] = useState(company.suspendedReason ?? '')
   const [saving, setSaving] = useState(false)
@@ -229,8 +231,9 @@ function StatusTab({ company, onSaved, notify }: { company: CompanyInfo; onSaved
           </label>
         )}
         <label>
-          Paket kodu
-          <input value={planCode} onChange={(e) => setPlanCode(e.target.value)} placeholder="ör. BASLANGIC, PROFESYONEL" />
+          Paket
+          <input value={planCode} disabled placeholder="Paket seçilmedi" />
+          <span className="form-hint">Paket "Paket & Erişim" sekmesinden uygulanır.</span>
         </label>
         <label>
           Lisanslı kullanıcı sayısı (boş = sınırsız)
@@ -356,6 +359,108 @@ function ModulesTab({ companyId, currentPlan, notify }: { companyId: number; cur
             </tbody>
           </table>
         )}
+      </div>
+    </div>
+  )
+}
+
+interface HealthResponse {
+  health: { score: number; band: string; factors: { name: string; weight: number; score: number; detail: string }[] }
+  billing: { status: string; changedAt: string | null; graceEndsAt: string | null; allowedNext: string[] }
+  segment: string
+}
+interface NoteRow { id: number; note: string; createdAt: string }
+const BILLING_LABEL: Record<string, string> = { ACTIVE: 'Aktif', PAST_DUE: 'Ödeme gecikmiş', GRACE: 'Ek süre', PAUSED: 'Askıda', CANCELLED: 'İptal' }
+const BAND_CLASS: Record<string, string> = { 'SAĞLIKLI': 'status-badge-green', 'RİSKLİ': 'status-badge-amber', 'KRİTİK': 'status-badge-red' }
+
+/** Şirket sağlığı (kural tabanlı skor), abonelik durumu, segment ve destek notları. */
+function HealthTab({ companyId, notify, onChanged }: { companyId: number; notify: Notify; onChanged: () => void }) {
+  const base = `/api/platform/companies/${companyId}`
+  const [data, setData] = useState<HealthResponse | null>(null)
+  const [notes, setNotes] = useState<NoteRow[]>([])
+  const [target, setTarget] = useState('')
+  const [graceDays, setGraceDays] = useState('14')
+  const [segment, setSegment] = useState('')
+  const [note, setNote] = useState('')
+
+  const load = useCallback(() => {
+    apiClient.get<HealthResponse>(`${base}/health`).then((r) => { setData(r.data); setSegment(r.data.segment) })
+    apiClient.get<NoteRow[]>(`${base}/notes`).then((r) => setNotes(r.data))
+  }, [base])
+  useEffect(load, [load])
+
+  const run = async (fn: () => Promise<unknown>, ok: string) => {
+    try {
+      await fn()
+      notify({ type: 'success', title: 'Kaydedildi', message: ok })
+      load()
+      onChanged()
+    } catch (e) {
+      notify({ type: 'error', title: 'Kaydedilemedi', message: errMsg(e, 'Hata') })
+    }
+  }
+
+  if (!data) return <p style={{ color: 'var(--color-text-muted)' }}>Yükleniyor…</p>
+  const { health, billing } = data
+  return (
+    <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
+      <div className="kpi-grid">
+        <div className="kpi-card"><div className="kpi-card-label">Sağlık skoru</div><div className="kpi-card-value">{health.score}</div></div>
+        <div className="kpi-card"><div className="kpi-card-label">Durum</div><div className="kpi-card-value" style={{ fontSize: '1rem' }}><span className={`status-badge ${BAND_CLASS[health.band] ?? ''}`}>{health.band}</span></div></div>
+        <div className="kpi-card"><div className="kpi-card-label">Abonelik</div><div className="kpi-card-value" style={{ fontSize: '1rem' }}>{BILLING_LABEL[billing.status] ?? billing.status}</div></div>
+      </div>
+
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>Skor Bileşenleri (son 30 gün)</h3>
+        <table className="items-table">
+          <thead><tr><th>Bileşen</th><th>Ağırlık</th><th>Puan</th><th>Ayrıntı</th></tr></thead>
+          <tbody>{health.factors.map((f) => <tr key={f.name}><td>{f.name}</td><td>%{f.weight}</td><td><strong>{f.score}</strong></td><td>{f.detail}</td></tr>)}</tbody>
+        </table>
+      </div>
+
+      <div className="card" style={{ maxWidth: 640 }}>
+        <h3 style={{ marginTop: 0 }}>Abonelik Durumu</h3>
+        <p className="form-hint">Askıya alma şirketi askıya, iptal kapatmaya çevirir; Aktif'e dönüş şirketi yeniden açar. Ek süre bitince şirket otomatik askıya alınır.{billing.graceEndsAt ? ` Ek süre bitişi: ${billing.graceEndsAt}.` : ''}</p>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap' }}>
+          <label>
+            Yeni durum
+            <select value={target} onChange={(e) => setTarget(e.target.value)}>
+              <option value="">Seçin…</option>
+              {billing.allowedNext.map((s) => <option key={s} value={s}>{BILLING_LABEL[s] ?? s}</option>)}
+            </select>
+          </label>
+          {target === 'GRACE' && (
+            <label>
+              Ek süre (gün)
+              <input type="number" min={1} value={graceDays} onChange={(e) => setGraceDays(e.target.value)} style={{ width: 90 }} />
+            </label>
+          )}
+          <button type="button" className="btn btn-primary" disabled={!target} onClick={() => run(() => apiClient.put(`${base}/billing`, { status: target, graceDays: Number(graceDays) || undefined }), 'Abonelik durumu güncellendi.').then(() => setTarget(''))}>Uygula</button>
+        </div>
+      </div>
+
+      <div className="card" style={{ maxWidth: 640 }}>
+        <h3 style={{ marginTop: 0 }}>Segment ve Notlar</h3>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'end', marginBottom: 12 }}>
+          <label>
+            Segment
+            <input value={segment} maxLength={30} onChange={(e) => setSegment(e.target.value)} placeholder="ör. Stratejik, KOBİ" />
+          </label>
+          <button type="button" className="btn btn-secondary" onClick={() => run(() => apiClient.put(`${base}/segment`, { segment }), 'Segment güncellendi.')}>Kaydet</button>
+        </div>
+        <label>
+          Yeni not
+          <textarea rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+        </label>
+        <div className="card-actions">
+          <button type="button" className="btn btn-primary" disabled={!note.trim()} onClick={() => run(() => apiClient.post(`${base}/notes`, { note }), 'Not eklendi.').then(() => setNote(''))}>Not Ekle</button>
+        </div>
+        {notes.map((n) => (
+          <div key={n.id} style={{ borderTop: '1px solid var(--color-border)', padding: '0.5rem 0', fontSize: '0.875rem' }}>
+            <div className="form-hint">{fmt(n.createdAt)}</div>
+            {n.note}
+          </div>
+        ))}
       </div>
     </div>
   )
