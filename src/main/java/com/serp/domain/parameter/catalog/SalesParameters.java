@@ -38,7 +38,7 @@ final class SalesParameters {
 
         of("POS_ENABLED", SALES, BOOLEAN, "false").title("Hızlı Satış (POS) Aktif mi?")
             .desc("POS Terminali ve Sıcak Satış Kasa Fişleri menüleri kullanıma açılsın mı?")
-            .consumedBy("web.PosShiftController", "service.PosReceiptService", "service.PresetWizardService").build(),
+            .consumedBy("web.PosShiftController", "service.PosReceiptService").build(),
 
         of("PRICING_CAMPAIGN_DEFAULT_MONTHS", SALES, INTEGER, "1").title("Kampanya Varsayılan Süresi").unit("ay").range("1", "60")
             .desc("Bitiş tarihi girilmeyen kampanya, başlangıçtan itibaren bu kadar ay sürer.")
@@ -114,7 +114,7 @@ final class SalesParameters {
 
         of("SALES_OPEN_DELIVERY_NOTE_ENABLED", SALES, BOOLEAN, "false").title("Açık İrsaliye Aktif mi?")
             .desc("Faturasız (açık) irsaliye kesme akışı kullanıma açılsın mı?")
-            .consumedBy("web.DeliveryNoteController", "service.MenuService", "service.PresetWizardService").build(),
+            .consumedBy("web.DeliveryNoteController", "service.MenuService").build(),
 
         // bkz. PROGRESS madde 158 F7 (spec §3 S10)
         of("CAMPAIGN_RETURN_GIFT_CLAWBACK", SALES, BOOLEAN, "false")
@@ -141,6 +141,6 @@ final class SalesParameters {
 
         of("SALES_VAN_SALES_ENABLED", SALES, BOOLEAN, "false").title("Sıcak Satış Aktif mi?")
             .desc("Araç üstü (sıcak) satış akışı kullanıma açılsın mı?")
-            .consumedBy("service.PresetWizardService", "service.VanSalesService").build()
+            .consumedBy("service.VanSalesService").build()
     );
 }

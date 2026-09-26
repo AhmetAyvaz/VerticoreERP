@@ -122,6 +122,6 @@ public class GraphQlQueryController {
 
     @QueryMapping
     public List<MenuItemDto> menu(@ContextValue(GraphQlEnabledInterceptor.PRINCIPAL_CONTEXT_KEY) AuthenticatedPrincipal principal) {
-        return menuService.getMenu(principal.companyId(), principal.role(), principal.userId());
+        return menuService.getMenu(principal.companyId(), principal.role(), principal.userId(), principal.support());
     }
 }

@@ -52,7 +52,7 @@ final class PurchaseParameters {
 
         of("PURCH_OPEN_DELIVERY_NOTE_ENABLED", PURCHASE, BOOLEAN, "false").title("Açık İrsaliye Aktif mi? (Tedarikçi Yönü)")
             .desc("Gelen mal için faturasız (açık) irsaliye kaydı kullanıma açılsın mı?")
-            .consumedBy("web.DeliveryNoteController", "service.MenuService", "service.PresetWizardService").build(),
+            .consumedBy("web.DeliveryNoteController", "service.MenuService").build(),
 
         of("PURCH_INV_APPROVER_MUST_DIFFER", PURCHASE, BOOLEAN, "false").title("Faturayı Giren Kişi Onaylayamasın")
             .desc("Açıksa alış faturasını oluşturan kullanıcı aynı faturayı onaylayamaz (görev ayrılığı).")

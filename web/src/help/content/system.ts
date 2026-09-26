@@ -73,13 +73,6 @@ export const SYSTEM_PAGES: HelpEntry[] = [
     warnings: ['Bu ekranı yalnızca sistem yöneticisi/teknik kişi kullanmalıdır.', 'Yanlış tanımlanan geçiş belgeyi işlem yapılamaz hale getirebilir.'],
   },
   {
-    route: '/settings/preset-wizard',
-    title: 'Sektörel Profil Sihirbazı',
-    summary: ['Firmanızın sektörünü (Bakkal/Market, Kafe/Restoran, Toptancı/Distribütör) seçerek ilgili sistem parametrelerini (POS, açık irsaliye, sıcak satış, çek/senet takibi vb.) tek seferde ayarlayan kısayoldur. İlk kurulumda işinizi kolaylaştırır.'],
-    steps: ['Sektör profilini seçin ve "Bu Profili Uygula"ya basın.', 'Ardından Kontrol Paneli’nden ince ayar yapın.'],
-    warnings: ['Profil uygulamak mevcut ayarların üzerine yazar; kullanımdaki bir sistemde dikkatli olun.'],
-  },
-  {
     route: '/settings/payment-terms',
     title: 'Ödeme Koşulları',
     summary: ['Vade, erken ödeme iskontosu ve aylık vade farkı gibi ödeme koşullarını tanımladığınız listedir (ör. "30 gün", "60 gün %2 erken ödeme iskontosu"). Müşteri/tedarikçi kartlarında ve belgelerde vade önerisi için kullanılır.'],

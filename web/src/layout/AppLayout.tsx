@@ -69,7 +69,6 @@ import {
   UserCog,
   Users,
   Wallet,
-  Wand2,
   Warehouse as WarehouseIcon,
   Wrench,
   type LucideIcon,
@@ -276,7 +275,6 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   // Satış/Satın Alma/Stok/Finans/Muhasebe Kurulumu) yerine TEK, birleşik kayıt.
   '/system/control-panel': SlidersHorizontal,
   '/system/integrations': Link2,
-  '/settings/preset-wizard': Wand2,
   '/settings/numerators': ListTree,
   '/settings/workflows': GitBranch,
   // bkz. GÖREV "MEVCUT SATIŞ RAPORU SAYFASININ KALDIRILMASI VE 3 ADET YENİ RAPOR EKRANININ
@@ -411,7 +409,6 @@ const IMPLEMENTED_ROUTES = new Set([
   '/system/control-panel',
   '/sales/pos/terminal',
   '/sales/pos-operations',
-  '/settings/preset-wizard',
   // bkz. "MUHASEBE KURULUM SEKMELERİ REFACTORING & SİSTEM TANIMLAMALARI MODÜLÜNÜN KALDIRILMASI"
   // master prompt bölüm 1 - eski "/settings/finance-parameters"/"/settings/invoicing-parameters"
   // YERİNE 6 bağımsız Muhasebe > Kurulum sayfası (eski rotalar App.tsx'te <Navigate replace>
@@ -495,6 +492,8 @@ const IMPLEMENTED_ROUTES = new Set([
   '/wms/reports/location-inventory',
 ])
 
+/** Şirket Profili modüllerden bağımsız, sidebar'ın en altında tek bağlantı olarak durur. */
+const PROFILE_ROUTE = '/system/company-profile'
 const SIDEBAR_COLLAPSED_KEY = 'sidebar_collapsed'
 const SIDEBAR_OPEN_GROUPS_KEY = 'sidebar_open_subgroups'
 
@@ -658,7 +657,7 @@ export function AppLayout() {
   }
 
   const grouped = menu
-    .filter((item) => item.enabled)
+    .filter((item) => item.enabled && item.route !== PROFILE_ROUTE)
     .reduce<Record<string, MenuItem[]>>((acc, item) => {
       ;(acc[item.module] ??= []).push(item)
       return acc
@@ -755,6 +754,14 @@ export function AppLayout() {
                 </div>
               )
             })}
+            {menu.some((i) => i.enabled && i.route === PROFILE_ROUTE) && (
+              <div className="sidebar-group">
+                <NavLink to={PROFILE_ROUTE} className={({ isActive }) => (isActive ? 'active' : undefined)} title={!effectiveExpanded ? 'Şirket Profili' : undefined}>
+                  <span className="sidebar-link-icon"><Building2 size={16} strokeWidth={2} /></span>
+                  {effectiveExpanded && <span className="sidebar-link-text">Şirket Profili</span>}
+                </NavLink>
+              </div>
+            )}
           </nav>
           {/* bkz. referans görsel ("ChatGPT Image Aug 26 2026") - sidebar'in en
            * altinda ayri, kalici bir "Menüyü Daralt/Genişlet" pill butonu.

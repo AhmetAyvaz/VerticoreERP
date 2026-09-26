@@ -49,6 +49,10 @@ class RbacGuardInterceptorTest {
 
     /** Yalnızca verilen izin anahtarlarına sahip özel rollü (STANDARD) bir kullanıcı için token. */
     private String tokenWithPermissions(String name, String... keys) {
+        return tokenWithPermissions(false, name, keys);
+    }
+
+    private String tokenWithPermissions(boolean support, String name, String... keys) {
         Role role = new Role();
         role.setCompanyId(COMPANY_ID);
         role.setCode("RBAC_" + name.toUpperCase() + "_" + seq);
@@ -67,12 +71,13 @@ class RbacGuardInterceptorTest {
         user.setUsername("rbac." + name + "." + seq);
         user.setFullName("RBAC " + name);
         user.setRole(UserRole.STANDARD);
+        user.setIsPlatformAdmin(support); // destek oturumu yalnızca platform yöneticisi için geçerli
         user = userRepository.save(user);
         UserRoleAssignment a = new UserRoleAssignment();
         a.setUserId(user.getId());
         a.setRoleId(role.getId());
         userRoleAssignmentRepository.save(a);
-        return "Bearer " + jwtService.generateToken(user, null);
+        return "Bearer " + (support ? jwtService.generateSupportToken(user, null, COMPANY_ID, 60) : jwtService.generateToken(user, null));
     }
 
     private String adminToken() {
@@ -150,8 +155,10 @@ class RbacGuardInterceptorTest {
     @Test
     void controlPanelEdit_canEditNormalParam_butNotSensitiveOrSecurityParams() throws Exception {
         String token = tokenWithPermissions("sysedit", "SYSTEM.CONTROL_PANEL.EDIT");
+        String support = tokenWithPermissions(true, "sysedit2", "SYSTEM.CONTROL_PANEL.EDIT");
 
-        mockMvc.perform(put("/api/settings/parameters/SALES_INV_DEFAULT_DUE_DAYS").header("Authorization", token)
+        // Yazma yalnızca destek oturumunda açık; şirket kullanıcısı için hepsi 403 (bkz. systemSettings_areWritableOnlyInSupportSession).
+        mockMvc.perform(put("/api/settings/parameters/SALES_INV_DEFAULT_DUE_DAYS").header("Authorization", support)
                         .contentType("application/json").content("{\"value\":\"30\"}"))
                 .andExpect(status().is(not(403)));
         mockMvc.perform(put("/api/settings/parameters/SEC_MIN_PASSWORD_LENGTH").header("Authorization", token)
@@ -164,10 +171,19 @@ class RbacGuardInterceptorTest {
                         .contentType("application/json").content("{\"value\":\"120.01\"}"))
                 .andExpect(status().isForbidden());
 
-        String sensitive = tokenWithPermissions("hassas", "SYSTEM.SENSITIVE_PARAMETERS");
+        String sensitive = tokenWithPermissions(true, "hassas", "SYSTEM.SENSITIVE_PARAMETERS");
         mockMvc.perform(put("/api/settings/parameters/FX_REVAL_AR_ACCOUNT").header("Authorization", sensitive)
                         .contentType("application/json").content("{\"value\":\"120.01\"}"))
                 .andExpect(status().is(not(403)));
+    }
+
+    /** Sistem ayarları yalnızca platform ekibinin destek oturumunda değiştirilir; şirket kullanıcısı izne sahip olsa da 403. */
+    @Test
+    void systemSettings_areWritableOnlyInSupportSession() throws Exception {
+        String company = tokenWithPermissions("sysco", "SYSTEM.CONTROL_PANEL.EDIT");
+        mockMvc.perform(put("/api/settings/parameters/SALES_INV_DEFAULT_DUE_DAYS").header("Authorization", company)
+                        .contentType("application/json").content("{\"value\":\"30\"}"))
+                .andExpect(status().isForbidden());
     }
 
     /** Eskiden rol ADI (ADMIN/MANAGER) ile korunan ekranlar artık izinle: numaratör yetkisi olan özel rol erişir. */

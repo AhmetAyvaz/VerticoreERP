@@ -24,6 +24,6 @@ public class MenuController {
     @GetMapping("/api/config/menu")
     public List<MenuItemDto> getMenu() {
         var user = CurrentUser.get();
-        return menuService.getMenu(user.companyId(), user.role(), user.userId());
+        return menuService.getMenu(user.companyId(), user.role(), user.userId(), user.support());
     }
 }

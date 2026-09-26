@@ -142,10 +142,10 @@ import { TaxAccountMappingsPage } from './pages/accounting/TaxAccountMappingsPag
 import { CashBankAccountMappingsPage } from './pages/accounting/CashBankAccountMappingsPage'
 import { NumeratorListPage } from './pages/settings/NumeratorListPage'
 import { WorkflowSettingsPage } from './pages/settings/WorkflowSettingsPage'
-import { PresetWizardPage } from './pages/settings/PresetWizardPage'
 import { SystemControlPanelPage } from './pages/settings/SystemControlPanelPage'
 import { EmailSettingsPage } from './pages/settings/EmailSettingsPage'
 import { CompanyProfilePage } from './pages/settings/CompanyProfilePage'
+import { CompanyProfileDocumentPage } from './pages/settings/CompanyProfileDocumentPage'
 import { CompaniesPage } from './pages/settings/CompaniesPage'
 import { IntegrationsSettingsPage } from './pages/settings/IntegrationsSettingsPage'
 import { SmsSettingsPage } from './pages/settings/SmsSettingsPage'
@@ -522,7 +522,7 @@ function App() {
           <Route path="system/integrations" element={<IntegrationsSettingsPage />} />
           {/* bkz. madde 159 (kullanıcı direktifi) - Çoklu Şirket FAZ 1: Şirket Profili artık
               düzenlenebilir (V42'de kapsam dışı bırakılmıştı - bkz. CompanyController). */}
-          <Route path="system/company-profile" element={<CompanyProfilePage />} />
+          <Route path="system/company-profile" element={<CompanyProfileDocumentPage />} />
           {/* bkz. madde 159 (kullanıcı direktifi) - Çoklu Şirket FAZ 2. Kasıtlı olarak
               MenuService.java/sidebar'da DEĞİL - CompanyProfilePage.tsx'teki koşullu
               bağlantıdan (yalnızca isPlatformAdmin) ulaşılır. */}
@@ -563,7 +563,6 @@ function App() {
               PosPage.tsx) bu iki ekranla DEĞİŞTİRİLDİ (bkz. PROGRESS.md madde 91). */}
           <Route path="sales/pos/terminal" element={<PosTerminalPage />} />
           <Route path="sales/pos/receipts" element={<Navigate to="/sales/pos-operations" replace />} />
-          <Route path="settings/preset-wizard" element={<PresetWizardPage />} />
           {/* bkz. PROGRESS madde 241 FAZ 5 - "Yevmiye Otomasyonu" (posting-rules) sayfası
               SİLİNDİ: dinamik yevmiye motoru artık Hesap Bağlantısı ekranlarını kullanıyor,
               ayrı bir kural tanımlama ekranına gerek kalmadı - eski yer imleri buraya yönlenir. */}

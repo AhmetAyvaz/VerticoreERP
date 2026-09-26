@@ -4822,3 +4822,16 @@ fieldset { min-width: 0; }
   max-width: 100%;
 }
 .modal-panel .form-grid-2 > .form-col-span-2 { grid-column: 1 / -1; }
+
+/* Şirket Profili: belge görünümü (salt okunur künye) */
+.profile-doc { max-width: 860px; }
+.profile-doc-head { display: flex; align-items: center; gap: 1rem; padding-bottom: 1rem; border-bottom: 2px solid var(--color-border); }
+.profile-doc-head img { height: 56px; max-width: 200px; object-fit: contain; }
+.profile-doc-head h2 { margin: 0; font-size: 1.15rem; }
+.profile-doc-head span { font-size: 0.8rem; color: var(--color-text-muted, #6b7280); }
+.profile-doc section { margin-top: 1.25rem; }
+.profile-doc h3 { margin: 0 0 0.4rem; font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted, #6b7280); }
+.profile-doc dl { margin: 0; }
+.profile-doc dl > div { display: grid; grid-template-columns: 200px 1fr; gap: 1rem; padding: 0.4rem 0; border-bottom: 1px solid var(--color-border); font-size: 0.875rem; }
+.profile-doc dt { color: var(--color-text-muted, #6b7280); }
+.profile-doc dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }

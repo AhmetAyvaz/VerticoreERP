@@ -51,6 +51,16 @@ public class RbacGuardInterceptor implements HandlerInterceptor {
         if (req.kind() != ApiPermissionResolver.Kind.ANY_OF) {
             return true;
         }
+        // Sistem modülü (parametre, akış, numaratör, entegrasyon, şirket profili) yalnızca platform ekibi (destek oturumu)
+        // tarafından değiştirilir; şirket kullanıcıları okuyabilir ama yazamaz.
+        boolean readOnly = "GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod());
+        if (!readOnly && !principal.support() && req.keys().stream().anyMatch(k -> k.startsWith("SYSTEM."))) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            response.setContentType("application/json;charset=UTF-8");
+            String msg = "Bu ayar yalnızca platform ekibi tarafından değiştirilir. Değişiklik için destek ekibine başvurun.";
+            response.getWriter().write("{\"error\":\"" + msg + "\",\"message\":\"" + msg + "\",\"errorCode\":\"PLATFORM_ONLY\"}");
+            return false;
+        }
         if (entitlementService != null && principal.companyId() != null && !req.keys().isEmpty()) {
             var disabled = entitlementService.disabledModules(principal.companyId());
             if (!disabled.isEmpty() && req.keys().stream().allMatch(k -> disabled.contains(k.contains(".") ? k.substring(0, k.indexOf('.')) : k))) {

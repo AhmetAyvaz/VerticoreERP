@@ -28,7 +28,7 @@ final class FinanceParameters {
 
         of("FIN_CHECK_NOTE_TRACKING_ENABLED", FINANCE, BOOLEAN, "true").title("Çek/Senet Takibi Aktif mi?")
             .desc("Çek/Senet Listesi menüsü ve takip akışı kullanıma açılsın mı?")
-            .consumedBy("web.CheckNoteController", "service.PresetWizardService").build(),
+            .consumedBy("web.CheckNoteController").build(),
 
         of("FIN_ENABLE_INTERNAL_TRANSFER", FINANCE, BOOLEAN, "true").title("Kasa/Banka İç Transfer (Virman) Aktif mi?")
             .desc("Virman modülü Tahsilat/Ödeme Girişi ekranında bir seçenek olarak sunulsun mu?")

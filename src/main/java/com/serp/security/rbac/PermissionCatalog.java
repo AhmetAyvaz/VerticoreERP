@@ -379,10 +379,8 @@ public final class PermissionCatalog {
                 SETTINGS));
         p.add(page("SYSTEM.DOCUMENT_TEMPLATES", "Belge Şablonları", r("/settings/document-templates"),
                 a("/api/settings/document-templates"), SETTINGS));
-        p.add(page("SYSTEM.PAYMENT_TERMS", "Ödeme Koşulları", r("/settings/payment-terms"),
+        p.add(page("FINANCE.PAYMENT_TERMS", "Ödeme Koşulları", r("/settings/payment-terms"),
                 a("/api/settings/payment-terms"), CRUD));
-        p.add(page("SYSTEM.PRESET_WIZARD", "Sektörel Profil Sihirbazı", r("/settings/preset-wizard"),
-                a("/api/settings/preset-wizard"), SETTINGS));
         p.add(page("SYSTEM.INTEGRATIONS", "Entegrasyonlar", r("/system/integrations"), a("/api/settings/integrations"),
                 CRUD));
 

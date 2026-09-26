@@ -281,7 +281,7 @@ public class MenuService {
             // bkz. PROGRESS madde 135 ([TC-VERGI-105/106]) - e-SMM / e-Müstahsil Makbuzu.
             MenuEntryDefinition.always("/accounting/operations/professional-receipts", "e-SMM / e-Müstahsil Makbuzu", "ACCOUNTING"),
             // bkz. PROGRESS madde 135 BÖLÜM B.
-            MenuEntryDefinition.always("/settings/payment-terms", "Ödeme Koşulları", "SYSTEM"),
+            MenuEntryDefinition.always("/settings/payment-terms", "Ödeme Koşulları", "FINANCE"),
             MenuEntryDefinition.always("/settings/exchange-rates", "Döviz Kurları", "ACCOUNTING"),
             // bkz. "UI/UX Standardizasyonu" yönergesi madde B - "Çok Kademeli Onay Akışı" sayfası
             // (/sales/approvals) menü + rota bağlantıları kaldırıldı (backend ApprovalController atıl).
@@ -413,7 +413,6 @@ public class MenuService {
             // bkz. kullanicinin E-Donusum master promptu bolum 2 - "Sistem Modulu Altinda...
             // Entegrasyonlar" - E_INTEGRATION_* system_parameters (V66) icin dedike sayfa.
             MenuEntryDefinition.always("/system/integrations", "Entegrasyonlar", "SYSTEM"),
-            MenuEntryDefinition.always("/settings/preset-wizard", "Sektörel Profil Sihirbazı", "SYSTEM"),
             // bkz. GÖREV bölüm 1 (madde 45) - Numaratör Yönetimi; NumeratorController sabit
             // ADMIN/MANAGER tabanı gerektirir (bkz. o sınıfın yorumu) - adminManagerOnly=true
             // burada da CustomerGroupListPage ile AYNI UX-kolaylığı gerekçesiyle kullanılır.
@@ -462,13 +461,16 @@ public class MenuService {
      * (API ile AYNI izin: {@code PermissionCatalog}). Eskiden yalnızca `adminManagerOnly` girdiler role göre
      * gizleniyor, geri kalan ~100 girdi izinden bağımsız herkese görünüyordu. `userId`, `platformAdminOnly`
      * girdilerin görünürlüğü için `users.is_platform_admin`i taze okur (JWT'de DEĞİL). */
-    public List<MenuItemDto> getMenu(Long companyId, UserRole role, Long userId) {
+    public List<MenuItemDto> getMenu(Long companyId, UserRole role, Long userId, boolean support) {
         boolean isPlatformAdmin = userId != null
                 && userRepository.findById(userId).map(u -> Boolean.TRUE.equals(u.getIsPlatformAdmin())).orElse(false);
         java.util.Set<String> keys = userId == null ? java.util.Set.of() : userPermissionService.effectivePermissionKeys(userId);
         java.util.Set<String> disabledModules = entitlementService == null ? java.util.Set.of() : entitlementService.disabledModules(companyId);
         return ENTRIES.stream()
                 .map(entry -> entry.toDto(companyId, isPlatformAdmin, keys, systemParameterService))
+                // Sistem modülü (Şirket Profili hariç) yalnızca platform ekibinin destek oturumunda görünür.
+                .map(item -> "SYSTEM".equals(item.module()) && !support && !"/system/company-profile".equals(item.route())
+                        ? new MenuItemDto(item.route(), item.label(), item.module(), false, item.permissionKey()) : item)
                 .map(item -> disabledModules.contains(item.module())
                         ? new MenuItemDto(item.route(), item.label(), item.module(), false, item.permissionKey()) : item)
                 .toList();

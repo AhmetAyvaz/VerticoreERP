@@ -54,7 +54,7 @@ export function PaymentTermsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Sistem', 'Kurulum', 'Ödeme Koşulları']}
+        breadcrumb={['Finans Yönetimi', 'Tanımlamalar', 'Ödeme Koşulları']}
         title="Ödeme Koşulları"
         badge={{ icon: CalendarClock, text: 'Vade / İskonto / Vade Farkı' }}
         actions={<button type="button" className="btn btn-primary" onClick={() => { setForm(empty); setShowForm(true) }}>+ Yeni Ödeme Koşulu Ekle</button>}

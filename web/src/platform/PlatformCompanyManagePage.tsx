@@ -47,13 +47,26 @@ interface CreditDetail {
   configured: boolean
 }
 
-type Tab = 'STATUS' | 'MODULES' | 'USERS' | 'CREDIT' | 'DIFF'
+type Tab = 'STATUS' | 'CONFIG' | 'MODULES' | 'USERS' | 'CREDIT' | 'DIFF'
 const TABS: { key: Tab; label: string }[] = [
   { key: 'STATUS', label: 'Durum & Paket' },
+  { key: 'CONFIG', label: 'Yapılandırma' },
   { key: 'MODULES', label: 'Modüller' },
   { key: 'USERS', label: 'Kullanıcılar' },
   { key: 'CREDIT', label: 'e-Fatura Kontör' },
   { key: 'DIFF', label: 'Standarttan Farklar' },
+]
+
+/** Şirket uygulamasından kaldırılan, yalnızca platform ekibinin destek oturumunda düzenlediği ayar ekranları. */
+const CONFIG_SCREENS: { route: string; title: string; text: string }[] = [
+  { route: '/system/control-panel', title: 'Kontrol Paneli', text: 'Süreç parametreleri, alan tanımları, Excel içe aktarma, veri denetimi.' },
+  { route: '/settings/workflows', title: 'İş Akışı', text: 'Belge durum geçişleri ve onay kuralları.' },
+  { route: '/settings/numerators', title: 'Numaratör', text: 'Belge numara biçimleri.' },
+  { route: '/settings/document-templates', title: 'Belge Şablonları', text: 'Yazdırma ve e-belge şablonları.' },
+  { route: '/system/integrations', title: 'Entegrasyonlar', text: 'e-Fatura sağlayıcı ve diğer bağlantılar (kimlik bilgileri şifreli).' },
+  { route: '/system/email-settings', title: 'E-Mail (SMTP)', text: 'Şirketin giden e-posta ayarları.' },
+  { route: '/system/sms-settings', title: 'SMS', text: 'Şirketin SMS sağlayıcı ayarları.' },
+  { route: '/platform/companies/:id', title: 'Şirket Profili', text: 'Unvan, vergi, adres, mali müşavir ve logo bilgileri.' },
 ]
 
 const errMsg = (e: unknown, fallback: string) => (e as { response?: { data?: { message?: string } } }).response?.data?.message ?? fallback
@@ -68,6 +81,7 @@ export function PlatformCompanyManagePage() {
   const [supportOpen, setSupportOpen] = useState(false)
   const [supportReason, setSupportReason] = useState('')
   const [supportBusy, setSupportBusy] = useState(false)
+  const [supportTarget, setSupportTarget] = useState('/')
   const [tab, setTab] = useState<Tab>('STATUS')
   const [company, setCompany] = useState<CompanyInfo | null>(null)
 
@@ -86,7 +100,7 @@ export function PlatformCompanyManagePage() {
         badge={{ icon: Building2, text: STATUS_LABEL[company.status] ?? company.status }}
         actions={
           <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn btn-secondary" onClick={() => setSupportOpen(true)} disabled={company.status === 'SUSPENDED' || company.status === 'CLOSED'}>
+            <button type="button" className="btn btn-secondary" onClick={() => { setSupportTarget('/'); setSupportOpen(true) }} disabled={company.status === 'SUSPENDED' || company.status === 'CLOSED'}>
               Şirket adına gir (destek)
             </button>
             <button type="button" className="btn btn-secondary" onClick={() => navigate('/platform/companies')}>Listeye dön</button>
@@ -101,6 +115,34 @@ export function PlatformCompanyManagePage() {
         ))}
       </div>
       {tab === 'STATUS' && <StatusTab company={company} onSaved={loadCompany} notify={showNotification} />}
+      {tab === 'CONFIG' && (
+        <div className="card">
+          <p className="form-hint" style={{ marginTop: 0 }}>
+            Bu ayarlar şirket uygulamasında görünmez; yalnızca sizin tarafınızdan, gerekçeli ve denetim izine yazılan bir destek oturumunda değiştirilir.
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '0.75rem' }}>
+            {CONFIG_SCREENS.map((c) => (
+              <button
+                key={c.route}
+                type="button"
+                className="btn btn-secondary"
+                style={{ textAlign: 'left', display: 'block', height: 'auto', whiteSpace: 'normal' }}
+                onClick={() => {
+                  if (c.route.startsWith('/platform/')) {
+                    navigate('/platform/companies/' + company.id)
+                    return
+                  }
+                  setSupportTarget(c.route)
+                  setSupportOpen(true)
+                }}
+              >
+                <strong>{c.title}</strong>
+                <span className="form-hint" style={{ display: 'block' }}>{c.text}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {tab === 'MODULES' && <ModulesTab companyId={company.id} notify={showNotification} />}
       {tab === 'USERS' && <UsersTab companyId={company.id} maxUsers={company.maxUsers ?? null} notify={showNotification} onChanged={loadCompany} />}
       {tab === 'CREDIT' && <CreditTab companyId={company.id} notify={showNotification} />}
@@ -124,7 +166,7 @@ export function PlatformCompanyManagePage() {
                 setSupportBusy(true)
                 try {
                   await startSupport(company.id, supportReason.trim())
-                  window.location.assign('/')
+                  window.location.assign(supportTarget)
                 } catch (e) {
                   showNotification({ type: 'error', title: 'Destek oturumu açılamadı', message: errMsg(e, 'Hata') })
                   setSupportBusy(false)
