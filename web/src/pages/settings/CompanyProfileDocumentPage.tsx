@@ -75,6 +75,9 @@ export function CompanyProfileDocumentPage() {
           </section>
         ))}
       </article>
+      <p className="form-hint" style={{ maxWidth: 860 }}>
+        Hizmet kalitesi ve güvenlik için giriş, ekran ziyareti ve veri değişikliği kayıtları tutulur; ekran ziyaret kayıtları 365 gün saklanır. Ayrıntı için aydınlatma metnine bakınız.
+      </p>
     </div>
   )
 }

@@ -47,9 +47,10 @@ interface CreditDetail {
   configured: boolean
 }
 
-type Tab = 'STATUS' | 'CONFIG' | 'MODULES' | 'USERS' | 'CREDIT' | 'DIFF'
+type Tab = 'STATUS' | 'ACTIVITY' | 'CONFIG' | 'MODULES' | 'USERS' | 'CREDIT' | 'DIFF'
 const TABS: { key: Tab; label: string }[] = [
   { key: 'STATUS', label: 'Durum & Paket' },
+  { key: 'ACTIVITY', label: 'Faaliyet' },
   { key: 'CONFIG', label: 'Yapılandırma' },
   { key: 'MODULES', label: 'Paket & Erişim' },
   { key: 'USERS', label: 'Kullanıcılar' },
@@ -115,6 +116,7 @@ export function PlatformCompanyManagePage() {
         ))}
       </div>
       {tab === 'STATUS' && <StatusTab company={company} onSaved={loadCompany} notify={showNotification} />}
+      {tab === 'ACTIVITY' && <ActivityTab companyId={company.id} notify={showNotification} />}
       {tab === 'CONFIG' && (
         <div className="card">
           <p className="form-hint" style={{ marginTop: 0 }}>
@@ -355,6 +357,120 @@ function ModulesTab({ companyId, currentPlan, notify }: { companyId: number; cur
           </table>
         )}
       </div>
+    </div>
+  )
+}
+
+interface ActivitySummary {
+  days: number
+  revealed: boolean
+  users: { label: string; lastLoginAt: string | null; sessions: number; screenSeconds: number; changes: number }[]
+  screens: { route: string; visits: number; totalSeconds: number; users: number }[]
+  changes: { at: string; user: string; actionType: string; module: string | null; page: string | null; message: string | null }[]
+}
+const fmtDuration = (sec: number) => (sec >= 3600 ? `${Math.floor(sec / 3600)} sa ${Math.round((sec % 3600) / 60)} dk` : sec >= 60 ? `${Math.round(sec / 60)} dk` : `${sec} sn`)
+
+/** Şirket faaliyeti: kim girdi, ne değiştirdi, hangi ekranda ne kadar kaldı. Kişi adları varsayılan maskeli. */
+function ActivityTab({ companyId, notify }: { companyId: number; notify: Notify }) {
+  const [days, setDays] = useState(30)
+  const [reason, setReason] = useState('')
+  const [revealOpen, setRevealOpen] = useState(false)
+  const [revealReason, setRevealReason] = useState('')
+  const [data, setData] = useState<ActivitySummary | null>(null)
+
+  const load = useCallback(() => {
+    apiClient
+      .get<ActivitySummary>(`/api/platform/companies/${companyId}/activity`, { params: { days, revealReason: reason || undefined } })
+      .then((r) => setData(r.data))
+      .catch((e) => notify({ type: 'error', title: 'Yüklenemedi', message: errMsg(e, 'Faaliyet yüklenemedi.') }))
+  }, [companyId, days, reason]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(load, [load])
+
+  if (!data) return <p style={{ color: 'var(--color-text-muted)' }}>Yükleniyor…</p>
+  return (
+    <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
+      <div className="report-toolbar">
+        <label>
+          Dönem
+          <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
+            <option value={7}>Son 7 gün</option>
+            <option value={30}>Son 30 gün</option>
+            <option value={90}>Son 90 gün</option>
+          </select>
+        </label>
+        {data.revealed ? (
+          <button type="button" className="btn btn-secondary" onClick={() => setReason('')}>Adları Yeniden Gizle</button>
+        ) : (
+          <button type="button" className="btn btn-secondary" onClick={() => setRevealOpen(true)}>Kişi Adlarını Göster</button>
+        )}
+      </div>
+      <p className="form-hint" style={{ margin: 0 }}>
+        Kişi adları varsayılan olarak gizlidir; açmak gerekçe ister ve şirketin denetim izine yazılır. Ekran süreleri yalnızca sekme öndeyken ve kullanıcı etkileşimdeyken sayılır; kayıtlar 365 gün saklanır.
+      </p>
+
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>Kullanıcılar</h3>
+        <table className="items-table">
+          <thead><tr><th>Kullanıcı</th><th>Son giriş</th><th>Oturum</th><th>Ekranda kalma</th><th>Değişiklik</th></tr></thead>
+          <tbody>
+            {data.users.length === 0 && <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>Kullanıcı yok.</td></tr>}
+            {data.users.map((u) => (
+              <tr key={u.label}><td>{u.label}</td><td>{fmt(u.lastLoginAt)}</td><td>{u.sessions}</td><td>{fmtDuration(u.screenSeconds)}</td><td>{u.changes}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>En Çok Kullanılan Ekranlar</h3>
+        <table className="items-table">
+          <thead><tr><th>Ekran</th><th>Ziyaret</th><th>Toplam süre</th><th>Kullanıcı</th></tr></thead>
+          <tbody>
+            {data.screens.length === 0 && <tr><td colSpan={4} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>Bu dönemde ekran ziyareti yok.</td></tr>}
+            {data.screens.map((sc) => (
+              <tr key={sc.route}><td><code>{sc.route}</code></td><td>{sc.visits}</td><td>{fmtDuration(sc.totalSeconds)}</td><td>{sc.users}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>Son Değişiklikler</h3>
+        <table className="items-table">
+          <thead><tr><th>Zaman</th><th>Kullanıcı</th><th>İşlem</th><th>Ekran</th><th>Açıklama</th></tr></thead>
+          <tbody>
+            {data.changes.length === 0 && <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>Bu dönemde değişiklik yok.</td></tr>}
+            {data.changes.map((c, i) => (
+              <tr key={i}><td>{fmt(c.at)}</td><td>{c.user}</td><td>{c.actionType}</td><td>{c.page ?? c.module ?? '—'}</td><td>{c.message}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {revealOpen && (
+        <Modal title="Kişi adlarını göster" onClose={() => setRevealOpen(false)}>
+          <p className="form-hint">Bu işlem şirketin denetim izine kaydedilir. Gerekçe en az 10 karakter olmalıdır.</p>
+          <label>
+            Gerekçe
+            <textarea rows={3} value={revealReason} onChange={(e) => setRevealReason(e.target.value)} placeholder="ör. Müşteri talebi: fatura silme olayının kim tarafından yapıldığı (talep no: 1234)" />
+          </label>
+          <div className="card-actions">
+            <button type="button" className="btn btn-secondary" onClick={() => setRevealOpen(false)}>Vazgeç</button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={revealReason.trim().length < 10}
+              onClick={() => {
+                setReason(revealReason.trim())
+                setRevealOpen(false)
+                setRevealReason('')
+              }}
+            >
+              Göster
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }

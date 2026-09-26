@@ -51,6 +51,8 @@ public class PlatformAdminController {
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.CompanyTemplateService companyTemplateService;
     @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.ActivityTrackingService activityTrackingService;
+    @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.PlatformPresenceService presenceService;
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.EInvoiceCreditService creditService;
@@ -362,6 +364,25 @@ public class PlatformAdminController {
     public java.util.List<com.serp.service.CompanyTemplateService.DriftEntry> templateDrift(@PathVariable Long id) {
         requirePlatformAdmin();
         return companyTemplateService.drift(id);
+    }
+
+    /** Şirket faaliyeti: giriş, ekran süresi, değişiklikler. Kişi adları varsayılan maskeli; açmak gerekçe ister ve denetim izine yazılır. */
+    @GetMapping("/companies/{id}/activity")
+    public com.serp.service.ActivityTrackingService.Summary activity(@PathVariable Long id,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "30") int days,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String revealReason) {
+        requirePlatformAdmin();
+        companyRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Şirket bulunamadı: id=" + id));
+        boolean reveal = revealReason != null && !revealReason.isBlank();
+        if (reveal) {
+            if (revealReason.trim().length() < 10) {
+                throw new com.serp.service.BusinessRuleViolationException("Kişi adlarını açmak için en az 10 karakterlik gerekçe gerekir.");
+            }
+            auditLogService.record(com.serp.domain.audit.AuditSeverity.WARNING, id, "PLATFORM_ACTIVITY_REVEAL",
+                    "Platform yöneticisi şirket faaliyetinde kişi adlarını açtı. Gerekçe: " + revealReason.trim(), "Company", id,
+                    CurrentUser.get().userId(), null, null, "READ", "PLATFORM", null, null, null);
+        }
+        return activityTrackingService.summary(id, days, reveal);
     }
 
     @GetMapping("/plans")

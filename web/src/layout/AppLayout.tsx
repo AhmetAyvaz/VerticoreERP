@@ -100,6 +100,7 @@ import { TopBar } from './TopBar'
 import { ToastContainer } from '../components/ToastContainer'
 import { ConfirmHost } from '../components/ConfirmDialog'
 import { usePresence } from '../hooks/usePresence'
+import { useScreenTracking } from '../hooks/useScreenTracking'
 import { SupportBanner } from './SupportBanner'
 
 const MODULE_LABELS: Record<string, string> = {
@@ -607,6 +608,7 @@ function ModuleGuardedOutlet() {
 
 export function AppLayout() {
   usePresence(true)
+  useScreenTracking(true)
   const [menu, setMenu] = useState<MenuItem[]>([])
   // bkz. kullanıcının "Sidebar (Yan Menü) Mimarisi" spesifikasyonu - "varsayılan olarak
   // sadece ikonların göründüğü, üzerine gelindiğinde VEYA menü ikonuna tıklandığında yana
