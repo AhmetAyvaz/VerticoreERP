@@ -76,18 +76,16 @@ export function MasterDataSetupPage({
           </div>
         }
       />
-      <div className="card">
-        <MasterDataSection
-          key={reloadKey}
-          ref={sectionRef}
-          category={category}
-          itemLabel={itemLabel}
-          showCode={showCode}
-          codeLabel={codeLabel}
-          extraLabel={extraLabel}
-          extraOptions={extraOptions}
-        />
-      </div>
+      <MasterDataSection
+        key={reloadKey}
+        ref={sectionRef}
+        category={category}
+        itemLabel={itemLabel}
+        showCode={showCode}
+        codeLabel={codeLabel}
+        extraLabel={extraLabel}
+        extraOptions={extraOptions}
+      />
     </div>
   )
 }

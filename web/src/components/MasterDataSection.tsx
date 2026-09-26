@@ -2,6 +2,8 @@ import { forwardRef, useEffect, useImperativeHandle, useState, type FormEvent } 
 import { apiClient } from '../api/client'
 import type { MasterDataItem } from '../api/types'
 import { useNotification } from '../layout/NotificationContext'
+import { CheckCircle2, Power } from 'lucide-react'
+import { DataTable, type ColumnDef } from './DataTable'
 import { Modal } from './Modal'
 import { SearchableSelect } from './SearchableSelect'
 
@@ -90,70 +92,56 @@ export const MasterDataSection = forwardRef<MasterDataSectionHandle, {
     }
   }
 
+  const columns: ColumnDef<MasterDataItem>[] = [
+    ...(showCode ? [{ key: 'code', header: codeLabel ?? 'Kod', accessor: (i: MasterDataItem) => i.code ?? '', filterType: 'text' as const }] : []),
+    {
+      key: 'name',
+      header: 'Ad',
+      accessor: (i) => i.name,
+      filterType: 'text',
+      render: (i) => (
+        <>
+          {i.name}
+          {i.isSystem && (
+            <span className="status-badge status-default" style={{ marginLeft: '0.4rem', fontSize: '0.7rem' }}>
+              ÇEKİRDEK
+            </span>
+          )}
+        </>
+      ),
+    },
+    ...(extraLabel ? [{ key: 'extraText', header: extraLabel, accessor: (i: MasterDataItem) => i.extraText ?? '', filterType: 'text' as const }] : []),
+    {
+      key: 'isActive',
+      header: 'Durum',
+      accessor: (i) => (i.isActive ? 'Aktif' : 'Pasif'),
+      filterType: 'enum',
+      enumOptions: ['Aktif', 'Pasif'],
+      render: (i) => <span className={`status-badge ${i.isActive ? 'status-approved' : 'status-default'}`}>{i.isActive ? 'Aktif' : 'Pasif'}</span>,
+    },
+  ]
+
   return (
     <div>
-      {/* bkz. PROGRESS madde 140 - "+ Yeni ... Ekle" tetikleyicisi + kayıt sayacı satırı
-          KALDIRILDI; buton artık üst sağ aksiyon alanında (bkz. MasterDataSetupPage.tsx),
-          gereksiz dikey boşluk temizlendi. */}
-      <div className="data-table-container">
-        <table>
-          <thead>
-            <tr>
-              {showCode && <th>{codeLabel ?? 'Kod'}</th>}
-              <th>Ad</th>
-              {extraLabel && <th>{extraLabel}</th>}
-              <th>Durum</th>
-              <th>İşlemler</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => (
-              <tr key={item.id}>
-                {showCode && <td>{item.code ?? '-'}</td>}
-                <td>
-                  {item.name}
-                  {item.isSystem && (
-                    <span className="status-badge status-default" style={{ marginLeft: '0.4rem', fontSize: '0.7rem' }}>
-                      ÇEKİRDEK
-                    </span>
-                  )}
-                </td>
-                {extraLabel && <td>{item.extraText ?? '-'}</td>}
-                <td>
-                  <span className={`status-badge ${item.isActive ? 'status-approved' : 'status-default'}`}>
-                    {item.isActive ? 'Aktif' : 'Pasif'}
-                  </span>
-                </td>
-                <td>
-                  <button type="button" className="grid-action-btn" title="Düzenle" onClick={() => openEdit(item)}>
-                    &#9998;
-                  </button>
-                  <button
-                    type="button"
-                    className="grid-action-btn"
-                    title={
-                      item.isSystemCurrency
-                        ? 'Sistem para birimi (TRY) pasife alınamaz'
-                        : item.isActive
-                          ? 'Pasife Al'
-                          : 'Aktife Al'
-                    }
-                    disabled={!!item.isSystemCurrency && !!item.isActive}
-                    onClick={() => toggleActive(item)}
-                  >
-                    {item.isActive ? '⏻' : '✔'}
-                  </button>
-                </td>
-              </tr>
-            ))}
-            {items.length === 0 && (
-              <tr>
-                <td colSpan={(showCode ? 1 : 0) + (extraLabel ? 1 : 0) + 3}>Kayıt bulunamadı.</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        rows={items}
+        columns={columns}
+        getRowId={(i) => i.id!}
+        onEdit={openEdit}
+        searchPlaceholder={`${itemLabel} ara...`}
+        storageKey={`table_master_data_${category}_v1`}
+        actionsWidth="110px"
+        renderRowActions={(item) => (
+          <button
+            type="button"
+            title={item.isSystemCurrency ? 'Sistem para birimi (TRY) pasife alınamaz' : item.isActive ? 'Pasife Al' : 'Aktife Al'}
+            disabled={!!item.isSystemCurrency && !!item.isActive}
+            onClick={() => toggleActive(item)}
+          >
+            {item.isActive ? <Power size={16} /> : <CheckCircle2 size={16} />}
+          </button>
+        )}
+      />
       {modalOpen && (
         <Modal title={editing ? `${itemLabel} Düzenle` : `Yeni ${itemLabel} Ekle`} onClose={() => setModalOpen(false)}>
           <MasterDataItemForm

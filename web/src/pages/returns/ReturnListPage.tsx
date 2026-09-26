@@ -1,7 +1,9 @@
+import { Ban, CheckCircle2, RefreshCw, RotateCcw, Send } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { confirmDialog } from '../../components/ConfirmDialog'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 import { formatMoney } from '../../utils/reportExport'
@@ -45,65 +47,106 @@ export function ReturnListPage({ direction }: { direction: 'SALES' | 'PURCHASE' 
     }
   }
 
+  const columns: ColumnDef<CreditNote>[] = [
+    {
+      key: 'creditNoteNumber',
+      header: 'İade No',
+      accessor: (r) => r.creditNoteNumber,
+      filterType: 'text',
+      render: (r) => <span className="doc-number-badge">{r.creditNoteNumber}</span>,
+    },
+    { key: 'creditNoteDate', header: 'Tarih', accessor: (r) => r.creditNoteDate, filterType: 'dateRange' },
+    {
+      key: 'grandTotal',
+      header: 'Tutar',
+      accessor: (r) => r.grandTotal,
+      filterType: 'numberRange',
+      render: (r) => `${formatMoney(r.grandTotal)} ${r.currency ?? 'TRY'}`,
+    },
+    {
+      key: 'status',
+      header: 'Durum',
+      accessor: (r) => STATUS[r.status] ?? r.status,
+      filterType: 'enum',
+      enumOptions: Object.values(STATUS),
+      render: (r) => (
+        <span className={`status-badge ${r.status === 'APPROVED' ? 'status-approved' : r.status === 'CANCELLED' ? 'status-cancelled' : 'status-draft'}`}>
+          {STATUS[r.status] ?? r.status}
+        </span>
+      ),
+    },
+    ...(purchase
+      ? [
+          {
+            key: 'efaturaStatus',
+            header: 'GİB Durumu',
+            accessor: (r: CreditNote) => GIB[r.efaturaStatus ?? 'NONE'] ?? r.efaturaStatus ?? '',
+            filterType: 'enum' as const,
+            enumOptions: Object.values(GIB),
+            render: (r: CreditNote) => (
+              <span title={r.efaturaSendError ?? ''}>
+                {GIB[r.efaturaStatus ?? 'NONE'] ?? r.efaturaStatus}
+                {r.efaturaSendError ? ' ⚠' : ''}
+              </span>
+            ),
+          },
+        ]
+      : []),
+  ]
+
   return (
-    <div className="card">
+    <div>
       <PageHeader
-        breadcrumb={[purchase ? 'Satın Alma' : 'Satış', 'İadeler']}
+        breadcrumb={[purchase ? 'Satın Alma Yönetimi' : 'Satış Yönetimi', 'İşlemler', purchase ? 'Alış İadeleri' : 'Satış İadeleri']}
         title={purchase ? 'Alış İadeleri' : 'Satış İadeleri'}
+        badge={{ icon: RotateCcw, text: `${rows.filter((r) => r.status === 'DRAFT').length} Taslak / ${rows.filter((r) => r.status === 'APPROVED').length} Onaylı` }}
         actions={
-          <button type="button" className="btn btn-secondary" onClick={() => navigate(purchase ? '/purchases/invoices' : '/sales/invoices')}>
+          <button type="button" className="btn btn-primary" onClick={() => navigate(purchase ? '/purchases/invoices' : '/sales/invoices')}>
             Faturalara Git (İade Et)
           </button>
         }
       />
-      <div className="report-table-scroll">
-        <table className="items-table">
-          <thead>
-            <tr>
-              <th>İade No</th><th>Tarih</th><th style={{ textAlign: 'right' }}>Tutar</th><th>Durum</th>
-              {purchase && <th>GİB Durumu</th>}
-              <th className="no-print"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 && (
-              <tr><td colSpan={purchase ? 6 : 5} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>Kayıtlı iade yok.</td></tr>
+      <DataTable
+        rows={rows}
+        columns={columns}
+        getRowId={(r) => r.id}
+        searchPlaceholder="İade ara..."
+        storageKey={`table_returns_${direction}_v1`}
+        actionsWidth="140px"
+        emptyMessage="Kayıtlı iade yok."
+        renderRowActions={(r) => (
+          <div style={{ display: 'flex', gap: '0.15rem', justifyContent: 'flex-end' }}>
+            {r.status === 'DRAFT' && (
+              <button
+                type="button"
+                title="Onayla (Muhasebe Kaydı Oluştur)"
+                onClick={() => act(r.id, 'approve', `${r.creditNoteNumber} onaylanacak: stok ve cari/yevmiye kaydı işlenir. Devam edilsin mi?`)}
+              >
+                <CheckCircle2 size={16} />
+              </button>
             )}
-            {rows.map((r) => (
-              <tr key={r.id}>
-                <td>{r.creditNoteNumber}</td>
-                <td>{r.creditNoteDate}</td>
-                <td style={{ textAlign: 'right' }}>{formatMoney(r.grandTotal)} {r.currency ?? 'TRY'}</td>
-                <td>{STATUS[r.status] ?? r.status}</td>
-                {purchase && (
-                  <td title={r.efaturaSendError ?? ''}>
-                    {GIB[r.efaturaStatus ?? 'NONE'] ?? r.efaturaStatus}
-                    {r.efaturaSendError ? ' ⚠' : ''}
-                  </td>
-                )}
-                <td className="no-print">
-                  {r.status === 'DRAFT' && (
-                    <button type="button" className="btn btn-primary btn-sm" onClick={() => act(r.id, 'approve', `${r.creditNoteNumber} onaylanacak: stok ve cari/yevmiye kaydı işlenir. Devam edilsin mi?`)}>
-                      Onayla
-                    </button>
-                  )}
-                  {purchase && r.status === 'APPROVED' && (r.efaturaStatus === 'NONE' || r.efaturaStatus === 'REJECTED') && (
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(r.id, 'send-to-gib')}>GİB'e Gönder</button>
-                  )}
-                  {r.status === 'APPROVED' && r.efaturaStatus !== 'PENDING' && r.efaturaStatus !== 'CONFIRMED' && (
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(r.id, 'cancel', `${r.creditNoteNumber} iptal edilecek: stok, cari bakiye ve yevmiye kaydı geri alınır. Devam edilsin mi?`)}>
-                      İptal Et
-                    </button>
-                  )}
-                  {purchase && r.efaturaStatus === 'PENDING' && (
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => act(r.id, 'sorgula')}>Sorgula</button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            {purchase && r.status === 'APPROVED' && (r.efaturaStatus === 'NONE' || r.efaturaStatus === 'REJECTED') && (
+              <button type="button" title="GİB'e Gönder" onClick={() => act(r.id, 'send-to-gib')}>
+                <Send size={16} />
+              </button>
+            )}
+            {purchase && r.efaturaStatus === 'PENDING' && (
+              <button type="button" title="Sorgula (GİB)" onClick={() => act(r.id, 'sorgula')}>
+                <RefreshCw size={16} />
+              </button>
+            )}
+            {r.status === 'APPROVED' && r.efaturaStatus !== 'PENDING' && r.efaturaStatus !== 'CONFIRMED' && (
+              <button
+                type="button"
+                title="İptal Et"
+                onClick={() => act(r.id, 'cancel', `${r.creditNoteNumber} iptal edilecek: stok, cari bakiye ve yevmiye kaydı geri alınır. Devam edilsin mi?`)}
+              >
+                <Ban size={16} />
+              </button>
+            )}
+          </div>
+        )}
+      />
     </div>
   )
 }
