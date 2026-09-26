@@ -73,21 +73,26 @@ export function TaxDeclarationsPage() {
         breadcrumb={['Muhasebe Yönetimi', 'Raporlar', 'Beyanname Hazırlık']}
         title="Beyanname Hazırlık (Ba/Bs · KDV1 · Muhtasar)"
         badge={{ icon: FileSpreadsheet, text: 'Hazırlık Özeti' }}
+        actions={
+          <button type="button" className="btn btn-primary" onClick={run} disabled={busy}>
+            {busy ? 'Hesaplanıyor…' : 'Hesapla'}
+          </button>
+        }
       />
 
-      <div className="card">
-        <div className="report-toolbar">
-          <div className="pill-tabs">
-            {(['BABS', 'KDV1', 'MUHTASAR'] as Tab[]).map((t) => (
-              <button key={t} type="button" className={`pill-tab${tab === t ? ' pill-tab-active' : ''}`} onClick={() => setTab(t)}>
-                {t === 'BABS' ? 'Form Ba / Bs' : t === 'KDV1' ? 'KDV Beyannamesi (1 No.lu)' : 'Muhtasar (MUHSGK)'}
-              </button>
-            ))}
-          </div>
-          <label>Yıl<input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} style={{ width: '5.5rem' }} /></label>
-          <label>Ay<input type="number" min={1} max={12} value={month} onChange={(e) => setMonth(Number(e.target.value))} style={{ width: '4rem' }} /></label>
-          <button type="button" className="btn btn-primary" onClick={run} disabled={busy}>{busy ? 'Hesaplanıyor…' : 'Hesapla'}</button>
+      <div className="report-toolbar">
+        <div className="pill-tabs">
+          {(['BABS', 'KDV1', 'MUHTASAR'] as Tab[]).map((t) => (
+            <button key={t} type="button" className={`pill-tab${tab === t ? ' pill-tab-active' : ''}`} onClick={() => setTab(t)}>
+              {t === 'BABS' ? 'Form Ba / Bs' : t === 'KDV1' ? 'KDV Beyannamesi (1 No.lu)' : 'Muhtasar (MUHSGK)'}
+            </button>
+          ))}
         </div>
+        <label>Yıl<input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} style={{ width: '5.5rem' }} /></label>
+        <label>Ay<input type="number" min={1} max={12} value={month} onChange={(e) => setMonth(Number(e.target.value))} style={{ width: '4rem' }} /></label>
+      </div>
+
+      <div className="card">
 
         {tab === 'BABS' && babs && (
           <>

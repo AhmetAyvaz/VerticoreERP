@@ -164,6 +164,9 @@ export function MealTicketReconciliationPage() {
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
             <SummaryToggleButton collapsed={summaryCollapsed} onToggle={() => setSummaryCollapsed((v) => !v)} />
             <ReportActionsMenu onExcel={exportCsv} />
+            <button type="button" className="btn btn-primary" onClick={runPreview} disabled={busy || !providerId}>
+        {busy ? 'Hesaplanıyor…' : 'Tahsilatları Getir'}
+      </button>
           </div>
         }
       />
@@ -178,9 +181,6 @@ export function MealTicketReconciliationPage() {
         </label>
         <label>Başlangıç<DateField value={from} onChange={(e) => setFrom(e.target.value)} /></label>
         <label>Bitiş<DateField value={to} onChange={(e) => setTo(e.target.value)} /></label>
-        <button type="button" className="btn btn-primary" onClick={runPreview} disabled={busy || !providerId}>
-          {busy ? 'Hesaplanıyor…' : 'Tahsilatları Getir'}
-        </button>
       </div>
 
       {preview && (

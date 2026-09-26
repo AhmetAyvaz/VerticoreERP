@@ -75,57 +75,62 @@ export function CashBankBalancesPage() {
         breadcrumb={['Finans Yönetimi', 'Raporlar', 'Kasa & Banka Anlık Bakiye Raporu']}
         title="Kasa & Banka Anlık Bakiye Raporu"
         badge={{ icon: Wallet, text: 'Rapor' }}
-        actions={<SummaryToggleButton collapsed={summaryCollapsed} onToggle={() => setSummaryCollapsed((v) => !v)} />}
+        actions={
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <SummaryToggleButton collapsed={summaryCollapsed} onToggle={() => setSummaryCollapsed((v) => !v)} />
+            <button type="button" className="btn btn-primary" onClick={load} disabled={loading}>
+          {loading ? 'Yükleniyor…' : 'Getir'}
+        </button>
+          </div>
+        }
       />
 
-      <div className="card">
-        <div className="report-toolbar">
-          <label>
-            Hesap Tipi
-            <select value={accountType} onChange={(e) => setAccountType(e.target.value)}>
-              <option value="ALL">Tümü</option>
-              <option value="KASA">Kasalar</option>
-              <option value="BANKA">Bankalar</option>
-              <option value="POS">POS</option>
-            </select>
-          </label>
-          <label>
-            Döviz Cinsi
-            <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
-              <option value="ALL">Tümü</option>
-              {currencyOptions.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Bakiye Durumu
-            <select value={balanceState} onChange={(e) => setBalanceState(e.target.value as typeof balanceState)}>
-              <option value="ALL">Tümü</option>
-              <option value="POSITIVE">Pozitif</option>
-              <option value="NEGATIVE">Negatif</option>
-            </select>
-          </label>
-          <button type="button" className="btn btn-primary" onClick={load} disabled={loading}>
-            {loading ? 'Yükleniyor…' : 'Getir'}
+      <div className="report-toolbar">
+        <label>
+          Hesap Tipi
+          <select value={accountType} onChange={(e) => setAccountType(e.target.value)}>
+            <option value="ALL">Tümü</option>
+            <option value="KASA">Kasalar</option>
+            <option value="BANKA">Bankalar</option>
+            <option value="POS">POS</option>
+          </select>
+        </label>
+        <label>
+          Döviz Cinsi
+          <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+            <option value="ALL">Tümü</option>
+            {currencyOptions.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Bakiye Durumu
+          <select value={balanceState} onChange={(e) => setBalanceState(e.target.value as typeof balanceState)}>
+            <option value="ALL">Tümü</option>
+            <option value="POSITIVE">Pozitif</option>
+            <option value="NEGATIVE">Negatif</option>
+          </select>
+        </label>
+        <button type="button" className="btn btn-secondary" onClick={clearFilters}>
+          Filtreleri Temizle
+        </button>
+        <div className="report-toolbar-actions no-print">
+          <button type="button" className="btn btn-secondary" onClick={exportCsv} title="Excel (CSV)">
+            <FileSpreadsheet size={14} /> Excel
           </button>
-          <button type="button" className="btn btn-secondary" onClick={clearFilters}>
-            Filtreleri Temizle
+          <button type="button" className="btn btn-secondary" onClick={() => window.print()} title="PDF olarak kaydet">
+            <Printer size={14} /> PDF
           </button>
-          <div className="report-toolbar-actions no-print">
-            <button type="button" className="btn btn-secondary" onClick={exportCsv} title="Excel (CSV)">
-              <FileSpreadsheet size={14} /> Excel
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => window.print()} title="PDF olarak kaydet">
-              <Printer size={14} /> PDF
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => window.print()}>
-              <Printer size={14} /> Yazdır
-            </button>
-          </div>
+          <button type="button" className="btn btn-secondary" onClick={() => window.print()}>
+            <Printer size={14} /> Yazdır
+          </button>
         </div>
+      </div>
+
+      <div className="card">
 
         {!summaryCollapsed && (
         <div className="kpi-grid">

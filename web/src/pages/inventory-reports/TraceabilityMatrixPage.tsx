@@ -132,38 +132,41 @@ export function TraceabilityMatrixPage() {
         breadcrumb={['Stok Yönetimi', 'Raporlar', 'Seri/Lot İzlenebilirlik Matrisi']}
         title="Seri/Lot İzlenebilirlik Matrisi"
         badge={{ icon: GitBranch, text: 'Lot → Tedarikçi → Müşteri' }}
+        actions={
+          <button type="button" className="btn btn-primary" onClick={run} disabled={loading || !productId}>
+          {loading ? 'Yükleniyor…' : 'İzini Sür'}
+        </button>
+        }
       />
 
+      <div className="report-toolbar">
+        <label style={{ minWidth: '18rem' }}>
+          Ürün
+          <LookupField
+            value={productId}
+            onChange={(id) => setProductId(id)}
+            options={products}
+            getId={(p) => p.id ?? 0}
+            columns={productLookupColumns}
+            getDisplayLabel={productDisplayLabel}
+            searchText={productSearchText}
+            placeholder="Ürün seçiniz…"
+          />
+        </label>
+        <label>
+          Lot / Parti No (opsiyonel)
+          <input value={lotNo} onChange={(e) => setLotNo(e.target.value)} placeholder="Boşsa tüm lotlar" />
+        </label>
+        {matrix && (
+          <div className="report-toolbar-actions">
+            <button type="button" className="btn btn-secondary" onClick={exportCsv}>
+              Excel (CSV)
+            </button>
+          </div>
+        )}
+      </div>
+
       <div className="card">
-        <div className="report-toolbar">
-          <label style={{ minWidth: '18rem' }}>
-            Ürün
-            <LookupField
-              value={productId}
-              onChange={(id) => setProductId(id)}
-              options={products}
-              getId={(p) => p.id ?? 0}
-              columns={productLookupColumns}
-              getDisplayLabel={productDisplayLabel}
-              searchText={productSearchText}
-              placeholder="Ürün seçiniz…"
-            />
-          </label>
-          <label>
-            Lot / Parti No (opsiyonel)
-            <input value={lotNo} onChange={(e) => setLotNo(e.target.value)} placeholder="Boşsa tüm lotlar" />
-          </label>
-          <button type="button" className="btn btn-primary" onClick={run} disabled={loading || !productId}>
-            {loading ? 'Yükleniyor…' : 'İzini Sür'}
-          </button>
-          {matrix && (
-            <div className="report-toolbar-actions">
-              <button type="button" className="btn btn-secondary" onClick={exportCsv}>
-                Excel (CSV)
-              </button>
-            </div>
-          )}
-        </div>
 
         {matrix && (
           <>

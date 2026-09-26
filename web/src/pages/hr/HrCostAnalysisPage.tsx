@@ -117,61 +117,66 @@ export function HrCostAnalysisPage() {
         breadcrumb={['İnsan Kaynakları', 'Raporlar', 'Personel Maliyet & Departman Analizi']}
         title="Personel Maliyet & Departman Analizi"
         badge={{ icon: PieChartIcon, text: 'Rapor' }}
-        actions={<SummaryToggleButton collapsed={summaryCollapsed} onToggle={() => setSummaryCollapsed((v) => !v)} />}
+        actions={
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <SummaryToggleButton collapsed={summaryCollapsed} onToggle={() => setSummaryCollapsed((v) => !v)} />
+            <button type="button" className="btn btn-primary" onClick={() => load()} disabled={loading}>
+          {loading ? 'Yukleniyor…' : 'Getir'}
+        </button>
+          </div>
+        }
       />
 
-      <div className="card">
-        <div className="report-toolbar">
-          <label>
-            Dönem
-            <select value={preset} onChange={(e) => onPresetChange(e.target.value as Preset)}>
-              <option value="THIS_MONTH">Bu Ay</option>
-              <option value="LAST_3_MONTHS">Son 3 Ay</option>
-              <option value="THIS_YEAR">Bu Yıl</option>
-              <option value="CUSTOM">Özel Tarih Aralığı</option>
-            </select>
-          </label>
-          <label>
-            Başlangıç
-            <DateField value={from}
-              onChange={(e) => {
-                setFrom(e.target.value)
-                setPreset('CUSTOM')
-              }} />
-          </label>
-          <label>
-            Bitiş
-            <DateField value={to}
-              onChange={(e) => {
-                setTo(e.target.value)
-                setPreset('CUSTOM')
-              }} />
-          </label>
-          <label>
-            Karşılaştırma
-            <select value={comparison} onChange={(e) => setComparison(e.target.value as typeof comparison)}>
-              <option value="NONE">Yok</option>
-              <option value="PREVIOUS_PERIOD">Önceki Dönem ile</option>
-            </select>
-          </label>
-          <button type="button" className="btn btn-primary" onClick={() => load()} disabled={loading}>
-            {loading ? 'Yukleniyor…' : 'Getir'}
+      <div className="report-toolbar">
+        <label>
+          Dönem
+          <select value={preset} onChange={(e) => onPresetChange(e.target.value as Preset)}>
+            <option value="THIS_MONTH">Bu Ay</option>
+            <option value="LAST_3_MONTHS">Son 3 Ay</option>
+            <option value="THIS_YEAR">Bu Yıl</option>
+            <option value="CUSTOM">Özel Tarih Aralığı</option>
+          </select>
+        </label>
+        <label>
+          Başlangıç
+          <DateField value={from}
+            onChange={(e) => {
+              setFrom(e.target.value)
+              setPreset('CUSTOM')
+            }} />
+        </label>
+        <label>
+          Bitiş
+          <DateField value={to}
+            onChange={(e) => {
+              setTo(e.target.value)
+              setPreset('CUSTOM')
+            }} />
+        </label>
+        <label>
+          Karşılaştırma
+          <select value={comparison} onChange={(e) => setComparison(e.target.value as typeof comparison)}>
+            <option value="NONE">Yok</option>
+            <option value="PREVIOUS_PERIOD">Önceki Dönem ile</option>
+          </select>
+        </label>
+        <button type="button" className="btn btn-secondary" onClick={clearFilters}>
+          Filtreleri Temizle
+        </button>
+        <div className="report-toolbar-actions no-print">
+          <button type="button" className="btn btn-secondary" onClick={exportCsv} title="Excel (CSV)">
+            <FileSpreadsheet size={14} /> Excel
           </button>
-          <button type="button" className="btn btn-secondary" onClick={clearFilters}>
-            Filtreleri Temizle
+          <button type="button" className="btn btn-secondary" onClick={() => window.print()} title="PDF olarak kaydet">
+            <Printer size={14} /> PDF
           </button>
-          <div className="report-toolbar-actions no-print">
-            <button type="button" className="btn btn-secondary" onClick={exportCsv} title="Excel (CSV)">
-              <FileSpreadsheet size={14} /> Excel
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => window.print()} title="PDF olarak kaydet">
-              <Printer size={14} /> PDF
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => window.print()}>
-              <Printer size={14} /> Yazdır
-            </button>
-          </div>
+          <button type="button" className="btn btn-secondary" onClick={() => window.print()}>
+            <Printer size={14} /> Yazdır
+          </button>
         </div>
+      </div>
+
+      <div className="card">
 
         {!summaryCollapsed && (
         <div className="kpi-grid">

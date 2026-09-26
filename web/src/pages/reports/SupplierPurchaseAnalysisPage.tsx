@@ -126,93 +126,98 @@ export function SupplierPurchaseAnalysisPage() {
         breadcrumb={['Satın Alma Yönetimi', 'Raporlar', 'Tedarikçi Bazlı Satın Alma Analizi']}
         title="Tedarikçi Bazlı Satın Alma ve Ürün Analiz Raporu"
         badge={{ icon: BarChart3, text: 'Rapor' }}
-        actions={<SummaryToggleButton collapsed={summaryCollapsed} onToggle={() => setSummaryCollapsed((v) => !v)} />}
+        actions={
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <SummaryToggleButton collapsed={summaryCollapsed} onToggle={() => setSummaryCollapsed((v) => !v)} />
+            <button type="button" className="btn btn-primary" onClick={load} disabled={loading}>
+          {loading ? 'Yükleniyor…' : 'Getir'}
+        </button>
+          </div>
+        }
       />
 
-      <div className="card">
-        <div className="report-toolbar">
+      <div className="report-toolbar">
+        <label>
+          Dönem
+          <select value={preset} onChange={(e) => onPresetChange(e.target.value as Preset)}>
+            <option value="THIS_MONTH">Bu Ay</option>
+            <option value="LAST_3_MONTHS">Son 3 Ay</option>
+            <option value="THIS_YEAR">Bu Yıl</option>
+            <option value="CUSTOM">Özel Tarih Aralığı</option>
+          </select>
+        </label>
+        <label>
+          Başlangıç
+          <DateField value={from}
+            onChange={(e) => {
+              setFrom(e.target.value)
+              setPreset('CUSTOM')
+            }} />
+        </label>
+        <label>
+          Bitiş
+          <DateField value={to}
+            onChange={(e) => {
+              setTo(e.target.value)
+              setPreset('CUSTOM')
+            }} />
+        </label>
+        {!groupsForbidden && (
           <label>
-            Dönem
-            <select value={preset} onChange={(e) => onPresetChange(e.target.value as Preset)}>
-              <option value="THIS_MONTH">Bu Ay</option>
-              <option value="LAST_3_MONTHS">Son 3 Ay</option>
-              <option value="THIS_YEAR">Bu Yıl</option>
-              <option value="CUSTOM">Özel Tarih Aralığı</option>
-            </select>
+            Tedarikçi Grubu
+            <MultiSelectDropdown
+              options={groups.map((g) => ({ value: g.id!, label: g.name }))}
+              value={selectedGroupIds}
+              onChange={setSelectedGroupIds}
+            />
           </label>
-          <label>
-            Başlangıç
-            <DateField value={from}
-              onChange={(e) => {
-                setFrom(e.target.value)
-                setPreset('CUSTOM')
-              }} />
-          </label>
-          <label>
-            Bitiş
-            <DateField value={to}
-              onChange={(e) => {
-                setTo(e.target.value)
-                setPreset('CUSTOM')
-              }} />
-          </label>
-          {!groupsForbidden && (
-            <label>
-              Tedarikçi Grubu
-              <MultiSelectDropdown
-                options={groups.map((g) => ({ value: g.id!, label: g.name }))}
-                value={selectedGroupIds}
-                onChange={setSelectedGroupIds}
-              />
-            </label>
-          )}
-          <label>
-            Ürün / Malzeme Kategorisi
-            <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} style={{ minWidth: 160 }}>
-              <option value="">Tümü</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.pathLabel ?? c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Döviz Cinsi
-            <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
-              <option value="TRY">TRY</option>
-              <option value="USD">USD</option>
-              <option value="EUR">EUR</option>
-            </select>
-          </label>
-          <button type="button" className="btn btn-primary" onClick={load} disabled={loading}>
-            {loading ? 'Yükleniyor…' : 'Getir'}
+        )}
+        <label>
+          Ürün / Malzeme Kategorisi
+          <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} style={{ minWidth: 160 }}>
+            <option value="">Tümü</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.pathLabel ?? c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Döviz Cinsi
+          <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+            <option value="TRY">TRY</option>
+            <option value="USD">USD</option>
+            <option value="EUR">EUR</option>
+          </select>
+        </label>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          title="Filtreleri Temizle"
+          onClick={() => {
+            setPreset('THIS_MONTH')
+            const r = presetRange('THIS_MONTH')
+            setFrom(r.from)
+            setTo(r.to)
+            setSelectedGroupIds([])
+            setCategoryId('')
+            setCurrency('TRY')
+          }}
+        >
+          <X size={14} /> Filtreleri Temizle
+        </button>
+        <div className="report-toolbar-actions no-print">
+          <button type="button" className="btn btn-secondary" onClick={exportCsv} title="Excel (CSV)">
+            <FileSpreadsheet size={14} /> Excel
           </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            title="Filtreleri Temizle"
-            onClick={() => {
-              setPreset('THIS_MONTH')
-              const r = presetRange('THIS_MONTH')
-              setFrom(r.from)
-              setTo(r.to)
-              setSelectedGroupIds([])
-              setCategoryId('')
-              setCurrency('TRY')
-            }}
-          >
-            <X size={14} /> Filtreleri Temizle
+          <button type="button" className="btn btn-secondary" onClick={() => window.print()} title="PDF olarak kaydet">
+            <Printer size={14} /> PDF
           </button>
-          <div className="report-toolbar-actions no-print">
-            <button type="button" className="btn btn-secondary" onClick={exportCsv} title="Excel (CSV)">
-              <FileSpreadsheet size={14} /> Excel
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={() => window.print()} title="PDF olarak kaydet">
-              <Printer size={14} /> PDF
-            </button>
-          </div>
         </div>
+      </div>
+
+      <div className="card">
 
         {!summaryCollapsed && (
         <div className="kpi-grid">
