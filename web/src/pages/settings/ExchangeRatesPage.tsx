@@ -120,7 +120,7 @@ export function ExchangeRatesPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Ayarlar', 'Döviz Kurları']}
+        breadcrumb={['Sistem', 'Kurulum', 'Döviz Kurları']}
         title="Döviz Kurları"
         badge={{ icon: Coins, text: 'TCMB Otomasyonu · Günlük 15:30 & 00:01' }}
         actions={

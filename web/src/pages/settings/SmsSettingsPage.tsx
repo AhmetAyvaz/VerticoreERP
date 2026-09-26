@@ -86,7 +86,7 @@ export function SmsSettingsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Sistem', 'SMS Ayarları']}
+        breadcrumb={['Sistem', 'Kurulum', 'SMS Ayarları']}
         title="SMS Ayarları"
         badge={{ icon: MessageSquare, text: currentApiBaseUrl ? 'Yapılandırıldı' : 'Yapılandırılmadı' }}
       />

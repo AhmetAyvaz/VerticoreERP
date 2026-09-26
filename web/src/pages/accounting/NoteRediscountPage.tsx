@@ -97,7 +97,7 @@ export function NoteRediscountPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Genel Muhasebe', 'İşlemler', 'Senet Reeskontu']}
+        breadcrumb={['Muhasebe Yönetimi', 'İşlemler', 'Senet Reeskontu']}
         title="Senet Reeskontu (VUK 281 / 285)"
         badge={{ icon: Percent, text: '657 / 647 · 122 / 322' }}
       />

@@ -92,7 +92,7 @@ export function CashBankAccountMappingsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Muhasebe', 'Kurulum', 'Banka/Kasa Hesap Bağlantısı']}
+        breadcrumb={['Muhasebe Yönetimi', 'Kurulum', 'Banka/Kasa Hesap Bağlantısı']}
         title="Banka/Kasa Hesap Bağlantısı"
         badge={{ icon: Landmark, text: `Toplam: ${rows.length} Hesap` }}
       />

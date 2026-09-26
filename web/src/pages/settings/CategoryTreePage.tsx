@@ -1,5 +1,5 @@
 import { confirmDialog, alertDialog } from '../../components/ConfirmDialog'
-import { ChevronRight, ListTree, Plus } from 'lucide-react'
+import { CheckCircle2, ChevronRight, ListTree, Pencil, Plus, Power, Sigma, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { apiClient } from '../../api/client'
 import type { Category, CategoryRollup } from '../../api/types'
@@ -258,19 +258,19 @@ function CategoryTreeNode({
         )}
         <span className="category-tree-actions">
           <button type="button" className="btn btn-secondary btn-sm" title="Stok Özeti (Recursive CTE)" onClick={() => onLoadRollup(id)}>
-            Σ
+            <Sigma size={13} />
           </button>
           <button type="button" className="btn btn-secondary btn-sm" title="Alt Kategori Ekle" onClick={() => onAddChild(id)}>
             <Plus size={13} />
           </button>
           <button type="button" className="btn btn-secondary btn-sm" title="Düzenle" onClick={() => onEdit(category)}>
-            &#9998;
+            <Pencil size={13} />
           </button>
           <button type="button" className="btn btn-secondary btn-sm" title={category.status === false ? 'Aktife Al' : 'Pasife Al'} onClick={() => onToggleStatus(category)}>
-            {category.status === false ? '✔' : '⏻'}
+            {category.status === false ? <CheckCircle2 size={13} /> : <Power size={13} />}
           </button>
           <button type="button" className="btn btn-danger btn-sm" title="Sil" onClick={() => onDelete(category)}>
-            &#128465;
+            <Trash2 size={13} />
           </button>
         </span>
       </div>

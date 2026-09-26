@@ -155,7 +155,7 @@ export function MealTicketReconciliationPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Finans', 'Yemek Çeki Dönem Mutabakatı']}
+        breadcrumb={['Finans Yönetimi', 'İşlemler', 'Yemek Çeki Dönem Mutabakatı']}
         title="Yemek Çeki Dönem Mutabakatı / Hakediş"
         badge={{ icon: CreditCard, text: '108.02 · 653.02 · 191' }}
         actions={<ReportActionsMenu onExcel={exportCsv} />}

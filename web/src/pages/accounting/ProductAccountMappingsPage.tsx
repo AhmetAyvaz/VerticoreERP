@@ -107,7 +107,7 @@ export function ProductAccountMappingsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Muhasebe', 'Kurulum', 'Stok Hesap Bağlantısı']}
+        breadcrumb={['Muhasebe Yönetimi', 'Kurulum', 'Stok Hesap Bağlantısı']}
         title="Stok Hesap Bağlantısı"
         badge={{ icon: Link2, text: `Toplam: ${rows.length} Eşleştirme` }}
         actions={

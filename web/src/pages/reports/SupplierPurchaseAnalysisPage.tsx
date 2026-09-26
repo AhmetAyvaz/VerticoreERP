@@ -121,7 +121,7 @@ export function SupplierPurchaseAnalysisPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Satın Alma', 'Raporlar']}
+        breadcrumb={['Satın Alma Yönetimi', 'Raporlar', 'Tedarikçi Bazlı Satın Alma Analizi']}
         title="Tedarikçi Bazlı Satın Alma ve Ürün Analiz Raporu"
         badge={{ icon: BarChart3, text: 'Rapor' }}
       />

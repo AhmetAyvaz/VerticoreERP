@@ -70,7 +70,7 @@ export function TaxDeclarationsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Genel Muhasebe', 'Raporlar', 'Beyanname Hazırlık']}
+        breadcrumb={['Muhasebe Yönetimi', 'Raporlar', 'Beyanname Hazırlık']}
         title="Beyanname Hazırlık (Ba/Bs · KDV1 · Muhtasar)"
         badge={{ icon: FileSpreadsheet, text: 'Hazırlık Özeti' }}
       />

@@ -90,7 +90,7 @@ export function EdefterRuleVersionsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Muhasebe', 'Kurulum', 'e-Defter Kural Parametreleri']}
+        breadcrumb={['Muhasebe Yönetimi', 'Kurulum', 'e-Defter Kural Parametreleri']}
         title="e-Defter Kural Parametreleri"
         badge={{ icon: ScrollText, text: `${rows.filter((r) => r.isActive).length} aktif versiyon` }}
         actions={

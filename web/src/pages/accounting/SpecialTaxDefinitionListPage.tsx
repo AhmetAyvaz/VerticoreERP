@@ -97,7 +97,7 @@ export function SpecialTaxDefinitionListPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Muhasebe', 'Tanımlamalar', 'Özel Vergi Listesi']}
+        breadcrumb={['Muhasebe Yönetimi', 'Kurulum', 'Özel Vergi Listesi']}
         title="Özel Vergi Listesi"
         badge={{ icon: Percent, text: `Toplam: ${rows.length} Tanım` }}
         actions={

@@ -179,7 +179,7 @@ export function ProfessionalReceiptsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Genel Muhasebe', 'İşlemler', 'e-SMM / e-Müstahsil Makbuzu']}
+        breadcrumb={['Muhasebe Yönetimi', 'İşlemler', 'e-SMM / e-Müstahsil Makbuzu']}
         title="e-SMM / e-Müstahsil Makbuzu"
         badge={{ icon: ReceiptText, text: 'GVK 94 Stopajı' }}
         actions={

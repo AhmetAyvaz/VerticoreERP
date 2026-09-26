@@ -111,7 +111,7 @@ export function EmailSettingsPage() {
 
   return (
     <div>
-      <PageHeader breadcrumb={['Sistem', 'E-Mail (SMTP) Ayarları']} title="E-Posta Yönetim Merkezi" badge={{ icon: Mail, text: 'Orchestrator' }} />
+      <PageHeader breadcrumb={['Sistem', 'Kurulum', 'E-Mail (SMTP) Ayarları']} title="E-Posta Yönetim Merkezi" badge={{ icon: Mail, text: 'Orchestrator' }} />
 
       <div className="kpi-grid" style={{ marginBottom: '1rem' }}>
         <div className={`kpi-card ${stats?.smtpConnected ? '' : 'kpi-card-danger'}`}>

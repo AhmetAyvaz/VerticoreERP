@@ -123,7 +123,7 @@ export function PriceListsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Fiyat ve İndirimler', 'Fiyat Listeleri']}
+        breadcrumb={['Fiyat ve İndirimler', 'İşlemler', 'Fiyat Listeleri']}
         title="Fiyat Listeleri"
         badge={{ icon: ListTree, text: `Toplam: ${rows.length}` }}
         actions={

@@ -70,7 +70,7 @@ export function PeriodEndClosePage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Genel Muhasebe', 'İşlemler', 'Dönem Sonu Kapatma (7/A → 7/B)']}
+        breadcrumb={['Muhasebe Yönetimi', 'İşlemler', 'Dönem Sonu Kapatma (7/A → 7/B)']}
         title="Dönem Sonu Kapatma (7/A → 7/B)"
         badge={{ icon: CalendarCheck, text: '632 / 771 / 690' }}
       />

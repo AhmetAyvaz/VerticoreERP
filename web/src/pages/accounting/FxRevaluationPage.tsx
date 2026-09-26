@@ -105,7 +105,7 @@ export function FxRevaluationPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Genel Muhasebe', 'İşlemler', 'Dönem Sonu Kur Değerleme']}
+        breadcrumb={['Muhasebe Yönetimi', 'İşlemler', 'Dönem Sonu Kur Değerleme']}
         title="Dönem Sonu Kur Değerleme (VUK 280)"
         badge={{ icon: Coins, text: 'Kambiyo 646 / 656' }}
       />

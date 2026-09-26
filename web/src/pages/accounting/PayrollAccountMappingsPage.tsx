@@ -108,7 +108,7 @@ export function PayrollAccountMappingsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Muhasebe', 'Kurulum', 'Personel Hesap Bağlantısı']}
+        breadcrumb={['Muhasebe Yönetimi', 'Kurulum', 'Personel Hesap Bağlantısı']}
         title="Personel Hesap Bağlantısı"
         badge={{ icon: Link2, text: `Toplam: ${rows.length} Eşleştirme` }}
         actions={

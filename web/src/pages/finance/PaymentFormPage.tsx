@@ -318,7 +318,7 @@ export function PaymentFormPage() {
   }
 
   return (
-    <div className="form-page">
+    <div className="form-page-wide">
       <FormPageHeader backRoute={BACK_ROUTE} backLabel="Tahsilat/Ödeme Giriş Listesine Dön" title="Yeni Tahsilat/Ödeme Ekle" formId="payment-form" saving={saving} />
       <div className="form-page-body">
         <form id="payment-form" onSubmit={onSubmit}>
@@ -377,7 +377,7 @@ export function PaymentFormPage() {
             )}
             {paymentType !== 'VIRMAN' && partyIdActive && (
               <label>
-                Cari{partyIdRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                <span>Cari{partyIdRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}</span>
                 <LookupField
                   options={parties}
                   getId={(p) => p.id!}
@@ -396,7 +396,7 @@ export function PaymentFormPage() {
             )}
             {paymentDateActive && (
               <label>
-                Tarih{paymentDateRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                <span>Tarih{paymentDateRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}</span>
                 <DateField value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} required={paymentDateRequired} />
               </label>
             )}
@@ -424,7 +424,7 @@ export function PaymentFormPage() {
             // (Giren) dropdown'ları (Kasa VEYA Banka hesapları), Tutar/Tarih/Açıklama.
             <div className="card-field-grid">
               <label>
-                Kaynak Hesap (Çıkan){internalSourceAccountId === '' && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                <span>Kaynak Hesap (Çıkan){internalSourceAccountId === '' && <span style={{ color: 'var(--color-danger)' }}> *</span>}</span>
                 <LookupField
                   options={[...kasaAccounts, ...bankaAccounts]}
                   getId={(a) => a.id!}
@@ -441,7 +441,7 @@ export function PaymentFormPage() {
                 />
               </label>
               <label>
-                Hedef Hesap (Giren){internalTargetAccountId === '' && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                <span>Hedef Hesap (Giren){internalTargetAccountId === '' && <span style={{ color: 'var(--color-danger)' }}> *</span>}</span>
                 <LookupField
                   options={[...kasaAccounts, ...bankaAccounts]}
                   getId={(a) => a.id!}
@@ -474,7 +474,7 @@ export function PaymentFormPage() {
                   kullanıcı onaylar/değiştirir (kör otomatik çevirme YOK). */}
               {virmanCrossCurrency && (
                 <label>
-                  Hedef Tutar ({internalTargetAccount?.currency})<span style={{ color: 'var(--color-danger)' }}> *</span>
+                  <span>Hedef Tutar ({internalTargetAccount?.currency})<span style={{ color: 'var(--color-danger)' }}> *</span></span>
                   <input
                     type="number"
                     step="0.01"
@@ -503,7 +503,7 @@ export function PaymentFormPage() {
           {paymentType !== 'VIRMAN' && paymentMethod === 'NAKIT' && (
             <div className="card-field-grid">
               <label>
-                Kasa{cashBankAccountId === '' && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                <span>Kasa{cashBankAccountId === '' && <span style={{ color: 'var(--color-danger)' }}> *</span>}</span>
                 <LookupField
                   options={kasaAccounts}
                   getId={(a) => a.id!}
@@ -519,7 +519,7 @@ export function PaymentFormPage() {
               {amountActive && (
                 <label>
                   Tutar {selectedAccount && selectedAccount.currency !== 'TRY' && `(${selectedAccount.currency})`}
-                  {amountRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                 <span> {amountRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}</span>
                   <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} min={amountConstraints.min} max={amountConstraints.max} required={amountRequired} />
                 </label>
               )}
@@ -550,7 +550,7 @@ export function PaymentFormPage() {
               {amountActive && (
                 <label>
                   Tutar {selectedAccount && selectedAccount.currency !== 'TRY' && `(${selectedAccount.currency})`}
-                  {amountRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                 <span> {amountRequired && <span style={{ color: 'var(--color-danger)' }}> *</span>}</span>
                   <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} required={amountRequired} />
                 </label>
               )}
@@ -639,7 +639,7 @@ export function PaymentFormPage() {
                 <input value={checkBankName} onChange={(e) => setCheckBankName(e.target.value)} />
               </label>
               <label>
-                Vade Tarihi{checkDueDate === '' && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                <span>Vade Tarihi{checkDueDate === '' && <span style={{ color: 'var(--color-danger)' }}> *</span>}</span>
                 <DateField value={checkDueDate} onChange={(e) => setCheckDueDate(e.target.value)} required />
               </label>
               <label>

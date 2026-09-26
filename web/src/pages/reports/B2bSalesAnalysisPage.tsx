@@ -155,7 +155,7 @@ export function B2bSalesAnalysisPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Raporlar']}
+        breadcrumb={['Satış Yönetimi', 'Raporlar', 'Müşteri Bazlı Satış Analizi']}
         title="Müşteri Bazlı Satış Analizi (B2B)"
         badge={{ icon: BarChart3, text: 'Rapor' }}
       />

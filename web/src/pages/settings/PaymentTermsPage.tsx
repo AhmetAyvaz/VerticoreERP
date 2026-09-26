@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { CalendarClock, Plus } from 'lucide-react'
+import { CalendarClock } from 'lucide-react'
 import { apiClient } from '../../api/client'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
 
@@ -41,13 +42,21 @@ export function PaymentTermsPage() {
     }
   }
 
+  const columns: ColumnDef<Term>[] = [
+    { key: 'code', header: 'Kod', accessor: (r) => r.code, filterType: 'text' },
+    { key: 'name', header: 'Ad', accessor: (r) => r.name, filterType: 'text' },
+    { key: 'termDays', header: 'Vade (gün)', accessor: (r) => r.termDays, filterType: 'numberRange' },
+    { key: 'promptDiscountPct', header: 'Erken İsk. %', accessor: (r) => r.promptDiscountPct, filterType: 'numberRange' },
+    { key: 'lateInterestMonthlyPct', header: 'Aylık Vade Farkı %', accessor: (r) => r.lateInterestMonthlyPct, filterType: 'numberRange' },
+  ]
+
   return (
     <div>
       <PageHeader
-        breadcrumb={['Ayarlar', 'Ödeme Koşulları']}
+        breadcrumb={['Sistem', 'Kurulum', 'Ödeme Koşulları']}
         title="Ödeme Koşulları"
         badge={{ icon: CalendarClock, text: 'Vade / İskonto / Vade Farkı' }}
-        actions={<button className="btn btn-primary" onClick={() => { setForm(empty); setShowForm((v) => !v) }}><Plus size={14} /> Yeni</button>}
+        actions={<button className="btn btn-primary" onClick={() => { setForm(empty); setShowForm((v) => !v) }}>+ Yeni Ödeme Koşulu Ekle</button>}
       />
       {showForm && (
         <div className="card">
@@ -61,24 +70,14 @@ export function PaymentTermsPage() {
           </div>
         </div>
       )}
-      <div className="card">
-        <div className="report-table-scroll">
-          <table className="items-table">
-            <thead><tr><th>Kod</th><th>Ad</th><th style={{ textAlign: 'right' }}>Vade (gün)</th><th style={{ textAlign: 'right' }}>Erken İsk. %</th><th style={{ textAlign: 'right' }}>Vade Farkı %/ay</th></tr></thead>
-            <tbody>
-              {rows.length === 0 && <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>Tanım yok.</td></tr>}
-              {rows.map((r) => (
-                <tr key={r.id}>
-                  <td>{r.code}</td><td>{r.name}</td>
-                  <td style={{ textAlign: 'right' }}>{r.termDays}</td>
-                  <td style={{ textAlign: 'right' }}>{r.promptDiscountPct}</td>
-                  <td style={{ textAlign: 'right' }}>{r.lateInterestMonthlyPct}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <DataTable
+        rows={rows}
+        columns={columns}
+        getRowId={(r) => r.id ?? r.code}
+        searchPlaceholder="Ödeme koşulu ara..."
+        storageKey="table_payment_terms_v1"
+        emptyMessage="Tanım yok."
+      />
     </div>
   )
 }

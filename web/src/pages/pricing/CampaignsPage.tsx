@@ -99,7 +99,7 @@ export function CampaignsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Fiyat ve İndirimler', 'Kampanyalar']}
+        breadcrumb={['Fiyat ve İndirimler', 'İşlemler', 'Kampanyalar']}
         title="Kampanyalar"
         badge={{ icon: Tag, text: `Toplam: ${rows.length}` }}
         actions={

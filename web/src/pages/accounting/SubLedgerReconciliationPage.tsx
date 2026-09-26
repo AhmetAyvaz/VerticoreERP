@@ -39,7 +39,7 @@ export function SubLedgerReconciliationPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Genel Muhasebe', 'Raporlar', 'Alt Defter / Mizan Mutabakatı']}
+        breadcrumb={['Muhasebe Yönetimi', 'Raporlar', 'Alt Defter / Mizan Mutabakatı']}
         title="Alt Defter ↔ Mizan Mutabakatı"
         badge={{ icon: Scale, text: 'Sub-ledger ↔ GL' }}
       />

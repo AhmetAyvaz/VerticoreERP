@@ -65,7 +65,7 @@ export function CheckPortfolioPage() {
 
   return (
     <div>
-      <PageHeader breadcrumb={['Finans', 'Çek/Senet Portföyü']} title="Çek/Senet Portföyü" badge={{ icon: Wallet, text: `${open.length} açık kıymet` }} />
+      <PageHeader breadcrumb={['Finans Yönetimi', 'İşlemler', 'Çek/Senet Portföyü']} title="Çek/Senet Portföyü" badge={{ icon: Wallet, text: `${open.length} açık kıymet` }} />
       <div className="kpi-grid">
         <div className="kpi-card"><div className="kpi-card-label">Açık Portföy Tutarı</div><div className="kpi-card-value">{formatMoney(sum(open))} TL</div></div>
         <div className="kpi-card"><div className="kpi-card-label">Vadesi Geçmiş</div><div className="kpi-card-value">{overdue.length} · {formatMoney(sum(overdue))} TL</div></div>

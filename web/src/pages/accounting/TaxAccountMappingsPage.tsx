@@ -174,7 +174,7 @@ export function TaxAccountMappingsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Muhasebe', 'Kurulum', 'Vergi Hesap Bağlantısı']}
+        breadcrumb={['Muhasebe Yönetimi', 'Kurulum', 'Vergi Hesap Bağlantısı']}
         title="Vergi Hesap Bağlantısı"
         badge={{ icon: Receipt, text: `Toplam: ${rows.length} Eşleştirme` }}
         actions={

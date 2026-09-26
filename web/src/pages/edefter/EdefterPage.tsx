@@ -555,7 +555,7 @@ export function EdefterPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Muhasebe', 'İşlemler', 'e-Defter Listesi']}
+        breadcrumb={['Muhasebe Yönetimi', 'İşlemler', 'e-Defter Listesi']}
         title="e-Defter Listesi"
         badge={{ icon: BookLock, text: fy ? `Mali Yıl ${fy.year ?? ''}` : '' }}
         actions={

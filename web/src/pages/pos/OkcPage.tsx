@@ -63,7 +63,7 @@ export function OkcPage({ embedded = false }: { embedded?: boolean }) {
   return (
     <div>
       {!embedded && (
-        <PageHeader breadcrumb={['POS', 'ÖKC / Yazarkasa']} title="ÖKC Entegrasyonu (Z Raporu Mutabakatı)" badge={{ icon: Printer, text: 'GMP-3 canlı protokol Faz 2' }} />
+        <PageHeader breadcrumb={['Satış Yönetimi', 'İşlemler', 'ÖKC / Yazarkasa']} title="ÖKC Entegrasyonu (Z Raporu Mutabakatı)" badge={{ icon: Printer, text: 'GMP-3 canlı protokol Faz 2' }} />
       )}
 
       <div className="card">

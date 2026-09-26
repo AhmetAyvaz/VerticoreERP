@@ -91,7 +91,7 @@ export function PosShiftPage({ embedded = false }: { embedded?: boolean }) {
   return (
     <div>
       {!embedded && (
-        <PageHeader breadcrumb={['POS', 'Vardiya Yönetimi']} title="POS Vardiya / Z Raporu / Kasa Devri" badge={{ icon: Clock, text: 'Açılış → Satış → Z Raporu' }} />
+        <PageHeader breadcrumb={['Satış Yönetimi', 'İşlemler', 'Vardiya Yönetimi']} title="POS Vardiya / Z Raporu / Kasa Devri" badge={{ icon: Clock, text: 'Açılış → Satış → Z Raporu' }} />
       )}
 
       <div className="card">

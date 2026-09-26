@@ -111,7 +111,7 @@ export function AccountMappingRuleListPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Muhasebe', 'Kurulum', 'Cari Hesap Bağlantısı']}
+        breadcrumb={['Muhasebe Yönetimi', 'Kurulum', 'Cari Hesap Bağlantısı']}
         title="Cari Hesap Bağlantısı"
         badge={{ icon: Link2, text: `Toplam: ${rows.length} Eşleştirme` }}
         actions={

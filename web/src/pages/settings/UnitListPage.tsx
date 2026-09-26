@@ -99,7 +99,7 @@ export function UnitListPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Stok Yönetimi', 'Tanımlamalar', 'Birim Tanımlama']}
+        breadcrumb={['Stok Yönetimi', 'Kurulum', 'Birim Tanımlama']}
         title="Birim Tanımlama"
         badge={{ icon: Ruler, text: `Toplam: ${rows.length} Birim` }}
         actions={

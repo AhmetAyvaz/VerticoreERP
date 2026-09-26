@@ -129,7 +129,7 @@ export function AgreementsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Fiyat ve İndirimler', listTitle]}
+        breadcrumb={['Fiyat ve İndirimler', 'İşlemler', listTitle]}
         title={listTitle}
         badge={{ icon: FileSignature, text: `Toplam: ${rows.length}` }}
         actions={

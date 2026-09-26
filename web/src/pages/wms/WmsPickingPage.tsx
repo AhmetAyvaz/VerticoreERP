@@ -60,7 +60,7 @@ export function WmsPickingPage() {
   if (waveId) {
     return (
       <div className="card">
-        <PageHeader breadcrumb={['Depo & Lojistik', 'Toplama Dalgası']} title="Dalga Toplama Görevleri" />
+        <PageHeader breadcrumb={['Depo Lojistik', 'İşlemler', 'Toplama Dalgası']} title="Dalga Toplama Görevleri" />
         <table className="items-table">
           <thead><tr><th>Raf</th><th>Ürün #</th><th style={{ textAlign: 'right' }}>Toplanacak</th><th style={{ textAlign: 'right' }}>Toplanan</th></tr></thead>
           <tbody>
@@ -83,7 +83,7 @@ export function WmsPickingPage() {
   return (
     <div className="card">
       <PageHeader
-        breadcrumb={['Depo & Lojistik', 'Sevkiyat', header.outboundNo ?? '']}
+        breadcrumb={['Depo Lojistik', 'Sevkiyat', header.outboundNo ?? '']}
         title={`Toplama ve Paketleme - ${header.outboundNo}`}
         badge={undefined}
         actions={<button type="button" className="btn btn-secondary" onClick={() => navigate('/wms/outbound')}>Sevkiyat Listesi</button>}

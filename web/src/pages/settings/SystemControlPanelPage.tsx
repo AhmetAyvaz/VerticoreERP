@@ -102,7 +102,7 @@ export function SystemControlPanelPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Sistem', 'Kontrol Paneli']}
+        breadcrumb={['Sistem', 'Kurulum', 'Kontrol Paneli']}
         title="Sistem Kontrol Paneli"
         actions={
           activeTab === 'COMPANY_SETUP' || advancedCount === 0 ? undefined : (

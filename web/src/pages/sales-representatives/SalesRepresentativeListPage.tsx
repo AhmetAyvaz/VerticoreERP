@@ -77,7 +77,7 @@ export function SalesRepresentativeListPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Satış', 'Tanımlamalar', 'Plasiyer Listesi']}
+        breadcrumb={['Satış Yönetimi', 'Kurulum', 'Plasiyer Listesi']}
         title="Plasiyer Listesi"
         badge={{ icon: UserRound, text: `Toplam: ${rows.length}` }}
         actions={

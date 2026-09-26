@@ -140,7 +140,7 @@ export function FixedAssetsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Genel Muhasebe', 'İşlemler', 'Duran Varlık & Amortisman']}
+        breadcrumb={['Muhasebe Yönetimi', 'İşlemler', 'Duran Varlık & Amortisman']}
         title="Duran Varlık & Amortisman"
         badge={{ icon: Building, text: '252-257' }}
       />

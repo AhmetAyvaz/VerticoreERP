@@ -69,7 +69,7 @@ export function DocumentTemplatesPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Ayarlar', 'Belge Şablonları']}
+        breadcrumb={['Sistem', 'Kurulum', 'Belge Şablonları']}
         title="Belge Şablonu Özelleştirme"
         badge={{ icon: FileText, text: 'Logo / Renk / KVKK / İmza' }}
         actions={<button className="btn btn-primary" onClick={save} disabled={saving}>Kaydet</button>}

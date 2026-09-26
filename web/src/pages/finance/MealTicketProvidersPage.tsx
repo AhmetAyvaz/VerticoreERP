@@ -71,7 +71,7 @@ export function MealTicketProvidersPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Finans', 'Yemek Çeki Firma Listesi']}
+        breadcrumb={['Finans Yönetimi', 'Kurulum', 'Yemek Çeki Firma Listesi']}
         title="Yemek Çeki Firma Listesi"
         badge={{ icon: CreditCard, text: `${rows.filter((p) => p.isActive).length} Aktif Firma` }}
         actions={

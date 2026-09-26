@@ -124,7 +124,7 @@ export function WarehouseLocationsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Stok Yönetimi', 'Tanımlamalar', 'Depo Lokasyon Listesi']}
+        breadcrumb={['Stok Yönetimi', 'Kurulum', 'Depo Lokasyon Listesi']}
         title="Depo Lokasyon Listesi"
         actions={
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>

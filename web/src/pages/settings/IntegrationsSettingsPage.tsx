@@ -194,7 +194,7 @@ export function IntegrationsSettingsPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Sistem', 'Entegrasyonlar']}
+        breadcrumb={['Sistem', 'Kurulum', 'Entegrasyonlar']}
         title="Entegrasyon Merkezi"
         badge={{ icon: Link2, text: `${realConfigs.length} yapılandırma` }}
         actions={

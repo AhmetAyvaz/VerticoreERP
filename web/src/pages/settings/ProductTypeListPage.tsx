@@ -99,7 +99,7 @@ export function ProductTypeListPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Stok Yönetimi', 'Tanımlamalar', 'Ürün Tip Listesi']}
+        breadcrumb={['Stok Yönetimi', 'Kurulum', 'Ürün Tip Listesi']}
         title="Ürün Tip Listesi"
         badge={{ icon: Boxes, text: `Toplam: ${rows.length} Tip` }}
         actions={

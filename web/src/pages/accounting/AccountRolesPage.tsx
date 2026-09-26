@@ -82,7 +82,7 @@ export function AccountRolesPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb={['Muhasebe', 'Kurulum', 'Muhasebe Hesap Tanımları']}
+        breadcrumb={['Muhasebe Yönetimi', 'Kurulum', 'Muhasebe Hesap Tanımları']}
         title="Muhasebe Hesap Tanımları"
         badge={{ icon: ListChecks, text: `${usableCount} / ${rows.length} tanımlı` }}
       />
