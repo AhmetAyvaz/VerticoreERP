@@ -144,8 +144,8 @@ const SLIDES: Slide[] = [
 ]
 
 /**
- * Giriş ekranının sol vitrini: 5 sn'de bir değişen 3 kurumsal slayt. Kendi fotoğraflarınızı `public/login/slide-1.jpg`,
- * `slide-2.jpg`, `slide-3.jpg` olarak koyarsanız illüstrasyon yerine fotoğraf görünür (bkz. public/login/README.txt).
+ * Giriş ekranının sol vitrini: 5 sn'de bir değişen 3 kurumsal slayt. Kendi fotoğraflarınızı `public/login-slides/slide-1.jpg`,
+ * `slide-2.jpg`, `slide-3.jpg` olarak koyarsanız illüstrasyon yerine fotoğraf görünür (bkz. public/login-slides/README.txt).
  */
 export function LoginShowcase() {
   const [index, setIndex] = useState(0)
@@ -156,7 +156,7 @@ export function LoginShowcase() {
     SLIDES.forEach((_, i) => {
       const img = new Image()
       img.onload = () => setPhotos((p) => p.map((v, k) => (k === i ? true : v)))
-      img.src = `/login/slide-${i + 1}.jpg`
+      img.src = `/login-slides/slide-${i + 1}.jpg`
     })
   }, [])
 
@@ -170,7 +170,7 @@ export function LoginShowcase() {
     <aside className="lx" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} aria-label="VertiCore tanıtım">
       {SLIDES.map((s, i) => (
         <div key={s.key} className={`lx-slide${i === index ? ' lx-slide-active' : ''}`} aria-hidden={i !== index}>
-          {photos[i] ? <img className="lx-photo" src={`/login/slide-${i + 1}.jpg`} alt="" /> : s.art}
+          {photos[i] ? <img className="lx-photo" src={`/login-slides/slide-${i + 1}.jpg`} alt="" /> : s.art}
           <div className="lx-shade" />
           <div className="lx-copy">
             <h2>{s.title}</h2>
