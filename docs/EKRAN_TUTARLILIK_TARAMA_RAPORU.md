@@ -70,3 +70,25 @@ Yanlış alarmlar: Konsinye Stok, Lokasyon Stok Raporu (boş sonuç mesajı), PO
 3. Form üst çubuğu: 8 formu `FormPageHeader`/`DocumentFormLayout`'a taşımak.
 4. P2 maddeleri, sonra P3 (karar bekleyen).
 Her adım için `npm run build` + Playwright ekran görüntüsü karşılaştırması.
+
+## 6. Uygulama durumu (2026-09-26, aynı gün)
+
+Kullanıcı kararları: raporlar mevcut stilde kalır, ekmek kırıntıları 3 seviye, kurulum listeleri tam DataTable, hepsi tek seferde.
+
+**Yapıldı (commit 1b8a1cff, f7a410eb, 426b5c58, 3954c78e; `npm run build` temiz, 35 rota Playwright ile doğrulandı, sayfa hatası yok):**
+- `MasterDataSection`/`MasterDataSetupPage` DataTable + lucide ikon + dış kart kaldırıldı → **14 kurulum listesi** (HR ×4, Muhasebe ×6, +2 yinelenen rota, İzin Türü).
+- **İadeler (Satış/Alış):** `PageHeader` 3 seviye + rozet + birincil düğme + `DataTable` (arama, filtre, sayfalama, ikonlu işlemler). İade formu boş durumu kartlı ekrana çevrildi.
+- **Stok Sayım** listesi, **Ödeme Koşulları** DataTable.
+- **Form üst çubukları:** `FormPageHeader` `hideActions` modu; Yevmiye Fişi, Makbuz, Stok Fişi, Satın Alma Faturası formları ortak beyaz üst çubuğa geçti (eylem düğmeleri gövdede kaldı). Üst çubuk başlığı "VertiCore" yazan 8 form rotası başlık haritasına eklendi.
+- **Tahsilat/Ödeme Girişi:** tam genişlik, zorunlu yıldızı etiketle aynı satırda.
+- **Kategori ağacı:** düz karakter ikonlar (Σ ✎ ⏻ 🗑) lucide ikonlarına çevrildi.
+- **Ekmek kırıntısı:** 19 sayfa 2→3 seviye; modül adları tek sözlüğe çekildi (Muhasebe/Genel Muhasebe → Muhasebe Yönetimi, Depo & Lojistik → Depo Lojistik, Satış → Satış Yönetimi, Tanımlamalar → Kurulum).
+- **Özet rozeti:** Stok Fişleri, Mal Kabul, Sevkiyat, Lokasyon Yerleştirme, Depo Doluluk, Lokasyon Stok.
+
+**Rapor düzeltmesi:** §3 P1-E'de "8 form başlık çubuğu yok" yanlıştı. Depo, Personel, Plasiyer, Yemek Çeki Firması formlarında `FormPageHeader` zaten vardı; onlarda yalnız üst çubuk başlığı ("VertiCore") eksikti. Başlık çubuğu gerçekten eksik olan 4 form (Yevmiye, Makbuz, Stok Fişi, Satın Alma Faturası) düzeltildi.
+
+**Yapılmadı (bilinçli veya sonraya):**
+- Ham tablolu operasyon/ayar sayfaları: Döviz Kurları, İş Akışı, e-Defter Listesi, Sabit Kıymet, Senet Reeskontu, Kur Değerleme, Dönem Sonu Kapatma. Bunlar çok adımlı işlem ekranları, salt liste değil; DataTable'a çevirmek davranışı bozar, ayrı iş.
+- Depo Lokasyon Listesi, Konsinye Mahsup (ağaç/kart yapısı) ve kalan ~8 rozet.
+- Rapor sayfaları (karar: stil aynı kalır).
+- `:id` detay sayfaları, mobil genişlik, koyu tema taranmadı.
