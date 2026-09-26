@@ -8,6 +8,7 @@ import { DateField } from '../../components/DateField'
 import { LookupField } from '../../components/LookupField'
 import { cashBankAccountLookupColumns, cashBankAccountDisplayLabel, cashBankAccountSearchText } from '../../components/lookupColumns'
 import { PageHeader } from '../../components/PageHeader'
+import { SummaryToggleButton } from '../../components/SummaryToggleButton'
 import { ReportActionsMenu } from '../../components/ReportActionsMenu'
 import { useNotification } from '../../layout/NotificationContext'
 import { exportRowsAsCsv, formatMoney } from '../../utils/reportExport'
@@ -47,6 +48,7 @@ const firstOfMonth = () => {
  * Firma CRUD ayrı sayfada (`/finance/meal-tickets`). Mutabakat fişi: Banka + 653.02 + 191 BORÇ / 108.02 ALACAK.
  */
 export function MealTicketReconciliationPage() {
+  const [summaryCollapsed, setSummaryCollapsed] = useState(true)
   const { showNotification } = useNotification()
   const [providers, setProviders] = useState<Provider[]>([])
   const [accounts, setAccounts] = useState<CashBankAccount[]>([])
@@ -158,7 +160,12 @@ export function MealTicketReconciliationPage() {
         breadcrumb={['Finans Yönetimi', 'İşlemler', 'Yemek Çeki Dönem Mutabakatı']}
         title="Yemek Çeki Dönem Mutabakatı / Hakediş"
         badge={{ icon: CreditCard, text: '108.02 · 653.02 · 191' }}
-        actions={<ReportActionsMenu onExcel={exportCsv} />}
+        actions={
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <SummaryToggleButton collapsed={summaryCollapsed} onToggle={() => setSummaryCollapsed((v) => !v)} />
+            <ReportActionsMenu onExcel={exportCsv} />
+          </div>
+        }
       />
 
       <div className="report-toolbar">
@@ -178,6 +185,7 @@ export function MealTicketReconciliationPage() {
 
       {preview && (
         <div className="card">
+          {!summaryCollapsed && (
           <div className="kpi-grid">
             <div className="kpi-card">
               <div className="kpi-card-label">Brüt Tahsilat ({preview.paymentCount} bileşen)</div>
@@ -192,6 +200,7 @@ export function MealTicketReconciliationPage() {
               <div className="kpi-card-value">{formatMoney(preview.netAmount)} TL</div>
             </div>
           </div>
+          )}
           <div className="report-toolbar" style={{ marginTop: 'var(--space-4)', marginBottom: 0 }}>
             <label>
               Hakediş Bankası

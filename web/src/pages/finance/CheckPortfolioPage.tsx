@@ -4,6 +4,7 @@ import { Wallet } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { PageHeader } from '../../components/PageHeader'
+import { SummaryToggleButton } from '../../components/SummaryToggleButton'
 import { formatMoney } from '../../utils/reportExport'
 import type { CheckNote } from '../../api/types'
 
@@ -24,6 +25,7 @@ const dayDiff = (due: string) => Math.floor((new Date(due).getTime() - new Date(
 
 /** Çek/Senet portföyü: açık kıymetler, vade uyarıları ve durum dağılımı. İşlemler (tahsil, ciro, iade…) Tahsilat/Ödeme Giriş Listesi'nde yapılır. */
 export function CheckPortfolioPage() {
+  const [summaryCollapsed, setSummaryCollapsed] = useState(true)
   const [rows, setRows] = useState<CheckNote[]>([])
   const [status, setStatus] = useState('OPEN')
   const [loading, setLoading] = useState(false)
@@ -65,12 +67,14 @@ export function CheckPortfolioPage() {
 
   return (
     <div>
-      <PageHeader breadcrumb={['Finans Yönetimi', 'İşlemler', 'Çek/Senet Portföyü']} title="Çek/Senet Portföyü" badge={{ icon: Wallet, text: `${open.length} açık kıymet` }} />
+      <PageHeader breadcrumb={['Finans Yönetimi', 'İşlemler', 'Çek/Senet Portföyü']} title="Çek/Senet Portföyü" badge={{ icon: Wallet, text: `${open.length} açık kıymet` }} actions={<SummaryToggleButton collapsed={summaryCollapsed} onToggle={() => setSummaryCollapsed((v) => !v)} />} />
+      {!summaryCollapsed && (
       <div className="kpi-grid">
         <div className="kpi-card"><div className="kpi-card-label">Açık Portföy Tutarı</div><div className="kpi-card-value">{formatMoney(sum(open))} TL</div></div>
         <div className="kpi-card"><div className="kpi-card-label">Vadesi Geçmiş</div><div className="kpi-card-value">{overdue.length} · {formatMoney(sum(overdue))} TL</div></div>
         <div className="kpi-card"><div className="kpi-card-label">7 Gün İçinde Vadesi Gelen</div><div className="kpi-card-value">{soon.length} · {formatMoney(sum(soon))} TL</div></div>
       </div>
+      )}
       <div className="report-toolbar">
         <label>
           Durum{' '}

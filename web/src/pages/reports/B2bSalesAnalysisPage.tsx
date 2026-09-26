@@ -6,6 +6,7 @@ import { apiClient } from '../../api/client'
 import type { B2bCustomerDrillDown, B2bSalesAnalysisResponse, B2bSalesRow, PartyGroup } from '../../api/types'
 import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { PageHeader } from '../../components/PageHeader'
+import { SummaryToggleButton } from '../../components/SummaryToggleButton'
 import { todayLocalDate } from '../../utils/date'
 import { exportRowsAsCsv, formatMoney } from '../../utils/reportExport'
 import { DateField } from '../../components/DateField'
@@ -47,6 +48,7 @@ const INVOICE_TYPE_LABELS: Record<string, string> = { ALL: 'Tümü', CREDIT: 'A�
  * bu yüzden Tümü/Açık Hesap/Peşin ile sınırlı tutuldu.
  */
 export function B2bSalesAnalysisPage() {
+  const [summaryCollapsed, setSummaryCollapsed] = useState(true)
   const [preset, setPreset] = useState<Preset>('THIS_MONTH')
   const [from, setFrom] = useState(() => presetRange('THIS_MONTH').from)
   const [to, setTo] = useState(() => presetRange('THIS_MONTH').to)
@@ -158,6 +160,7 @@ export function B2bSalesAnalysisPage() {
         breadcrumb={['Satış Yönetimi', 'Raporlar', 'Müşteri Bazlı Satış Analizi']}
         title="Müşteri Bazlı Satış Analizi (B2B)"
         badge={{ icon: BarChart3, text: 'Rapor' }}
+        actions={<SummaryToggleButton collapsed={summaryCollapsed} onToggle={() => setSummaryCollapsed((v) => !v)} />}
       />
 
       <div className="card">
@@ -268,6 +271,7 @@ export function B2bSalesAnalysisPage() {
           </div>
         </div>
 
+        {!summaryCollapsed && (
         <div className="kpi-grid">
           <div className="kpi-card">
             <div className="kpi-card-label">
@@ -303,6 +307,7 @@ export function B2bSalesAnalysisPage() {
             <div className="kpi-card-sub">{formatMoney(kpi?.revenuePerCustomer)} {data?.currency} / cari · {kpi?.invoiceCount ?? 0} fatura</div>
           </div>
         </div>
+        )}
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-5)', marginBottom: 'var(--space-5)' }}>
           <div className="card" style={{ padding: 'var(--space-4)' }}>

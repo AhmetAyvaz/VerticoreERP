@@ -7,6 +7,7 @@ import { useNotification } from '../../layout/NotificationContext'
 import type { StockCounting, StockCountingLine, StockCountingParticipantItem } from '../../api/types'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { SummaryToggleButton } from '../../components/SummaryToggleButton'
 import { formatMoney } from '../../utils/reportExport'
 import { UnitText } from '../../hooks/useUnitLabel'
 
@@ -36,6 +37,7 @@ const STATUS_BADGE: Record<LineStatus, string> = { EKSIK: 'status-cancelled', FA
  * sayfa Kör/Açık ayrımını HİÇ dikkate almaz.
  */
 export function StockCountingDiffAnalysisPage() {
+  const [summaryCollapsed, setSummaryCollapsed] = useState(true)
   const { id: idParam } = useParams()
   const id = Number(idParam)
   const navigate = useNavigate()
@@ -113,8 +115,10 @@ export function StockCountingDiffAnalysisPage() {
         breadcrumb={['Stok Yönetimi', 'İşlemler', 'Sayım Fark ve Onay']}
         title={`Sayım Fark ve Onay Ekrani (${counting.countingNumber})`}
         badge={{ icon: ClipboardCheck, text: `${counting.warehouseName ?? ''} - ${counting.status === 'ONAY_BEKLIYOR' ? 'Onay Bekliyor' : counting.status === 'TAMAMLANDI' ? 'Tamamlandı' : counting.status}` }}
+        actions={<SummaryToggleButton collapsed={summaryCollapsed} onToggle={() => setSummaryCollapsed((v) => !v)} />}
       />
 
+      {!summaryCollapsed && (
       <div className="kpi-grid">
         <div className="kpi-card">
           <div className="kpi-card-label">
@@ -153,6 +157,7 @@ export function StockCountingDiffAnalysisPage() {
           <div className="kpi-card-value">{formatMoney(excessAmount)} TRY</div>
         </div>
       </div>
+      )}
 
       <div className="report-table-scroll">
         <table className="items-table">

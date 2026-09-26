@@ -4,6 +4,7 @@ import type { HrCostAnalysisResponse } from '../../api/types'
 import { Award, Calculator, FileSpreadsheet, Percent, PieChart as PieChartIcon, Printer } from 'lucide-react'
 import { Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { PageHeader } from '../../components/PageHeader'
+import { SummaryToggleButton } from '../../components/SummaryToggleButton'
 import { todayLocalDate } from '../../utils/date'
 import { exportRowsAsCsv, formatMoney } from '../../utils/reportExport'
 import { DateField } from '../../components/DateField'
@@ -37,6 +38,7 @@ const PIE_COLORS = ['#1e3a8a', '#2563eb', '#16a34a', '#ca8a04', '#dc2626', '#089
  * eklendi; PDF/Excel export'ların aksine burada makul bir "kütüphanesiz" ikame YOKTU).
  */
 export function HrCostAnalysisPage() {
+  const [summaryCollapsed, setSummaryCollapsed] = useState(true)
   const [preset, setPreset] = useState<Preset>('LAST_3_MONTHS')
   const [from, setFrom] = useState(() => presetRange('LAST_3_MONTHS').from)
   const [to, setTo] = useState(() => presetRange('LAST_3_MONTHS').to)
@@ -115,6 +117,7 @@ export function HrCostAnalysisPage() {
         breadcrumb={['İnsan Kaynakları', 'Raporlar', 'Personel Maliyet & Departman Analizi']}
         title="Personel Maliyet & Departman Analizi"
         badge={{ icon: PieChartIcon, text: 'Rapor' }}
+        actions={<SummaryToggleButton collapsed={summaryCollapsed} onToggle={() => setSummaryCollapsed((v) => !v)} />}
       />
 
       <div className="card">
@@ -170,6 +173,7 @@ export function HrCostAnalysisPage() {
           </div>
         </div>
 
+        {!summaryCollapsed && (
         <div className="kpi-grid">
           <div className="kpi-card">
             <div className="kpi-card-label">
@@ -217,6 +221,7 @@ export function HrCostAnalysisPage() {
             <div className="kpi-card-value">%{(data?.overtimeRatioPct ?? 0).toFixed(2)}</div>
           </div>
         </div>
+        )}
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-5)', marginBottom: 'var(--space-6)' }}>
           <div className="card" style={{ padding: 'var(--space-4)' }}>

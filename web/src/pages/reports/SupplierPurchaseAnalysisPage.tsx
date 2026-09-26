@@ -5,6 +5,7 @@ import { apiClient } from '../../api/client'
 import type { Category, PartyGroup, SupplierPurchaseAnalysisResponse } from '../../api/types'
 import { MultiSelectDropdown } from '../../components/MultiSelectDropdown'
 import { PageHeader } from '../../components/PageHeader'
+import { SummaryToggleButton } from '../../components/SummaryToggleButton'
 import { todayLocalDate } from '../../utils/date'
 import { exportRowsAsCsv, formatMoney } from '../../utils/reportExport'
 import { DateField } from '../../components/DateField'
@@ -37,6 +38,7 @@ function presetRange(preset: Preset): { from: string; to: string } {
  * bkz. SupplierPurchaseAnalysisService (backend) sınıf yorumu.
  */
 export function SupplierPurchaseAnalysisPage() {
+  const [summaryCollapsed, setSummaryCollapsed] = useState(true)
   const [preset, setPreset] = useState<Preset>('THIS_MONTH')
   const [from, setFrom] = useState(() => presetRange('THIS_MONTH').from)
   const [to, setTo] = useState(() => presetRange('THIS_MONTH').to)
@@ -124,6 +126,7 @@ export function SupplierPurchaseAnalysisPage() {
         breadcrumb={['Satın Alma Yönetimi', 'Raporlar', 'Tedarikçi Bazlı Satın Alma Analizi']}
         title="Tedarikçi Bazlı Satın Alma ve Ürün Analiz Raporu"
         badge={{ icon: BarChart3, text: 'Rapor' }}
+        actions={<SummaryToggleButton collapsed={summaryCollapsed} onToggle={() => setSummaryCollapsed((v) => !v)} />}
       />
 
       <div className="card">
@@ -211,6 +214,7 @@ export function SupplierPurchaseAnalysisPage() {
           </div>
         </div>
 
+        {!summaryCollapsed && (
         <div className="kpi-grid">
           <div className="kpi-card">
             <div className="kpi-card-label">
@@ -256,6 +260,7 @@ export function SupplierPurchaseAnalysisPage() {
             <div className="kpi-card-value">{kpi?.invoiceCount ?? 0} Adet</div>
           </div>
         </div>
+        )}
 
         <div className="report-table-scroll">
           <table className="items-table">

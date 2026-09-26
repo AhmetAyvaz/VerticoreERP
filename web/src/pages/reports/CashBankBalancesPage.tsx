@@ -3,6 +3,7 @@ import { apiClient } from '../../api/client'
 import type { CashBankBalanceRow } from '../../api/types'
 import { Building2, CreditCard, FileSpreadsheet, Printer, Vault, Wallet } from 'lucide-react'
 import { PageHeader } from '../../components/PageHeader'
+import { SummaryToggleButton } from '../../components/SummaryToggleButton'
 import { exportRowsAsCsv, formatMoney } from '../../utils/reportExport'
 
 /**
@@ -15,6 +16,7 @@ import { exportRowsAsCsv, formatMoney } from '../../utils/reportExport'
  * transfer edilmemiş/valor bekleyen tutardır).
  */
 export function CashBankBalancesPage() {
+  const [summaryCollapsed, setSummaryCollapsed] = useState(true)
   const [rows, setRows] = useState<CashBankBalanceRow[]>([])
   const [loading, setLoading] = useState(false)
 
@@ -73,6 +75,7 @@ export function CashBankBalancesPage() {
         breadcrumb={['Finans Yönetimi', 'Raporlar', 'Kasa & Banka Anlık Bakiye Raporu']}
         title="Kasa & Banka Anlık Bakiye Raporu"
         badge={{ icon: Wallet, text: 'Rapor' }}
+        actions={<SummaryToggleButton collapsed={summaryCollapsed} onToggle={() => setSummaryCollapsed((v) => !v)} />}
       />
 
       <div className="card">
@@ -124,6 +127,7 @@ export function CashBankBalancesPage() {
           </div>
         </div>
 
+        {!summaryCollapsed && (
         <div className="kpi-grid">
           <div className="kpi-card">
             <div className="kpi-card-label">
@@ -162,6 +166,7 @@ export function CashBankBalancesPage() {
             <div className="kpi-card-value">{formatMoney(kpi.totalPos)} TRY</div>
           </div>
         </div>
+        )}
 
         <div className="report-table-scroll">
           <table className="items-table">

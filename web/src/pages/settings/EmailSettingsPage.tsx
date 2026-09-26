@@ -20,6 +20,7 @@ import {
 import { apiClient } from '../../api/client'
 import type { EmailLog, EmailOrchestratorStats, EmailTemplate } from '../../api/types'
 import { PageHeader } from '../../components/PageHeader'
+import { SummaryToggleButton } from '../../components/SummaryToggleButton'
 import { useNotification } from '../../layout/NotificationContext'
 import { useSystemSettings } from '../../layout/SystemSettingsContext'
 
@@ -101,6 +102,7 @@ const applyMock = (text: string) =>
 type TabKey = 'SMTP' | 'TEMPLATES' | 'LOGS'
 
 export function EmailSettingsPage() {
+  const [summaryCollapsed, setSummaryCollapsed] = useState(true)
   const [tab, setTab] = useState<TabKey>('SMTP')
   const [stats, setStats] = useState<EmailOrchestratorStats | null>(null)
 
@@ -111,8 +113,9 @@ export function EmailSettingsPage() {
 
   return (
     <div>
-      <PageHeader breadcrumb={['Sistem', 'Kurulum', 'E-Mail (SMTP) Ayarları']} title="E-Posta Yönetim Merkezi" badge={{ icon: Mail, text: 'Orchestrator' }} />
+      <PageHeader breadcrumb={['Sistem', 'Kurulum', 'E-Mail (SMTP) Ayarları']} title="E-Posta Yönetim Merkezi" badge={{ icon: Mail, text: 'Orchestrator' }} actions={<SummaryToggleButton collapsed={summaryCollapsed} onToggle={() => setSummaryCollapsed((v) => !v)} />} />
 
+      {!summaryCollapsed && (
       <div className="kpi-grid" style={{ marginBottom: '1rem' }}>
         <div className={`kpi-card ${stats?.smtpConnected ? '' : 'kpi-card-danger'}`}>
           <div className="kpi-card-label">
@@ -141,6 +144,7 @@ export function EmailSettingsPage() {
           <div className="kpi-card-value">{stats?.activeTemplateCount ?? '…'}</div>
         </div>
       </div>
+      )}
 
       <div className="tabs-bar">
         <button type="button" className={`tabs-tab${tab === 'SMTP' ? ' tabs-tab-active' : ''}`} onClick={() => setTab('SMTP')}>
