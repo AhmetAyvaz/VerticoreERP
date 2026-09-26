@@ -20,8 +20,11 @@
   pointer-events: none;
 }
 .lx-slide-active { opacity: 1; pointer-events: auto; }
-.lx-slide:nth-child(2) { background: linear-gradient(140deg, #0c2a6b 0%, #2563eb 60%, #38bdf8 130%); }
-.lx-slide:nth-child(3) { background: linear-gradient(140deg, #0b1d4a 0%, #1d4ed8 55%, #6366f1 130%); }
+.lx-slide { background: radial-gradient(120% 90% at 85% 10%, #1d4ed8 0%, #0b1d4a 55%, #060f2e 100%); }
+.lx-slide:nth-child(2) { background: radial-gradient(120% 90% at 85% 10%, #0e7490 0%, #0b1d4a 58%, #060f2e 100%); }
+.lx-slide:nth-child(3) { background: radial-gradient(120% 90% at 85% 10%, #4338ca 0%, #0b1d4a 58%, #060f2e 100%); }
+.lx-slide:nth-child(4) { background: radial-gradient(120% 90% at 85% 10%, #1e40af 0%, #0a1a3f 58%, #060f2e 100%); }
+.lx-slide:nth-child(5) { background: radial-gradient(120% 90% at 85% 10%, #0f766e 0%, #0b1d4a 58%, #060f2e 100%); }
 .lx-art {
   position: absolute;
   right: -2%;
@@ -54,6 +57,7 @@
   transition: opacity 0.7s ease 0.25s, transform 0.7s ease 0.25s;
 }
 .lx-slide-active .lx-copy { opacity: 1; transform: none; }
+.lx-eyebrow { display: inline-block; margin-bottom: 0.7rem; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #fbbf24; }
 .lx-copy h2 { margin: 0 0 0.6rem; font-size: clamp(1.7rem, 2.6vw, 2.35rem); line-height: 1.15; letter-spacing: -0.01em; font-weight: 700; }
 .lx-copy p { margin: 0 0 1rem; font-size: 1.02rem; line-height: 1.55; color: rgba(255, 255, 255, 0.88); }
 .lx-copy ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
