@@ -54,3 +54,26 @@ Liste verisi boş olduğu için satır düzeyi kontrol edilemeyen ~35 sayfa: Sü
 3. Yaşlandırma + analiz + KPI toggle sayfaları.
 4. Kalan gömülü form sayfaları.
 Her adım: `npm run build`, Playwright ile önce/sonra ekran görüntüsü, commit.
+
+## 6. Uygulama durumu (2026-09-26, aynı gün)
+
+Kullanıcı kararları: Konsinye = liste + Sat/Al modalı; sekmelerde alt çizgi hiçbir yerde yok (hap sekme); rapor "Getir/Çalıştır" düğmesi başlığa, filtre çubuğunun arkasında beyaz kutu yok; hepsi tek seferde.
+Doğrulama: `npm run build` temiz; 144 rota Playwright ile gezildi, çökme/boş sayfa yok; DOM taraması yeniden yapıldı.
+
+**Tamamlanan (commit'ler d1cc0c3f … 5e03a1a1):**
+- **K1** `DataTable` yerleşik düzenle/görüntüle/sil düğmeleri lucide ikonları (~38 sayfa); JournalEntryForm/StockVoucherForm/e-Defter kuralları ✕ karakteri lucide `X`.
+- **K2** `SummaryToggleButton` ikincil (mavi birincil değil).
+- **K3/K4** Menü: İadeler ×2 ve Konsinye Stok Durumu ikonu eklendi; modül içi tekrar eden 15 ikon benzersiz yapıldı.
+- **K5** Yaşlandırma (müşteri/tedarikçi ×4), B2B ve Tedarikçi Bazlı Alım analizinde kod hücreleri ve drill-down fatura no `doc-number-badge`.
+- **Sekmeler:** `.tabs-bar` (E-Posta, Kontrol Paneli, Kullanıcı çekmecesi, formlar) ve dolu mavi düğme sekmeleri (POS, Beyanname, Belge Şablonları, İş Akışı, e-Belge görüntüleyici) tek hap stiline çevrildi; alt çizgili sekme kalmadı.
+- **Modal formlar:** etiket alanın üstünde, alan tam genişlikte (tüm modallar, `.modal-panel .form-grid-2/3`).
+- **Rapor filtre çubuğu:** `.report-toolbar` şeffaf (kart/beyaz zemin yok), 5 muhasebe raporu + 6 analiz/rapor sayfasında "Getir" başlığa birincil, çubuk karttan çıkarıldı; Beyanname "Hesapla" başlıkta.
+- **Sayfa yeniden yazımı (liste + başlık eylemleri + modal/çekmece):** Duran Varlık & Amortisman, Alt Defter/Mizan Mutabakatı, Kur Değerleme, Senet Reeskontu, Dönem Sonu Kapatma, Konsinye Sat/Al (liste + faturaya çevir modalı), Döviz Kurları (İşlemler ▾ menüsü + Kur Geçmişi çekmecesi), e-Defter (dönem listesi + dönem detayı çekmecesi + etkinleştirme/envanter modalları), Ödeme Koşulları (modal), POS Operasyon (başlıkta tek "Gün Sonu Yap", özet toggle).
+- **Yeni ortak bileşen:** `HeaderActionsMenu` ("İşlemler ▾" başlık menüsü).
+- Özet kartı toggle'ı: 8 sayfaya eklendi (varsayılan kapalı).
+
+**Yapılmayan / bilinçli kalan:**
+- Depo Lokasyon Listesi, Kategori İlişki Listesi, Hesap Planı (ağaç yapılar; ikonlar düzeldi, yapı aynı).
+- Belge Şablonları, İş Akışı, Şirket Profili, E-Posta/SMS/Şifre Politikası, Sektör Sihirbazı, POS Terminali, Puantaj, Kıdem/İhbar: ayar/form/hesap ekranları; "Kaydet/Hesapla" gövdede kaldı.
+- Rapor sayfalarının tablo yapısı (karar: rapor stili).
+- Geliştirme veritabanı boş olan ~35 listede satır düzeyi doğrulama yapılamadı; `:id` detay sayfaları, mobil ve koyu tema taranmadı.
