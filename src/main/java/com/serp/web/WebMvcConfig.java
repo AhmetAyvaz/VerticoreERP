@@ -39,6 +39,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(new SupportAuditInterceptor(auditLogService)).addPathPatterns("/api/**");
+        registry.addInterceptor(new SupportRestrictionInterceptor()).addPathPatterns("/api/**");
         registry.addInterceptor(new TenantRateLimitInterceptor(jdbcTemplate)).addPathPatterns("/api/**");
         registry.addInterceptor(new RbacGuardInterceptor(userPermissionService, entitlementService))
                 .addPathPatterns("/api/**")

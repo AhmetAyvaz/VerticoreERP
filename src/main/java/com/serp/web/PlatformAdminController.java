@@ -59,6 +59,10 @@ public class PlatformAdminController {
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.AnnouncementService announcementService;
     @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.CompanyExportService companyExportService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.CompanyPurgeService companyPurgeService;
+    @org.springframework.beans.factory.annotation.Autowired
     private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.PlatformPresenceService presenceService;
@@ -481,6 +485,62 @@ public class PlatformAdminController {
                 "Platform yöneticisi istek kotasını değiştirdi: " + req.rateLimitPerMinute(), "Company", id, CurrentUser.get().userId(),
                 null, null, "UPDATE", "PLATFORM", null, null, null);
         return quota(id);
+    }
+
+    /** Şirket verisi dışa aktarma (ZIP/CSV): gerekçe zorunlu, denetim izine yazılır, "dışa aktarıldı" işaretlenir. Sırlar/parolalar dahil değildir. */
+    @GetMapping("/companies/{id}/export")
+    public org.springframework.http.ResponseEntity<org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody> exportCompany(
+            @PathVariable Long id, @org.springframework.web.bind.annotation.RequestParam String reason) {
+        requirePlatformAdmin();
+        Company c = companyRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Şirket bulunamadı: id=" + id));
+        if (reason == null || reason.trim().length() < 10) {
+            throw new com.serp.service.BusinessRuleViolationException("Dışa aktarma gerekçesi en az 10 karakter olmalıdır.");
+        }
+        auditLogService.record(com.serp.domain.audit.AuditSeverity.CRITICAL, id, "PLATFORM_COMPANY_EXPORT",
+                "Platform yöneticisi şirket verisini dışa aktardı. Gerekçe: " + reason.trim(), "Company", id, CurrentUser.get().userId(),
+                null, null, "READ", "PLATFORM", null, null, null);
+        companyPurgeService.markExported(id);
+        return org.springframework.http.ResponseEntity.ok()
+                .header("Content-Disposition", "attachment; filename=\"sirket-" + id + "-export.zip\"")
+                .contentType(org.springframework.http.MediaType.parseMediaType("application/zip"))
+                .body(out -> companyExportService.export(c.getId(), out));
+    }
+
+    public record OffboardingRequest(Integer retentionDays) {}
+
+    @PostMapping("/companies/{id}/offboarding")
+    public void startOffboarding(@PathVariable Long id, @RequestBody OffboardingRequest req) {
+        requirePlatformAdmin();
+        companyPurgeService.startOffboarding(id, req.retentionDays() == null ? 30 : req.retentionDays());
+        auditLogService.record(com.serp.domain.audit.AuditSeverity.CRITICAL, id, "PLATFORM_COMPANY_OFFBOARDING",
+                "Platform yöneticisi ayrılış sürecini başlattı (bekleme " + req.retentionDays() + " gün).", "Company", id,
+                CurrentUser.get().userId(), null, null, "UPDATE", "PLATFORM", null, null, null);
+    }
+
+    public record PurgeRequest(String confirmName, String reason) {}
+
+    /** Kalıcı silme (geri alınamaz): kapalı + dışa aktarılmış + bekleme süresi dolmuş + unvan doğrulaması. Sertifika döner. */
+    @PostMapping("/companies/{id}/purge")
+    public com.serp.service.CompanyPurgeService.Certificate purge(@PathVariable Long id, @RequestBody PurgeRequest req) {
+        requirePlatformAdmin();
+        return companyPurgeService.purge(id, req.confirmName(), req.reason(), CurrentUser.get().userId());
+    }
+
+    @GetMapping("/deletion-certificates")
+    public java.util.List<com.serp.service.CompanyPurgeService.Certificate> deletionCertificates() {
+        requirePlatformAdmin();
+        return companyPurgeService.certificates();
+    }
+
+    /** Dönemsel erişim gözden geçirme: platform yöneticileri, 2FA durumu, son giriş ve son 90 gündeki destek oturumu sayısı. */
+    @GetMapping("/access-review")
+    public java.util.List<java.util.Map<String, Object>> accessReview() {
+        requirePlatformAdmin();
+        return jdbcTemplate.queryForList("SELECT u.username, u.full_name AS \"fullName\", u.totp_enabled AS \"totpEnabled\", "
+                + "(SELECT MAX(s.created_at) FROM user_sessions s WHERE s.user_id = u.id) AS \"lastLoginAt\", "
+                + "(SELECT COUNT(*) FROM audit_logs a WHERE a.created_by = u.id AND a.event_type = 'SUPPORT_SESSION_STARTED' "
+                + "AND a.created_at >= now() - interval '90 days') AS \"supportSessions90d\" "
+                + "FROM users u WHERE u.is_platform_admin = TRUE ORDER BY u.username");
     }
 
     @GetMapping("/plans")

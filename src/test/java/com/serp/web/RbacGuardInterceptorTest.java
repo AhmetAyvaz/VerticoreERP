@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.serp.domain.user.Role;
@@ -184,6 +185,15 @@ class RbacGuardInterceptorTest {
         mockMvc.perform(put("/api/settings/parameters/SALES_INV_DEFAULT_DUE_DAYS").header("Authorization", company)
                         .contentType("application/json").content("{\"value\":\"30\"}"))
                 .andExpect(status().isForbidden());
+    }
+
+    /** Destek oturumunda parola sıfırlama bağlantısı üretilemez; şirketin kendi kullanıcısı yapmalıdır. */
+    @Test
+    void supportSession_cannotResetPasswords() throws Exception {
+        String support = tokenWithPermissions(true, "sup", "SYSTEM.CONTROL_PANEL.EDIT");
+        mockMvc.perform(post("/api/users/1/reset-password-link").header("Authorization", support))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("SUPPORT_RESTRICTED"));
     }
 
     /** Eskiden rol ADI (ADMIN/MANAGER) ile korunan ekranlar artık izinle: numaratör yetkisi olan özel rol erişir. */

@@ -4,6 +4,10 @@ import { apiClient } from '../api/client'
 import { DataTable, type ColumnDef } from '../components/DataTable'
 import { PageHeader } from '../components/PageHeader'
 
+interface AccessRow { username: string; fullName: string | null; totpEnabled: boolean; lastLoginAt: string | null; supportSessions90d: number }
+interface Certificate { id: number; companyId: number; companyName: string; taxNumber: string | null; reason: string; deletedAt: string; totalRows: number; sha256: string }
+const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }) : '—')
+
 interface AuditRow {
   id: number
   createdAt: string
@@ -28,8 +32,12 @@ const EVENT_LABEL: Record<string, string> = {
 /** Platform işlemlerinin (giriş, durum/paket/modül değişikliği, üye ekleme) şirketler arası denetim izi. */
 export function PlatformAuditPage() {
   const [rows, setRows] = useState<AuditRow[]>([])
+  const [access, setAccess] = useState<AccessRow[]>([])
+  const [certs, setCerts] = useState<Certificate[]>([])
   useEffect(() => {
     apiClient.get<AuditRow[]>('/api/platform/audit').then((r) => setRows(r.data))
+    apiClient.get<AccessRow[]>('/api/platform/access-review').then((r) => setAccess(r.data)).catch(() => undefined)
+    apiClient.get<Certificate[]>('/api/platform/deletion-certificates').then((r) => setCerts(r.data)).catch(() => undefined)
   }, [])
 
   const columns: ColumnDef<AuditRow>[] = [
@@ -44,6 +52,37 @@ export function PlatformAuditPage() {
     <div>
       <PageHeader breadcrumb={['Platform', 'Denetim']} title="Platform Denetim İzi" badge={{ icon: ScrollText, text: `${rows.length} kayıt` }} />
       <DataTable rows={rows} columns={columns} getRowId={(r) => r.id} searchPlaceholder="Şirket veya açıklama ara…" storageKey="table_platform_audit_v1" emptyMessage="Platform kaydı yok." />
+
+      <div className="card" style={{ marginTop: 'var(--space-3)' }}>
+        <h3 style={{ marginTop: 0 }}>Erişim Gözden Geçirme (platform yöneticileri)</h3>
+        <p className="form-hint">Dönemsel kontrol: 2FA kapalı veya uzun süredir girmeyen hesapları kapatın. Destek oturumu sayısı son 90 gündür.</p>
+        <table className="items-table">
+          <thead><tr><th>Kullanıcı</th><th>2FA</th><th>Son giriş</th><th>Destek oturumu (90 gün)</th></tr></thead>
+          <tbody>
+            {access.map((a) => (
+              <tr key={a.username}>
+                <td>{a.username}{a.fullName ? ` (${a.fullName})` : ''}</td>
+                <td>{a.totpEnabled ? 'Açık' : <strong style={{ color: 'var(--color-danger)' }}>Kapalı</strong>}</td>
+                <td>{fmtDate(a.lastLoginAt)}</td>
+                <td>{a.supportSessions90d}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="card" style={{ marginTop: 'var(--space-3)' }}>
+        <h3 style={{ marginTop: 0 }}>Silme Sertifikaları</h3>
+        <table className="items-table">
+          <thead><tr><th>Tarih</th><th>Şirket</th><th>VKN</th><th>Silinen satır</th><th>Gerekçe</th><th>SHA-256</th></tr></thead>
+          <tbody>
+            {certs.length === 0 && <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>Silinmiş şirket yok.</td></tr>}
+            {certs.map((c) => (
+              <tr key={c.id}><td>{fmtDate(c.deletedAt)}</td><td>{c.companyName} (#{c.companyId})</td><td>{c.taxNumber ?? '—'}</td><td>{c.totalRows}</td><td>{c.reason}</td><td><code title={c.sha256}>{c.sha256.slice(0, 12)}…</code></td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }

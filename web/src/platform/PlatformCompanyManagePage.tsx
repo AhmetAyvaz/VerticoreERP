@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../api/client'
 import { Modal } from '../components/Modal'
 import { PageHeader } from '../components/PageHeader'
+import { downloadFromApi } from '../utils/downloadBlob'
 import { useAuth } from '../auth/AuthContext'
 import { useNotification } from '../layout/NotificationContext'
 import { CreditCell, type CreditSummary } from './PlatformDashboardPage'
@@ -47,7 +48,7 @@ interface CreditDetail {
   configured: boolean
 }
 
-type Tab = 'STATUS' | 'HEALTH' | 'ACTIVITY' | 'CONFIG' | 'MODULES' | 'USERS' | 'CREDIT' | 'DIFF'
+type Tab = 'STATUS' | 'OFFBOARD' | 'HEALTH' | 'ACTIVITY' | 'CONFIG' | 'MODULES' | 'USERS' | 'CREDIT' | 'DIFF'
 const TABS: { key: Tab; label: string }[] = [
   { key: 'STATUS', label: 'Durum & Paket' },
   { key: 'HEALTH', label: 'Sağlık & Abonelik' },
@@ -57,6 +58,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'USERS', label: 'Kullanıcılar' },
   { key: 'CREDIT', label: 'e-Fatura Kontör' },
   { key: 'DIFF', label: 'Standarttan Farklar' },
+  { key: 'OFFBOARD', label: 'Kapatma & Silme' },
 ]
 
 /** Şirket uygulamasından kaldırılan, yalnızca platform ekibinin destek oturumunda düzenlediği ayar ekranları. */
@@ -122,6 +124,7 @@ export function PlatformCompanyManagePage() {
           <QuotaCard companyId={company.id} notify={showNotification} />
         </>
       )}
+      {tab === 'OFFBOARD' && <OffboardTab company={company} notify={showNotification} onChanged={loadCompany} />}
       {tab === 'HEALTH' && <HealthTab companyId={company.id} notify={showNotification} onChanged={loadCompany} />}
       {tab === 'ACTIVITY' && <ActivityTab companyId={company.id} notify={showNotification} />}
       {tab === 'CONFIG' && (
@@ -393,6 +396,92 @@ function ModulesTab({ companyId, currentPlan, notify }: { companyId: number; cur
             </tbody>
           </table>
         )}
+      </div>
+    </div>
+  )
+}
+
+/** Ayrılan müşteri: 1) verisini dışa aktar 2) bekleme süresini başlat 3) kalıcı sil (silme sertifikası üretilir). */
+function OffboardTab({ company, notify, onChanged }: { company: CompanyInfo; notify: Notify; onChanged: () => void }) {
+  const base = `/api/platform/companies/${company.id}`
+  const [reason, setReason] = useState('')
+  const [days, setDays] = useState('30')
+  const [confirm, setConfirm] = useState('')
+  const [purgeReason, setPurgeReason] = useState('')
+  const closed = company.status === 'CLOSED'
+
+  const run = async (fn: () => Promise<unknown>, ok: string) => {
+    try {
+      await fn()
+      notify({ type: 'success', title: 'Tamamlandı', message: ok })
+      onChanged()
+    } catch (e) {
+      notify({ type: 'error', title: 'İşlem başarısız', message: errMsg(e, 'Hata') })
+    }
+  }
+
+  return (
+    <div style={{ display: 'grid', gap: 'var(--space-3)', maxWidth: 720 }}>
+      {!closed && (
+        <p className="form-hint" style={{ margin: 0 }}>
+          Ayrılış süreci yalnızca <strong>Kapalı</strong> şirket için başlatılır. Önce "Durum & Paket" sekmesinden şirketi kapatın.
+        </p>
+      )}
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>1. Veriyi dışa aktar</h3>
+        <p className="form-hint">Tüm şirket verisi tablo başına CSV olarak ZIP'lenir. Parola, sır ve token sütunları ile kullanıcı/oturum/entegrasyon tabloları dahil edilmez. İşlem denetim izine yazılır.</p>
+        <label>
+          Gerekçe (en az 10 karakter)
+          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="ör. Müşteri sözleşme feshi, veri iadesi (talep no: 1234)" />
+        </label>
+        <div className="card-actions">
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={reason.trim().length < 10}
+            onClick={() => run(() => downloadFromApi(`${base}/export`, `sirket-${company.id}-export.zip`, { reason: reason.trim() }), 'Dışa aktarma indirildi.')}
+          >
+            ZIP İndir
+          </button>
+        </div>
+      </div>
+
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>2. Bekleme süresi</h3>
+        <p className="form-hint">Silmeden önce müşterinin veriyi teslim alabilmesi için bekleme süresi. Süre dolmadan kalıcı silme yapılamaz.</p>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'end' }}>
+          <label>
+            Bekleme (gün)
+            <input type="number" min={0} max={365} value={days} onChange={(e) => setDays(e.target.value)} style={{ width: 100 }} />
+          </label>
+          <button type="button" className="btn btn-secondary" disabled={!closed} onClick={() => run(() => apiClient.post(`${base}/offboarding`, { retentionDays: Number(days) }), 'Ayrılış süreci başlatıldı.')}>Süreci Başlat</button>
+        </div>
+      </div>
+
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>3. Kalıcı sil</h3>
+        <p className="form-hint" style={{ color: 'var(--color-danger)' }}>Geri alınamaz. Şirketin tüm verisi silinir; yalnızca içeriksiz bir silme sertifikası kalır. Koşullar: kapalı, dışa aktarılmış, bekleme süresi dolmuş.</p>
+        <label>
+          Onay için şirket unvanını yazın: <strong>{company.name}</strong>
+          <input value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+        </label>
+        <label>
+          Gerekçe (en az 10 karakter)
+          <input value={purgeReason} onChange={(e) => setPurgeReason(e.target.value)} />
+        </label>
+        <div className="card-actions">
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={!closed || confirm !== company.name || purgeReason.trim().length < 10}
+            onClick={() => run(async () => {
+              await apiClient.post(`${base}/purge`, { confirmName: confirm, reason: purgeReason.trim() })
+              window.location.assign('/platform/audit')
+            }, 'Şirket silindi. Sertifika Denetim sayfasında.')}
+          >
+            Şirketi Kalıcı Sil
+          </button>
+        </div>
       </div>
     </div>
   )
