@@ -114,12 +114,14 @@ export function TrialBalancePage() {
             <button type="button" className="btn btn-secondary" onClick={() => window.print()} title="PDF olarak kaydet / Yazdır">
               <Printer size={14} /> Yazdır / PDF
             </button>
+            <button type="button" className="btn btn-primary" onClick={load}>
+              Getir
+            </button>
           </div>
         }
       />
 
-      <div className="card">
-        <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', marginBottom: '0.75rem', alignItems: 'flex-end' }}>
+      <div className="report-toolbar">
           <label>
             Mizan Türü
             <select value={mizanTuru} onChange={(e) => onMizanTuruChange(e.target.value as MizanTuru)}>
@@ -157,11 +159,8 @@ export function TrialBalancePage() {
             <input type="checkbox" checked={hideZero} onChange={(e) => setHideZero(e.target.checked)} />
             Sıfır Bakiyeleri Gizle
           </label>
-          <button type="button" className="btn btn-primary" onClick={load}>
-            Getir
-          </button>
         </div>
-
+      <div className="card">
         {trialBalance && !trialBalance.balanced && (
           <p className="form-error">
             ⚠ Mizan Denk Değil - Açılış Borç/Alacak, Dönem Borç/Alacak veya Bakiye Borç/Alacak toplamları eşit değil. Fark:{' '}

@@ -54,12 +54,14 @@ export function IncomeStatementPage() {
             <button type="button" className="btn btn-secondary" onClick={() => window.print()} title="PDF olarak kaydet / Yazdır">
               <Printer size={14} /> Yazdır / PDF
             </button>
+            <button type="button" className="btn btn-primary" onClick={load}>
+              Getir
+            </button>
           </div>
         }
       />
 
-      <div className="card">
-        <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', marginBottom: '0.75rem', alignItems: 'flex-end' }}>
+      <div className="report-toolbar">
           <label>
             Başlangıç Tarihi
             <DateField value={startDate} onChange={(e) => setStartDate(e.target.value)} />
@@ -72,11 +74,8 @@ export function IncomeStatementPage() {
             <input type="checkbox" checked={hideZero} onChange={(e) => setHideZero(e.target.checked)} />
             Sıfır Kalemleri Gizle
           </label>
-          <button type="button" className="btn btn-primary" onClick={load}>
-            Getir
-          </button>
         </div>
-
+      <div className="card">
         <div style={{ overflowX: 'auto' }}>
           <table className="items-table">
             <thead>

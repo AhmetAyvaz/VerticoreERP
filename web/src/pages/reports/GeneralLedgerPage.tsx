@@ -80,12 +80,14 @@ export function GeneralLedgerPage() {
             <button type="button" className="btn btn-secondary" onClick={() => window.print()} title="PDF olarak kaydet / Yazdır">
               <Printer size={14} /> Yazdır / PDF
             </button>
+            <button type="button" className="btn btn-primary" onClick={() => load()}>
+              Getir
+            </button>
           </div>
         }
       />
 
-      <div className="card">
-        <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', marginBottom: '0.75rem', alignItems: 'flex-end' }}>
+      <div className="report-toolbar">
           <label>
             Hesap Kodu
             <input placeholder="örn. 120.01" value={accountCode} onChange={(e) => setAccountCode(e.target.value)} />
@@ -98,11 +100,8 @@ export function GeneralLedgerPage() {
             Bitiş Tarihi
             <DateField value={endDate} onChange={(e) => setEndDate(e.target.value)} />
           </label>
-          <button type="button" className="btn btn-primary" onClick={() => load()}>
-            Getir
-          </button>
         </div>
-
+      <div className="card">
         {ledger && (
           <p className="form-hint">
             {ledger.accountCode} — {ledger.accountName} ({ledger.startDate} — {ledger.endDate})

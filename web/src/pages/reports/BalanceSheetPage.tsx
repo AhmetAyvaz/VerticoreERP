@@ -119,12 +119,14 @@ export function BalanceSheetPage() {
             <button type="button" className="btn btn-secondary" onClick={() => window.print()} title="PDF olarak kaydet / Yazdır">
               <Printer size={14} /> Yazdır / PDF
             </button>
+            <button type="button" className="btn btn-primary" onClick={load}>
+              Getir
+            </button>
           </div>
         }
       />
 
-      <div className="card">
-        <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', marginBottom: '0.75rem', alignItems: 'flex-end' }}>
+      <div className="report-toolbar">
           <label>
             Tarih İtibarıyla
             <DateField value={asOfDate} onChange={(e) => setAsOfDate(e.target.value)} />
@@ -138,11 +140,8 @@ export function BalanceSheetPage() {
               <option value="OZET">Özet (Sınıf)</option>
             </select>
           </label>
-          <button type="button" className="btn btn-primary" onClick={load}>
-            Getir
-          </button>
         </div>
-
+      <div className="card">
         {balanceSheet && !balanceSheet.balanced && (
           <p className="form-error">
             ⚠ Bilanço Denk Değil - Aktif Toplam ile Pasif Toplam eşit değil. Fark: {money(Math.abs(balanceSheet.difference))}
