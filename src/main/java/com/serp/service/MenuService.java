@@ -471,6 +471,9 @@ public class MenuService {
                 // Sistem modülü (Şirket Profili hariç) yalnızca platform ekibinin destek oturumunda görünür.
                 .map(item -> "SYSTEM".equals(item.module()) && !support && !"/system/company-profile".equals(item.route())
                         ? new MenuItemDto(item.route(), item.label(), item.module(), false, item.permissionKey()) : item)
+                .map(item -> item.permissionKey() != null && entitlementService != null
+                        && entitlementService.isScreenDisabled(companyId, item.permissionKey())
+                        ? new MenuItemDto(item.route(), item.label(), item.module(), false, item.permissionKey()) : item)
                 .map(item -> disabledModules.contains(item.module())
                         ? new MenuItemDto(item.route(), item.label(), item.module(), false, item.permissionKey()) : item)
                 .toList();

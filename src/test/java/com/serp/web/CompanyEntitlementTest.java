@@ -48,7 +48,7 @@ class CompanyEntitlementTest {
         String token = adminToken();
         mockMvc.perform(get("/api/finance/payments").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
 
-        entitlementService.setModules(1L, Map.of("FINANCE", false));
+        entitlementService.setModules(1L, Map.of("FINANCE", false), null);
 
         mockMvc.perform(get("/api/finance/payments").header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden())
@@ -65,8 +65,31 @@ class CompanyEntitlementTest {
     @Test
     void systemAndUsersModulesCannotBeClosed() {
         org.junit.jupiter.api.Assertions.assertThrows(BusinessRuleViolationException.class,
-                () -> entitlementService.setModules(1L, Map.of("SYSTEM", false)));
+                () -> entitlementService.setModules(1L, Map.of("SYSTEM", false), null));
         org.junit.jupiter.api.Assertions.assertThrows(BusinessRuleViolationException.class,
-                () -> entitlementService.setModules(1L, Map.of("USERS", false)));
+                () -> entitlementService.setModules(1L, Map.of("USERS", false), null));
+    }
+
+    @Test
+    void disabledScreenIsForbiddenAndLogged() throws Exception {
+        String token = adminToken();
+        mockMvc.perform(get("/api/finance/payments").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
+
+        entitlementService.setScreens(1L, Map.of("FINANCE.TRANSACTIONS", false), null);
+
+        mockMvc.perform(get("/api/finance/payments").header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("SCREEN_DISABLED"));
+        assertEquals("SCREEN", entitlementService.changeLog(1L, 5).get(0).kind());
+        org.junit.jupiter.api.Assertions.assertThrows(BusinessRuleViolationException.class,
+                () -> entitlementService.setScreens(1L, Map.of("SYSTEM.CONTROL_PANEL", false), null));
+    }
+
+    @Test
+    void applyPlanSetsModuleSetAndLogsChange() {
+        entitlementService.applyPlan(1L, "TEMEL", null);
+        assertEquals(false, entitlementService.modules(1L).get("HR"));
+        assertEquals(true, entitlementService.modules(1L).get("SALES"));
+        assertEquals("PLAN", entitlementService.changeLog(1L, 1).get(0).kind());
     }
 }

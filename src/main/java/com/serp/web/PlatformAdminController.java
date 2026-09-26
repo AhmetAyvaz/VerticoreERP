@@ -49,6 +49,8 @@ public class PlatformAdminController {
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.CompanyEntitlementService entitlementService;
     @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.CompanyTemplateService companyTemplateService;
+    @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.PlatformPresenceService presenceService;
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.EInvoiceCreditService creditService;
@@ -342,11 +344,67 @@ public class PlatformAdminController {
     public java.util.Map<String, Boolean> setModules(@PathVariable Long id, @RequestBody java.util.Map<String, Boolean> modules) {
         requirePlatformAdmin();
         companyRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Şirket bulunamadı: id=" + id));
-        entitlementService.setModules(id, modules);
+        entitlementService.setModules(id, modules, CurrentUser.get().userId());
         auditLogService.record(com.serp.domain.audit.AuditSeverity.WARNING, id, "PLATFORM_COMPANY_MODULES",
                 "Platform yöneticisi şirket modül paketini değiştirdi: " + modules, "Company", id, CurrentUser.get().userId(),
                 null, null, "UPDATE", "PLATFORM", null, null, null);
         return entitlementService.modules(id);
+    }
+
+    @GetMapping("/templates")
+    public java.util.List<com.serp.service.CompanyTemplateService.TemplateInfo> templates() {
+        requirePlatformAdmin();
+        return companyTemplateService.templates();
+    }
+
+    /** Şirketin uygulanan şablondan saptığı parametreler. */
+    @GetMapping("/companies/{id}/template-drift")
+    public java.util.List<com.serp.service.CompanyTemplateService.DriftEntry> templateDrift(@PathVariable Long id) {
+        requirePlatformAdmin();
+        return companyTemplateService.drift(id);
+    }
+
+    @GetMapping("/plans")
+    public java.util.List<com.serp.service.CompanyEntitlementService.PlanInfo> plans() {
+        requirePlatformAdmin();
+        return entitlementService.plans();
+    }
+
+    public record ApplyPlanRequest(String planCode) {}
+
+    /** Paketi şirkete uygular (modül kümesi paketten gelir; ekran istisnaları korunur). */
+    @PutMapping("/companies/{id}/plan")
+    public java.util.Map<String, Boolean> applyPlan(@PathVariable Long id, @RequestBody ApplyPlanRequest req) {
+        requirePlatformAdmin();
+        companyRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Şirket bulunamadı: id=" + id));
+        entitlementService.applyPlan(id, req.planCode(), CurrentUser.get().userId());
+        auditLogService.record(com.serp.domain.audit.AuditSeverity.WARNING, id, "PLATFORM_COMPANY_PLAN",
+                "Platform yöneticisi şirket paketini değiştirdi: " + req.planCode(), "Company", id, CurrentUser.get().userId(),
+                null, null, "UPDATE", "PLATFORM", null, null, null);
+        return entitlementService.modules(id);
+    }
+
+    @GetMapping("/companies/{id}/screens")
+    public java.util.List<com.serp.service.CompanyEntitlementService.ScreenInfo> getScreens(@PathVariable Long id) {
+        requirePlatformAdmin();
+        return entitlementService.screens(id);
+    }
+
+    @PutMapping("/companies/{id}/screens")
+    public java.util.List<com.serp.service.CompanyEntitlementService.ScreenInfo> setScreens(@PathVariable Long id, @RequestBody java.util.Map<String, Boolean> screens) {
+        requirePlatformAdmin();
+        companyRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Şirket bulunamadı: id=" + id));
+        entitlementService.setScreens(id, screens, CurrentUser.get().userId());
+        auditLogService.record(com.serp.domain.audit.AuditSeverity.WARNING, id, "PLATFORM_COMPANY_SCREENS",
+                "Platform yöneticisi şirket ekran erişimini değiştirdi: " + screens.size() + " ekran", "Company", id, CurrentUser.get().userId(),
+                null, null, "UPDATE", "PLATFORM", null, null, null);
+        return entitlementService.screens(id);
+    }
+
+    @GetMapping("/companies/{id}/entitlement-log")
+    public java.util.List<com.serp.service.CompanyEntitlementService.ChangeLogEntry> entitlementLog(@PathVariable Long id) {
+        requirePlatformAdmin();
+        return entitlementService.changeLog(id, 100);
     }
 
     public record AddMemberRequest(String username, com.serp.domain.user.UserRole role) {}
@@ -395,7 +453,8 @@ public class PlatformAdminController {
         return toSummaryDto(c);
     }
 
-    public record CreateCompanyRequest(CompanyProfileDto company, String adminFullName, String adminUsername) {}
+    public record CreateCompanyRequest(CompanyProfileDto company, String adminFullName, String adminUsername, String planCode,
+            String templateCode) {}
 
     @PostMapping("/companies")
     public CompanyProvisioningService.ProvisionResult createCompany(@RequestBody CreateCompanyRequest request) {
@@ -403,8 +462,18 @@ public class PlatformAdminController {
         // bkz. CompanyProvisioningService sınıf yorumu - şablon şirket şimdilik sabit id=1
         // (ilk/ana şirket); ileride birden çok şablon gerekirse parametrik hale getirilebilir.
         Long templateCompanyId = 1L;
-        return companyProvisioningService.createCompany(
+        var result = companyProvisioningService.createCompany(
                 templateCompanyId, request.company(), request.adminFullName(), request.adminUsername());
+        Long newId = result.company().getId();
+        Long actor = CurrentUser.get().userId();
+        // Sektör şablonu paketini ve parametrelerini uygular; ayrıca paket seçilmişse şablonun paketini ezer.
+        if (request.templateCode() != null && !request.templateCode().isBlank()) {
+            companyTemplateService.apply(newId, request.templateCode(), actor);
+        }
+        if (request.planCode() != null && !request.planCode().isBlank()) {
+            entitlementService.applyPlan(newId, request.planCode(), actor);
+        }
+        return result;
     }
 
     public record InviteLinkResponse(Long userId, String username, String fullName, String inviteToken,

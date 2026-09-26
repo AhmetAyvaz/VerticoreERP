@@ -71,6 +71,14 @@ public class RbacGuardInterceptor implements HandlerInterceptor {
                 return false;
             }
         }
+        if (entitlementService != null && principal.companyId() != null && !req.keys().isEmpty()
+                && req.keys().stream().allMatch(k -> entitlementService.isScreenDisabled(principal.companyId(), k))) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            response.setContentType("application/json;charset=UTF-8");
+            String msg = "Bu ekran şirket paketinizde etkin değil.";
+            response.getWriter().write("{\"error\":\"" + msg + "\",\"message\":\"" + msg + "\",\"errorCode\":\"SCREEN_DISABLED\"}");
+            return false;
+        }
         if (userPermissionService.hasAny(principal.userId(), req.keys())) {
             return true;
         }

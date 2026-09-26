@@ -51,7 +51,7 @@ type Tab = 'STATUS' | 'CONFIG' | 'MODULES' | 'USERS' | 'CREDIT' | 'DIFF'
 const TABS: { key: Tab; label: string }[] = [
   { key: 'STATUS', label: 'Durum & Paket' },
   { key: 'CONFIG', label: 'Yapılandırma' },
-  { key: 'MODULES', label: 'Modüller' },
+  { key: 'MODULES', label: 'Paket & Erişim' },
   { key: 'USERS', label: 'Kullanıcılar' },
   { key: 'CREDIT', label: 'e-Fatura Kontör' },
   { key: 'DIFF', label: 'Standarttan Farklar' },
@@ -143,7 +143,7 @@ export function PlatformCompanyManagePage() {
           </div>
         </div>
       )}
-      {tab === 'MODULES' && <ModulesTab companyId={company.id} notify={showNotification} />}
+      {tab === 'MODULES' && <ModulesTab companyId={company.id} currentPlan={company.planCode ?? null} notify={showNotification} />}
       {tab === 'USERS' && <UsersTab companyId={company.id} maxUsers={company.maxUsers ?? null} notify={showNotification} onChanged={loadCompany} />}
       {tab === 'CREDIT' && <CreditTab companyId={company.id} notify={showNotification} />}
       {tab === 'DIFF' && <DiffTab companyId={company.id} />}
@@ -252,34 +252,108 @@ function StatusTab({ company, onSaved, notify }: { company: CompanyInfo; onSaved
   )
 }
 
-function ModulesTab({ companyId, notify }: { companyId: number; notify: Notify }) {
-  const [modules, setModules] = useState<Record<string, boolean> | null>(null)
-  useEffect(() => {
-    apiClient.get<Record<string, boolean>>(`/api/platform/companies/${companyId}/modules`).then((r) => setModules(r.data))
-  }, [companyId])
+interface PlanInfo { code: string; name: string; description: string; modules: string[] }
+interface ScreenInfo { key: string; module: string; label: string; enabled: boolean }
+interface ChangeLogEntry { kind: string; target: string; oldValue: string | null; newValue: string | null; changedAt: string }
+const KIND_LABEL: Record<string, string> = { PLAN: 'Paket', MODULE: 'Modül', SCREEN: 'Ekran' }
 
-  const save = async () => {
+/** Paket + modül + ekran istisnası: şirketin hangi modül ve ekranlara erişebileceği. */
+function ModulesTab({ companyId, currentPlan, notify }: { companyId: number; currentPlan: string | null; notify: Notify }) {
+  const base = `/api/platform/companies/${companyId}`
+  const [modules, setModules] = useState<Record<string, boolean> | null>(null)
+  const [plans, setPlans] = useState<PlanInfo[]>([])
+  const [plan, setPlan] = useState(currentPlan ?? '')
+  const [screens, setScreens] = useState<ScreenInfo[]>([])
+  const [log, setLog] = useState<ChangeLogEntry[]>([])
+
+  const load = useCallback(() => {
+    apiClient.get<Record<string, boolean>>(`${base}/modules`).then((r) => setModules(r.data))
+    apiClient.get<ScreenInfo[]>(`${base}/screens`).then((r) => setScreens(r.data))
+    apiClient.get<ChangeLogEntry[]>(`${base}/entitlement-log`).then((r) => setLog(r.data))
+  }, [base])
+  useEffect(() => {
+    load()
+    apiClient.get<PlanInfo[]>('/api/platform/plans').then((r) => setPlans(r.data))
+  }, [load])
+
+  const run = async (fn: () => Promise<unknown>, ok: string) => {
     try {
-      const r = await apiClient.put<Record<string, boolean>>(`/api/platform/companies/${companyId}/modules`, modules)
-      setModules(r.data)
-      notify({ type: 'success', title: 'Kaydedildi', message: 'Modül paketi güncellendi (birkaç saniye içinde menüye yansır).' })
+      await fn()
+      notify({ type: 'success', title: 'Kaydedildi', message: ok })
+      load()
     } catch (e) {
       notify({ type: 'error', title: 'Kaydedilemedi', message: errMsg(e, 'Hata') })
     }
   }
 
   if (!modules) return <p style={{ color: 'var(--color-text-muted)' }}>Yükleniyor…</p>
+  const byModule = screens.reduce<Record<string, ScreenInfo[]>>((acc, sc) => ((acc[sc.module] ??= []).push(sc), acc), {})
+  const selectedPlan = plans.find((p) => p.code === plan)
+
   return (
-    <div className="card" style={{ maxWidth: 520 }}>
-      <p className="form-hint">Kapalı modül şirketin menüsünden kaldırılır ve API erişimi reddedilir. Sistem ve kullanıcı yönetimi hiçbir zaman kapatılamaz.</p>
-      {Object.entries(modules).map(([k, enabled]) => (
-        <label key={k} className="field-checkbox">
-          <input type="checkbox" checked={enabled} onChange={(e) => setModules({ ...modules, [k]: e.target.checked })} />
-          {MODULE_LABEL[k] ?? k}
-        </label>
-      ))}
-      <div className="card-actions">
-        <button type="button" className="btn btn-primary" onClick={save}>Kaydet</button>
+    <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>Paket</h3>
+        <p className="form-hint">Paket modül kümesini belirler. Uygulandığında paketteki modüller açılır, diğerleri kapanır; ekran istisnaları korunur.</p>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <select value={plan} onChange={(e) => setPlan(e.target.value)} aria-label="Paket">
+            <option value="">Paket seçin…</option>
+            {plans.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
+          </select>
+          <button type="button" className="btn btn-primary" disabled={!plan} onClick={() => run(() => apiClient.put(`${base}/plan`, { planCode: plan }), 'Paket uygulandı.')}>Paketi Uygula</button>
+        </div>
+        {selectedPlan && <p className="form-hint">{selectedPlan.description}</p>}
+      </div>
+
+      <div className="card" style={{ maxWidth: 520 }}>
+        <h3 style={{ marginTop: 0 }}>Modüller</h3>
+        <p className="form-hint">Kapalı modül şirketin menüsünden kaldırılır ve API erişimi reddedilir. Sistem ve kullanıcı yönetimi hiçbir zaman kapatılamaz.</p>
+        {Object.entries(modules).map(([k, enabled]) => (
+          <label key={k} className="field-checkbox">
+            <input type="checkbox" checked={enabled} onChange={(e) => setModules({ ...modules, [k]: e.target.checked })} />
+            {MODULE_LABEL[k] ?? k}
+          </label>
+        ))}
+        <div className="card-actions">
+          <button type="button" className="btn btn-primary" onClick={() => run(() => apiClient.put(`${base}/modules`, modules), 'Modül paketi güncellendi.')}>Kaydet</button>
+        </div>
+      </div>
+
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>Ekran İstisnaları</h3>
+        <p className="form-hint">Açık bir modül içinde bu şirkete kapatılacak ekranlar. İşaretsiz ekran menüden kalkar ve API erişimi reddedilir.</p>
+        {Object.entries(byModule).map(([mod, list]) => (
+          <details key={mod} style={{ marginBottom: 6 }}>
+            <summary>{MODULE_LABEL[mod] ?? mod} <span className="form-hint">({list.filter((x) => !x.enabled).length} kapalı)</span></summary>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 4, padding: '0.5rem 0' }}>
+              {list.map((sc) => (
+                <label key={sc.key} className="field-checkbox">
+                  <input type="checkbox" checked={sc.enabled} onChange={(e) => setScreens(screens.map((x) => (x.key === sc.key ? { ...x, enabled: e.target.checked } : x)))} />
+                  {sc.label}
+                </label>
+              ))}
+            </div>
+          </details>
+        ))}
+        <div className="card-actions">
+          <button type="button" className="btn btn-primary" onClick={() => run(() => apiClient.put(`${base}/screens`, Object.fromEntries(screens.map((x) => [x.key, x.enabled]))), 'Ekran erişimi güncellendi.')}>Kaydet</button>
+        </div>
+      </div>
+
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>Değişiklik Geçmişi</h3>
+        {log.length === 0 ? <p className="form-hint">Henüz değişiklik yok.</p> : (
+          <table className="items-table">
+            <thead><tr><th>Tarih</th><th>Tür</th><th>Hedef</th><th>Önce</th><th>Sonra</th></tr></thead>
+            <tbody>
+              {log.map((l, i) => (
+                <tr key={i}>
+                  <td>{fmt(l.changedAt)}</td><td>{KIND_LABEL[l.kind] ?? l.kind}</td><td>{l.target}</td><td>{l.oldValue ?? '—'}</td><td>{l.newValue ?? '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
     </div>
   )
@@ -427,8 +501,10 @@ interface ConfigDiff {
 /** Şirketin standart (katalog varsayılanı) yapıdan farklı ayarları: hangi kurallar/modeller bu şirkette farklı çalışıyor. */
 function DiffTab({ companyId }: { companyId: number }) {
   const [data, setData] = useState<ConfigDiff | null>(null)
+  const [drift, setDrift] = useState<{ key: string; templateValue: string; currentValue: string | null }[]>([])
   useEffect(() => {
     apiClient.get<ConfigDiff>(`/api/platform/companies/${companyId}/config-diff`).then((r) => setData(r.data))
+    apiClient.get(`/api/platform/companies/${companyId}/template-drift`).then((r) => setDrift(r.data)).catch(() => {})
   }, [companyId])
   if (!data) return <p style={{ color: 'var(--color-text-muted)' }}>Yükleniyor…</p>
   return (
@@ -456,6 +532,21 @@ function DiffTab({ companyId }: { companyId: number }) {
             </tbody>
           </table>
         </div>
+      </div>
+      <div className="card" style={{ marginTop: 'var(--space-3)' }}>
+        <h3 style={{ marginTop: 0 }}>Şablondan Sapma</h3>
+        {drift.length === 0 ? (
+          <p className="form-hint">Uygulanan şablondan sapan parametre yok (veya şirkete şablon uygulanmamış).</p>
+        ) : (
+          <table className="items-table">
+            <thead><tr><th>Parametre</th><th>Şablon</th><th>Şu an</th></tr></thead>
+            <tbody>
+              {drift.map((d) => (
+                <tr key={d.key}><td><code>{d.key}</code></td><td>{d.templateValue}</td><td><strong>{d.currentValue ?? '(yok)'}</strong></td></tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
     </div>
   )

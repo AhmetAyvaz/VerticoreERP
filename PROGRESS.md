@@ -7679,8 +7679,8 @@ format ögeleri (sayfa no, tasdik beyanı) yok (madde 58, PHASE 11'e kadar).
 
 ## Faz P — Şirket Üstü Panel Genişletmesi (plan: `docs/PLATFORM_PANEL_PLAN.md`)
 - [x] **P0 (ekran taşıma):** Sistem modülü şirket uygulamasından kalktı (menü yalnızca destek oturumunda; yazma uçları `RbacGuardInterceptor`'da destek oturumu dışında 403 `PLATFORM_ONLY`); Sektörel Profil Sihirbazı silindi; Ödeme Koşulları Finans > Tanımlamalar'a taşındı (`FINANCE.PAYMENT_TERMS`, V279); Şirket Profili sidebar altında belge görünümlü salt okunur sayfa; platform şirket yönetimine "Yapılandırma" sekmesi (gerekçeli destek oturumuyla ayar ekranları).
-- [ ] **P1 (entitlement çekirdeği):** paket + modül + ekran/akış istisnası, denetim izi.
-- [ ] **P2 (kurulum sihirbazı + şablonlar).**
+- [x] **P1 (entitlement çekirdeği):** paketler (`plans`, V280), şirket bazlı ekran istisnası (`company_screen_entitlements`; API 403 `SCREEN_DISABLED`, menüden kalkar), değişiklik günlüğü (`entitlement_change_log`); platformda "Paket & Erişim" sekmesi.
+- [x] **P2 (kurulum sihirbazı + şablonlar):** 4 adımlı şirket kurulum sihirbazı, sürümlü sektör şablonları (`company_templates`, V281; paket + parametre seti), "Şablondan Sapma" görünümü.
 - [ ] **P3 (faaliyet + ekran ziyareti izleme, KVKK).**
 - [ ] **P4 (sağlık skoru + abonelik/kontör).**
 - [ ] **P5 (duyuru/bakım + kota).**
