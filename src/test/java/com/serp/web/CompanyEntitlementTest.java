@@ -25,6 +25,7 @@ class CompanyEntitlementTest {
     @Autowired MockMvc mockMvc;
     @Autowired CompanyEntitlementService entitlementService;
     @Autowired com.serp.repository.UserRepository userRepository;
+    @Autowired com.serp.service.CompanyProvisioningService companyProvisioningService;
 
     /** Geliştirme veritabanında admin için 2FA açılmış olabilir; test parolayla girer (test işleminde geri alınır). */
     @org.junit.jupiter.api.BeforeEach
@@ -41,6 +42,13 @@ class CompanyEntitlementTest {
                         .contentType("application/json").content("{\"username\":\"admin\",\"password\":\"admin123\"}"))
                 .andReturn().getResponse().getContentAsString();
         return mapper.readTree(body).get("token").asText();
+    }
+
+    /** Diğer testlerin bıraktığı önbellek (30 sn TTL) sızıntısına karşı: her test kendi durumunu temiz başlatır. */
+    @org.junit.jupiter.api.BeforeEach
+    void resetEntitlements() {
+        entitlementService.setModules(1L, Map.of("FINANCE", true), null);
+        entitlementService.setScreens(1L, Map.of("FINANCE.TRANSACTIONS", true), null);
     }
 
     @Test
@@ -87,9 +95,16 @@ class CompanyEntitlementTest {
 
     @Test
     void applyPlanSetsModuleSetAndLogsChange() {
-        entitlementService.applyPlan(1L, "TEMEL", null);
-        assertEquals(false, entitlementService.modules(1L).get("HR"));
-        assertEquals(true, entitlementService.modules(1L).get("SALES"));
-        assertEquals("PLAN", entitlementService.changeLog(1L, 1).get(0).kind());
+        // Yeni şirkette çalışır - modül önbelleği 30 sn stale kalıp paylaşılan geliştirme şirketi 1'i
+        // kullanan başka testleri etkilememesi için company 1 kullanılmaz.
+        com.serp.web.dto.CompanyProfileDto profile = new com.serp.web.dto.CompanyProfileDto();
+        profile.setName("Paket Test A.Ş. " + System.nanoTime());
+        Long id = companyProvisioningService.createCompany(1L, profile, "Yönetici", "paket" + (System.nanoTime() % 1_000_000))
+                .company().getId();
+
+        entitlementService.applyPlan(id, "TEMEL", null);
+        assertEquals(false, entitlementService.modules(id).get("HR"));
+        assertEquals(true, entitlementService.modules(id).get("SALES"));
+        assertEquals("PLAN", entitlementService.changeLog(id, 1).get(0).kind());
     }
 }

@@ -1,7 +1,8 @@
-import { GitBranch, Plus, Trash2 } from 'lucide-react'
+import { GitBranch, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { apiClient } from '../../api/client'
 import { PageHeader } from '../../components/PageHeader'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { useNotification } from '../../layout/NotificationContext'
 import type { WorkflowDefinition, WorkflowTransition } from '../../api/types'
@@ -105,6 +106,21 @@ export function WorkflowSettingsPage() {
     }
   }
 
+  const transitionColumns: ColumnDef<WorkflowTransition>[] = [
+    { key: 'fromState', header: 'Kaynak', accessor: (t) => stateLabel(t.fromState), filterType: 'text' },
+    { key: 'toState', header: 'Hedef', accessor: (t) => stateLabel(t.toState), filterType: 'text' },
+    { key: 'guard', header: 'Koşul', accessor: (t) => t.guardExpression ?? '', filterType: 'text', render: (t) => describeGuard(t.guardExpression) },
+    { key: 'note', header: 'Not', accessor: (t) => t.note ?? '', filterType: 'text' },
+    {
+      key: 'active',
+      header: 'Durum',
+      accessor: (t) => (t.active ? 'Aktif' : 'Pasif'),
+      filterType: 'enum',
+      enumOptions: ['Aktif', 'Pasif'],
+      render: (t) => <span className={`status-badge ${t.active ? 'status-badge-green' : 'status-badge-gray'}`}>{t.active ? 'Aktif' : 'Pasif'}</span>,
+    },
+  ]
+
   return (
     <div>
       <PageHeader
@@ -175,67 +191,26 @@ export function WorkflowSettingsPage() {
             </div>
           </div>
 
-          <div className="card">
-            <div className="report-table-scroll">
-              <table className="items-table">
-                <thead>
-                  <tr>
-                    <th>Kaynak</th>
-                    <th>Hedef</th>
-                    <th>Koşul</th>
-                    <th>Not</th>
-                    <th>Durum</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {def.transitions.length === 0 && (
-                    <tr>
-                      <td colSpan={6} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
-                        Geçiş tanımı yok.
-                      </td>
-                    </tr>
-                  )}
-                  {def.transitions.map((t) => (
-                    <tr
-                      key={t.id}
-                      onClick={() => openEdit(t)}
-                      style={{ cursor: 'pointer', opacity: t.active ? 1 : 0.45 }}
-                    >
-                      <td>
-                        {stateLabel(t.fromState)}
-                      </td>
-                      <td>
-                        {stateLabel(t.toState)}
-                      </td>
-                      <td style={{ fontSize: '.8rem' }}>{describeGuard(t.guardExpression)}</td>
-                      <td style={{ color: 'var(--color-text-muted)' }}>{t.note}</td>
-                      <td>
-                        <span className={`status-badge ${t.active ? 'status-approved' : 'status-default'}`}>
-                          {t.active ? 'Aktif' : 'Pasif'}
-                        </span>
-                      </td>
-                      <td>
-                        {t.active && (
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            title="Geçişi pasifleştir"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              deactivate(t)
-                            }}
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <DataTable
+            rows={def.transitions}
+            columns={transitionColumns}
+            getRowId={(t) => t.id ?? 0}
+            searchPlaceholder="Geçiş ara..."
+            storageKey="table_workflow_transitions_v1"
+            emptyMessage="Geçiş tanımı yok."
+            renderRowActions={(t) => (
+              <>
+                <button type="button" title="Düzenle" onClick={() => openEdit(t)}>
+                  <Pencil size={16} />
+                </button>
+                {t.active && (
+                  <button type="button" title="Geçişi pasifleştir" onClick={() => deactivate(t)}>
+                    <Trash2 size={16} />
+                  </button>
+                )}
+              </>
+            )}
+          />
         </>
       )}
 

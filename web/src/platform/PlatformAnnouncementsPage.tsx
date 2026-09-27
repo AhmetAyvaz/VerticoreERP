@@ -1,6 +1,7 @@
 import { Megaphone, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { apiClient } from '../api/client'
+import { DataTable, type ColumnDef } from '../components/DataTable'
 import { Modal } from '../components/Modal'
 import { PageHeader } from '../components/PageHeader'
 import { useNotification } from '../layout/NotificationContext'
@@ -45,6 +46,26 @@ export function PlatformAnnouncementsPage() {
     setRows(r.data)
   }
 
+  const columns: ColumnDef<Announcement>[] = [
+    { key: 'kind', header: 'Tür', accessor: (a) => KIND_LABEL[a.kind] ?? a.kind, filterType: 'enum', enumOptions: Object.values(KIND_LABEL), width: '130px' },
+    {
+      key: 'title',
+      header: 'Başlık',
+      accessor: (a) => a.title,
+      filterType: 'text',
+      searchable: true,
+      render: (a) => (
+        <div>
+          <div>{a.title}</div>
+          <span className="form-hint">{a.body}</span>
+        </div>
+      ),
+    },
+    { key: 'target', header: 'Hedef', accessor: (a) => (a.targetType === 'ALL' ? TARGET_LABEL.ALL : `${TARGET_LABEL[a.targetType]}: ${a.targetValue}`), filterType: 'text' },
+    { key: 'startsAt', header: 'Başlangıç', accessor: (a) => a.startsAt, filterType: 'text', width: '140px', render: (a) => fmt(a.startsAt) },
+    { key: 'endsAt', header: 'Bitiş', accessor: (a) => a.endsAt, filterType: 'text', width: '140px', render: (a) => fmt(a.endsAt) },
+  ]
+
   return (
     <div className="page">
       <PageHeader
@@ -53,24 +74,19 @@ export function PlatformAnnouncementsPage() {
         badge={{ icon: Megaphone, text: `${rows.length} kayıt` }}
         actions={<button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>+ Duyuru Ekle</button>}
       />
-      <div className="card">
-        <table className="items-table">
-          <thead><tr><th>Tür</th><th>Başlık</th><th>Hedef</th><th>Başlangıç</th><th>Bitiş</th><th /></tr></thead>
-          <tbody>
-            {rows.length === 0 && <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>Duyuru yok.</td></tr>}
-            {rows.map((a) => (
-              <tr key={a.id}>
-                <td>{KIND_LABEL[a.kind] ?? a.kind}</td>
-                <td><div>{a.title}</div><span className="form-hint">{a.body}</span></td>
-                <td>{a.targetType === 'ALL' ? TARGET_LABEL.ALL : `${TARGET_LABEL[a.targetType]}: ${a.targetValue}`}</td>
-                <td>{fmt(a.startsAt)}</td>
-                <td>{fmt(a.endsAt)}</td>
-                <td><button type="button" title="Sil" onClick={() => remove(a.id)}><Trash2 size={16} /></button></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        rows={rows}
+        columns={columns}
+        getRowId={(r) => r.id}
+        searchPlaceholder="Duyuru ara..."
+        storageKey="table_platform_announcements_v1"
+        emptyMessage="Duyuru yok."
+        renderRowActions={(r) => (
+          <button type="button" title="Sil" onClick={() => remove(r.id)}>
+            <Trash2 size={16} />
+          </button>
+        )}
+      />
       {open && (
         <Modal title="Yeni Duyuru" onClose={() => setOpen(false)}>
           <div className="form-grid-2">

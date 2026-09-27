@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import type { EmailLog, EmailOrchestratorStats, EmailTemplate } from '../../api/types'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { PageHeader } from '../../components/PageHeader'
 import { SummaryToggleButton } from '../../components/SummaryToggleButton'
 import { useNotification } from '../../layout/NotificationContext'
@@ -583,6 +584,27 @@ function LogsTab() {
   const [logs, setLogs] = useState<EmailLog[]>([])
   const [loading, setLoading] = useState(true)
 
+  const logColumns: ColumnDef<EmailLog>[] = [
+    { key: 'sentAt', header: 'Tarih', accessor: (l) => l.sentAt, filterType: 'text', width: '160px', render: (l) => new Date(l.sentAt).toLocaleString('tr-TR') },
+    { key: 'toEmail', header: 'Alıcı', accessor: (l) => l.toEmail, filterType: 'text', searchable: true },
+    { key: 'template', header: 'Şablon Türü', accessor: (l) => (l.templateKey ? TEMPLATE_LABEL[l.templateKey] ?? l.templateKey : '-'), filterType: 'text' },
+    { key: 'subject', header: 'Konu', accessor: (l) => l.subject ?? '-', filterType: 'text', searchable: true },
+    { key: 'documentNumber', header: 'Belge No', accessor: (l) => l.documentNumber ?? '-', filterType: 'text' },
+    {
+      key: 'status',
+      header: 'Durum',
+      accessor: (l) => (l.status === 'SUCCESS' ? 'Başarılı' : 'Başarısız'),
+      filterType: 'enum',
+      enumOptions: ['Başarılı', 'Başarısız'],
+      render: (l) =>
+        l.status === 'SUCCESS' ? (
+          <span className="status-badge status-badge-green">Başarılı</span>
+        ) : (
+          <span className="status-badge status-badge-red" title={l.errorMessage ?? ''}>Başarısız</span>
+        ),
+    },
+  ]
+
   useEffect(() => {
     apiClient
       .get<EmailLog[]>('/api/settings/email/logs', { params: { limit: 200 } })
@@ -596,47 +618,14 @@ function LogsTab() {
       {loading ? (
         <div>Yükleniyor...</div>
       ) : (
-        <div style={{ overflowX: 'auto' }}>
-          <table className="items-table">
-            <thead>
-              <tr>
-                <th>Tarih</th>
-                <th>Alıcı</th>
-                <th>Şablon Türü</th>
-                <th>Konu</th>
-                <th>Belge No</th>
-                <th>Durum</th>
-              </tr>
-            </thead>
-            <tbody>
-              {logs.length === 0 && (
-                <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', color: 'var(--color-text-muted)' }}>
-                    Henüz gönderilmiş mail yok.
-                  </td>
-                </tr>
-              )}
-              {logs.map((l) => (
-                <tr key={l.id}>
-                  <td style={{ whiteSpace: 'nowrap' }}>{new Date(l.sentAt).toLocaleString('tr-TR')}</td>
-                  <td>{l.toEmail}</td>
-                  <td>{l.templateKey ? TEMPLATE_LABEL[l.templateKey] ?? l.templateKey : '-'}</td>
-                  <td>{l.subject ?? '-'}</td>
-                  <td>{l.documentNumber ?? '-'}</td>
-                  <td>
-                    {l.status === 'SUCCESS' ? (
-                      <span className="status-badge status-badge-green">Başarılı</span>
-                    ) : (
-                      <span className="status-badge status-badge-red" title={l.errorMessage ?? ''}>
-                        Başarısız
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          rows={logs}
+          columns={logColumns}
+          getRowId={(l) => l.id}
+          searchPlaceholder="Alıcı veya konu ara..."
+          storageKey="table_email_logs_v1"
+          emptyMessage="Henüz gönderilmiş mail yok."
+        />
       )}
     </div>
   )
