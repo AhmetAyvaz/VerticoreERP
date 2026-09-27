@@ -108,4 +108,10 @@ public class User {
     /** Hiçbir şirkete üyeliği olmayan, yalnızca platform paneline girebilen hesap (superadmin); şirket seçici görmez. */
     @Column(name = "platform_only", nullable = false)
     private Boolean platformOnly = false;
+
+    /** Platform ekibi rolü (bkz. {@code platform_roles}) - hangi platform işlemlerini yapabilir, destek oturumu
+     * açabilir mi (rolün {@code can_support} bayrağı). Şirket rol şablonlarından BAĞIMSIZ - bu kişinin kendisi
+     * platform tarafında ne yapabilir sorusunu cevaplar. Şirket çalışanları için her zaman null. */
+    @Column(name = "platform_role_code")
+    private String platformRoleCode;
 }

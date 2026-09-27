@@ -50,6 +50,7 @@ public class AuthController {
     private final SystemParameterService systemParameterService;
     private final com.serp.repository.UserCompanyMembershipRepository membershipRepository;
     private final com.serp.repository.CompanyRepository companyRepository;
+    private final com.serp.service.PlatformRoleService platformRoleService;
 
     public AuthController(
             UserRepository userRepository,
@@ -63,9 +64,11 @@ public class AuthController {
             com.serp.service.EmailTemplateService emailTemplateService,
             SystemParameterService systemParameterService,
             com.serp.repository.UserCompanyMembershipRepository membershipRepository,
-            com.serp.repository.CompanyRepository companyRepository) {
+            com.serp.repository.CompanyRepository companyRepository,
+            com.serp.service.PlatformRoleService platformRoleService) {
         this.membershipRepository = membershipRepository;
         this.companyRepository = companyRepository;
+        this.platformRoleService = platformRoleService;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
@@ -209,6 +212,11 @@ public class AuthController {
         User user = userRepository.findById(principal.userId()).orElseThrow(() -> new InvalidCredentialsException("Oturum geçersiz"));
         if (!Boolean.TRUE.equals(user.getIsPlatformAdmin())) {
             throw new com.serp.service.ForbiddenOperationException("Platform yöneticisi değilsiniz.");
+        }
+        // Destek oturumu açma yetkisi kullanıcının platform rolüne bağlıdır (bkz. PlatformRoleService/V287) - her
+        // platform personeli otomatik destek verebilir SAYILMAZ, rolünde "can_support" işaretli olmalıdır.
+        if (!platformRoleService.canSupport(user.getPlatformRoleCode())) {
+            throw new com.serp.service.ForbiddenOperationException("Rolünüz destek oturumu açmaya izin vermiyor.");
         }
         Long companyId = body.get("companyId") instanceof Number n ? n.longValue() : null;
         String reason = body.get("reason") == null ? "" : String.valueOf(body.get("reason")).trim();

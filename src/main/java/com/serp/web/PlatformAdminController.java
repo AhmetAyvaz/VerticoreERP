@@ -63,6 +63,34 @@ public class PlatformAdminController {
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.CompanyPurgeService companyPurgeService;
     @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.PlatformRoleService platformRoleService;
+
+    public record PlatformRoleRequest(String code, String name, java.util.List<String> permissions, boolean canSupport) {}
+
+    @GetMapping("/platform-roles")
+    public java.util.List<com.serp.service.PlatformRoleService.RoleInfo> platformRoles() {
+        requirePlatformAdmin();
+        return platformRoleService.roles();
+    }
+
+    @PostMapping("/platform-roles")
+    public com.serp.service.PlatformRoleService.RoleInfo createPlatformRole(@RequestBody PlatformRoleRequest req) {
+        requirePlatformAdmin();
+        return platformRoleService.createRole(req.code(), req.name(), req.permissions(), req.canSupport());
+    }
+
+    @PutMapping("/platform-roles/{code}")
+    public com.serp.service.PlatformRoleService.RoleInfo updatePlatformRole(@PathVariable String code, @RequestBody PlatformRoleRequest req) {
+        requirePlatformAdmin();
+        return platformRoleService.updateRole(code, req.name(), req.permissions(), req.canSupport());
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/platform-roles/{code}")
+    public void deletePlatformRole(@PathVariable String code) {
+        requirePlatformAdmin();
+        platformRoleService.deleteRole(code);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
     private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.PlatformPresenceService presenceService;

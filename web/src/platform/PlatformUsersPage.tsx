@@ -13,8 +13,10 @@ interface UserRow {
   platformAdmin: boolean
   platformOnly: boolean
   totpEnabled: boolean
+  platformRoleCode: string | null
   memberships: Membership[]
 }
+interface StaffRole { code: string; name: string; canSupport: boolean }
 
 const errText = (e: unknown) => (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'İşlem başarısız.'
 
@@ -25,17 +27,25 @@ const errText = (e: unknown) => (e as { response?: { data?: { message?: string }
  */
 export function PlatformUsersPage() {
   const [rows, setRows] = useState<UserRow[]>([])
+  const [roles, setRoles] = useState<StaffRole[]>([])
   const [selId, setSelId] = useState<number | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
-  const [form, setForm] = useState({ username: '', fullName: '', password: '', platformAdmin: true })
+  const [form, setForm] = useState({ username: '', fullName: '', password: '', platformRoleCode: '' })
   const [newPw, setNewPw] = useState('')
+  const [editRoleCode, setEditRoleCode] = useState('')
 
   const load = useCallback(() => {
     apiClient.get<UserRow[]>('/api/platform/users').then((r) => setRows(r.data))
   }, [])
   useEffect(load, [load])
+  useEffect(() => {
+    apiClient.get<StaffRole[]>('/api/platform/platform-roles').then((r) => setRoles(r.data))
+  }, [])
 
   const sel = rows.find((u) => u.id === selId) ?? null
+  useEffect(() => {
+    setEditRoleCode(sel?.platformRoleCode ?? '')
+  }, [sel])
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     try {
@@ -56,18 +66,20 @@ export function PlatformUsersPage() {
           username: form.username,
           fullName: form.fullName,
           password: form.password,
-          platformAdmin: form.platformAdmin,
+          platformAdmin: true,
           platformOnly: true,
+          platformRoleCode: form.platformRoleCode || undefined,
         }),
       'Platform personeli eklendi.',
     )
     if (ok) setForm({ ...form, username: '', fullName: '', password: '' })
   }
 
+  const roleName = (code: string | null) => roles.find((r) => r.code === code)?.name ?? (code ?? '—')
   const columns: ColumnDef<UserRow>[] = [
     { key: 'u', header: 'Kullanıcı', accessor: (r) => r.username, filterType: 'text', searchable: true, width: '160px' },
     { key: 'n', header: 'Ad Soyad', accessor: (r) => r.fullName ?? '', filterType: 'text', searchable: true },
-    { key: 'p', header: 'Yetki', accessor: (r) => (r.platformAdmin ? 'Platform Yöneticisi' : 'Personel'), filterType: 'text', width: '160px' },
+    { key: 'p', header: 'Rol', accessor: (r) => roleName(r.platformRoleCode), filterType: 'text', width: '180px' },
     { key: 't', header: '2FA', accessor: (r) => (r.totpEnabled ? 'Açık' : 'Kapalı'), filterType: 'text', width: '80px' },
     { key: 'a', header: 'Durum', accessor: (r) => (r.active ? 'Aktif' : 'Pasif'), filterType: 'text', width: '80px' },
   ]
@@ -87,9 +99,10 @@ export function PlatformUsersPage() {
           <input placeholder="Kullanıcı adı" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
           <input placeholder="Ad Soyad" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
           <input type="password" placeholder="Parola" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
-          <label>
-            <input type="checkbox" checked={form.platformAdmin} onChange={(e) => setForm({ ...form, platformAdmin: e.target.checked })} /> Platform yöneticisi (destek oturumu açabilir)
-          </label>
+          <select value={form.platformRoleCode} onChange={(e) => setForm({ ...form, platformRoleCode: e.target.value })}>
+            <option value="">Rol seçin…</option>
+            {roles.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
+          </select>
           <button type="button" onClick={create} disabled={!form.username || !form.password}>Ekle</button>
         </div>
       </div>
@@ -107,7 +120,11 @@ export function PlatformUsersPage() {
           <strong>{sel.username}</strong>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', margin: '0.6rem 0' }}>
             <button type="button" onClick={() => run(() => apiClient.put(`/api/platform/users/${sel.id}`, { active: !sel.active }), 'Durum güncellendi.')}>{sel.active ? 'Pasifleştir' : 'Aktifleştir'}</button>
-            <button type="button" onClick={() => run(() => apiClient.put(`/api/platform/users/${sel.id}`, { platformAdmin: !sel.platformAdmin }), 'Yetki güncellendi.')}>{sel.platformAdmin ? 'Personel yap' : 'Platform yöneticisi yap'}</button>
+            <select value={editRoleCode} onChange={(e) => setEditRoleCode(e.target.value)}>
+              <option value="">Rol yok</option>
+              {roles.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
+            </select>
+            <button type="button" onClick={() => run(() => apiClient.put(`/api/platform/users/${sel.id}`, { platformRoleCode: editRoleCode }), 'Rol güncellendi.')}>Rolü Kaydet</button>
             <input type="password" placeholder="Yeni parola" autoComplete="new-password" value={newPw} onChange={(e) => setNewPw(e.target.value)} />
             <button type="button" disabled={!newPw} onClick={async () => { if (await run(() => apiClient.post(`/api/platform/users/${sel.id}/reset-password`, { password: newPw }), 'Parola sıfırlandı.')) setNewPw('') }}>Parolayı sıfırla</button>
           </div>

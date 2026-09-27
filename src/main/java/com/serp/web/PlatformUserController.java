@@ -60,12 +60,14 @@ public class PlatformUserController {
     private final PasswordEncoder passwordEncoder;
     private final PasswordPolicyService passwordPolicyService;
     private final AuditLogService auditLogService;
+    private final com.serp.service.PlatformRoleService platformRoleService;
 
     public PlatformUserController(UserRepository userRepository, CompanyRepository companyRepository,
             UserCompanyMembershipRepository membershipRepository, RoleRepository roleRepository,
             UserRoleAssignmentRepository userRoleAssignmentRepository, RolePermissionRepository rolePermissionRepository,
             PermissionNodeRepository permissionNodeRepository, PasswordEncoder passwordEncoder,
-            PasswordPolicyService passwordPolicyService, AuditLogService auditLogService) {
+            PasswordPolicyService passwordPolicyService, AuditLogService auditLogService,
+            com.serp.service.PlatformRoleService platformRoleService) {
         this.userRepository = userRepository;
         this.companyRepository = companyRepository;
         this.membershipRepository = membershipRepository;
@@ -76,6 +78,7 @@ public class PlatformUserController {
         this.passwordEncoder = passwordEncoder;
         this.passwordPolicyService = passwordPolicyService;
         this.auditLogService = auditLogService;
+        this.platformRoleService = platformRoleService;
     }
 
     private User requirePlatformAdmin() {
@@ -99,7 +102,7 @@ public class PlatformUserController {
     public record MembershipView(Long companyId, String companyName, String role, boolean active) {}
 
     public record UserRow(Long id, String username, String fullName, boolean active, String status, boolean platformAdmin,
-            boolean platformOnly, boolean totpEnabled, LocalDateTime lastLoginAt, List<MembershipView> memberships) {}
+            boolean platformOnly, boolean totpEnabled, String platformRoleCode, LocalDateTime lastLoginAt, List<MembershipView> memberships) {}
 
     private UserRow toRow(User u, Map<Long, String> companyNames) {
         List<MembershipView> ms = membershipRepository.findAll().stream()
@@ -110,7 +113,7 @@ public class PlatformUserController {
                 .toList();
         return new UserRow(u.getId(), u.getUsername(), u.getFullName(), Boolean.TRUE.equals(u.getIsActive()), String.valueOf(u.getStatus()),
                 Boolean.TRUE.equals(u.getIsPlatformAdmin()), Boolean.TRUE.equals(u.getPlatformOnly()),
-                Boolean.TRUE.equals(u.getTotpEnabled()), u.getLastLoginAt(), ms);
+                Boolean.TRUE.equals(u.getTotpEnabled()), u.getPlatformRoleCode(), u.getLastLoginAt(), ms);
     }
 
     private Map<Long, String> companyNames() {
@@ -129,7 +132,7 @@ public class PlatformUserController {
                 .sorted(java.util.Comparator.comparing(User::getUsername, String.CASE_INSENSITIVE_ORDER))
                 .map(u -> new UserRow(u.getId(), u.getUsername(), u.getFullName(), Boolean.TRUE.equals(u.getIsActive()), String.valueOf(u.getStatus()),
                         Boolean.TRUE.equals(u.getIsPlatformAdmin()), Boolean.TRUE.equals(u.getPlatformOnly()),
-                        Boolean.TRUE.equals(u.getTotpEnabled()), u.getLastLoginAt(),
+                        Boolean.TRUE.equals(u.getTotpEnabled()), u.getPlatformRoleCode(), u.getLastLoginAt(),
                         allMemberships.getOrDefault(u.getId(), List.of()).stream()
                                 .map(m -> new MembershipView(m.getCompanyId(), names.get(m.getCompanyId()), m.getRole().name(),
                                         Boolean.TRUE.equals(m.getIsActive())))
@@ -140,7 +143,7 @@ public class PlatformUserController {
     }
 
     public record CreateUserRequest(String username, String fullName, String password, Boolean platformAdmin, Boolean platformOnly,
-            Long companyId, UserRole role) {}
+            Long companyId, UserRole role, String platformRoleCode) {}
 
     /** Yeni kullanıcı: şirketsiz (yalnızca platform) ya da bir şirkete üye (rol ile). */
     @PostMapping("/users")
@@ -181,6 +184,10 @@ public class PlatformUserController {
         u.setMustChangePassword(true);
         u.setIsPlatformAdmin(platformAdmin);
         u.setPlatformOnly(platformOnly);
+        if (platformOnly && req.platformRoleCode() != null) {
+            platformRoleService.role(req.platformRoleCode()); // var mı doğrular
+            u.setPlatformRoleCode(req.platformRoleCode());
+        }
         u.setCreatedAt(LocalDateTime.now());
         u.setPasswordChangedAt(LocalDateTime.now());
         u = userRepository.save(u);
@@ -192,7 +199,7 @@ public class PlatformUserController {
         return toRow(u, companyNames());
     }
 
-    public record UpdateUserRequest(String fullName, Boolean active, Boolean platformAdmin) {}
+    public record UpdateUserRequest(String fullName, Boolean active, Boolean platformAdmin, String platformRoleCode) {}
 
     @PutMapping("/users/{id}")
     @Transactional
@@ -218,6 +225,14 @@ public class PlatformUserController {
                 throw new BusinessRuleViolationException("Kendi platform yöneticiliğinizi kaldıramazsınız.");
             }
             u.setIsPlatformAdmin(req.platformAdmin());
+        }
+        if (req.platformRoleCode() != null) {
+            if (!req.platformRoleCode().isBlank()) {
+                platformRoleService.role(req.platformRoleCode()); // var mı doğrular
+                u.setPlatformRoleCode(req.platformRoleCode());
+            } else {
+                u.setPlatformRoleCode(null);
+            }
         }
         userRepository.save(u);
         audit(actor, null, "PLATFORM_USER_UPDATED", "Platform yöneticisi '" + u.getUsername() + "' kullanıcısını güncelledi (aktif="

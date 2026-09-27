@@ -8,6 +8,8 @@ import { PlatformDashboardPage } from './platform/PlatformDashboardPage'
 import { PlatformCompanyManagePage } from './platform/PlatformCompanyManagePage'
 import { PlatformUsersPage } from './platform/PlatformUsersPage'
 import { PlatformPlansPage } from './platform/PlatformPlansPage'
+import { PlatformPlanFormPage } from './platform/PlatformPlanFormPage'
+import { PlatformStaffRolesPage } from './platform/PlatformStaffRolesPage'
 import { PlatformRoleTemplatesPage } from './platform/PlatformRoleTemplatesPage'
 import { PlatformAuditPage } from './platform/PlatformAuditPage'
 import { PlatformAnnouncementsPage } from './platform/PlatformAnnouncementsPage'
@@ -201,6 +203,9 @@ function App() {
           <Route path="companies/:id/manage" element={<PlatformCompanyManagePage />} />
           <Route path="users" element={<PlatformUsersPage />} />
           <Route path="plans" element={<PlatformPlansPage />} />
+          <Route path="plans/new" element={<PlatformPlanFormPage />} />
+          <Route path="plans/:code/edit" element={<PlatformPlanFormPage />} />
+          <Route path="staff-roles" element={<PlatformStaffRolesPage />} />
           <Route path="roles" element={<PlatformRoleTemplatesPage />} />
           <Route path="announcements" element={<PlatformAnnouncementsPage />} />
           <Route path="audit" element={<PlatformAuditPage />} />

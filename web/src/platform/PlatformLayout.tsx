@@ -9,8 +9,9 @@ const LINKS = [
   { to: '/platform', label: 'Pano', icon: LayoutDashboard, end: true },
   { to: '/platform/companies', label: 'Şirketler', icon: Building2, end: false },
   { to: '/platform/users', label: 'Platform Ekibi', icon: Users, end: false },
+  { to: '/platform/staff-roles', label: 'Ekip Rolleri', icon: ShieldCheck, end: false },
   { to: '/platform/plans', label: 'Paketler', icon: Package, end: false },
-  { to: '/platform/roles', label: 'Rol şablonları', icon: ShieldCheck, end: false },
+  { to: '/platform/roles', label: 'Şirket Rol Şablonları', icon: ShieldCheck, end: false },
   { to: '/platform/announcements', label: 'Duyurular', icon: Megaphone, end: false },
   { to: '/platform/audit', label: 'Denetim', icon: ScrollText, end: false },
 ]
