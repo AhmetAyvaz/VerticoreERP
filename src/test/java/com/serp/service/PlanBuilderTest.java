@@ -30,12 +30,12 @@ class PlanBuilderTest {
     @Test
     void createUpdateApplyAndDeletePlan() {
         var created = entitlementService.createPlan(new CreatePlanRequest("OZEL_TEST", "Özel Test Paketi", "açıklama",
-                List.of("SALES", "FINANCE"), Map.of("SALES_INV_DEFAULT_DUE_DAYS", "45")));
+                List.of("SALES", "FINANCE"), Map.of("SALES_INV_DEFAULT_DUE_DAYS", "45"), List.of()));
         assertEquals("OZEL_TEST", created.code());
         assertEquals("45", created.parameters().get("SALES_INV_DEFAULT_DUE_DAYS"));
 
         assertThrows(BusinessRuleViolationException.class,
-                () -> entitlementService.createPlan(new CreatePlanRequest("OZEL_TEST", "Tekrar", null, List.of("SALES"), Map.of())));
+                () -> entitlementService.createPlan(new CreatePlanRequest("OZEL_TEST", "Tekrar", null, List.of("SALES"), Map.of(), List.of())));
 
         Long id = newCompany();
         entitlementService.applyPlan(id, "OZEL_TEST", null);
@@ -44,7 +44,7 @@ class PlanBuilderTest {
 
         assertThrows(BusinessRuleViolationException.class, () -> entitlementService.deletePlan("OZEL_TEST")); // kullanımda
 
-        var updated = entitlementService.updatePlan("OZEL_TEST", new CreatePlanRequest("OZEL_TEST", "Güncel Ad", null, List.of("SALES"), Map.of()));
+        var updated = entitlementService.updatePlan("OZEL_TEST", new CreatePlanRequest("OZEL_TEST", "Güncel Ad", null, List.of("SALES"), Map.of(), List.of()));
         assertEquals("Güncel Ad", updated.name());
         assertTrue(updated.parameters().isEmpty());
     }
@@ -52,8 +52,8 @@ class PlanBuilderTest {
     @Test
     void invalidPlanIsRejected() {
         assertThrows(BusinessRuleViolationException.class,
-                () -> entitlementService.createPlan(new CreatePlanRequest("kucuk", "x", null, List.of("SALES"), Map.of())));
+                () -> entitlementService.createPlan(new CreatePlanRequest("kucuk", "x", null, List.of("SALES"), Map.of(), List.of())));
         assertThrows(BusinessRuleViolationException.class,
-                () -> entitlementService.createPlan(new CreatePlanRequest("GECERSIZ_MODUL", "x", null, List.of("YOK_MODUL"), Map.of())));
+                () -> entitlementService.createPlan(new CreatePlanRequest("GECERSIZ_MODUL", "x", null, List.of("YOK_MODUL"), Map.of(), List.of())));
     }
 }

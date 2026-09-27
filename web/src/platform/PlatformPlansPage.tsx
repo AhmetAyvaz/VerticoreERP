@@ -8,7 +8,8 @@ import { confirmDialog } from '../components/ConfirmDialog'
 import { useNotification } from '../layout/NotificationContext'
 import { MODULE_LABEL } from './platformLabels'
 
-export interface Plan { code: string; name: string; description: string | null; modules: string[]; parameters: Record<string, string> }
+export interface WorkflowOverride { documentType: string; fromState: string; toState: string; active: boolean }
+export interface Plan { code: string; name: string; description: string | null; modules: string[]; parameters: Record<string, string>; workflowOverrides: WorkflowOverride[] }
 export const errMsg = (e: unknown, fallback: string) => (e as { response?: { data?: { message?: string } } }).response?.data?.message ?? fallback
 
 /** Paketler: şirketlere uygulanan modül + varsayılan parametre setleri. Oluşturma/düzenleme uzun sürdüğü için ayrı sayfada (bkz. PlatformPlanFormPage). */

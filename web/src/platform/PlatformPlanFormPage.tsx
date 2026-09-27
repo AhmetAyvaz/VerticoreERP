@@ -1,15 +1,19 @@
-import { Layers, Package, Search, Sliders } from 'lucide-react'
+import { GitBranch, Layers, Package, Search, Sliders } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../api/client'
 import { FormPageHeader } from '../components/FormPageHeader'
 import { FormSectionCard } from '../components/FormSectionCard'
 import { useNotification } from '../layout/NotificationContext'
-import { errMsg, type Plan } from './PlatformPlansPage'
+import { errMsg, type Plan, type WorkflowOverride } from './PlatformPlansPage'
 import { MODULE_LABEL } from './platformLabels'
+
+const edgeKey = (e: { documentType: string; fromState: string; toState: string }) => `${e.documentType}|${e.fromState}|${e.toState}`
 
 type ParamRow = { key: string; value: string }
 interface CatalogParam { key: string; displayTitle: string; module: string; dataType: string; enumOptions: string | null; defaultValue: string | null }
+interface WorkflowCatalogEdge { id: number; fromState: string; toState: string }
+interface WorkflowCatalogEntry { documentType: string; label: string; transitions: WorkflowCatalogEdge[] }
 
 /**
  * Paket oluşturma/düzenleme: uzun sürebilecek bir işlem (modül seçimi + çok sayıda parametre varsayılanı
@@ -35,9 +39,14 @@ export function PlatformPlanFormPage() {
   const [parameters, setParameters] = useState<ParamRow[]>([])
   const [catalog, setCatalog] = useState<CatalogParam[]>([])
   const [paramSearch, setParamSearch] = useState('')
+  // bkz. "Paket + İş Akışı" kullanıcı direktifi - hangi geçiş kenarının bu pakette AÇIK olacağı
+  // (yalnızca burada AÇIKÇA kapatılanlar bir "kapat" delta'sı olarak kaydedilir - varsayılan hepsi açık).
+  const [workflowCatalog, setWorkflowCatalog] = useState<WorkflowCatalogEntry[]>([])
+  const [disabledEdges, setDisabledEdges] = useState<Set<string>>(new Set())
 
   useEffect(() => {
     apiClient.get<CatalogParam[]>('/api/platform/parameter-catalog').then((r) => setCatalog(r.data))
+    apiClient.get<WorkflowCatalogEntry[]>('/api/platform/workflow-catalog').then((r) => setWorkflowCatalog(r.data))
   }, [])
   useEffect(() => {
     if (!codeParam) return
@@ -55,12 +64,20 @@ export function PlatformPlanFormPage() {
         setDescription(p.description ?? '')
         setModules(p.modules)
         setParameters(Object.entries(p.parameters).map(([key, value]) => ({ key, value })))
+        setDisabledEdges(new Set(p.workflowOverrides.filter((o) => !o.active).map(edgeKey)))
       })
       .finally(() => setLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [codeParam])
 
   const toggleModule = (m: string) => setModules((ms) => (ms.includes(m) ? ms.filter((x) => x !== m) : [...ms, m]))
+  const toggleEdge = (key: string) =>
+    setDisabledEdges((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
   const catalogByKey = useMemo(() => new Map(catalog.map((c) => [c.key, c])), [catalog])
   const availableParams = useMemo(() => {
     const used = new Set(parameters.map((p) => p.key))
@@ -79,12 +96,23 @@ export function PlatformPlanFormPage() {
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
+    // bkz. "Paket + İş Akışı" kullanıcı direktifi - yalnızca AÇIKÇA kapatılan kenarlar delta olarak
+    // gönderilir; işaretli (varsayılan) kenarlar hiç gönderilmez, Şablon Şirket'ten geldiği hâliyle kalır.
+    const workflowOverrides: WorkflowOverride[] = []
+    workflowCatalog.forEach((entry) =>
+      entry.transitions.forEach((t) => {
+        if (disabledEdges.has(edgeKey({ documentType: entry.documentType, fromState: t.fromState, toState: t.toState }))) {
+          workflowOverrides.push({ documentType: entry.documentType, fromState: t.fromState, toState: t.toState, active: false })
+        }
+      }),
+    )
     const payload = {
       code: code.trim().toUpperCase(),
       name: name.trim(),
       description: description.trim() || null,
       modules,
       parameters: Object.fromEntries(parameters.filter((p) => p.key.trim()).map((p) => [p.key.trim(), p.value])),
+      workflowOverrides,
     }
     setSaving(true)
     try {
@@ -215,6 +243,30 @@ export function PlatformPlanFormPage() {
               </div>
             )}
           </div>
+        </FormSectionCard>
+
+        <FormSectionCard icon={GitBranch} title="İş Akışı (isteğe bağlı)">
+          <p className="form-hint" style={{ marginTop: 0 }}>
+            Bu paket uygulandığında hangi durum geçişlerinin açık olacağı - varsayılan olarak Şablon Şirket'teki tüm
+            geçişler AÇIKTIR; bu paket için kısıtlamak istediğiniz geçişlerin işaretini kaldırın. Yeni geçiş türü
+            burada oluşturulamaz (İş Akışı Yapılandırması ekranından yapılır) - yalnızca var olan geçişler aç/kapa edilir.
+          </p>
+          {workflowCatalog.map((entry) => (
+            <div key={entry.documentType} style={{ marginBottom: '0.75rem' }}>
+              <div style={{ fontWeight: 600, marginBottom: '0.3rem' }}>{entry.label}</div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '0.4rem' }}>
+                {entry.transitions.map((t) => {
+                  const key = edgeKey({ documentType: entry.documentType, fromState: t.fromState, toState: t.toState })
+                  return (
+                    <label key={key} className="field-checkbox">
+                      <input type="checkbox" checked={!disabledEdges.has(key)} onChange={() => toggleEdge(key)} />
+                      {t.fromState} → {t.toState}
+                    </label>
+                  )
+                })}
+              </div>
+            </div>
+          ))}
         </FormSectionCard>
       </form>
     </div>

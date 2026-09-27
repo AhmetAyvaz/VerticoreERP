@@ -610,6 +610,28 @@ public class PlatformAdminController {
         return entitlementService.plans();
     }
 
+    public record WorkflowCatalogEdge(Long id, String fromState, String toState) {}
+
+    public record WorkflowCatalogEntry(String documentType, String label, java.util.List<WorkflowCatalogEdge> transitions) {}
+
+    /** Paket Oluşturucu'nun İş Akışı seçici için: Şablon Şirket'in (companyId=1) güncel geçiş grafiği -
+     * paket bu kenarlardan hangilerini aç/kapa yapacağını seçer (bkz. "Paket + İş Akışı" kullanıcı direktifi). */
+    @GetMapping("/workflow-catalog")
+    public java.util.List<WorkflowCatalogEntry> workflowCatalog() {
+        requirePlatformAdmin();
+        Long templateCompanyId = templateCompanyProperties.id();
+        return jdbcTemplate.query("SELECT document_type, label FROM workflow_definition", (rs, i) -> {
+            String docType = rs.getString(1);
+            String label = rs.getString(2);
+            var edges = jdbcTemplate.query(
+                    "SELECT id, from_state, to_state FROM workflow_transition WHERE company_id = ? AND document_type = ? "
+                            + "ORDER BY from_state, to_state",
+                    (er, j) -> new WorkflowCatalogEdge(er.getLong(1), er.getString(2), er.getString(3)),
+                    templateCompanyId, docType);
+            return new WorkflowCatalogEntry(docType, label, edges);
+        });
+    }
+
     /** Paket Oluşturucu: yeni paket tanımlar (modül seti + isteğe bağlı varsayılan parametre değerleri). */
     @PostMapping("/plans")
     public com.serp.service.CompanyEntitlementService.PlanInfo createPlan(@RequestBody com.serp.service.CompanyEntitlementService.CreatePlanRequest req) {
