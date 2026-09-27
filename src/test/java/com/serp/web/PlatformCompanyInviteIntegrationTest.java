@@ -55,7 +55,7 @@ class PlatformCompanyInviteIntegrationTest {
         CompanyProfileDto profile = new CompanyProfileDto();
         profile.setName("SIS-01 Test A.Ş. " + seq);
         return platformAdminController.createCompany(
-                new PlatformAdminController.CreateCompanyRequest(profile, "İlk Yönetici", adminUsername, null, null, null));
+                new PlatformAdminController.CreateCompanyRequest(profile, "İlk Yönetici", adminUsername, null, null, null, null));
     }
 
     @Test

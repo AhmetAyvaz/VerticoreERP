@@ -46,6 +46,10 @@ public class Company {
     @Column(name = "suspended_reason")
     private String suspendedReason;
 
+    /** Yeni şirket kurulurken klonlama kaynağı olarak seçilebilir mi (bkz. TemplateCompanyProperties, Şablon Şirket). */
+    @Column(name = "is_template", nullable = false)
+    private Boolean isTemplate = false;
+
     /** Giriş/işlem yapılabilir mi: ACTIVE, veya süresi dolmamış TRIAL. Bitiş tarihi olmayan TRIAL güvenlik amacıyla
      * SÜRESİ DOLMUŞ sayılır (bkz. denetim bulgusu: eskiden null = sınırsız deneme demekti). */
     public boolean usable() {

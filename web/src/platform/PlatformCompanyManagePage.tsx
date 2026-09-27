@@ -20,6 +20,7 @@ interface CompanyInfo {
   maxUsers?: number | null
   suspendedReason?: string | null
   activeMembers?: number
+  isTemplate?: boolean | null
 }
 
 interface MemberPresence {
@@ -272,6 +273,20 @@ function StatusTab({ company, onSaved, notify }: { company: CompanyInfo; onSaved
   const [maxUsers, setMaxUsers] = useState(company.maxUsers ? String(company.maxUsers) : '')
   const [reason, setReason] = useState(company.suspendedReason ?? '')
   const [saving, setSaving] = useState(false)
+  const [templateBusy, setTemplateBusy] = useState(false)
+
+  const toggleTemplate = async () => {
+    setTemplateBusy(true)
+    try {
+      await apiClient.put(`/api/platform/companies/${company.id}/template`, { isTemplate: !company.isTemplate })
+      notify({ type: 'success', title: 'Kaydedildi', message: company.isTemplate ? 'Şablon işareti kaldırıldı.' : 'Şirket şablon olarak işaretlendi.' })
+      onSaved()
+    } catch (e) {
+      notify({ type: 'error', title: 'Kaydedilemedi', message: errMsg(e, 'Hata') })
+    } finally {
+      setTemplateBusy(false)
+    }
+  }
 
   const save = async () => {
     setSaving(true)
@@ -330,6 +345,9 @@ function StatusTab({ company, onSaved, notify }: { company: CompanyInfo; onSaved
       </p>
       <div className="card-actions">
         <button type="button" className="btn btn-primary" onClick={save} disabled={saving || (status === 'TRIAL' && !trialEndsAt)}>Kaydet</button>
+        <button type="button" className="btn btn-secondary" onClick={toggleTemplate} disabled={templateBusy}>
+          {company.isTemplate ? 'Şablon İşaretini Kaldır' : 'Şablon Şirket Olarak İşaretle'}
+        </button>
       </div>
     </div>
   )

@@ -43,6 +43,8 @@ export function PlatformCompanyOnboardingPage() {
   const [plans, setPlans] = useState<Plan[]>([])
   const [templateCode, setTemplateCode] = useState('')
   const [planCode, setPlanCode] = useState('')
+  const [templateCompanies, setTemplateCompanies] = useState<{ id: number; name: string }[]>([])
+  const [templateCompanyId, setTemplateCompanyId] = useState('')
   const [startAsTrial, setStartAsTrial] = useState(true)
   const [trialDays, setTrialDays] = useState('14')
   const [result, setResult] = useState<ProvisionResult | null>(null)
@@ -50,6 +52,7 @@ export function PlatformCompanyOnboardingPage() {
   useEffect(() => {
     apiClient.get<Template[]>('/api/platform/templates').then((r) => setTemplates(r.data)).catch(() => {})
     apiClient.get<Plan[]>('/api/platform/plans').then((r) => setPlans(r.data)).catch(() => {})
+    apiClient.get<{ id: number; name: string }[]>('/api/platform/template-companies').then((r) => setTemplateCompanies(r.data)).catch(() => {})
   }, [])
 
   const set = <K extends keyof ReturnType<typeof blank>>(key: K, value: string) => setForm((f) => ({ ...f, [key]: value }))
@@ -91,6 +94,7 @@ export function PlatformCompanyOnboardingPage() {
         adminFullName: form.adminFullName || undefined,
         adminUsername: form.adminEmail.trim() || form.adminUsername.trim(),
         templateCode: templateCode || undefined,
+        templateCompanyId: templateCompanyId ? Number(templateCompanyId) : undefined,
         planCode: planCode || undefined,
         trialDays: startAsTrial ? Number(trialDays) || 14 : undefined,
       })
@@ -253,10 +257,21 @@ export function PlatformCompanyOnboardingPage() {
         )}
 
         {step === 3 && (
-          <FormSectionCard icon={Package} title="Paket ve Sektör Şablonu">
+          <FormSectionCard icon={Package} title="Temel Yapı, Paket ve Sektör Ön Ayarı">
             <div className="form-grid-2">
               <label className="form-col-span-2">
-                Sektör şablonu
+                Temel Yapı (Şablon Şirket)
+                <select value={templateCompanyId} onChange={(e) => setTemplateCompanyId(e.target.value)}>
+                  <option value="">Standart kurulum (kod içinden)</option>
+                  {templateCompanies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+                <span className="form-hint">
+                  Yeni şirketin rolleri, hesap planı, numaratörleri ve belge şablonları seçilen şablon şirketten TAM olarak kopyalanır.
+                  Bir şirketi Şirket Yönetimi &gt; Durum sekmesinden "şablon" işaretleyebilirsiniz.
+                </span>
+              </label>
+              <label className="form-col-span-2">
+                Sektör Ön Ayarı (parametre varsayılanları)
                 <select
                   value={templateCode}
                   onChange={(e) => {
@@ -264,11 +279,11 @@ export function PlatformCompanyOnboardingPage() {
                     setPlanCode(templates.find((t) => t.code === e.target.value)?.planCode ?? planCode)
                   }}
                 >
-                  <option value="">Şablon yok (standart kurulum)</option>
+                  <option value="">Ön ayar yok</option>
                   {templates.map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}
                 </select>
                 <span className="form-hint">
-                  {templates.find((t) => t.code === templateCode)?.description ?? 'Şablon, paketi ve başlangıç parametrelerini birlikte uygular.'}
+                  {templates.find((t) => t.code === templateCode)?.description ?? 'Yalnızca birkaç başlangıç parametresini (POS, açık irsaliye vb.) ayarlar - Temel Yapı ile aynı şey değildir.'}
                 </span>
               </label>
               <label className="form-col-span-2">
@@ -328,7 +343,8 @@ export function PlatformCompanyOnboardingPage() {
               <dt className="form-hint">Adres</dt><dd style={{ margin: 0 }}>{[form.address, form.district, form.city].filter(Boolean).join(', ') || '—'}</dd>
               <dt className="form-hint">İletişim</dt><dd style={{ margin: 0 }}>{[form.phone, form.email].filter(Boolean).join(' · ') || '—'}</dd>
               <dt className="form-hint">Finansal</dt><dd style={{ margin: 0 }}>{form.iban || '—'} ({form.defaultCurrency})</dd>
-              <dt className="form-hint">Sektör şablonu</dt><dd style={{ margin: 0 }}>{templates.find((t) => t.code === templateCode)?.name ?? 'Yok'}</dd>
+              <dt className="form-hint">Temel Yapı</dt><dd style={{ margin: 0 }}>{templateCompanies.find((c) => String(c.id) === templateCompanyId)?.name ?? 'Standart'}</dd>
+              <dt className="form-hint">Sektör Ön Ayarı</dt><dd style={{ margin: 0 }}>{templates.find((t) => t.code === templateCode)?.name ?? 'Yok'}</dd>
               <dt className="form-hint">Paket</dt><dd style={{ margin: 0 }}>{plans.find((p) => p.code === planCode)?.name ?? 'Tüm modüller'}</dd>
               <dt className="form-hint">Durum</dt><dd style={{ margin: 0 }}>{startAsTrial ? `Deneme — ${trialDays} gün` : 'Aktif (tam erişim)'}</dd>
               <dt className="form-hint">İlk yönetici</dt><dd style={{ margin: 0 }}>{form.adminUsername}{form.adminFullName ? ` (${form.adminFullName})` : ''}{form.adminEmail ? ` — ${form.adminEmail}` : ''}</dd>

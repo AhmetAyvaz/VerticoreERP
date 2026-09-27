@@ -8,6 +8,7 @@ import com.serp.domain.parameter.FieldDefinition;
 import com.serp.domain.parameter.MasterDataItem;
 import com.serp.domain.parameter.Numerator;
 import com.serp.domain.parameter.SystemParameter;
+import com.serp.domain.settings.DocumentTemplate;
 import com.serp.domain.user.Role;
 import com.serp.domain.user.User;
 import com.serp.domain.user.RolePermission;
@@ -16,6 +17,7 @@ import com.serp.repository.CompanyRepository;
 import com.serp.repository.FieldDefinitionRepository;
 import com.serp.repository.MasterDataItemRepository;
 import com.serp.repository.NumeratorRepository;
+import com.serp.repository.DocumentTemplateRepository;
 import com.serp.repository.PostingRuleRepository;
 import com.serp.repository.RolePermissionRepository;
 import com.serp.repository.RoleRepository;
@@ -62,6 +64,7 @@ public class CompanyProvisioningService {
     private final SystemParameterRepository systemParameterRepository;
     private final NumeratorRepository numeratorRepository;
     private final PostingRuleRepository postingRuleRepository;
+    private final DocumentTemplateRepository documentTemplateRepository;
     private final UserService userService;
     private final com.serp.repository.UserRepository userRepository;
 
@@ -75,6 +78,7 @@ public class CompanyProvisioningService {
             SystemParameterRepository systemParameterRepository,
             NumeratorRepository numeratorRepository,
             PostingRuleRepository postingRuleRepository,
+            DocumentTemplateRepository documentTemplateRepository,
             UserService userService,
             com.serp.repository.UserRepository userRepository) {
         this.companyRepository = companyRepository;
@@ -86,6 +90,7 @@ public class CompanyProvisioningService {
         this.systemParameterRepository = systemParameterRepository;
         this.numeratorRepository = numeratorRepository;
         this.postingRuleRepository = postingRuleRepository;
+        this.documentTemplateRepository = documentTemplateRepository;
         this.userService = userService;
         this.userRepository = userRepository;
     }
@@ -146,6 +151,7 @@ public class CompanyProvisioningService {
         cloneSystemParameters(templateCompanyId, newId);
         cloneNumerators(templateCompanyId, newId);
         clonePostingRules(templateCompanyId, newId);
+        cloneDocumentTemplates(templateCompanyId, newId);
 
         UserDto adminReq = new UserDto();
         adminReq.setFullName(adminFullName);
@@ -319,7 +325,27 @@ public class CompanyProvisioningService {
         }
     }
 
-    private void clonePostingRules(Long templateCompanyId, Long newCompanyId) {
+private void cloneDocumentTemplates(Long templateCompanyId, Long newCompanyId) {
+        for (DocumentTemplate t : documentTemplateRepository.findByCompanyIdOrderByDocTypeAsc(templateCompanyId)) {
+            DocumentTemplate copy = new DocumentTemplate();
+            copy.setCompanyId(newCompanyId);
+            copy.setDocType(t.getDocType());
+            copy.setLogoDataUrl(t.getLogoDataUrl());
+            copy.setPrimaryColor(t.getPrimaryColor());
+            copy.setAccentColor(t.getAccentColor());
+            copy.setFooterNote(t.getFooterNote());
+            copy.setKvkkText(t.getKvkkText());
+            copy.setBankInfo(t.getBankInfo());
+            copy.setShowSignatureArea(t.getShowSignatureArea());
+            copy.setSignatureLabel(t.getSignatureLabel());
+            copy.setDocLanguage(t.getDocLanguage());
+            copy.setIsActive(t.getIsActive());
+            copy.setUpdatedAt(LocalDateTime.now());
+            documentTemplateRepository.save(copy);
+        }
+    }
+
+        private void clonePostingRules(Long templateCompanyId, Long newCompanyId) {
         for (PostingRule r : postingRuleRepository.findByCompanyId(templateCompanyId)) {
             PostingRule copy = new PostingRule();
             copy.setCompanyId(newCompanyId);

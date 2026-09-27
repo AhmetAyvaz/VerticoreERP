@@ -730,15 +730,41 @@ public class PlatformAdminController {
         return toSummaryDto(c);
     }
 
+    public record TemplateCompanyRow(Long id, String name) {}
+
+    /** Şablon işaretli şirketler: yeni şirket kurulumunda "Temel Yapı" olarak seçilebilir (bkz. Şablon Şirket). */
+    @GetMapping("/template-companies")
+    public java.util.List<TemplateCompanyRow> templateCompanies() {
+        requirePlatformAdmin();
+        return companyRepository.findAll().stream().filter(c -> Boolean.TRUE.equals(c.getIsTemplate()))
+                .map(c -> new TemplateCompanyRow(c.getId(), c.getName()))
+                .sorted(java.util.Comparator.comparing(TemplateCompanyRow::name, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    public record SetTemplateRequest(boolean isTemplate) {}
+
+    @PutMapping("/companies/{id}/template")
+    public void setTemplate(@PathVariable Long id, @RequestBody SetTemplateRequest req) {
+        requirePlatformAdmin();
+        Company c = companyRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Şirket bulunamadı: id=" + id));
+        c.setIsTemplate(req.isTemplate());
+        companyRepository.save(c);
+        auditLogService.record(com.serp.domain.audit.AuditSeverity.INFO, id,
+                req.isTemplate() ? "PLATFORM_COMPANY_TEMPLATE_MARKED" : "PLATFORM_COMPANY_TEMPLATE_UNMARKED",
+                "Platform yöneticisi şirketi " + (req.isTemplate() ? "şablon olarak işaretledi." : "şablon işaretini kaldırdı."),
+                "Company", id, CurrentUser.get().userId(), null, null, "UPDATE", "PLATFORM", null, null, null);
+    }
+
     public record CreateCompanyRequest(CompanyProfileDto company, String adminFullName, String adminUsername, String planCode,
-            String templateCode, Integer trialDays) {}
+            String templateCode, Integer trialDays, Long templateCompanyId) {}
 
     @PostMapping("/companies")
     public CompanyProvisioningService.ProvisionResult createCompany(@RequestBody CreateCompanyRequest request) {
         requirePlatformAdmin();
         // bkz. TemplateCompanyProperties - denetim bulgusu: koda gömülü sabit yerine ortam değişkeniyle
         // geçersiz kılınabilen tek kaynak (varsayılan davranış aynı: şirket 1).
-        Long templateCompanyId = templateCompanyProperties.id();
+        Long templateCompanyId = request.templateCompanyId() != null ? request.templateCompanyId() : templateCompanyProperties.id();
         var result = companyProvisioningService.createCompany(
                 templateCompanyId, request.company(), request.adminFullName(), request.adminUsername());
         Long newId = result.company().getId();
@@ -798,6 +824,7 @@ public class PlatformAdminController {
         dto.setMaxUsers(c.getMaxUsers());
         dto.setSuspendedReason(c.getSuspendedReason());
         dto.setActiveMembers((int) membershipRepository.countByCompanyIdAndIsActiveTrue(c.getId()));
+        dto.setIsTemplate(c.getIsTemplate());
         pendingInvite(c.getId()).ifPresent(u -> {
             dto.setPendingInviteUsername(u.getUsername());
             dto.setPendingInviteExpired(u.getInviteTokenExpiresAt() != null

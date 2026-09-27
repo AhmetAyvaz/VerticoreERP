@@ -64,4 +64,5 @@ public class CompanyProfileDto {
     private String pendingInviteUsername;
     /** Bekleyen davetin bağlantısının süresi dolmuş mu (7 gün). */
     private Boolean pendingInviteExpired;
+    private Boolean isTemplate;
 }
