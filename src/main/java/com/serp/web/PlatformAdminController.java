@@ -110,6 +110,10 @@ public class PlatformAdminController {
     private com.serp.service.SystemParameterService systemParameterService;
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.ParameterCatalogService parameterCatalogService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.WorkflowAdminService workflowAdminService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.repository.ApprovalRuleRepository approvalRuleRepository;
 
     public PlatformAdminController(
             CompanyRepository companyRepository,
@@ -678,6 +682,53 @@ public class PlatformAdminController {
                 "Platform yöneticisi parametreyi güncelledi: " + saved.getParamKey(), "SystemParameter", saved.getId(),
                 CurrentUser.get().userId(), null, null, "UPDATE", "PLATFORM", null, null, null);
         return saved;
+    }
+
+    // ── İş Akışı (platform panelinden yönetim - bkz. kullanıcı direktifi) ──
+
+    @GetMapping("/companies/{id}/workflows")
+    public java.util.List<com.serp.service.WorkflowAdminService.WorkflowDto> companyWorkflows(@PathVariable Long id) {
+        requirePlatformAdmin();
+        return workflowAdminService.list(id);
+    }
+
+    @PostMapping("/companies/{id}/workflows/{documentType}/transitions")
+    public com.serp.service.WorkflowAdminService.TransitionDto createCompanyWorkflowTransition(@PathVariable Long id,
+            @PathVariable String documentType, @RequestBody com.serp.service.WorkflowAdminService.TransitionDto req) {
+        requirePlatformAdmin();
+        var saved = workflowAdminService.create(id, documentType, req, CurrentUser.get().userId());
+        auditLogService.record(com.serp.domain.audit.AuditSeverity.INFO, id, "PLATFORM_WORKFLOW_TRANSITION_CREATED",
+                "Platform yöneticisi geçiş ekledi: " + documentType + " " + saved.fromState() + "->" + saved.toState(),
+                "WorkflowTransition", saved.id(), CurrentUser.get().userId(), null, null, "CREATE", "PLATFORM", null, null, null);
+        return saved;
+    }
+
+    @PutMapping("/companies/{id}/workflows/{documentType}/transitions/{transitionId}")
+    public com.serp.service.WorkflowAdminService.TransitionDto updateCompanyWorkflowTransition(@PathVariable Long id,
+            @PathVariable String documentType, @PathVariable Long transitionId,
+            @RequestBody com.serp.service.WorkflowAdminService.TransitionDto req) {
+        requirePlatformAdmin();
+        var saved = workflowAdminService.update(id, documentType, transitionId, req, CurrentUser.get().userId());
+        auditLogService.record(com.serp.domain.audit.AuditSeverity.INFO, id, "PLATFORM_WORKFLOW_TRANSITION_UPDATED",
+                "Platform yöneticisi geçişi güncelledi: " + documentType + " " + saved.fromState() + "->" + saved.toState(),
+                "WorkflowTransition", saved.id(), CurrentUser.get().userId(), null, null, "UPDATE", "PLATFORM", null, null, null);
+        return saved;
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/companies/{id}/workflows/{documentType}/transitions/{transitionId}")
+    public void deactivateCompanyWorkflowTransition(@PathVariable Long id, @PathVariable String documentType, @PathVariable Long transitionId) {
+        requirePlatformAdmin();
+        workflowAdminService.deactivate(id, documentType, transitionId, CurrentUser.get().userId());
+        auditLogService.record(com.serp.domain.audit.AuditSeverity.INFO, id, "PLATFORM_WORKFLOW_TRANSITION_DEACTIVATED",
+                "Platform yöneticisi geçişi pasifleştirdi: " + documentType + " id=" + transitionId, "WorkflowTransition", transitionId,
+                CurrentUser.get().userId(), null, null, "UPDATE", "PLATFORM", null, null, null);
+    }
+
+    /** İş Akışı formundaki "Onay Kuralı" seçici için (bkz. WorkflowSettingsPage). */
+    @GetMapping("/companies/{id}/approval-rules")
+    public java.util.List<com.serp.domain.approval.ApprovalRule> companyApprovalRules(@PathVariable Long id) {
+        requirePlatformAdmin();
+        return approvalRuleRepository.findByCompanyIdOrderByDocTypeAscStepOrderAsc(id);
     }
 
     @GetMapping("/plans")

@@ -49,6 +49,14 @@ function describeGuard(expr?: string | null) {
  * (#doc değişkeni). Kaydetme sonrası backend WorkflowEngine önbelleğini otomatik tazeler.
  */
 export function WorkflowSettingsPage() {
+  return <WorkflowManager apiBase="/api/settings/workflows" approvalRulesApiBase="/api/approvals/rules" />
+}
+
+/** bkz. kullanıcı direktifi - "Sistem" modülü şirket tarafından kaldırılır, İş Akışı de dahil bu
+ * ekranlar yalnızca platform panelinden (bkz. PlatformCompanyManagePage > ConfigTab) yönetilir.
+ * `apiBase`/`approvalRulesApiBase`'e göre hem eski şirket rotasında (yukarıdaki thin wrapper -
+ * kaldırılacak) hem platform panelinde AYNEN çalışır - mantık tekrar edilmez. */
+export function WorkflowManager({ apiBase, approvalRulesApiBase, embedded }: { apiBase: string; approvalRulesApiBase: string; embedded?: boolean }) {
   const { showNotification } = useNotification()
   const [defs, setDefs] = useState<WorkflowDefinition[]>([])
   const [activeType, setActiveType] = useState<string>('')
@@ -56,13 +64,14 @@ export function WorkflowSettingsPage() {
   const [modalOpen, setModalOpen] = useState(false)
 
   const load = () =>
-    apiClient.get<WorkflowDefinition[]>('/api/settings/workflows').then((r) => {
+    apiClient.get<WorkflowDefinition[]>(apiBase).then((r) => {
       setDefs(r.data)
       setActiveType((prev) => prev || r.data[0]?.documentType || '')
     })
   useEffect(() => {
     load()
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiBase])
 
   const def = useMemo(() => defs.find((d) => d.documentType === activeType), [defs, activeType])
 
@@ -97,7 +106,7 @@ export function WorkflowSettingsPage() {
 
   const deactivate = async (t: WorkflowTransition) => {
     try {
-      await apiClient.delete(`/api/settings/workflows/${activeType}/transitions/${t.id}`)
+      await apiClient.delete(`${apiBase}/${activeType}/transitions/${t.id}`)
       showNotification({ type: 'success', title: 'Pasifleştirildi', message: `${t.fromState} → ${t.toState} geçişi kapatıldı.` })
       load()
     } catch (e) {
@@ -121,20 +130,27 @@ export function WorkflowSettingsPage() {
     },
   ]
 
+  const newButton = (
+    <button type="button" className="btn btn-primary" onClick={openNew} disabled={!def}>
+      <Plus size={14} /> Yeni Geçiş
+    </button>
+  )
+
   return (
     <div>
-      <PageHeader
-        breadcrumb={['Sistem', 'Kurulum', 'İş Akışı']}
-        title="İş Akışı — Belge Durum Geçişleri"
-        badge={{ icon: GitBranch, text: `${defs.length} belge tipi` }}
-        actions={
-          <IfPageAction action="CREATE">
-            <button type="button" className="btn btn-primary" onClick={openNew} disabled={!def}>
-              <Plus size={14} /> Yeni Geçiş
-            </button>
-          </IfPageAction>
-        }
-      />
+      {embedded ? (
+        <div className="card-actions" style={{ justifyContent: 'space-between' }}>
+          <p className="form-hint" style={{ margin: 0 }}>{defs.length} belge tipi.</p>
+          {newButton}
+        </div>
+      ) : (
+        <PageHeader
+          breadcrumb={['Sistem', 'Kurulum', 'İş Akışı']}
+          title="İş Akışı — Belge Durum Geçişleri"
+          badge={{ icon: GitBranch, text: `${defs.length} belge tipi` }}
+          actions={<IfPageAction action="CREATE">{newButton}</IfPageAction>}
+        />
+      )}
       <p className="form-hint">
         Her belge tipinin izinli durum geçişleri veritabanından okunur (kod değil). Bir geçişe{' '}
         <strong>koşul</strong> eklenirse geçiş yalnız koşul sağlandığında yapılabilir — ör. "Genel toplam en fazla
@@ -196,7 +212,7 @@ export function WorkflowSettingsPage() {
             columns={transitionColumns}
             getRowId={(t) => t.id ?? 0}
             searchPlaceholder="Geçiş ara..."
-            storageKey="table_workflow_transitions_v1"
+            storageKey={embedded ? undefined : 'table_workflow_transitions_v1'}
             emptyMessage="Geçiş tanımı yok."
             renderRowActions={(t) => (
               <>
@@ -220,6 +236,8 @@ export function WorkflowSettingsPage() {
           onClose={() => setModalOpen(false)}
         >
           <TransitionForm
+            apiBase={apiBase}
+            approvalRulesApiBase={approvalRulesApiBase}
             def={def}
             transition={editing}
             onSaved={() => {
@@ -234,10 +252,14 @@ export function WorkflowSettingsPage() {
 }
 
 function TransitionForm({
+  apiBase,
+  approvalRulesApiBase,
   def,
   transition,
   onSaved,
 }: {
+  apiBase: string
+  approvalRulesApiBase: string
   def: WorkflowDefinition
   transition: WorkflowTransition
   onSaved: () => void
@@ -258,8 +280,9 @@ function TransitionForm({
   const [approvalRuleId, setApprovalRuleId] = useState<number | null>(transition.approvalRuleId ?? null)
   const [approvalRules, setApprovalRules] = useState<ApprovalRuleLite[]>([])
   useEffect(() => {
-    apiClient.get<ApprovalRuleLite[]>('/api/approvals/rules').then((r) => setApprovalRules(r.data)).catch(() => {})
-  }, [])
+    apiClient.get<ApprovalRuleLite[]>(approvalRulesApiBase).then((r) => setApprovalRules(r.data)).catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [approvalRulesApiBase])
   const [saving, setSaving] = useState(false)
   const isNew = !transition.id
 
@@ -286,9 +309,9 @@ function TransitionForm({
         version: transition.version ?? null,
       }
       if (isNew) {
-        await apiClient.post(`/api/settings/workflows/${def.documentType}/transitions`, payload)
+        await apiClient.post(`${apiBase}/${def.documentType}/transitions`, payload)
       } else {
-        await apiClient.put(`/api/settings/workflows/${def.documentType}/transitions/${transition.id}`, payload)
+        await apiClient.put(`${apiBase}/${def.documentType}/transitions/${transition.id}`, payload)
       }
       showNotification({ type: 'success', title: 'Kaydedildi', message: 'Geçiş kuralı güncellendi ve motora yüklendi.' })
       onSaved()

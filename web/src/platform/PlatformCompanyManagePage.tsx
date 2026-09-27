@@ -9,6 +9,7 @@ import { downloadFromApi } from '../utils/downloadBlob'
 import { useAuth } from '../auth/AuthContext'
 import { useNotification } from '../layout/NotificationContext'
 import { NumeratorManager } from '../pages/settings/NumeratorListPage'
+import { WorkflowManager } from '../pages/settings/WorkflowSettingsPage'
 import { CreditCell, type CreditSummary } from './PlatformDashboardPage'
 import { PlatformControlPanelTab } from './PlatformControlPanelTab'
 import { MODULE_LABEL, PRESENCE_LABEL, STATUS_LABEL } from './platformLabels'
@@ -95,7 +96,13 @@ function ConfigTab({ companyId }: { companyId: number }) {
       </div>
       {sub === 'NUMERATORS' && <NumeratorManager apiBase={`/api/platform/companies/${companyId}/numerators`} embedded />}
       {sub === 'CONTROL_PANEL' && <PlatformControlPanelTab companyId={companyId} />}
-      {sub === 'WORKFLOWS' && <p className="form-hint">İş Akışı - yakında.</p>}
+      {sub === 'WORKFLOWS' && (
+        <WorkflowManager
+          apiBase={`/api/platform/companies/${companyId}/workflows`}
+          approvalRulesApiBase={`/api/platform/companies/${companyId}/approval-rules`}
+          embedded
+        />
+      )}
       {sub === 'DOCUMENT_TEMPLATES' && <p className="form-hint">Belge Şablonları - yakında.</p>}
       {sub === 'INTEGRATIONS' && <p className="form-hint">Entegrasyonlar - yakında.</p>}
       {sub === 'EMAIL_SMS' && <p className="form-hint">E-Mail / SMS - yakında.</p>}

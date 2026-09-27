@@ -45,14 +45,14 @@ class WorkflowControllerTest {
     void list_returnsSeededDefinitions() {
         auth();
         var all = controller.list();
-        assertThat(all).extracting(WorkflowController.WorkflowDto::documentType)
+        assertThat(all).extracting(com.serp.service.WorkflowAdminService.WorkflowDto::documentType)
                 .contains("SALES_ORDER", "PURCHASE_ORDER", "OFFER", "DELIVERY_NOTE", "CHECK_NOTE");
     }
 
     @Test
     void create_rejectsUnknownState() {
         auth();
-        var body = new WorkflowController.TransitionDto(null, "SALES_ORDER", "DRAFT", "BANANA",
+        var body = new com.serp.service.WorkflowAdminService.TransitionDto(null, "SALES_ORDER", "DRAFT", "BANANA",
                 null, null, null, true, null, null);
         assertThatThrownBy(() -> controller.create("SALES_ORDER", body))
                 .isInstanceOf(BusinessRuleViolationException.class);
@@ -61,7 +61,7 @@ class WorkflowControllerTest {
     @Test
     void create_rejectsInvalidGuardExpression() {
         auth();
-        var body = new WorkflowController.TransitionDto(null, "SALES_ORDER", "DRAFT", "APPROVED",
+        var body = new com.serp.service.WorkflowAdminService.TransitionDto(null, "SALES_ORDER", "DRAFT", "APPROVED",
                 "#doc.total >>> 5", null, null, true, null, null);
         assertThatThrownBy(() -> controller.create("SALES_ORDER", body))
                 .isInstanceOf(BusinessRuleViolationException.class);
@@ -75,7 +75,7 @@ class WorkflowControllerTest {
         var target = wf.transitions().stream()
                 .filter(t -> t.fromState().equals("PENDING_APPROVAL") && t.toState().equals("APPROVED"))
                 .findFirst().orElseThrow();
-        var upd = new WorkflowController.TransitionDto(target.id(), "SALES_ORDER", "PENDING_APPROVAL", "APPROVED",
+        var upd = new com.serp.service.WorkflowAdminService.TransitionDto(target.id(), "SALES_ORDER", "PENDING_APPROVAL", "APPROVED",
                 "#doc.grandTotal != null and #doc.grandTotal.doubleValue() <= 500", null, null, true,
                 "Tutar 500 TL'yi aşan siparişler bu geçişle onaylanamaz", target.version());
         controller.update("SALES_ORDER", target.id(), upd);
