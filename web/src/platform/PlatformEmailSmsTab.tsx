@@ -6,7 +6,7 @@ import { useNotification } from '../layout/NotificationContext'
 /**
  * bkz. kullanıcı direktifi - "Sistem" modülü şirket tarafından kaldırılır; E-Mail (SMTP) / SMS
  * ayarlarının KENDİSİ (host/port/api key vb.) zaten "Kontrol Paneli" sekmesinde (SYSTEM modülü,
- * SMTP_*/SMS_* anahtarları) yönetiliyor - burası yalnızca "bağlantıyı test et" / "test gönder"
+ * SMTP_ / SMS_ ön ekli anahtarlar) yönetiliyor - burası yalnızca "bağlantıyı test et" / "test gönder"
  * eylemlerini taşır (bkz. PlatformAdminController#companyEmailTestConnection ve devamı).
  * Şablon Stüdyosu / Gönderim Logları bu ilk sürüme dahil değil (bkz. sınırlı kapsam kararı).
  */
