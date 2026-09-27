@@ -93,3 +93,15 @@ Onayınızla **Faz P1** (entitlement çekirdeği) başlar; `PROGRESS.md`'ye Faz 
 | Şirket Profili | Sidebar en altında modüllerden bağımsız tek sayfa; **belge görünümünde salt okunur** (form alanı/Düzenle yok); değişiklik yalnızca platformdan |
 
 Uygulama notları: `PermissionCatalog`'da `SYSTEM.*` sayfaları platform scope'una alınır (RbacCatalogCoverageTest güncellenir); şirket menüsü/route'ları kaldırılır; `PresetWizardService` + controller + web sayfası + testleri silinir; platformda seçili şirket için bu ayar ekranları açılır (mevcut `/api/...` uçları company_id bağlamıyla platform yetkisi üzerinden). Bu iş P1'den önce **Faz P0 (ekran taşıma)** olarak yapılır.
+
+## 11. Uygulama durumu (2026-09-27)
+Tüm fazlar (P0–P6) uygulandı ve commit edildi. Özet:
+- **P0:** Sistem modülü şirketlerden kalktı; ayar ekranları yalnızca destek oturumunda düzenlenir (`RbacGuardInterceptor` PLATFORM_ONLY); Sektörel Profil Sihirbazı silindi; Ödeme Koşulları Finans'a taşındı; Şirket Profili sidebar altında salt okunur belge sayfası.
+- **P1:** `plans`/`company_screen_entitlements`/`entitlement_change_log` (V280); platformda "Paket & Erişim" sekmesi.
+- **P2:** 4 adımlı kurulum sihirbazı; `company_templates` (V281, sürümlü); "Şablondan Sapma" görünümü.
+- **P3:** `screen_visits` (V282); `useScreenTracking`; platformda "Faaliyet" sekmesi (ad maskeli, gerekçeli açma, KVKK notu).
+- **P4:** kural tabanlı sağlık skoru; abonelik durum makinesi (V283); segment/not; "Sağlık & Abonelik" sekmesi.
+- **P5:** `platform_announcements` (V284) + banner + platform "Duyurular" sayfası; şirket başına istek kotası (`TenantRateLimitInterceptor`).
+- **P6:** `CompanyExportService`/`CompanyPurgeService` (V285), silme sertifikası; destek oturumu kısıtları; erişim gözden geçirme raporu.
+
+**Bilinen açık işler:** IP izin listesi, break-glass hesaplar, JIT erişim; e-fatura kontör mevcut ekranla entegre ama ayrı bir "düşük bakiye uyarısı" akışı eklenmedi; PDF/kağıt KVKK aydınlatma metni sadece kısa not olarak eklendi, ayrı bir hukuki metin sayfası yazılmadı.
