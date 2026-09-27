@@ -105,6 +105,15 @@ public class CompanyProvisioningService {
         if (adminUsername == null || adminUsername.isBlank()) {
             throw new BusinessRuleViolationException("İlk yönetici kullanıcı adı boş olamaz.");
         }
+        String taxNumber = profile.getTaxNumber();
+        if (taxNumber != null && !taxNumber.isBlank()) {
+            if (!taxNumber.matches("\\d{10}") && !taxNumber.matches("\\d{11}")) {
+                throw new BusinessRuleViolationException("VKN 10 haneli, TCKN 11 haneli olmalıdır.");
+            }
+            if (companyRepository.findAll().stream().anyMatch(c -> taxNumber.equals(c.getTaxNumber()))) {
+                throw new BusinessRuleViolationException("Bu VKN/TCKN ile kayıtlı bir şirket zaten var: " + taxNumber);
+            }
+        }
         Company template = companyRepository.findById(templateCompanyId)
                 .orElseThrow(() -> new IllegalStateException("Şablon şirket bulunamadı: id=" + templateCompanyId));
 

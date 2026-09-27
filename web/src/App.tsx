@@ -8,6 +8,7 @@ import { PlatformLayout } from './platform/PlatformLayout'
 import { PlatformDashboardPage } from './platform/PlatformDashboardPage'
 import { PlatformCompanyManagePage } from './platform/PlatformCompanyManagePage'
 import { PlatformUsersPage } from './platform/PlatformUsersPage'
+import { PlatformCompanyOnboardingPage } from './platform/PlatformCompanyOnboardingPage'
 import { PlatformPlansPage } from './platform/PlatformPlansPage'
 import { PlatformPlanFormPage } from './platform/PlatformPlanFormPage'
 import { PlatformStaffRolesPage } from './platform/PlatformStaffRolesPage'
@@ -217,6 +218,7 @@ function App() {
         >
           <Route index element={<PlatformDashboardPage />} />
           <Route path="companies" element={<CompaniesPage />} />
+          <Route path="companies/new" element={<PlatformCompanyOnboardingPage />} />
           <Route path="companies/:id" element={<CompanyProfilePage />} />
           <Route path="companies/:id/manage" element={<PlatformCompanyManagePage />} />
           <Route path="users" element={<PlatformUsersPage />} />

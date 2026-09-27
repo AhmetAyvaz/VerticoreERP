@@ -4,16 +4,8 @@ import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { CompanyProfile } from '../../api/types'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
-import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
-
-interface ProvisionResult {
-  company: CompanyProfile
-  adminUser: { id: number; username: string; fullName?: string }
-  inviteToken?: string | null
-  inviteTokenExpiresAt?: string | null
-}
 
 interface InviteLinkResponse {
   userId: number
@@ -57,16 +49,8 @@ export function CompaniesPage() {
   const { showNotification } = useNotification()
   const [companies, setCompanies] = useState<CompanyProfile[]>([])
   const [loading, setLoading] = useState(true)
-  const [modalOpen, setModalOpen] = useState(false)
-  const [saving, setSaving] = useState(false)
   const [inviteCard, setInviteCard] = useState<InviteCard | null>(null)
   const [reinvitingId, setReinvitingId] = useState<number | null>(null)
-  const [form, setForm] = useState({ name: '', taxNumber: '', taxOffice: '', city: '', adminFullName: '', adminUsername: '' })
-  const [step, setStep] = useState(0)
-  const [templates, setTemplates] = useState<{ code: string; name: string; description: string; planCode: string | null }[]>([])
-  const [plans, setPlans] = useState<{ code: string; name: string; description: string; modules: string[] }[]>([])
-  const [templateCode, setTemplateCode] = useState('')
-  const [planCode, setPlanCode] = useState('')
 
   const load = () => {
     setLoading(true)
@@ -79,49 +63,6 @@ export function CompaniesPage() {
       .finally(() => setLoading(false))
   }
   useEffect(load, []) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!modalOpen) return
-    setStep(0)
-    apiClient.get('/api/platform/templates').then((r) => setTemplates(r.data)).catch(() => {})
-    apiClient.get('/api/platform/plans').then((r) => setPlans(r.data)).catch(() => {})
-  }, [modalOpen])
-
-  const onCreate = async () => {
-    if (!form.name.trim() || !form.adminUsername.trim()) {
-      showNotification({ type: 'error', title: 'Eksik Bilgi', message: 'Şirket unvanı ve ilk yönetici kullanıcı adı zorunludur.' })
-      return
-    }
-    setSaving(true)
-    try {
-      const res = await apiClient.post<ProvisionResult>('/api/platform/companies', {
-        company: { name: form.name, taxNumber: form.taxNumber || undefined, taxOffice: form.taxOffice || undefined, city: form.city || undefined },
-        adminFullName: form.adminFullName || undefined,
-        adminUsername: form.adminUsername,
-        templateCode: templateCode || undefined,
-        planCode: planCode || undefined,
-      })
-      setInviteCard(
-        res.data.inviteToken
-          ? {
-              title: `${res.data.company.name} oluşturuldu — ilk yönetici davet edildi`,
-              username: res.data.adminUser.username,
-              link: inviteLinkOf(res.data.inviteToken),
-              expiresAt: res.data.inviteTokenExpiresAt,
-            }
-          : null,
-      )
-      setModalOpen(false)
-      setForm({ name: '', taxNumber: '', taxOffice: '', city: '', adminFullName: '', adminUsername: '' })
-      setTemplateCode('')
-      setPlanCode('')
-      load()
-      showNotification({ type: 'success', title: 'Şirket Oluşturuldu', message: `${res.data.company.name} oluşturuldu.` })
-    } catch (err: any) {
-      showNotification({ type: 'error', title: 'Oluşturulamadı', message: err.response?.data?.message ?? 'Şirket oluşturulamadı.' })
-    } finally {
-      setSaving(false)
-    }
-  }
 
   const reinvite = async (c: CompanyProfile) => {
     setReinvitingId(c.id!)
@@ -218,7 +159,7 @@ export function CompaniesPage() {
         breadcrumb={['Sistem', 'Şirketler']}
         title="Şirketler"
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => setModalOpen(true)}>
+          <button type="button" className="btn btn-primary" onClick={() => navigate('/platform/companies/new')}>
             <Plus size={14} /> Yeni Şirket
           </button>
         }
@@ -289,100 +230,6 @@ export function CompaniesPage() {
         />
       )}
 
-      {modalOpen && (
-        <Modal title="Yeni Şirket Kurulumu" onClose={() => setModalOpen(false)}>
-          <p className="form-hint" style={{ marginTop: 0 }}>
-            Adım {step + 1} / 4 — {['Firma bilgileri', 'Sektör şablonu ve paket', 'İlk yönetici', 'Özet'][step]}
-          </p>
-          {step === 0 && (
-            <div className="form-grid-2">
-              <label className="form-col-span-2">
-                Unvan <span style={{ color: 'var(--color-danger)' }}>*</span>
-                <input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
-              </label>
-              <label>
-                VKN
-                <input value={form.taxNumber} onChange={(e) => setForm((f) => ({ ...f, taxNumber: e.target.value }))} maxLength={10} />
-              </label>
-              <label>
-                Vergi Dairesi
-                <input value={form.taxOffice} onChange={(e) => setForm((f) => ({ ...f, taxOffice: e.target.value }))} />
-              </label>
-              <label className="form-col-span-2">
-                İl
-                <input value={form.city} onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))} />
-              </label>
-            </div>
-          )}
-          {step === 1 && (
-            <div className="form-grid-2">
-              <label className="form-col-span-2">
-                Sektör şablonu
-                <select
-                  value={templateCode}
-                  onChange={(e) => {
-                    setTemplateCode(e.target.value)
-                    setPlanCode(templates.find((t) => t.code === e.target.value)?.planCode ?? planCode)
-                  }}
-                >
-                  <option value="">Şablon yok (standart kurulum)</option>
-                  {templates.map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}
-                </select>
-                <span className="form-hint">{templates.find((t) => t.code === templateCode)?.description ?? 'Şablon, paketi ve başlangıç parametrelerini birlikte uygular.'}</span>
-              </label>
-              <label className="form-col-span-2">
-                Paket
-                <select value={planCode} onChange={(e) => setPlanCode(e.target.value)}>
-                  <option value="">Tüm modüller açık (paket yok)</option>
-                  {plans.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
-                </select>
-                <span className="form-hint">{plans.find((p) => p.code === planCode)?.description ?? 'Ekran istisnalarını kurulumdan sonra Şirket Yönetimi > Paket & Erişim bölümünden ayarlayabilirsiniz.'}</span>
-              </label>
-            </div>
-          )}
-          {step === 2 && (
-            <div className="form-grid-2">
-              <label className="form-col-span-2">
-                İlk Yönetici — Ad Soyad
-                <input value={form.adminFullName} onChange={(e) => setForm((f) => ({ ...f, adminFullName: e.target.value }))} />
-              </label>
-              <label className="form-col-span-2">
-                İlk Yönetici — Kullanıcı Adı <span style={{ color: 'var(--color-danger)' }}>*</span>
-                <input value={form.adminUsername} onChange={(e) => setForm((f) => ({ ...f, adminUsername: e.target.value }))} />
-                <span className="form-hint">Oluşturulunca şifre belirleme bağlantısı bu ekranda gösterilir - kopyalayıp yöneticiye iletin.</span>
-              </label>
-            </div>
-          )}
-          {step === 3 && (
-            <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '150px 1fr', gap: '0.4rem 1rem', fontSize: '0.875rem' }}>
-              <dt className="form-hint">Unvan</dt><dd style={{ margin: 0 }}>{form.name}</dd>
-              <dt className="form-hint">VKN / Vergi Dairesi</dt><dd style={{ margin: 0 }}>{[form.taxNumber, form.taxOffice].filter(Boolean).join(' / ') || '—'}</dd>
-              <dt className="form-hint">Sektör şablonu</dt><dd style={{ margin: 0 }}>{templates.find((t) => t.code === templateCode)?.name ?? 'Yok'}</dd>
-              <dt className="form-hint">Paket</dt><dd style={{ margin: 0 }}>{plans.find((p) => p.code === planCode)?.name ?? 'Tüm modüller'}</dd>
-              <dt className="form-hint">İlk yönetici</dt><dd style={{ margin: 0 }}>{form.adminUsername}{form.adminFullName ? ` (${form.adminFullName})` : ''}</dd>
-            </dl>
-          )}
-          <div className="card-actions" style={{ marginTop: '0.75rem', justifyContent: 'flex-end' }}>
-            <button type="button" className="btn btn-secondary" onClick={() => (step === 0 ? setModalOpen(false) : setStep(step - 1))}>
-              {step === 0 ? 'Vazgeç' : 'Geri'}
-            </button>
-            {step < 3 ? (
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={(step === 0 && !form.name.trim()) || (step === 2 && !form.adminUsername.trim())}
-                onClick={() => setStep(step + 1)}
-              >
-                İleri
-              </button>
-            ) : (
-              <button type="button" className="btn btn-primary" onClick={onCreate} disabled={saving}>
-                {saving ? 'Oluşturuluyor...' : 'Şirketi Oluştur'}
-              </button>
-            )}
-          </div>
-        </Modal>
-      )}
     </div>
   )
 }

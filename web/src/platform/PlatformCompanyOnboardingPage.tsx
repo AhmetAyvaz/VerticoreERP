@@ -1,0 +1,321 @@
+import { Building2, Copy, Layers, Mail, MapPin, Package, User } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { apiClient } from '../api/client'
+import type { CompanyProfile } from '../api/types'
+import { FormPageHeader } from '../components/FormPageHeader'
+import { FormSectionCard } from '../components/FormSectionCard'
+import { useNotification } from '../layout/NotificationContext'
+import { MODULE_LABEL } from './platformLabels'
+
+interface ProvisionResult {
+  company: CompanyProfile
+  adminUser: { id: number; username: string; fullName?: string }
+  inviteToken?: string | null
+  inviteTokenExpiresAt?: string | null
+}
+interface Template { code: string; name: string; description: string; planCode: string | null }
+interface Plan { code: string; name: string; description: string; modules: string[] }
+
+const errMsg = (e: unknown, fallback: string) => (e as { response?: { data?: { message?: string } } }).response?.data?.message ?? fallback
+const inviteLinkOf = (token: string) => `${window.location.origin}/accept-invite?token=${encodeURIComponent(token)}`
+
+const blank = () => ({
+  name: '', taxNumber: '', taxOffice: '', mersisNo: '', tradeRegistryNo: '',
+  address: '', city: '', district: '', postalCode: '', country: 'Türkiye',
+  phone: '', email: '', website: '', iban: '', defaultCurrency: 'TRY',
+  adminFullName: '', adminUsername: '', adminEmail: '',
+})
+
+/**
+ * Yeni şirket kurulumu: tam sayfa, çok adımlı sihirbaz (bkz. GÖREV "Tam Sayfa Form Dönüşümü" - modal/tek pencere
+ * DEĞİL). Ürün/ERP mimarisi gereği bir şirket kurmak yalnızca unvan girmek değildir: kimlik (VKN/MERSİS/ticaret
+ * sicil), adres/iletişim, finansal (IBAN/para birimi), paket+şablon ve ilk yönetici birlikte toplanır - hepsi
+ * `CompanyProfileDto`'nun zaten desteklediği alanlar (bkz. CompanyProvisioningService).
+ */
+export function PlatformCompanyOnboardingPage() {
+  const navigate = useNavigate()
+  const { showNotification } = useNotification()
+  const [step, setStep] = useState(0)
+  const [saving, setSaving] = useState(false)
+  const [form, setForm] = useState(blank())
+  const [templates, setTemplates] = useState<Template[]>([])
+  const [plans, setPlans] = useState<Plan[]>([])
+  const [templateCode, setTemplateCode] = useState('')
+  const [planCode, setPlanCode] = useState('')
+  const [result, setResult] = useState<ProvisionResult | null>(null)
+
+  useEffect(() => {
+    apiClient.get<Template[]>('/api/platform/templates').then((r) => setTemplates(r.data)).catch(() => {})
+    apiClient.get<Plan[]>('/api/platform/plans').then((r) => setPlans(r.data)).catch(() => {})
+  }, [])
+
+  const set = <K extends keyof ReturnType<typeof blank>>(key: K, value: string) => setForm((f) => ({ ...f, [key]: value }))
+
+  const STEPS = ['Firma Kimliği', 'Adres & İletişim', 'Finansal', 'Paket & Şablon', 'İlk Yönetici', 'Özet ve Onay']
+
+  const stepValid = (s: number) => {
+    if (s === 0) return form.name.trim().length > 0 && (form.taxNumber === '' || /^\d{10}(\d)?$/.test(form.taxNumber))
+    if (s === 4) return form.adminUsername.trim().length > 0
+    return true
+  }
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (step < STEPS.length - 1) {
+      setStep(step + 1)
+      return
+    }
+    setSaving(true)
+    try {
+      const res = await apiClient.post<ProvisionResult>('/api/platform/companies', {
+        company: {
+          name: form.name.trim(),
+          taxNumber: form.taxNumber || undefined,
+          taxOffice: form.taxOffice || undefined,
+          mersisNo: form.mersisNo || undefined,
+          tradeRegistryNo: form.tradeRegistryNo || undefined,
+          address: form.address || undefined,
+          city: form.city || undefined,
+          district: form.district || undefined,
+          postalCode: form.postalCode || undefined,
+          country: form.country || undefined,
+          phone: form.phone || undefined,
+          email: form.email || undefined,
+          website: form.website || undefined,
+          iban: form.iban || undefined,
+          defaultCurrency: form.defaultCurrency || undefined,
+        },
+        adminFullName: form.adminFullName || undefined,
+        adminUsername: form.adminEmail.trim() || form.adminUsername.trim(),
+        templateCode: templateCode || undefined,
+        planCode: planCode || undefined,
+      })
+      setResult(res.data)
+      showNotification({ type: 'success', title: 'Şirket Oluşturuldu', message: `${res.data.company.name} oluşturuldu.` })
+    } catch (err) {
+      showNotification({ type: 'error', title: 'Oluşturulamadı', message: errMsg(err, 'Şirket oluşturulamadı.') })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (result) {
+    return (
+      <div>
+        <FormPageHeader backRoute="/platform/companies" backLabel="Şirketlere Dön" title={`${result.company.name} oluşturuldu`} hideActions />
+        <div className="form-page-body">
+          <FormSectionCard icon={Mail} title="İlk Yönetici Daveti">
+            <p className="form-hint" style={{ marginTop: 0 }}>
+              Kullanıcı adı: <strong>{result.adminUser.username}</strong>. Şifre belirleme bağlantısını kopyalayıp yöneticiye iletin
+              (e-posta yalnızca şirketin SMTP'si varsa otomatik gönderilir; yeni şirkette henüz yoktur).
+            </p>
+            {result.inviteToken && (
+              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                <input value={inviteLinkOf(result.inviteToken)} readOnly style={{ flex: 1 }} aria-label="Davet bağlantısı" />
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(inviteLinkOf(result.inviteToken!))
+                    showNotification({ type: 'info', title: 'Kopyalandı', message: 'Davet bağlantısı panoya kopyalandı.' })
+                  }}
+                >
+                  <Copy size={14} /> Kopyala
+                </button>
+              </div>
+            )}
+            <div className="card-actions" style={{ marginTop: '1rem' }}>
+              <button type="button" className="btn btn-secondary" onClick={() => navigate(`/platform/companies/${result.company.id}/manage`)}>
+                Şirketi Yönet
+              </button>
+              <button type="button" className="btn btn-primary" onClick={() => navigate('/platform/companies')}>
+                Şirket Listesine Dön
+              </button>
+            </div>
+          </FormSectionCard>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div>
+      <FormPageHeader
+        backRoute="/platform/companies"
+        backLabel="Vazgeç"
+        title={`Yeni Şirket Kurulumu — Adım ${step + 1}/${STEPS.length}: ${STEPS[step]}`}
+        hideActions
+        extraActions={
+          <>
+            {step > 0 && (
+              <button type="button" className="btn btn-secondary" onClick={() => setStep(step - 1)}>
+                Geri
+              </button>
+            )}
+            <button type="submit" form="onboarding-form" className="btn btn-primary" disabled={saving || !stepValid(step)}>
+              {step < STEPS.length - 1 ? 'İleri' : saving ? 'Oluşturuluyor...' : 'Şirketi Oluştur'}
+            </button>
+          </>
+        }
+      />
+      <div className="tab-bar" style={{ display: 'flex', gap: 4, flexWrap: 'wrap', padding: '0 var(--space-4)', marginTop: '0.5rem' }}>
+        {STEPS.map((s, i) => (
+          <span key={s} className={`pill-tab${i === step ? ' pill-tab-active' : ''}`} style={{ opacity: i > step ? 0.5 : 1 }}>
+            {i + 1}. {s}
+          </span>
+        ))}
+      </div>
+      <form id="onboarding-form" onSubmit={onSubmit} className="form-page-body">
+        {step === 0 && (
+          <FormSectionCard icon={Building2} title="Firma Kimliği">
+            <div className="form-grid-3">
+              <label className="form-col-span-2">
+                Unvan <span style={{ color: 'var(--color-danger)' }}>*</span>
+                <input value={form.name} onChange={(e) => set('name', e.target.value)} required />
+              </label>
+              <label>
+                VKN / TCKN
+                <input value={form.taxNumber} onChange={(e) => set('taxNumber', e.target.value.replace(/\D/g, ''))} maxLength={11} placeholder="10 veya 11 hane" />
+              </label>
+              <label className="form-col-span-2">
+                Vergi Dairesi
+                <input value={form.taxOffice} onChange={(e) => set('taxOffice', e.target.value)} />
+              </label>
+              <label>
+                MERSİS No
+                <input value={form.mersisNo} onChange={(e) => set('mersisNo', e.target.value)} />
+              </label>
+              <label className="form-col-span-3">
+                Ticaret Sicil No
+                <input value={form.tradeRegistryNo} onChange={(e) => set('tradeRegistryNo', e.target.value)} />
+              </label>
+            </div>
+          </FormSectionCard>
+        )}
+
+        {step === 1 && (
+          <FormSectionCard icon={MapPin} title="Adres ve İletişim">
+            <div className="form-grid-3">
+              <label className="form-col-span-3">
+                Açık Adres
+                <textarea rows={2} value={form.address} onChange={(e) => set('address', e.target.value)} />
+              </label>
+              <label>
+                İl
+                <input value={form.city} onChange={(e) => set('city', e.target.value)} />
+              </label>
+              <label>
+                İlçe
+                <input value={form.district} onChange={(e) => set('district', e.target.value)} />
+              </label>
+              <label>
+                Posta Kodu
+                <input value={form.postalCode} onChange={(e) => set('postalCode', e.target.value)} maxLength={10} />
+              </label>
+              <label>
+                Telefon
+                <input value={form.phone} onChange={(e) => set('phone', e.target.value)} />
+              </label>
+              <label>
+                Şirket E-Postası
+                <input type="email" value={form.email} onChange={(e) => set('email', e.target.value)} />
+              </label>
+              <label>
+                Web Sitesi
+                <input value={form.website} onChange={(e) => set('website', e.target.value)} placeholder="https://..." />
+              </label>
+            </div>
+          </FormSectionCard>
+        )}
+
+        {step === 2 && (
+          <FormSectionCard icon={Building2} title="Finansal">
+            <div className="form-grid-3">
+              <label className="form-col-span-2">
+                IBAN
+                <input value={form.iban} onChange={(e) => set('iban', e.target.value.toUpperCase())} maxLength={34} />
+              </label>
+              <label>
+                Para Birimi
+                <input value={form.defaultCurrency} onChange={(e) => set('defaultCurrency', e.target.value.toUpperCase())} maxLength={3} />
+              </label>
+            </div>
+          </FormSectionCard>
+        )}
+
+        {step === 3 && (
+          <FormSectionCard icon={Package} title="Paket ve Sektör Şablonu">
+            <div className="form-grid-2">
+              <label className="form-col-span-2">
+                Sektör şablonu
+                <select
+                  value={templateCode}
+                  onChange={(e) => {
+                    setTemplateCode(e.target.value)
+                    setPlanCode(templates.find((t) => t.code === e.target.value)?.planCode ?? planCode)
+                  }}
+                >
+                  <option value="">Şablon yok (standart kurulum)</option>
+                  {templates.map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}
+                </select>
+                <span className="form-hint">
+                  {templates.find((t) => t.code === templateCode)?.description ?? 'Şablon, paketi ve başlangıç parametrelerini birlikte uygular.'}
+                </span>
+              </label>
+              <label className="form-col-span-2">
+                Paket
+                <select value={planCode} onChange={(e) => setPlanCode(e.target.value)}>
+                  <option value="">Tüm modüller açık (paket yok)</option>
+                  {plans.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
+                </select>
+                <span className="form-hint">
+                  {plans.find((p) => p.code === planCode)
+                    ? `Modüller: ${plans.find((p) => p.code === planCode)!.modules.map((m) => MODULE_LABEL[m] ?? m).join(', ')}`
+                    : 'Ekran istisnalarını kurulumdan sonra Şirket Yönetimi > Paket & Erişim bölümünden ayarlayabilirsiniz.'}
+                </span>
+              </label>
+            </div>
+          </FormSectionCard>
+        )}
+
+        {step === 4 && (
+          <FormSectionCard icon={User} title="İlk Yönetici">
+            <div className="form-grid-2">
+              <label className="form-col-span-2">
+                Ad Soyad
+                <input value={form.adminFullName} onChange={(e) => set('adminFullName', e.target.value)} />
+              </label>
+              <label>
+                Kullanıcı Adı <span style={{ color: 'var(--color-danger)' }}>*</span>
+                <input value={form.adminUsername} onChange={(e) => set('adminUsername', e.target.value)} required />
+              </label>
+              <label>
+                E-Posta (varsa, davet için önerilir)
+                <input type="email" value={form.adminEmail} onChange={(e) => set('adminEmail', e.target.value)} placeholder="ör. yönetici@sirket.com" />
+              </label>
+              <p className="form-hint form-col-span-2" style={{ margin: 0 }}>
+                Oluşturulunca şifre belirleme bağlantısı bir sonraki ekranda gösterilir; kopyalayıp yöneticiye iletin.
+              </p>
+            </div>
+          </FormSectionCard>
+        )}
+
+        {step === 5 && (
+          <FormSectionCard icon={Layers} title="Özet">
+            <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '180px 1fr', gap: '0.5rem 1rem', fontSize: '0.875rem' }}>
+              <dt className="form-hint">Unvan</dt><dd style={{ margin: 0 }}>{form.name}</dd>
+              <dt className="form-hint">VKN / Vergi Dairesi</dt><dd style={{ margin: 0 }}>{[form.taxNumber, form.taxOffice].filter(Boolean).join(' / ') || '—'}</dd>
+              <dt className="form-hint">Adres</dt><dd style={{ margin: 0 }}>{[form.address, form.district, form.city].filter(Boolean).join(', ') || '—'}</dd>
+              <dt className="form-hint">İletişim</dt><dd style={{ margin: 0 }}>{[form.phone, form.email].filter(Boolean).join(' · ') || '—'}</dd>
+              <dt className="form-hint">Finansal</dt><dd style={{ margin: 0 }}>{form.iban || '—'} ({form.defaultCurrency})</dd>
+              <dt className="form-hint">Sektör şablonu</dt><dd style={{ margin: 0 }}>{templates.find((t) => t.code === templateCode)?.name ?? 'Yok'}</dd>
+              <dt className="form-hint">Paket</dt><dd style={{ margin: 0 }}>{plans.find((p) => p.code === planCode)?.name ?? 'Tüm modüller'}</dd>
+              <dt className="form-hint">İlk yönetici</dt><dd style={{ margin: 0 }}>{form.adminUsername}{form.adminFullName ? ` (${form.adminFullName})` : ''}{form.adminEmail ? ` — ${form.adminEmail}` : ''}</dd>
+            </dl>
+          </FormSectionCard>
+        )}
+      </form>
+    </div>
+  )
+}
