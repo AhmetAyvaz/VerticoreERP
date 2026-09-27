@@ -19,12 +19,19 @@ export function ParameterCard({
   showKey,
   onSave,
   onOverridesChanged,
+  revealSecrets,
+  disableScopeOverrides,
 }: {
   entry: ParameterCatalogEntry
   /** Teknik ayar anahtarını (SALES_...) gösterir; yalnızca gelişmiş görünümde. */
   showKey?: boolean
   onSave: (paramKey: string, value: string) => Promise<void>
   onOverridesChanged?: () => void
+  /** bkz. kullanıcı direktifi - platform panelinden sırlar DÜZ METİN gösterilir (backend zaten
+   * düz metin döner); şirket tarafında bu prop hiç geçilmez (varsayılan false → maskeli password input). */
+  revealSecrets?: boolean
+  /** Kapsam Bazlı Ayarlar (scope override) sürgüsü platform paneline henüz taşınmadı. */
+  disableScopeOverrides?: boolean
 }) {
   const effective = entry.currentCompanyValue ?? entry.defaultValue ?? ''
   const [value, setValue] = useState(effective)
@@ -112,7 +119,7 @@ export function ParameterCard({
         )}
         {showKey && <code className="parameter-card-key">{entry.paramKey}</code>}
         {localError && <div className="parameter-card-description" style={{ color: 'var(--color-danger, #dc2626)' }}>{localError}</div>}
-        {scopeCapable && (
+        {scopeCapable && !disableScopeOverrides && (
           <button
             type="button"
             className="btn btn-link"
@@ -156,13 +163,13 @@ export function ParameterCard({
           </div>
         ) : isSecret ? (
           <input
-            type="password"
+            type={revealSecrets ? 'text' : 'password'}
             className="parameter-card-text"
             value={value}
             disabled={saving}
             autoComplete="off"
-            title="Kayıtlı — değiştirmek için yeni değer girin"
-            onFocus={(e) => e.currentTarget.select()}
+            title={revealSecrets ? 'Platform paneli - gerçek değer görünür' : 'Kayıtlı — değiştirmek için yeni değer girin'}
+            onFocus={(e) => !revealSecrets && e.currentTarget.select()}
             onChange={(e) => setValue(e.target.value)}
             onBlur={(e) => {
               if (e.target.value !== effective) save(e.target.value)

@@ -113,7 +113,7 @@ class ParameterCatalogConsistencyTest {
     void secretFlagMatchesIsSecretKeyHeuristic() {
         List<String> mismatches = new java.util.ArrayList<>();
         for (ParameterDefinition def : ParameterCatalog.ALL) {
-            boolean heuristic = com.serp.web.SystemParameterController.isSecretKey(def.key());
+            boolean heuristic = com.serp.service.SystemParameterService.isSecretKey(def.key());
             if (heuristic != def.secret()) {
                 mismatches.add(def.key() + ": secret katalog=" + def.secret() + " heuristik=" + heuristic);
             }

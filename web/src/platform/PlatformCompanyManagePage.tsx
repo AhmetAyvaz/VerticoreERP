@@ -8,7 +8,9 @@ import { PageHeader } from '../components/PageHeader'
 import { downloadFromApi } from '../utils/downloadBlob'
 import { useAuth } from '../auth/AuthContext'
 import { useNotification } from '../layout/NotificationContext'
+import { NumeratorManager } from '../pages/settings/NumeratorListPage'
 import { CreditCell, type CreditSummary } from './PlatformDashboardPage'
+import { PlatformControlPanelTab } from './PlatformControlPanelTab'
 import { MODULE_LABEL, PRESENCE_LABEL, STATUS_LABEL } from './platformLabels'
 
 interface CompanyInfo {
@@ -63,21 +65,43 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'OFFBOARD', label: 'Kapatma & Silme' },
 ]
 
-/**
- * Şirket uygulamasından kaldırılan, yalnızca platform ekibinin düzenlediği ayar ekranları. "Yapılandırma erişimi"
- * (bkz. startConfig) destek oturumundan FARKLI - şirketin normal ortamına girilmez, yalnızca bu dar sayfa kümesi
- * açılır (/config/...). Şirket Profili istisna: zaten platformun kendi ekranı, ayrıca erişim açmaya gerek yok.
- */
-const CONFIG_SCREENS: { route: string; title: string; text: string }[] = [
-  { route: '/config/control-panel', title: 'Kontrol Paneli', text: 'Süreç parametreleri, alan tanımları, Excel içe aktarma, veri denetimi.' },
-  { route: '/config/workflows', title: 'İş Akışı', text: 'Belge durum geçişleri ve onay kuralları.' },
-  { route: '/config/numerators', title: 'Numaratör', text: 'Belge numara biçimleri.' },
-  { route: '/config/document-templates', title: 'Belge Şablonları', text: 'Yazdırma ve e-belge şablonları.' },
-  { route: '/config/integrations', title: 'Entegrasyonlar', text: 'e-Fatura sağlayıcı ve diğer bağlantılar (kimlik bilgileri şifreli).' },
-  { route: '/config/email-settings', title: 'E-Mail (SMTP)', text: 'Şirketin giden e-posta ayarları.' },
-  { route: '/config/sms-settings', title: 'SMS', text: 'Şirketin SMS sağlayıcı ayarları.' },
-  { route: '/platform/companies/:id', title: 'Şirket Profili', text: 'Unvan, vergi, adres, mali müşavir ve logo bilgileri.' },
+/** bkz. kullanıcı direktifi - "Sistem" modülü şirket tarafından TAMAMEN kaldırılır; şirketin
+ * normal ortamına hiçbir şekilde girilmez (destek oturumu DAHİL değil - bu ayrı bir kavram).
+ * Tüm bu ayarlar doğrudan burada, platform panelinde, alt-sekmelerle düzenlenir. */
+type ConfigSubTab = 'NUMERATORS' | 'CONTROL_PANEL' | 'WORKFLOWS' | 'DOCUMENT_TEMPLATES' | 'INTEGRATIONS' | 'EMAIL_SMS'
+const CONFIG_SUB_TABS: { key: ConfigSubTab; label: string }[] = [
+  { key: 'CONTROL_PANEL', label: 'Kontrol Paneli' },
+  { key: 'WORKFLOWS', label: 'İş Akışı' },
+  { key: 'NUMERATORS', label: 'Numaratör' },
+  { key: 'DOCUMENT_TEMPLATES', label: 'Belge Şablonları' },
+  { key: 'INTEGRATIONS', label: 'Entegrasyonlar' },
+  { key: 'EMAIL_SMS', label: 'E-Mail / SMS' },
 ]
+
+function ConfigTab({ companyId }: { companyId: number }) {
+  const [sub, setSub] = useState<ConfigSubTab>('CONTROL_PANEL')
+  return (
+    <div>
+      <p className="form-hint" style={{ marginTop: 0 }}>
+        Bu ayarlar şirket uygulamasında görünmez ("Sistem" modülü yok) - yalnızca burada, platform ekibi tarafından değiştirilir.
+        Şirketin normal ortamına hiç girilmez; her değişiklik denetim izine yazılır.
+      </p>
+      <div className="tab-bar" style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 'var(--space-3)' }}>
+        {CONFIG_SUB_TABS.map((t) => (
+          <button key={t.key} type="button" className={`btn btn-sm ${sub === t.key ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setSub(t.key)}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {sub === 'NUMERATORS' && <NumeratorManager apiBase={`/api/platform/companies/${companyId}/numerators`} embedded />}
+      {sub === 'CONTROL_PANEL' && <PlatformControlPanelTab companyId={companyId} />}
+      {sub === 'WORKFLOWS' && <p className="form-hint">İş Akışı - yakında.</p>}
+      {sub === 'DOCUMENT_TEMPLATES' && <p className="form-hint">Belge Şablonları - yakında.</p>}
+      {sub === 'INTEGRATIONS' && <p className="form-hint">Entegrasyonlar - yakında.</p>}
+      {sub === 'EMAIL_SMS' && <p className="form-hint">E-Mail / SMS - yakında.</p>}
+    </div>
+  )
+}
 
 const errMsg = (e: unknown, fallback: string) => (e as { response?: { data?: { message?: string } } }).response?.data?.message ?? fallback
 const fmt = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }) : '—')
@@ -87,14 +111,10 @@ export function PlatformCompanyManagePage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { showNotification } = useNotification()
-  const { startSupport, startConfig } = useAuth()
+  const { startSupport } = useAuth()
   const [supportOpen, setSupportOpen] = useState(false)
   const [supportReason, setSupportReason] = useState('')
   const [supportBusy, setSupportBusy] = useState(false)
-  const [configOpen, setConfigOpen] = useState(false)
-  const [configReason, setConfigReason] = useState('')
-  const [configBusy, setConfigBusy] = useState(false)
-  const [configTarget, setConfigTarget] = useState('/config/control-panel')
   const [tab, setTab] = useState<Tab>('STATUS')
   const [company, setCompany] = useState<CompanyInfo | null>(null)
 
@@ -136,35 +156,7 @@ export function PlatformCompanyManagePage() {
       {tab === 'OFFBOARD' && <OffboardTab company={company} notify={showNotification} onChanged={loadCompany} />}
       {tab === 'HEALTH' && <HealthTab companyId={company.id} notify={showNotification} onChanged={loadCompany} />}
       {tab === 'ACTIVITY' && <ActivityTab companyId={company.id} notify={showNotification} />}
-      {tab === 'CONFIG' && (
-        <div className="card">
-          <p className="form-hint" style={{ marginTop: 0 }}>
-            Bu ayarlar şirket uygulamasında görünmez; yalnızca sizin tarafınızdan değiştirilir. Şirketin normal ortamına girmeden, dar kapsamlı bir
-            "Yapılandırma Erişimi" açılır (en fazla 30 dk); her değişiklik denetim izine yazılır ve şirkete bildirim gider.
-          </p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '0.75rem' }}>
-            {CONFIG_SCREENS.map((c) => (
-              <button
-                key={c.route}
-                type="button"
-                className="btn btn-secondary"
-                style={{ textAlign: 'left', display: 'block', height: 'auto', whiteSpace: 'normal' }}
-                onClick={() => {
-                  if (c.route.startsWith('/platform/')) {
-                    navigate('/platform/companies/' + company.id)
-                    return
-                  }
-                  setConfigTarget(c.route)
-                  setConfigOpen(true)
-                }}
-              >
-                <strong>{c.title}</strong>
-                <span className="form-hint" style={{ display: 'block' }}>{c.text}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      {tab === 'CONFIG' && <ConfigTab companyId={company.id} />}
       {tab === 'MODULES' && <ModulesTab companyId={company.id} currentPlan={company.planCode ?? null} notify={showNotification} />}
       {tab === 'USERS' && <UsersTab companyId={company.id} maxUsers={company.maxUsers ?? null} notify={showNotification} onChanged={loadCompany} />}
       {tab === 'CREDIT' && <CreditTab companyId={company.id} notify={showNotification} />}
@@ -196,37 +188,6 @@ export function PlatformCompanyManagePage() {
               }}
             >
               Oturumu başlat
-            </button>
-          </div>
-        </Modal>
-      )}
-      {configOpen && (
-        <Modal title={`Yapılandırma Erişimi — ${company.name}`} onClose={() => setConfigOpen(false)}>
-          <p className="form-hint">
-            Şirketin normal ortamına girmezsiniz; yalnızca Sistem ayarlarını en fazla 30 dakikalığına düzenlersiniz. Gerekçe ve her değişiklik
-            denetim izine kaydedilir; şirkete bir bildirim gönderilir.
-          </p>
-          <label>
-            Gerekçe (en az 10 karakter)
-            <textarea rows={3} value={configReason} onChange={(e) => setConfigReason(e.target.value)} placeholder="ör. Fatura numaratör formatı değişikliği (talep no: 1234)" />
-          </label>
-          <div className="card-actions">
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={configBusy || configReason.trim().length < 10}
-              onClick={async () => {
-                setConfigBusy(true)
-                try {
-                  await startConfig(company.id, configReason.trim())
-                  window.location.assign(configTarget)
-                } catch (e) {
-                  showNotification({ type: 'error', title: 'Yapılandırma erişimi açılamadı', message: errMsg(e, 'Hata') })
-                  setConfigBusy(false)
-                }
-              }}
-            >
-              Erişimi Başlat
             </button>
           </div>
         </Modal>

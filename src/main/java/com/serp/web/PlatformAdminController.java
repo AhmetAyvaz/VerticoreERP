@@ -104,6 +104,12 @@ public class PlatformAdminController {
     private com.serp.repository.SystemParameterRepository systemParameterRepository;
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.repository.AuditLogRepository auditLogRepository;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.NumeratorService numeratorService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.SystemParameterService systemParameterService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.ParameterCatalogService parameterCatalogService;
 
     public PlatformAdminController(
             CompanyRepository companyRepository,
@@ -314,7 +320,7 @@ public class PlatformAdminController {
         List<com.serp.domain.parameter.SystemParameter> params = systemParameterRepository.findByCompanyIdOrderByModuleAscParamKeyAsc(id);
         List<ConfigDiffRow> changed = new java.util.ArrayList<>();
         for (var p : params) {
-            if (SystemParameterController.isSecretKey(p.getParamKey())) {
+            if (com.serp.service.SystemParameterService.isSecretKey(p.getParamKey())) {
                 continue;
             }
             var def = com.serp.domain.parameter.catalog.ParameterCatalog.byKey(p.getParamKey()).orElse(null);
@@ -602,6 +608,76 @@ public class PlatformAdminController {
                 .map(p -> new ParameterCatalogRow(p.key(), p.displayTitle(), p.module().name(), p.dataType().name(), p.enumOptions(), p.defaultValue()))
                 .sorted(java.util.Comparator.comparing(ParameterCatalogRow::module).thenComparing(ParameterCatalogRow::displayTitle))
                 .toList();
+    }
+
+    // ── Numaratör (platform panelinden yönetim - bkz. kullanıcı direktifi: "Sistem" modülü
+    // şirket tarafından tamamen kaldırılır, tüm bu ayarlar Şirketler > Yönet'ten yapılır) ──
+
+    @GetMapping("/companies/{id}/numerators")
+    public java.util.List<com.serp.web.dto.NumeratorDto> companyNumerators(@PathVariable Long id) {
+        requirePlatformAdmin();
+        return numeratorService.list(id);
+    }
+
+    @PostMapping("/companies/{id}/numerators")
+    public com.serp.web.dto.NumeratorDto createCompanyNumerator(@PathVariable Long id, @RequestBody com.serp.web.dto.NumeratorDto req) {
+        requirePlatformAdmin();
+        var saved = numeratorService.create(id, req);
+        auditLogService.record(com.serp.domain.audit.AuditSeverity.INFO, id, "PLATFORM_NUMERATOR_CREATED",
+                "Platform yöneticisi numaratör tanımladı: " + saved.getObjectType(), "Numerator", saved.getId(),
+                CurrentUser.get().userId(), null, null, "CREATE", "PLATFORM", null, null, null);
+        return saved;
+    }
+
+    @PutMapping("/companies/{id}/numerators/{numeratorId}")
+    public com.serp.web.dto.NumeratorDto updateCompanyNumerator(@PathVariable Long id, @PathVariable Long numeratorId,
+            @RequestBody com.serp.web.dto.NumeratorDto req) {
+        requirePlatformAdmin();
+        var saved = numeratorService.update(id, numeratorId, req);
+        auditLogService.record(com.serp.domain.audit.AuditSeverity.INFO, id, "PLATFORM_NUMERATOR_UPDATED",
+                "Platform yöneticisi numaratörü güncelledi: " + saved.getObjectType(), "Numerator", saved.getId(),
+                CurrentUser.get().userId(), null, null, "UPDATE", "PLATFORM", null, null, null);
+        return saved;
+    }
+
+    // ── Kontrol Paneli / Sistem Parametreleri (platform panelinden yönetim) - bkz. kullanıcı
+    // direktifi: sırlar burada TAM GÖRÜNÜR (revealSecrets=true) - şirket tarafında HER ZAMAN maskeli. ──
+
+    @GetMapping("/companies/{id}/parameters")
+    public java.util.List<com.serp.web.dto.SystemParameterDto> companyParameters(@PathVariable Long id) {
+        requirePlatformAdmin();
+        return systemParameterService.listAll(id, true);
+    }
+
+    /** bkz. Kontrol Paneli sekmesi - katalog + bu şirketin güncel değeri BİRLEŞİK (ParameterCard'ın
+     * ihtiyaç duyduğu şekil), sırlar düz metin (revealSecrets=true). */
+    @GetMapping("/companies/{id}/parameter-catalog")
+    public java.util.List<com.serp.web.dto.ParameterCatalogEntryDto> companyParameterCatalog(
+            @PathVariable Long id, @org.springframework.web.bind.annotation.RequestParam(required = false) String module) {
+        requirePlatformAdmin();
+        return parameterCatalogService.list(id, module, true);
+    }
+
+    @PostMapping("/companies/{id}/parameters")
+    public com.serp.web.dto.SystemParameterDto createCompanyParameter(@PathVariable Long id,
+            @RequestBody com.serp.web.dto.CreateSystemParameterRequest req) {
+        requirePlatformAdmin();
+        var saved = systemParameterService.create(id, req, CurrentUser.get().userId(), true);
+        auditLogService.record(com.serp.domain.audit.AuditSeverity.INFO, id, "PLATFORM_PARAMETER_CREATED",
+                "Platform yöneticisi parametre tanımladı: " + saved.getParamKey(), "SystemParameter", saved.getId(),
+                CurrentUser.get().userId(), null, null, "CREATE", "PLATFORM", null, null, null);
+        return saved;
+    }
+
+    @PutMapping("/companies/{id}/parameters/{paramKey}")
+    public com.serp.web.dto.SystemParameterDto updateCompanyParameter(@PathVariable Long id, @PathVariable String paramKey,
+            @RequestBody java.util.Map<String, String> body) {
+        requirePlatformAdmin();
+        var saved = systemParameterService.update(id, paramKey, body.getOrDefault("value", ""), CurrentUser.get().userId(), true);
+        auditLogService.record(com.serp.domain.audit.AuditSeverity.INFO, id, "PLATFORM_PARAMETER_UPDATED",
+                "Platform yöneticisi parametreyi güncelledi: " + saved.getParamKey(), "SystemParameter", saved.getId(),
+                CurrentUser.get().userId(), null, null, "UPDATE", "PLATFORM", null, null, null);
+        return saved;
     }
 
     @GetMapping("/plans")

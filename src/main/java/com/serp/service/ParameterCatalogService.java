@@ -5,6 +5,7 @@ import com.serp.domain.parameter.catalog.ParameterCatalog;
 import com.serp.domain.parameter.catalog.ParameterDefinition;
 import com.serp.domain.parameter.catalog.ScopeType;
 import com.serp.repository.SystemParameterRepository;
+import com.serp.security.SecretCodec;
 import com.serp.web.dto.ParameterCatalogEntryDto;
 import java.util.List;
 import java.util.Map;
@@ -20,13 +21,15 @@ import org.springframework.stereotype.Service;
 @Service
 public class ParameterCatalogService {
 
-    /** bkz. SystemParameterController.SECRET_MASK ile aynı. */
+    /** bkz. SystemParameterService.SECRET_MASK ile aynı. */
     private static final String SECRET_MASK = "********";
 
     private final SystemParameterRepository systemParameterRepository;
+    private final SecretCodec secretCodec;
 
-    public ParameterCatalogService(SystemParameterRepository systemParameterRepository) {
+    public ParameterCatalogService(SystemParameterRepository systemParameterRepository, SecretCodec secretCodec) {
         this.systemParameterRepository = systemParameterRepository;
+        this.secretCodec = secretCodec;
     }
 
     /** Bir key katalogda tanımlı değilse 400. */
@@ -37,15 +40,21 @@ public class ParameterCatalogService {
     }
 
     public List<ParameterCatalogEntryDto> list(Long companyId, String module) {
+        return list(companyId, module, false);
+    }
+
+    /** @param revealSecrets true ise (yalnızca platform paneli - bkz. kullanıcı direktifi) sır
+     *      değeri düz metin döner; şirket tarafı HER ZAMAN false çağırır. */
+    public List<ParameterCatalogEntryDto> list(Long companyId, String module, boolean revealSecrets) {
         List<ParameterDefinition> defs = (module == null || module.isBlank())
                 ? ParameterCatalog.ALL
                 : ParameterCatalog.forModule(module);
         Map<String, SystemParameter> current = systemParameterRepository.findByCompanyId(companyId).stream()
                 .collect(Collectors.toMap(SystemParameter::getParamKey, Function.identity(), (a, b) -> a));
-        return defs.stream().map(def -> toDto(def, current.get(def.key()))).toList();
+        return defs.stream().map(def -> toDto(def, current.get(def.key()), revealSecrets)).toList();
     }
 
-    private ParameterCatalogEntryDto toDto(ParameterDefinition def, SystemParameter row) {
+    private ParameterCatalogEntryDto toDto(ParameterDefinition def, SystemParameter row, boolean revealSecrets) {
         ParameterCatalogEntryDto dto = new ParameterCatalogEntryDto();
         dto.setParamKey(def.key());
         dto.setModule(def.module().name());
@@ -76,8 +85,9 @@ public class ParameterCatalogService {
         dto.setBound(def.bound());
         dto.setKnown(true);
         if (row != null && row.getParamValue() != null) {
-            dto.setCurrentCompanyValue(def.secret() && !row.getParamValue().isBlank()
-                    ? SECRET_MASK
+            boolean secretHasValue = def.secret() && !row.getParamValue().isBlank();
+            dto.setCurrentCompanyValue(secretHasValue
+                    ? (revealSecrets ? secretCodec.decryptIfNeeded(row.getParamValue()) : SECRET_MASK)
                     : row.getParamValue());
         }
         return dto;

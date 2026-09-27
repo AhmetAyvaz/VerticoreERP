@@ -5,7 +5,10 @@ import com.serp.domain.parameter.Numerator;
 import com.serp.domain.parameter.NumeratorObjectType;
 import com.serp.repository.CategoryRepository;
 import com.serp.repository.NumeratorRepository;
+import com.serp.web.dto.NumeratorDto;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
@@ -130,5 +133,101 @@ public class NumeratorService {
             sum += (i % 2 == 0) ? digit : digit * 3;
         }
         return (10 - (sum % 10)) % 10;
+    }
+
+    // ── CRUD (bkz. NumeratorController) - platform panelinden (companyId açık parametre) VE şirket
+    // tarafından (CurrentUser.companyId()) AYNI mantıkla çağrılır; tekrar yazılmaz (bkz. ponytail). ──
+
+    @Transactional(readOnly = true)
+    public List<NumeratorDto> list(Long companyId) {
+        return numeratorRepository.findByCompanyIdOrderByObjectTypeAsc(companyId).stream().map(NumeratorService::toDto).toList();
+    }
+
+    @Transactional
+    public NumeratorDto create(Long companyId, NumeratorDto req) {
+        NumeratorObjectType objectType = parseObjectType(req.getObjectType());
+        numeratorRepository.findByCompanyIdAndObjectType(companyId, objectType).ifPresent(n -> {
+            throw new BusinessRuleViolationException("Bu nesne türü için zaten bir numaratör tanımlı: " + objectType);
+        });
+        Numerator numerator = new Numerator();
+        numerator.setCompanyId(companyId);
+        numerator.setObjectType(objectType);
+        applyAndValidate(numerator, req);
+        numerator.setCreatedAt(LocalDateTime.now());
+        numerator.setUpdatedAt(LocalDateTime.now());
+        return toDto(numeratorRepository.save(numerator));
+    }
+
+    @Transactional
+    public NumeratorDto update(Long companyId, Long id, NumeratorDto req) {
+        Numerator numerator = numeratorRepository.findById(id)
+                .filter(n -> companyId.equals(n.getCompanyId()))
+                .orElseThrow(() -> new IllegalArgumentException("Numaratör bulunamadı: id=" + id));
+        applyAndValidate(numerator, req);
+        numerator.setUpdatedAt(LocalDateTime.now());
+        return toDto(numeratorRepository.save(numerator));
+    }
+
+    /**
+     * bkz. GÖREV bölüm 1.A.7 (Kritik Kısıt) - EAN-13 açıkken Ayraç zorlanarak boşa çekilir
+     * (frontend zaten devre dışı bırakır, burası API doğrudan çağrılsa bile aynı kuralı
+     * uygular) ve önek+dolgu TOPLAMININ tam 12 haneli rakam olması ZORUNLU kılınır (13.
+     * hane check digit olarak üretim anında eklenir - burada saklanmaz).
+     */
+    private void applyAndValidate(Numerator numerator, NumeratorDto req) {
+        if (req.getLabel() == null || req.getLabel().isBlank()) {
+            throw new IllegalArgumentException("Etiket zorunludur");
+        }
+        int padding = req.getPadding() == null ? 6 : req.getPadding();
+        if (padding < 1 || padding > 15) {
+            throw new IllegalArgumentException("Sayaç hane sayısı 1-15 arasında olmalıdır");
+        }
+        boolean ean13 = Boolean.TRUE.equals(req.getIsEan13());
+        String prefix = req.getPrefix() == null ? "" : req.getPrefix().trim();
+        String separator = ean13 ? "" : (req.getSeparator() == null ? "" : req.getSeparator());
+
+        if (ean13) {
+            if (prefix.contains("{")) {
+                throw new IllegalArgumentException(
+                        "EAN-13 numaratöründe dinamik token ({CATEGORY_CODE} vb.) kullanılamaz - önek sabit rakamlardan oluşmalıdır.");
+            }
+            if (!prefix.matches("\\d*")) {
+                throw new IllegalArgumentException("EAN-13 numaratöründe önek yalnızca rakam içerebilir.");
+            }
+            if (prefix.length() + padding != 12) {
+                throw new IllegalArgumentException(
+                        "EAN-13 için önek uzunluğu + dolgu hanesi TAM 12 olmalıdır (13. hane check digit olarak otomatik eklenir). "
+                                + "Şu an: " + prefix.length() + " + " + padding + " = " + (prefix.length() + padding));
+            }
+        }
+
+        numerator.setLabel(req.getLabel().trim());
+        numerator.setPrefix(prefix);
+        numerator.setSeparator(separator);
+        numerator.setPadding(padding);
+        numerator.setYearlyReset(Boolean.TRUE.equals(req.getYearlyReset()));
+        numerator.setIsEan13(ean13);
+    }
+
+    private NumeratorObjectType parseObjectType(String value) {
+        try {
+            return NumeratorObjectType.valueOf(value);
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Geçersiz Modul/Nesne turu: " + value);
+        }
+    }
+
+    private static NumeratorDto toDto(Numerator n) {
+        NumeratorDto dto = new NumeratorDto();
+        dto.setId(n.getId());
+        dto.setObjectType(n.getObjectType().name());
+        dto.setLabel(n.getLabel());
+        dto.setPrefix(n.getPrefix());
+        dto.setSeparator(n.getSeparator());
+        dto.setPadding(n.getPadding());
+        dto.setCurrentCounter(n.getCurrentCounter());
+        dto.setYearlyReset(n.getYearlyReset());
+        dto.setIsEan13(n.getIsEan13());
+        return dto;
     }
 }

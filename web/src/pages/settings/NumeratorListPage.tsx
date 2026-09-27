@@ -77,15 +77,25 @@ function computePreview(prefix: string, separator: string, padding: number, isEa
 }
 
 export function NumeratorListPage() {
+  return <NumeratorManager apiBase="/api/numerators" />
+}
+
+/**
+ * bkz. kullanıcı direktifi - "Sistem" modülü şirket tarafından kaldırılır, Numaratör de dahil
+ * tüm bu ekranlar yalnızca platform panelinden (Şirketler > Yönet > Yapılandırma) yönetilir.
+ * Bu bileşen `apiBase`'e göre hem eski şirket rotasında (yukarıdaki thin wrapper - kaldırılacak)
+ * hem platform panelinde (bkz. PlatformCompanyConfigTab) AYNEN çalışır - mantık tekrar edilmez.
+ */
+export function NumeratorManager({ apiBase, embedded }: { apiBase: string; embedded?: boolean }) {
   const [numerators, setNumerators] = useState<Numerator[]>([])
   const [editing, setEditing] = useState<Numerator | undefined>(undefined)
   const [modalOpen, setModalOpen] = useState(false)
 
   const load = () => {
-    apiClient.get<Numerator[]>('/api/numerators').then((res) => setNumerators(res.data))
+    apiClient.get<Numerator[]>(apiBase).then((res) => setNumerators(res.data))
   }
 
-  useEffect(load, [])
+  useEffect(load, [apiBase])
 
   const openNew = () => {
     setEditing(undefined)
@@ -139,29 +149,35 @@ export function NumeratorListPage() {
     },
   ]
 
+  const newButton = (
+    // bkz. PROGRESS madde 114 bölüm 1 - "+ Yeni Ekle butonu hiçbir senaryoda kaybolmamalı":
+    // tüm nesne türleri tanımlıyken de görünür kalır, modül parametrik/güncellenebilir kalır.
+    <button
+      type="button"
+      className="btn btn-primary"
+      onClick={openNew}
+      disabled={availableObjectTypes.length === 0}
+      title={availableObjectTypes.length === 0 ? 'Tüm nesne türleri için numaratör zaten tanımlı - mevcut satırları "İşlemler > Düzenle" ile güncelleyin.' : undefined}
+    >
+      + Yeni Numaratör Tanımı
+    </button>
+  )
+
   return (
     <div>
-      <PageHeader
-        breadcrumb={['Sistem', 'Kurulum', 'Numaratör Yönetimi']}
-        title="Numaratör Yönetimi"
-        badge={{ icon: Hash, text: `Toplam: ${numerators.length} Numaratör` }}
-        actions={
-          // bkz. PROGRESS madde 114 bölüm 1 - "+ Yeni Ekle butonu hiçbir senaryoda
-          // kaybolmamalı": tüm nesne türleri tanımlıyken de görünür kalır (tıklanınca form
-          // "tüm türler tanımlı" bilgisini gösterir), modül parametrik/güncellenebilir kalır.
-          <IfPageAction action="CREATE">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={openNew}
-              disabled={availableObjectTypes.length === 0}
-              title={availableObjectTypes.length === 0 ? 'Tüm nesne türleri için numaratör zaten tanımlı - mevcut satırları "İşlemler > Düzenle" ile güncelleyin.' : undefined}
-            >
-              + Yeni Numaratör Tanımı
-            </button>
-          </IfPageAction>
-        }
-      />
+      {embedded ? (
+        <div className="card-actions" style={{ justifyContent: 'space-between' }}>
+          <p className="form-hint" style={{ margin: 0 }}>Toplam {numerators.length} numaratör.</p>
+          {newButton}
+        </div>
+      ) : (
+        <PageHeader
+          breadcrumb={['Sistem', 'Kurulum', 'Numaratör Yönetimi']}
+          title="Numaratör Yönetimi"
+          badge={{ icon: Hash, text: `Toplam: ${numerators.length} Numaratör` }}
+          actions={<IfPageAction action="CREATE">{newButton}</IfPageAction>}
+        />
+      )}
       <p className="form-hint">
         Her modül/nesne türü için önek, ayraç, dolgu ve sayaç biçimini burada tanımlayın. Önekte <code>{'{CATEGORY_CODE}'}</code>,{' '}
         <code>{'{YYYY}'}</code> ve <code>{'{YY}'}</code> dinamik tokenları kullanılabilir. Yalnızca <strong>Stok Kartı Kodu</strong> ve{' '}
@@ -174,11 +190,11 @@ export function NumeratorListPage() {
         getRowId={(n) => n.id!}
         onEdit={openEdit}
         searchPlaceholder="Numaratör ara..."
-        storageKey="table_numerators_v1"
+        storageKey={embedded ? undefined : 'table_numerators_v1'}
       />
       {modalOpen && (
         <Modal title={editing ? `${editing.label} - Düzenle` : 'Yeni Numaratör Tanımı'} onClose={() => setModalOpen(false)}>
-          <NumeratorForm numerator={editing} availableObjectTypes={availableObjectTypes} onSaved={onSaved} />
+          <NumeratorForm apiBase={apiBase} numerator={editing} availableObjectTypes={availableObjectTypes} onSaved={onSaved} />
         </Modal>
       )}
     </div>
@@ -186,10 +202,12 @@ export function NumeratorListPage() {
 }
 
 function NumeratorForm({
+  apiBase,
   numerator,
   availableObjectTypes,
   onSaved,
 }: {
+  apiBase: string
   numerator?: Numerator
   availableObjectTypes: string[]
   onSaved: () => void
@@ -257,9 +275,9 @@ function NumeratorForm({
         isEan13,
       }
       if (numerator?.id) {
-        await apiClient.put(`/api/numerators/${numerator.id}`, payload)
+        await apiClient.put(`${apiBase}/${numerator.id}`, payload)
       } else {
-        await apiClient.post('/api/numerators', payload)
+        await apiClient.post(apiBase, payload)
       }
       showNotification({ type: 'success', title: 'Numaratör Kaydedildi', message: `${label.trim()} başarıyla kaydedildi.` })
       onSaved()

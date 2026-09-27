@@ -8,6 +8,7 @@ import com.serp.domain.parameter.SystemParameter;
 import com.serp.domain.user.UserRole;
 import com.serp.repository.SystemParameterRepository;
 import com.serp.security.AuthenticatedPrincipal;
+import com.serp.service.SystemParameterService;
 import com.serp.web.dto.CreateSystemParameterRequest;
 import java.util.List;
 import java.util.Map;
@@ -100,7 +101,7 @@ class SystemParameterControllerValidationTest {
                 .filter(d -> d.getParamKey().equals("TEST_SECRET_PASSWORD"))
                 .findFirst().orElseThrow();
 
-        assertThat(dto.getParamValue()).isEqualTo(SystemParameterController.SECRET_MASK);
+        assertThat(dto.getParamValue()).isEqualTo(SystemParameterService.SECRET_MASK);
         assertThat(dto.isSecretMasked()).isTrue();
     }
 
@@ -109,7 +110,7 @@ class SystemParameterControllerValidationTest {
         authenticate();
         seed("TEST_SECRET_API_KEY", ParameterDataType.STRING, "real-key-123", null);
 
-        controller.update("TEST_SECRET_API_KEY", Map.of("value", SystemParameterController.SECRET_MASK));
+        controller.update("TEST_SECRET_API_KEY", Map.of("value", SystemParameterService.SECRET_MASK));
 
         assertThat(repo.findByCompanyIdAndParamKey(COMPANY, "TEST_SECRET_API_KEY").orElseThrow().getParamValue())
                 .isEqualTo("real-key-123");
