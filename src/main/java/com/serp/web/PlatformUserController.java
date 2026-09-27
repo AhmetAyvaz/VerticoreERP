@@ -348,6 +348,49 @@ public class PlatformUserController {
                 .toList();
     }
 
+    public record CreateRoleTemplateRequest(String code, String name, String description) {}
+
+    /** Yeni bir rol şablonu tanımlar (yeni şirketlere kopyalanacak). Kod benzersiz olmalı. */
+    @PostMapping("/role-templates")
+    @Transactional
+    public RoleTemplate createRoleTemplate(@RequestBody CreateRoleTemplateRequest req) {
+        requirePlatformAdmin();
+        String code = req.code() == null ? "" : req.code().trim().toUpperCase();
+        if (!code.matches("[A-Z][A-Z0-9_]{1,29}")) {
+            throw new BusinessRuleViolationException("Rol kodu büyük harf/rakam/altçizgi ile 2-30 karakter olmalıdır.");
+        }
+        if (req.name() == null || req.name().isBlank()) {
+            throw new BusinessRuleViolationException("Rol adı boş olamaz.");
+        }
+        if (roleRepository.findByCompanyIdOrderByNameAsc(TEMPLATE_COMPANY_ID).stream().anyMatch(r -> code.equals(r.getCode()))) {
+            throw new BusinessRuleViolationException("Bu kodla bir rol şablonu zaten var: " + code);
+        }
+        Role role = new Role();
+        role.setCompanyId(TEMPLATE_COMPANY_ID);
+        role.setCode(code);
+        role.setName(req.name().trim());
+        role.setDescription(req.description());
+        role.setIsSystem(true);
+        role.setCreatedAt(LocalDateTime.now());
+        role = roleRepository.save(role);
+        return new RoleTemplate(role.getId(), role.getCode(), role.getName(), role.getDescription(), List.of());
+    }
+
+    /** Rol şablonunu siler (ADMIN hariç); yalnızca yeni şirket kurulumunda kopyalanan şablonu etkiler. */
+    @DeleteMapping("/role-templates/{id}")
+    @Transactional
+    public void deleteRoleTemplate(@PathVariable Long id) {
+        requirePlatformAdmin();
+        Role role = roleRepository.findByIdAndCompanyId(id, TEMPLATE_COMPANY_ID)
+                .filter(r -> Boolean.TRUE.equals(r.getIsSystem()))
+                .orElseThrow(() -> new BusinessRuleViolationException("Şablon rol bulunamadı."));
+        if ("ADMIN".equals(role.getCode())) {
+            throw new BusinessRuleViolationException("Yönetici (ADMIN) rolü silinemez.");
+        }
+        rolePermissionRepository.deleteByRoleId(id);
+        roleRepository.deleteById(id);
+    }
+
     public record PermissionInfo(String key, String label, String level, String module) {}
 
     @GetMapping("/permission-catalog")
