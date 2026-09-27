@@ -23,11 +23,32 @@ const EVENT_LABEL: Record<string, string> = {
   PLATFORM_LOGIN: 'Platform girişi',
   PLATFORM_COMPANY_LIFECYCLE: 'Şirket durumu/paket',
   PLATFORM_COMPANY_MODULES: 'Modül paketi',
+  PLATFORM_COMPANY_SCREENS: 'Ekran erişimi',
+  PLATFORM_COMPANY_PLAN: 'Paket uygulandı',
+  PLATFORM_COMPANY_BILLING: 'Abonelik durumu',
+  PLATFORM_COMPANY_QUOTA: 'İstek kotası',
+  PLATFORM_COMPANY_EXPORT: 'Veri dışa aktarma',
+  PLATFORM_COMPANY_OFFBOARDING: 'Ayrılış süreci başlatıldı',
+  PLATFORM_ACTIVITY_REVEAL: 'Kişi adları açıldı',
+  PLATFORM_PLAN_CREATED: 'Paket oluşturuldu',
+  PLATFORM_PLAN_UPDATED: 'Paket düzenlendi',
+  PLATFORM_PLAN_DELETED: 'Paket silindi',
+  PLATFORM_ROLE_TEMPLATE_UPDATED: 'Rol şablonu düzenlendi',
   PLATFORM_MEMBER_ADDED: 'Üye eklendi',
+  PLATFORM_MEMBER_REMOVED: 'Üye kaldırıldı',
+  PLATFORM_USER_CREATED: 'Platform personeli eklendi',
+  PLATFORM_USER_UPDATED: 'Platform personeli güncellendi',
+  PLATFORM_USER_PASSWORD_RESET: 'Parola sıfırlandı',
   SUPPORT_SESSION_STARTED: 'Destek oturumu başladı',
   SUPPORT_SESSION_ENDED: 'Destek oturumu bitti',
   SUPPORT_ACTION: 'Destek işlemi',
+  CONFIG_ACCESS_STARTED: 'Yapılandırma erişimi başladı',
+  CONFIG_ACCESS_ENDED: 'Yapılandırma erişimi bitti',
+  CONFIG_ACTION: 'Yapılandırma işlemi',
 }
+
+const SEVERITY_LABEL: Record<string, string> = { INFO: 'Bilgi', WARNING: 'Uyarı', CRITICAL: 'Kritik' }
+const SEVERITY_CLASS: Record<string, string> = { INFO: 'status-badge-gray', WARNING: 'status-badge-amber', CRITICAL: 'status-badge-red' }
 
 /** Platform işlemlerinin (giriş, durum/paket/modül değişikliği, üye ekleme) şirketler arası denetim izi. */
 export function PlatformAuditPage() {
@@ -42,7 +63,12 @@ export function PlatformAuditPage() {
 
   const columns: ColumnDef<AuditRow>[] = [
     { key: 'at', header: 'Tarih', accessor: (r) => r.createdAt, filterType: 'text', width: '150px', render: (r) => new Date(r.createdAt).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'medium' }) },
-    { key: 'event', header: 'İşlem', accessor: (r) => EVENT_LABEL[r.eventType] ?? r.eventType, filterType: 'text', width: '180px' },
+    { key: 'event', header: 'İşlem', accessor: (r) => EVENT_LABEL[r.eventType] ?? r.eventType, filterType: 'text', width: '190px' },
+    {
+      key: 'severity', header: 'Önem', accessor: (r) => SEVERITY_LABEL[r.severity] ?? r.severity, filterType: 'enum',
+      enumOptions: Object.values(SEVERITY_LABEL), width: '90px',
+      render: (r) => <span className={`status-badge ${SEVERITY_CLASS[r.severity] ?? ''}`}>{SEVERITY_LABEL[r.severity] ?? r.severity}</span>,
+    },
     { key: 'company', header: 'Şirket', accessor: (r) => r.companyName ?? '', filterType: 'text', searchable: true, width: '200px' },
     { key: 'actor', header: 'Yapan', accessor: (r) => r.actor ?? '', filterType: 'text', width: '130px' },
     { key: 'msg', header: 'Açıklama', accessor: (r) => r.message, filterType: 'text', searchable: true },
@@ -50,7 +76,12 @@ export function PlatformAuditPage() {
 
   return (
     <div>
-      <PageHeader breadcrumb={['Platform', 'Denetim']} title="Platform Denetim İzi" badge={{ icon: ScrollText, text: `${rows.length} kayıt` }} />
+      <PageHeader
+        breadcrumb={['Platform', 'Denetim']}
+        title="Platform Denetim İzi"
+        subtitle="Son 300 platform işlemi (giriş, şirket/paket/rol değişiklikleri, destek ve yapılandırma oturumları)."
+        badge={{ icon: ScrollText, text: `${rows.length} kayıt` }}
+      />
       <DataTable rows={rows} columns={columns} getRowId={(r) => r.id} searchPlaceholder="Şirket veya açıklama ara…" storageKey="table_platform_audit_v1" emptyMessage="Platform kaydı yok." />
 
       <div className="card" style={{ marginTop: 'var(--space-3)' }}>
