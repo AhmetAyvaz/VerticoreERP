@@ -335,7 +335,7 @@ function StatusTab({ company, onSaved, notify }: { company: CompanyInfo; onSaved
 
 interface PlanInfo { code: string; name: string; description: string; modules: string[] }
 interface ScreenInfo { key: string; module: string; label: string; enabled: boolean }
-interface ChangeLogEntry { kind: string; target: string; oldValue: string | null; newValue: string | null; changedAt: string }
+interface ChangeLogEntry { kind: string; target: string; oldValue: string | null; newValue: string | null; changedBy: string; changedAt: string }
 const KIND_LABEL: Record<string, string> = { PLAN: 'Paket', MODULE: 'Modül', SCREEN: 'Ekran' }
 
 /** Paket + modül + ekran istisnası: şirketin hangi modül ve ekranlara erişebileceği. */
@@ -425,11 +425,11 @@ function ModulesTab({ companyId, currentPlan, notify }: { companyId: number; cur
         <h3 style={{ marginTop: 0 }}>Değişiklik Geçmişi</h3>
         {log.length === 0 ? <p className="form-hint">Henüz değişiklik yok.</p> : (
           <table className="items-table">
-            <thead><tr><th>Tarih</th><th>Tür</th><th>Hedef</th><th>Önce</th><th>Sonra</th></tr></thead>
+            <thead><tr><th>Tarih</th><th>Kim</th><th>Tür</th><th>Hedef</th><th>Önce</th><th>Sonra</th></tr></thead>
             <tbody>
               {log.map((l, i) => (
                 <tr key={i}>
-                  <td>{fmt(l.changedAt)}</td><td>{KIND_LABEL[l.kind] ?? l.kind}</td><td>{l.target}</td><td>{l.oldValue ?? '—'}</td><td>{l.newValue ?? '—'}</td>
+                  <td>{fmt(l.changedAt)}</td><td>{l.changedBy}</td><td>{KIND_LABEL[l.kind] ?? l.kind}</td><td>{l.target}</td><td>{l.oldValue ?? '—'}</td><td>{l.newValue ?? '—'}</td>
                 </tr>
               ))}
             </tbody>

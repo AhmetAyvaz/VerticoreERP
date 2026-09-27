@@ -71,4 +71,27 @@ public class BillingLifecycleService {
         // Askı/kapanış nedeni kullanıcıya gösterilir; ACTIVE'e dönüşte temizlenir.
         jdbc.update("UPDATE companies SET status = ?, suspended_reason = ? WHERE id = ?", status, reason, companyId);
     }
+
+    /**
+     * Şirketin {@code status}'ü "Durum & Paket" sekmesinden DOĞRUDAN değiştirildiğinde çağrılır - iki ayrı durum
+     * makinesi (companies.status ve billing_status) birbirinden bağımsız kalıp çelişmesin diye (bkz. denetim
+     * bulgusu: platform kullanıcısı bir sekmeden "Aktif" seçip diğer sekmedeki abonelik durumunu askıda unutabilir).
+     * Katı geçiş kurallarını uygulamaz (bu zaten manuel bir platform kararıdır); yalnızca tutarlılığı korur.
+     */
+    public void syncFromLifecycleStatus(Long companyId, String newCompanyStatus) {
+        String target = switch (newCompanyStatus) {
+            case "ACTIVE", "TRIAL" -> "ACTIVE";
+            case "SUSPENDED" -> "PAUSED";
+            case "CLOSED" -> "CANCELLED";
+            default -> null;
+        };
+        if (target == null) {
+            return;
+        }
+        String current = info(companyId).status();
+        if (!target.equals(current)) {
+            jdbc.update("UPDATE companies SET billing_status = ?, billing_status_at = ?, grace_ends_at = NULL WHERE id = ?",
+                    target, LocalDateTime.now(), companyId);
+        }
+    }
 }

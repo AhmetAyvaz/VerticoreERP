@@ -26,7 +26,11 @@ export interface CompanyRow {
   presence: { active: number; passive: number; idle: number }
   lastLoginAt: string | null
   credit: CreditSummary
+  healthScore: number
+  healthBand: string
 }
+
+const BAND_CLASS: Record<string, string> = { 'SAĞLIKLI': 'status-badge-green', 'RİSKLİ': 'status-badge-amber', 'KRİTİK': 'status-badge-red' }
 
 interface Overview {
   totals: {
@@ -76,6 +80,10 @@ export function PlatformDashboardPage() {
       render: (r) => <span className={`status-badge ${r.status === 'ACTIVE' ? 'status-approved' : r.status === 'TRIAL' ? 'status-default' : 'status-cancelled'}`}>{STATUS_LABEL[r.status] ?? r.status}</span>,
     },
     { key: 'plan', header: 'Paket', accessor: (r) => r.planCode ?? '', filterType: 'text', width: '110px' },
+    {
+      key: 'health', header: 'Sağlık', accessor: (r) => r.healthBand, filterType: 'enum', enumOptions: ['SAĞLIKLI', 'RİSKLİ', 'KRİTİK'], width: '110px',
+      render: (r) => <span className={`status-badge ${BAND_CLASS[r.healthBand] ?? ''}`} title={`Skor: ${r.healthScore}`}>{r.healthBand}</span>,
+    },
     { key: 'users', header: 'Kullanıcı', accessor: (r) => r.members, filterType: 'numberRange', width: '100px', render: (r) => `${r.members}${r.maxUsers ? ' / ' + r.maxUsers : ''}` },
     {
       key: 'presence', header: 'Aktif · Pasif · Kullanmıyor', accessor: (r) => r.presence.active, filterType: 'numberRange', width: '190px',
@@ -118,7 +126,7 @@ export function PlatformDashboardPage() {
         getRowId={(r) => r.id}
         onEdit={(r) => navigate(`/platform/companies/${r.id}/manage`)}
         searchPlaceholder="Şirket ara…"
-        storageKey="table_platform_companies_v1"
+        storageKey="table_platform_dashboard_v1"
         emptyMessage="Şirket yok."
       />
     </div>

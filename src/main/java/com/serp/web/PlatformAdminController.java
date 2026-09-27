@@ -167,7 +167,8 @@ public class PlatformAdminController {
     public record PresenceCounts(int active, int passive, int idle) {}
 
     public record CompanyRow(Long id, String name, String status, String planCode, java.time.LocalDate trialEndsAt,
-            Integer maxUsers, int members, PresenceCounts presence, java.time.LocalDateTime lastLoginAt, CreditSummary credit) {}
+            Integer maxUsers, int members, PresenceCounts presence, java.time.LocalDateTime lastLoginAt, CreditSummary credit,
+            int healthScore, String healthBand) {}
 
     public record Totals(int companies, int active, int trial, int suspended, int closed, int activeUsers, int passiveUsers,
             int idleUsers, int lowCredit) {}
@@ -217,8 +218,9 @@ public class PlatformAdminController {
             a += ca;
             p += cp;
             i += ci;
+            var health = companyHealthService.health(c.getId());
             rows.add(new CompanyRow(c.getId(), c.getName(), c.getStatus(), c.getPlanCode(), c.getTrialEndsAt(), c.getMaxUsers(),
-                    members.size(), new PresenceCounts(ca, cp, ci), lastLogin, credit));
+                    members.size(), new PresenceCounts(ca, cp, ci), lastLogin, credit, health.score(), health.band()));
         }
         rows.sort(java.util.Comparator.comparing(CompanyRow::name, String.CASE_INSENSITIVE_ORDER));
         Totals t = new Totals(rows.size(), count(rows, "ACTIVE"), count(rows, "TRIAL"), count(rows, "SUSPENDED"), count(rows, "CLOSED"),
@@ -368,6 +370,7 @@ public class PlatformAdminController {
         c.setMaxUsers(req.maxUsers());
         c.setSuspendedReason("SUSPENDED".equals(status) || "CLOSED".equals(status) ? req.suspendedReason() : null);
         Company saved = companyRepository.save(c);
+        billingLifecycleService.syncFromLifecycleStatus(saved.getId(), status);
         auditLogService.record(com.serp.domain.audit.AuditSeverity.WARNING, saved.getId(), "PLATFORM_COMPANY_LIFECYCLE",
                 "Platform yöneticisi şirket durumunu/paketini değiştirdi: " + before + " → " + status + "/" + saved.getPlanCode() + "/"
                         + saved.getMaxUsers(),
@@ -639,10 +642,16 @@ public class PlatformAdminController {
         return entitlementService.screens(id);
     }
 
+    public record ChangeLogRow(String kind, String target, String oldValue, String newValue, String changedBy, java.time.LocalDateTime changedAt) {}
+
     @GetMapping("/companies/{id}/entitlement-log")
-    public java.util.List<com.serp.service.CompanyEntitlementService.ChangeLogEntry> entitlementLog(@PathVariable Long id) {
+    public java.util.List<ChangeLogRow> entitlementLog(@PathVariable Long id) {
         requirePlatformAdmin();
-        return entitlementService.changeLog(id, 100);
+        return entitlementService.changeLog(id, 100).stream()
+                .map(e -> new ChangeLogRow(e.kind(), e.target(), e.oldValue(), e.newValue(),
+                        e.changedBy() == null ? "Sistem" : userRepository.findById(e.changedBy()).map(User::getUsername).orElse("#" + e.changedBy()),
+                        e.changedAt()))
+                .toList();
     }
 
     public record AddMemberRequest(String username, com.serp.domain.user.UserRole role) {}
