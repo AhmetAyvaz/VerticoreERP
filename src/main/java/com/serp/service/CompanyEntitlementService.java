@@ -73,8 +73,50 @@ public class CompanyEntitlementService {
         return out;
     }
 
+    /** Modülün gerçek veri varlığını gösteren "imza" tablosu (best-effort; SYSTEM/USERS kapatılamaz, imzası yok). */
+    private static final Map<String, String> MODULE_SIGNATURE_TABLE = Map.of(
+            "SALES", "invoices", "PURCHASE", "purchase_invoices", "INVENTORY", "products", "WMS", "warehouses",
+            "PRICING", "price_lists", "FINANCE", "cash_bank_accounts", "ACCOUNTING", "journal_entries",
+            "EDEFTER", "edefter_periods", "HR", "employees");
+
+    /** Modülde şirketin zaten var olan veri sayısı (0 = veri yok, güvenle kapatılabilir). */
+    public long dataCountInModule(Long companyId, String moduleKey) {
+        String table = MODULE_SIGNATURE_TABLE.get(moduleKey);
+        if (table == null) {
+            return 0;
+        }
+        try {
+            Long n = jdbc.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE company_id = ?", Long.class, companyId);
+            return n == null ? 0 : n;
+        } catch (org.springframework.dao.DataAccessException e) {
+            return 0; // tablo yoksa/erişilemezse veri kontrolü atlanır, kapatma engellenmez
+        }
+    }
+
     public void setModules(Long companyId, Map<String, Boolean> enabledByModule, Long actorId) {
+        setModules(companyId, enabledByModule, actorId, false);
+    }
+
+    /**
+     * @param force true ise, üzerinde zaten veri olan bir modül uyarı olmadan kapatılır (bkz. denetim bulgusu:
+     *              platform çalışanı bir modülü kapattığında şirketin o modüldeki - ör. muhasebe fişleri gibi
+     *              VUK kapsamında saklanması zorunlu - mevcut verisi anında erişilemez oluyordu, hiç uyarı yoktu).
+     */
+    public void setModules(Long companyId, Map<String, Boolean> enabledByModule, Long actorId, boolean force) {
         Map<String, Boolean> before = modules(companyId);
+        if (!force) {
+            for (Map.Entry<String, Boolean> e : enabledByModule.entrySet()) {
+                boolean turningOff = Boolean.TRUE.equals(before.get(e.getKey())) && !Boolean.TRUE.equals(e.getValue());
+                if (turningOff) {
+                    long n = dataCountInModule(companyId, e.getKey());
+                    if (n > 0) {
+                        throw new BusinessRuleViolationException(
+                                "Bu modülde şirketin " + n + " kayıtlı verisi var; kapatılırsa bu verilere erişilemez. "
+                                        + "Yine de kapatmak istiyorsanız onaylayın.");
+                    }
+                }
+            }
+        }
         for (Map.Entry<String, Boolean> e : enabledByModule.entrySet()) {
             if (!ALL_MODULES.contains(e.getKey())) {
                 throw new BusinessRuleViolationException("Kapatılamayan veya bilinmeyen modül: " + e.getKey());
@@ -158,12 +200,16 @@ public class CompanyEntitlementService {
 
     /** Paketi uygular: paketteki modüller açılır, diğerleri kapanır, paketin varsayılan parametreleri yazılır; ekran istisnaları korunur. */
     public void applyPlan(Long companyId, String planCode, Long actorId) {
+        applyPlan(companyId, planCode, actorId, false);
+    }
+
+    public void applyPlan(Long companyId, String planCode, Long actorId, boolean force) {
         PlanInfo plan = plans().stream().filter(p -> p.code().equals(planCode)).findFirst()
                 .orElseThrow(() -> new BusinessRuleViolationException("Bilinmeyen paket: " + planCode));
         String old = jdbc.query("SELECT plan_code FROM companies WHERE id = ?", rs -> rs.next() ? rs.getString(1) : null, companyId);
         Map<String, Boolean> target = new java.util.LinkedHashMap<>();
         ALL_MODULES.forEach(m -> target.put(m, plan.modules().contains(m)));
-        setModules(companyId, target, actorId);
+        setModules(companyId, target, actorId, force);
         plan.parameters().forEach((key, value) -> ParameterSeeder.upsert(parameterRepository, companyId, key, value));
         jdbc.update("UPDATE companies SET plan_code = ? WHERE id = ?", planCode, companyId);
         log(companyId, "PLAN", "plan_code", old, planCode, actorId);

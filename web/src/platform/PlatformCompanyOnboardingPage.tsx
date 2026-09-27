@@ -43,6 +43,8 @@ export function PlatformCompanyOnboardingPage() {
   const [plans, setPlans] = useState<Plan[]>([])
   const [templateCode, setTemplateCode] = useState('')
   const [planCode, setPlanCode] = useState('')
+  const [startAsTrial, setStartAsTrial] = useState(true)
+  const [trialDays, setTrialDays] = useState('14')
   const [result, setResult] = useState<ProvisionResult | null>(null)
 
   useEffect(() => {
@@ -90,6 +92,7 @@ export function PlatformCompanyOnboardingPage() {
         adminUsername: form.adminEmail.trim() || form.adminUsername.trim(),
         templateCode: templateCode || undefined,
         planCode: planCode || undefined,
+        trialDays: startAsTrial ? Number(trialDays) || 14 : undefined,
       })
       setResult(res.data)
       showNotification({ type: 'success', title: 'Şirket Oluşturuldu', message: `${res.data.company.name} oluşturuldu.` })
@@ -275,6 +278,17 @@ export function PlatformCompanyOnboardingPage() {
                     : 'Ekran istisnalarını kurulumdan sonra Şirket Yönetimi > Paket & Erişim bölümünden ayarlayabilirsiniz.'}
                 </span>
               </label>
+              <label className="field-checkbox form-col-span-2">
+                <input type="checkbox" checked={startAsTrial} onChange={(e) => setStartAsTrial(e.target.checked)} />
+                Deneme olarak başlat (süre dolunca giriş otomatik kapanır)
+              </label>
+              {startAsTrial && (
+                <label>
+                  Deneme süresi (gün)
+                  <input type="number" min={1} max={365} value={trialDays} onChange={(e) => setTrialDays(e.target.value)} style={{ width: 100 }} />
+                </label>
+              )}
+              {!startAsTrial && <p className="form-hint form-col-span-2" style={{ margin: 0 }}>İşaretlenmezse şirket doğrudan tam erişimli (Aktif) açılır.</p>}
             </div>
           </FormSectionCard>
         )}
@@ -311,6 +325,7 @@ export function PlatformCompanyOnboardingPage() {
               <dt className="form-hint">Finansal</dt><dd style={{ margin: 0 }}>{form.iban || '—'} ({form.defaultCurrency})</dd>
               <dt className="form-hint">Sektör şablonu</dt><dd style={{ margin: 0 }}>{templates.find((t) => t.code === templateCode)?.name ?? 'Yok'}</dd>
               <dt className="form-hint">Paket</dt><dd style={{ margin: 0 }}>{plans.find((p) => p.code === planCode)?.name ?? 'Tüm modüller'}</dd>
+              <dt className="form-hint">Durum</dt><dd style={{ margin: 0 }}>{startAsTrial ? `Deneme — ${trialDays} gün` : 'Aktif (tam erişim)'}</dd>
               <dt className="form-hint">İlk yönetici</dt><dd style={{ margin: 0 }}>{form.adminUsername}{form.adminFullName ? ` (${form.adminFullName})` : ''}{form.adminEmail ? ` — ${form.adminEmail}` : ''}</dd>
             </dl>
           </FormSectionCard>

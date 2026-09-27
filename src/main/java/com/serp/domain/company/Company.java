@@ -46,12 +46,13 @@ public class Company {
     @Column(name = "suspended_reason")
     private String suspendedReason;
 
-    /** Giriş/işlem yapılabilir mi: ACTIVE, veya süresi dolmamış TRIAL. */
+    /** Giriş/işlem yapılabilir mi: ACTIVE, veya süresi dolmamış TRIAL. Bitiş tarihi olmayan TRIAL güvenlik amacıyla
+     * SÜRESİ DOLMUŞ sayılır (bkz. denetim bulgusu: eskiden null = sınırsız deneme demekti). */
     public boolean usable() {
         if ("ACTIVE".equals(status)) {
             return true;
         }
-        return "TRIAL".equals(status) && (trialEndsAt == null || !trialEndsAt.isBefore(java.time.LocalDate.now()));
+        return "TRIAL".equals(status) && trialEndsAt != null && !trialEndsAt.isBefore(java.time.LocalDate.now());
     }
 
     /** bkz. "SERP UI Refactoring, IBAN Bypass, Multi-Despatch Invoicing, Driver Management &

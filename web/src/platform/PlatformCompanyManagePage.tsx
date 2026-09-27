@@ -2,6 +2,7 @@ import { Building2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../api/client'
+import { confirmDialog } from '../components/ConfirmDialog'
 import { Modal } from '../components/Modal'
 import { PageHeader } from '../components/PageHeader'
 import { downloadFromApi } from '../utils/downloadBlob'
@@ -302,8 +303,9 @@ function StatusTab({ company, onSaved, notify }: { company: CompanyInfo; onSaved
         </label>
         {status === 'TRIAL' && (
           <label>
-            Deneme bitiş tarihi
-            <input type="date" value={trialEndsAt} onChange={(e) => setTrialEndsAt(e.target.value)} />
+            Deneme bitiş tarihi <span style={{ color: 'var(--color-danger)' }}>*</span>
+            <input type="date" required value={trialEndsAt} onChange={(e) => setTrialEndsAt(e.target.value)} min={new Date().toISOString().slice(0, 10)} />
+            <span className="form-hint">Zorunludur - boş bırakılırsa deneme süresiz sayılamaz, kaydedilemez.</span>
           </label>
         )}
         <label>
@@ -327,7 +329,7 @@ function StatusTab({ company, onSaved, notify }: { company: CompanyInfo; onSaved
         {company.maxUsers ? ` / ${company.maxUsers}` : ''}.
       </p>
       <div className="card-actions">
-        <button type="button" className="btn btn-primary" onClick={save} disabled={saving}>Kaydet</button>
+        <button type="button" className="btn btn-primary" onClick={save} disabled={saving || (status === 'TRIAL' && !trialEndsAt)}>Kaydet</button>
       </div>
     </div>
   )
@@ -367,6 +369,24 @@ function ModulesTab({ companyId, currentPlan, notify }: { companyId: number; cur
     }
   }
 
+  /** Modül kapatma veri kaybı/erişim riski taşıyorsa backend 400 döner; kullanıcı onaylarsa force=true ile tekrar denenir. */
+  const runWithDataGuard = async (fn: (force: boolean) => Promise<unknown>, ok: string) => {
+    try {
+      await fn(false)
+      notify({ type: 'success', title: 'Kaydedildi', message: ok })
+      load()
+    } catch (e) {
+      const message = errMsg(e, '')
+      if (message.includes('kayıtlı verisi var')) {
+        if (await confirmDialog(`${message}\n\nYine de devam etmek istiyor musunuz?`)) {
+          await run(() => fn(true), ok)
+        }
+        return
+      }
+      notify({ type: 'error', title: 'Kaydedilemedi', message: message || 'Hata' })
+    }
+  }
+
   if (!modules) return <p style={{ color: 'var(--color-text-muted)' }}>Yükleniyor…</p>
   const byModule = screens.reduce<Record<string, ScreenInfo[]>>((acc, sc) => ((acc[sc.module] ??= []).push(sc), acc), {})
   const selectedPlan = plans.find((p) => p.code === plan)
@@ -381,14 +401,21 @@ function ModulesTab({ companyId, currentPlan, notify }: { companyId: number; cur
             <option value="">Paket seçin…</option>
             {plans.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
           </select>
-          <button type="button" className="btn btn-primary" disabled={!plan} onClick={() => run(() => apiClient.put(`${base}/plan`, { planCode: plan }), 'Paket uygulandı.')}>Paketi Uygula</button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!plan}
+            onClick={() => runWithDataGuard((force) => apiClient.put(`${base}/plan`, { planCode: plan, force }), 'Paket uygulandı.')}
+          >
+            Paketi Uygula
+          </button>
         </div>
         {selectedPlan && <p className="form-hint">{selectedPlan.description}</p>}
       </div>
 
       <div className="card" style={{ maxWidth: 520 }}>
         <h3 style={{ marginTop: 0 }}>Modüller</h3>
-        <p className="form-hint">Kapalı modül şirketin menüsünden kaldırılır ve API erişimi reddedilir. Sistem ve kullanıcı yönetimi hiçbir zaman kapatılamaz.</p>
+        <p className="form-hint">Kapalı modül şirketin menüsünden kaldırılır ve API erişimi reddedilir. Sistem ve kullanıcı yönetimi hiçbir zaman kapatılamaz. Zaten veri girilmiş bir modülü kapatmadan önce onay istenir.</p>
         {Object.entries(modules).map(([k, enabled]) => (
           <label key={k} className="field-checkbox">
             <input type="checkbox" checked={enabled} onChange={(e) => setModules({ ...modules, [k]: e.target.checked })} />
@@ -396,7 +423,13 @@ function ModulesTab({ companyId, currentPlan, notify }: { companyId: number; cur
           </label>
         ))}
         <div className="card-actions">
-          <button type="button" className="btn btn-primary" onClick={() => run(() => apiClient.put(`${base}/modules`, modules), 'Modül paketi güncellendi.')}>Kaydet</button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => runWithDataGuard((force) => apiClient.put(`${base}/modules?force=${force}`, modules), 'Modül paketi güncellendi.')}
+          >
+            Kaydet
+          </button>
         </div>
       </div>
 

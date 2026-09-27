@@ -365,6 +365,16 @@ public class PlatformAdminController {
         if (req.maxUsers() != null && req.maxUsers() < 1) {
             throw new com.serp.service.BusinessRuleViolationException("Lisanslı kullanıcı sayısı en az 1 olmalıdır.");
         }
+        // Denetim bulgusu: bitiş tarihi boş bırakılırsa Company.usable() deneme süresini SINIRSIZ sayıyordu -
+        // kasıtlı ya da yanlışlıkla bitmeyen ücretsiz kullanım açılabiliyordu.
+        if ("TRIAL".equals(status)) {
+            if (req.trialEndsAt() == null) {
+                throw new com.serp.service.BusinessRuleViolationException("Deneme durumunda bitiş tarihi zorunludur.");
+            }
+            if (req.trialEndsAt().isBefore(java.time.LocalDate.now())) {
+                throw new com.serp.service.BusinessRuleViolationException("Deneme bitiş tarihi geçmişte olamaz.");
+            }
+        }
         String before = c.getStatus() + "/" + c.getPlanCode() + "/" + c.getMaxUsers();
         c.setStatus(status);
         c.setTrialEndsAt("TRIAL".equals(status) ? req.trialEndsAt() : null);
@@ -388,10 +398,11 @@ public class PlatformAdminController {
     }
 
     @PutMapping("/companies/{id}/modules")
-    public java.util.Map<String, Boolean> setModules(@PathVariable Long id, @RequestBody java.util.Map<String, Boolean> modules) {
+    public java.util.Map<String, Boolean> setModules(@PathVariable Long id, @RequestBody java.util.Map<String, Boolean> modules,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean force) {
         requirePlatformAdmin();
         companyRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Şirket bulunamadı: id=" + id));
-        entitlementService.setModules(id, modules, CurrentUser.get().userId());
+        entitlementService.setModules(id, modules, CurrentUser.get().userId(), force);
         auditLogService.record(com.serp.domain.audit.AuditSeverity.WARNING, id, "PLATFORM_COMPANY_MODULES",
                 "Platform yöneticisi şirket modül paketini değiştirdi: " + modules, "Company", id, CurrentUser.get().userId(),
                 null, null, "UPDATE", "PLATFORM", null, null, null);
@@ -613,14 +624,14 @@ public class PlatformAdminController {
                 null, null, "DELETE", "PLATFORM", null, null, null);
     }
 
-    public record ApplyPlanRequest(String planCode) {}
+    public record ApplyPlanRequest(String planCode, boolean force) {}
 
     /** Paketi şirkete uygular (modül kümesi paketten gelir; ekran istisnaları korunur). */
     @PutMapping("/companies/{id}/plan")
     public java.util.Map<String, Boolean> applyPlan(@PathVariable Long id, @RequestBody ApplyPlanRequest req) {
         requirePlatformAdmin();
         companyRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Şirket bulunamadı: id=" + id));
-        entitlementService.applyPlan(id, req.planCode(), CurrentUser.get().userId());
+        entitlementService.applyPlan(id, req.planCode(), CurrentUser.get().userId(), req.force());
         auditLogService.record(com.serp.domain.audit.AuditSeverity.WARNING, id, "PLATFORM_COMPANY_PLAN",
                 "Platform yöneticisi şirket paketini değiştirdi: " + req.planCode(), "Company", id, CurrentUser.get().userId(),
                 null, null, "UPDATE", "PLATFORM", null, null, null);
@@ -703,7 +714,7 @@ public class PlatformAdminController {
     }
 
     public record CreateCompanyRequest(CompanyProfileDto company, String adminFullName, String adminUsername, String planCode,
-            String templateCode) {}
+            String templateCode, Integer trialDays) {}
 
     @PostMapping("/companies")
     public CompanyProvisioningService.ProvisionResult createCompany(@RequestBody CreateCompanyRequest request) {
@@ -715,6 +726,14 @@ public class PlatformAdminController {
                 templateCompanyId, request.company(), request.adminFullName(), request.adminUsername());
         Long newId = result.company().getId();
         Long actor = CurrentUser.get().userId();
+        // Denetim bulgusu: sihirbaz eskiden HER şirketi doğrudan Aktif (tam erişim) açıyordu - veri modelindeki
+        // TRIAL durumu kurulum akışında hiç sunulmuyordu. İstenirse burada deneme olarak başlatılır.
+        if (request.trialDays() != null && request.trialDays() > 0) {
+            Company c = companyRepository.findById(newId).orElseThrow();
+            c.setStatus("TRIAL");
+            c.setTrialEndsAt(java.time.LocalDate.now().plusDays(request.trialDays()));
+            companyRepository.save(c);
+        }
         // Sektör şablonu paketini ve parametrelerini uygular; ayrıca paket seçilmişse şablonun paketini ezer.
         if (request.templateCode() != null && !request.templateCode().isBlank()) {
             companyTemplateService.apply(newId, request.templateCode(), actor);
