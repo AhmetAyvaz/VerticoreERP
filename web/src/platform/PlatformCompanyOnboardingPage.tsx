@@ -241,7 +241,12 @@ export function PlatformCompanyOnboardingPage() {
               </label>
               <label>
                 Para Birimi
-                <input value={form.defaultCurrency} onChange={(e) => set('defaultCurrency', e.target.value.toUpperCase())} maxLength={3} />
+                <select value={form.defaultCurrency} onChange={(e) => set('defaultCurrency', e.target.value)}>
+                  <option value="TRY">TRY — Türk Lirası</option>
+                  <option value="USD">USD — Amerikan Doları</option>
+                  <option value="EUR">EUR — Euro</option>
+                  <option value="GBP">GBP — İngiliz Sterlini</option>
+                </select>
               </label>
             </div>
           </FormSectionCard>

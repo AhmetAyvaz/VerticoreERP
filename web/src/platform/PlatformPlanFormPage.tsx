@@ -1,5 +1,5 @@
-import { Layers, Package, Sliders } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { Layers, Package, Search, Sliders } from 'lucide-react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiClient } from '../api/client'
 import { FormPageHeader } from '../components/FormPageHeader'
@@ -9,11 +9,17 @@ import { errMsg, type Plan } from './PlatformPlansPage'
 import { MODULE_LABEL } from './platformLabels'
 
 type ParamRow = { key: string; value: string }
+interface CatalogParam { key: string; displayTitle: string; module: string; dataType: string; enumOptions: string | null; defaultValue: string | null }
 
 /**
  * Paket oluşturma/düzenleme: uzun sürebilecek bir işlem (modül seçimi + çok sayıda parametre varsayılanı
  * girilebilir) olduğu için tam sayfa formdur (bkz. GÖREV "Tam Sayfa Form Dönüşümü" - liste ekranıyla aynı
  * sayfada duran/modal form yerine `/platform/plans/new` ve `/platform/plans/:code/edit`).
+ *
+ * <p>Varsayılan parametreler artık serbest metinle YAZILMAZ - gerçek Kontrol Paneli kataloğundan (denetim
+ * bulgusu: platform yöneticisi anahtarı ezberden yazmak zorundaydı, yazım hatası sessizce hiçbir şey yapmıyordu)
+ * arama kutusuyla SEÇİLİR; değer alanı parametrenin veri tipine göre doğru bileşeni (onay kutusu/açılır liste/
+ * sayı) gösterir.
  */
 export function PlatformPlanFormPage() {
   const { code: codeParam } = useParams()
@@ -27,7 +33,12 @@ export function PlatformPlanFormPage() {
   const [description, setDescription] = useState('')
   const [modules, setModules] = useState<string[]>([])
   const [parameters, setParameters] = useState<ParamRow[]>([])
+  const [catalog, setCatalog] = useState<CatalogParam[]>([])
+  const [paramSearch, setParamSearch] = useState('')
 
+  useEffect(() => {
+    apiClient.get<CatalogParam[]>('/api/platform/parameter-catalog').then((r) => setCatalog(r.data))
+  }, [])
   useEffect(() => {
     if (!codeParam) return
     apiClient
@@ -50,6 +61,21 @@ export function PlatformPlanFormPage() {
   }, [codeParam])
 
   const toggleModule = (m: string) => setModules((ms) => (ms.includes(m) ? ms.filter((x) => x !== m) : [...ms, m]))
+  const catalogByKey = useMemo(() => new Map(catalog.map((c) => [c.key, c])), [catalog])
+  const availableParams = useMemo(() => {
+    const used = new Set(parameters.map((p) => p.key))
+    const q = paramSearch.trim().toLowerCase()
+    return catalog
+      .filter((c) => !used.has(c.key))
+      .filter((c) => !q || c.displayTitle.toLowerCase().includes(q) || c.key.toLowerCase().includes(q) || c.module.toLowerCase().includes(q))
+      .slice(0, 30)
+  }, [catalog, parameters, paramSearch])
+
+  const addParam = (c: CatalogParam) => {
+    setParameters([...parameters, { key: c.key, value: c.defaultValue ?? '' }])
+    setParamSearch('')
+  }
+  const setParamValue = (key: string, value: string) => setParameters(parameters.map((p) => (p.key === key ? { ...p, value } : p)))
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -118,30 +144,77 @@ export function PlatformPlanFormPage() {
 
         <FormSectionCard icon={Sliders} title="Varsayılan Parametreler (isteğe bağlı)">
           <p className="form-hint" style={{ marginTop: 0 }}>
-            Paket uygulandığında bu değerler şirkete yazılır. Anahtar, ilgili şirket ekranındaki (ör. Stok/Satış Ayarları) sistem parametresi koduyla aynı olmalıdır.
+            Paket uygulandığında bu değerler şirkete yazılır (Kontrol Paneli'ndeki gerçek parametre kataloğundan seçilir - şifre/API anahtarı gibi
+            sırlar listede yer almaz, hiçbir zaman bir pakete gömülemez).
           </p>
-          {parameters.map((p, i) => (
-            <div key={i} style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem' }}>
-              <input
-                placeholder="Parametre anahtarı (ör. SALES_INV_DEFAULT_DUE_DAYS)"
-                value={p.key}
-                onChange={(e) => setParameters(parameters.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)))}
-                style={{ flex: 2 }}
-              />
-              <input
-                placeholder="Değer"
-                value={p.value}
-                onChange={(e) => setParameters(parameters.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))}
-                style={{ flex: 1 }}
-              />
-              <button type="button" className="btn btn-secondary" onClick={() => setParameters(parameters.filter((_, j) => j !== i))}>
-                Kaldır
-              </button>
-            </div>
-          ))}
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setParameters([...parameters, { key: '', value: '' }])}>
-            + Parametre Ekle
-          </button>
+
+          {parameters.length > 0 && (
+            <table className="items-table" style={{ marginBottom: '0.75rem' }}>
+              <thead><tr><th>Parametre</th><th>Modül</th><th style={{ width: 220 }}>Varsayılan Değer</th><th /></tr></thead>
+              <tbody>
+                {parameters.map((p) => {
+                  const c = catalogByKey.get(p.key)
+                  const enumOpts = c?.enumOptions ? c.enumOptions.split(',').map((s) => s.trim()).filter(Boolean) : []
+                  return (
+                    <tr key={p.key}>
+                      <td>
+                        <div>{c?.displayTitle ?? p.key}</div>
+                        <code style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>{p.key}</code>
+                      </td>
+                      <td>{MODULE_LABEL[c?.module ?? ''] ?? c?.module ?? '—'}</td>
+                      <td>
+                        {c?.dataType === 'BOOLEAN' ? (
+                          <select value={p.value} onChange={(e) => setParamValue(p.key, e.target.value)}>
+                            <option value="true">Evet</option>
+                            <option value="false">Hayır</option>
+                          </select>
+                        ) : c?.dataType === 'ENUM' && enumOpts.length > 0 ? (
+                          <select value={p.value} onChange={(e) => setParamValue(p.key, e.target.value)}>
+                            {enumOpts.map((o) => <option key={o} value={o}>{o}</option>)}
+                          </select>
+                        ) : c?.dataType === 'INTEGER' || c?.dataType === 'DECIMAL' ? (
+                          <input type="number" value={p.value} onChange={(e) => setParamValue(p.key, e.target.value)} />
+                        ) : (
+                          <input value={p.value} onChange={(e) => setParamValue(p.key, e.target.value)} />
+                        )}
+                      </td>
+                      <td>
+                        <button type="button" title="Kaldır" onClick={() => setParameters(parameters.filter((x) => x.key !== p.key))}>
+                          ✕
+                        </button>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          )}
+
+          <div style={{ position: 'relative', maxWidth: 420 }}>
+            <Search size={14} style={{ position: 'absolute', left: 8, top: 12, color: 'var(--color-text-muted)' }} />
+            <input
+              value={paramSearch}
+              onChange={(e) => setParamSearch(e.target.value)}
+              placeholder="Kontrol Panelinden parametre ara ve ekle..."
+              style={{ paddingLeft: 28, width: '100%' }}
+            />
+            {paramSearch && (
+              <div className="card" style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 5, maxHeight: 260, overflowY: 'auto', padding: '0.3rem' }}>
+                {availableParams.length === 0 && <div className="form-hint" style={{ padding: '0.4rem' }}>Sonuç yok.</div>}
+                {availableParams.map((c) => (
+                  <button
+                    key={c.key}
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    style={{ display: 'block', width: '100%', textAlign: 'left' }}
+                    onClick={() => addParam(c)}
+                  >
+                    {c.displayTitle} <span className="form-hint">({MODULE_LABEL[c.module] ?? c.module})</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </FormSectionCard>
       </form>
     </div>

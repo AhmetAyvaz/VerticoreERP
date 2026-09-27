@@ -587,6 +587,23 @@ public class PlatformAdminController {
                 + "FROM users u WHERE u.is_platform_admin = TRUE ORDER BY u.username");
     }
 
+    public record ParameterCatalogRow(String key, String displayTitle, String module, String dataType, String enumOptions, String defaultValue) {}
+
+    /**
+     * Paket Oluşturucu'nun parametre seçici için: gerçek Kontrol Paneli kataloğu (bkz. denetim bulgusu - platform
+     * yöneticisi parametre anahtarını EZBERDEN yazmak zorundaydı, yazım hatası sessizce hiçbir şey yapmıyordu).
+     * Sırlar (secret=true, ör. SMTP_PASSWORD) hiçbir zaman bir pakete gömülemez - dışarıda bırakılır.
+     */
+    @GetMapping("/parameter-catalog")
+    public java.util.List<ParameterCatalogRow> parameterCatalog() {
+        requirePlatformAdmin();
+        return com.serp.domain.parameter.catalog.ParameterCatalog.ALL.stream()
+                .filter(p -> !p.secret())
+                .map(p -> new ParameterCatalogRow(p.key(), p.displayTitle(), p.module().name(), p.dataType().name(), p.enumOptions(), p.defaultValue()))
+                .sorted(java.util.Comparator.comparing(ParameterCatalogRow::module).thenComparing(ParameterCatalogRow::displayTitle))
+                .toList();
+    }
+
     @GetMapping("/plans")
     public java.util.List<com.serp.service.CompanyEntitlementService.PlanInfo> plans() {
         requirePlatformAdmin();
