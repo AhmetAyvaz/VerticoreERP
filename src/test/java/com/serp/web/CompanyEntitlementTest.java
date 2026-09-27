@@ -56,7 +56,7 @@ class CompanyEntitlementTest {
         String token = adminToken();
         mockMvc.perform(get("/api/finance/payments").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
 
-        entitlementService.setModules(1L, Map.of("FINANCE", false), null);
+        entitlementService.setModules(1L, Map.of("FINANCE", false), null, true);
 
         mockMvc.perform(get("/api/finance/payments").header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden())

@@ -52,7 +52,7 @@ class CompanyProvisioningServiceTest {
         long seq = System.nanoTime() % 1_000_000;
         CompanyProfileDto profile = new CompanyProfileDto();
         profile.setName("Test Klon A.Ş. " + seq);
-        profile.setTaxNumber("1111111111");
+        profile.setTaxNumber(String.format("9%09d", System.nanoTime() % 1_000_000_000L));
         profile.setCity("İstanbul");
 
         String adminUsername = "provtest_" + seq;
