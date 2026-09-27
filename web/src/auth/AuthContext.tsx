@@ -26,10 +26,6 @@ interface AuthState {
   /** Platform yöneticisi: gerekçeyle şirket adına süreli destek oturumu açar / bitirir. */
   startSupport: (companyId: number, reason: string) => Promise<LoginResponse>
   endSupport: () => Promise<LoginResponse>
-  /** Yapılandırma erişimi: destek oturumundan AYRI, dar kapsamlı - şirketin ortamına girmeden yalnızca
-   * Sistem ayarlarını (Kontrol Paneli/İş Akışı/Numaratör/Entegrasyonlar/E-Mail-SMS) düzenler. */
-  startConfig: (companyId: number, reason: string) => Promise<LoginResponse>
-  endConfig: () => Promise<LoginResponse>
   /** Aktif şirket kimliği (oturum açık değilse null). */
   companyId: number | null
   /** Oturum kapsamı: 'COMPANY' (şirket uygulaması) ya da 'PLATFORM' (şirket üstü panel). */
@@ -103,19 +99,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return response.data
   }
 
-  /** Yapılandırma erişimi: şirketin ortamına girmeden yalnızca Sistem ayarlarını düzenlemek için dar kapsamlı oturum. */
-  const startConfig = async (targetCompanyId: number, reason: string) => {
-    const response = await apiClient.post<LoginResponse>('/api/auth/config/start', { companyId: targetCompanyId, reason })
-    applySession(response.data)
-    return response.data
-  }
-
-  const endConfig = async () => {
-    const response = await apiClient.post<LoginResponse>('/api/auth/config/end')
-    applySession(response.data)
-    return response.data
-  }
-
   const selectCompany = async (targetCompanyId: number) => {
     const response = await apiClient.post<LoginResponse>('/api/auth/select-company', { companyId: targetCompanyId })
     invalidatePermissionsCache()
@@ -180,7 +163,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, scope])
 
-  const value = useMemo(() => ({ token, username, role, companyId, scope, login, selectCompany, startSupport, endSupport, startConfig, endConfig, logout }), [token, username, role, companyId, scope])
+  const value = useMemo(() => ({ token, username, role, companyId, scope, login, selectCompany, startSupport, endSupport, logout }), [token, username, role, companyId, scope])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

@@ -2,8 +2,7 @@ import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { AcceptInvitePage } from './auth/AcceptInvitePage'
 import { AuthProvider } from './auth/AuthContext'
 import { LoginPage } from './auth/LoginPage'
-import { ConfigRoute, PlatformRoute, ProtectedRoute } from './auth/ProtectedRoute'
-import { ConfigAccessLayout } from './layout/ConfigAccessLayout'
+import { PlatformRoute, ProtectedRoute } from './auth/ProtectedRoute'
 import { PlatformLayout } from './platform/PlatformLayout'
 import { PlatformDashboardPage } from './platform/PlatformDashboardPage'
 import { PlatformCompanyManagePage } from './platform/PlatformCompanyManagePage'
@@ -191,23 +190,6 @@ function App() {
         {/* bkz. "MASTER PROMPT: UI/UX, TABLO, POPUP, FİNANS VE KULLANICI YÖNETİMİ MODÜLÜ SYSTEM
             REFACTORING" bölüm 9.A - LoginPage.tsx ile AYNI, kimliksiz erişilebilir seviyede. */}
         <Route path="/accept-invite" element={<AcceptInvitePage />} />
-        <Route
-          path="/config"
-          element={
-            <ConfigRoute>
-              <ConfigAccessLayout />
-            </ConfigRoute>
-          }
-        >
-          <Route index element={<Navigate to="control-panel" replace />} />
-          <Route path="control-panel" element={<SystemControlPanelPage />} />
-          <Route path="workflows" element={<WorkflowSettingsPage />} />
-          <Route path="numerators" element={<NumeratorListPage />} />
-          <Route path="document-templates" element={<DocumentTemplatesPage />} />
-          <Route path="integrations" element={<IntegrationsSettingsPage />} />
-          <Route path="email-settings" element={<EmailSettingsPage />} />
-          <Route path="sms-settings" element={<SmsSettingsPage />} />
-        </Route>
         <Route
           path="/platform"
           element={

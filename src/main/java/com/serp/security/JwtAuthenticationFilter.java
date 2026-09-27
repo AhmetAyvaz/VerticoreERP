@@ -82,7 +82,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     scope = AuthenticatedPrincipal.COMPANY;
                 }
                 boolean support = Boolean.TRUE.equals(claims.get("sup", Boolean.class));
-                boolean configOnly = Boolean.TRUE.equals(claims.get("cfg", Boolean.class));
                 // bkz. PROGRESS madde 130 (test.md BUG-C-004) - kullanıcı her istekte yeniden yüklenip aktifliği doğrulanır.
                 var user = userId == null ? null : userRepository.findById(userId).orElse(null);
                 if (userId != null) {
@@ -108,8 +107,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         UserRole.valueOf(claims.get("role", String.class)),
                         sessionId,
                         scope,
-                        support,
-                        configOnly);
+                        support);
                 var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + principal.role()));
                 var authentication = new UsernamePasswordAuthenticationToken(principal, null, authorities);
                 SecurityContextHolder.getContext().setAuthentication(authentication);

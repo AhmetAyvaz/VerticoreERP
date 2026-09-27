@@ -2,36 +2,34 @@ package com.serp.web;
 
 import com.serp.domain.audit.AuditSeverity;
 import com.serp.security.AuthenticatedPrincipal;
-import com.serp.service.AnnouncementService;
 import com.serp.service.AuditLogService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.time.LocalDateTime;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
- * Destek oturumunda VEYA yapılandırma erişiminde (platform yöneticisinin şirket adına girişi/ayar değişikliği)
- * yapılan HER değiştirici işlem (POST/PUT/PATCH/DELETE) hedef şirketin denetim izine, personelin kimliğiyle
- * yazılır: şirket "destek ekibi ne yaptı" sorusunu sorgulayabilsin. Yapılandırma erişiminde ayrıca şirkete
- * otomatik bir bildirim (duyuru) gider - kullanıcı destek oturumundan farklı olarak bunu anlık göremediği için.
+ * Destek oturumunda (platform yöneticisinin şirket adına girişi) yapılan HER değiştirici işlem
+ * (POST/PUT/PATCH/DELETE) hedef şirketin denetim izine, personelin kimliğiyle yazılır: şirket
+ * "destek ekibi ne yaptı" sorusunu sorgulayabilsin. bkz. kullanıcı direktifi - "Sistem" modülü
+ * artık şirkete hiç girilmeden doğrudan platform panelinden yönetiliyor (bkz.
+ * PlatformAdminController) - o ayrı denetim/bildirim mekanizması gerekmiyor, ayrıca her platform
+ * yazımı zaten kendi audit kaydını PlatformAdminController içinde tutuyor.
  */
 public class SupportAuditInterceptor implements HandlerInterceptor {
 
     private final AuditLogService auditLogService;
-    private final AnnouncementService announcementService;
 
-    public SupportAuditInterceptor(AuditLogService auditLogService, AnnouncementService announcementService) {
+    public SupportAuditInterceptor(AuditLogService auditLogService) {
         this.auditLogService = auditLogService;
-        this.announcementService = announcementService;
     }
 
     @Override
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (!(authentication != null && authentication.getPrincipal() instanceof AuthenticatedPrincipal principal)
-                || !(principal.support() || principal.configOnly())) {
+                || !principal.support()) {
             return;
         }
         String method = request.getMethod();
@@ -39,16 +37,14 @@ public class SupportAuditInterceptor implements HandlerInterceptor {
             return;
         }
         String uri = request.getRequestURI();
-        if (uri.startsWith("/api/auth/support/") || uri.startsWith("/api/auth/config/") || uri.equals("/api/auth/heartbeat")) {
+        if (uri.startsWith("/api/auth/support/") || uri.equals("/api/auth/heartbeat")) {
             return; // başlangıç/bitiş kendi olaylarıyla kayıtlı; heartbeat bir iş değişikliği değil
         }
-        String kind = principal.configOnly() ? "CONFIG_ACTION" : "SUPPORT_ACTION";
-        String label = principal.configOnly() ? "Yapılandırma erişimi" : "Destek oturumu";
         auditLogService.record(
                 AuditSeverity.WARNING,
                 principal.companyId(),
-                kind,
-                label + ": " + principal.username() + " → " + method + " " + uri + " (HTTP " + response.getStatus() + ")",
+                "SUPPORT_ACTION",
+                "Destek oturumu: " + principal.username() + " → " + method + " " + uri + " (HTTP " + response.getStatus() + ")",
                 "SupportSession",
                 principal.sessionId(),
                 principal.userId(),
@@ -59,11 +55,5 @@ public class SupportAuditInterceptor implements HandlerInterceptor {
                 null,
                 null,
                 null);
-        if (principal.configOnly() && response.getStatus() < 300) {
-            announcementService.create("Sistem Ayarı Güncellendi",
-                    "Platform ekibi bir sistem ayarınızı güncelledi (" + method + " " + uri + "). Sorunuz varsa destek ekibiyle iletişime geçin.",
-                    "INFO", "COMPANY", String.valueOf(principal.companyId()), LocalDateTime.now(), LocalDateTime.now().plusDays(14),
-                    principal.userId());
-        }
     }
 }

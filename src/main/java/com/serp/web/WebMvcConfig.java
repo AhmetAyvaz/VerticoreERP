@@ -17,7 +17,6 @@ public class WebMvcConfig implements WebMvcConfigurer {
     private final com.serp.repository.UserRepository userRepository;
     private final com.serp.service.CompanyEntitlementService entitlementService;
     private final com.serp.service.AuditLogService auditLogService;
-    private final com.serp.service.AnnouncementService announcementService;
     private final org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
     public WebMvcConfig(
@@ -27,11 +26,9 @@ public class WebMvcConfig implements WebMvcConfigurer {
             com.serp.repository.UserRepository userRepository,
             com.serp.service.CompanyEntitlementService entitlementService,
             com.serp.service.AuditLogService auditLogService,
-            com.serp.service.AnnouncementService announcementService,
             org.springframework.jdbc.core.JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
         this.auditLogService = auditLogService;
-        this.announcementService = announcementService;
         this.entitlementService = entitlementService;
         this.userPermissionService = userPermissionService;
         this.jwtService = jwtService;
@@ -41,7 +38,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(new SupportAuditInterceptor(auditLogService, announcementService)).addPathPatterns("/api/**");
+        registry.addInterceptor(new SupportAuditInterceptor(auditLogService)).addPathPatterns("/api/**");
         registry.addInterceptor(new SupportRestrictionInterceptor()).addPathPatterns("/api/**");
         registry.addInterceptor(new TenantRateLimitInterceptor(jdbcTemplate)).addPathPatterns("/api/**");
         registry.addInterceptor(new RbacGuardInterceptor(userPermissionService, entitlementService))
