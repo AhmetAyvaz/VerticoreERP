@@ -102,6 +102,7 @@ import { ConfirmHost } from '../components/ConfirmDialog'
 import { usePresence } from '../hooks/usePresence'
 import { useScreenTracking } from '../hooks/useScreenTracking'
 import { AnnouncementBanner } from './AnnouncementBanner'
+import { KvkkInfoModal } from './KvkkInfoModal'
 import { SupportBanner } from './SupportBanner'
 
 const MODULE_LABELS: Record<string, string> = {
@@ -774,6 +775,7 @@ export function AppLayout() {
            * etiket HER ZAMAN `collapsed` (kalici tercih) uzerinden okunur,
            * `hoverExpanded` (gecici flyout) DEGIL - tiklamanin GERCEKTE ne
            * yapacagini (sabitleyerek genislet/daralt) dogru yansitmasi icin. */}
+          <KvkkInfoModal showLabel={effectiveExpanded} />
           <button type="button" className="sidebar-collapse-btn" onClick={() => setCollapsed((v) => !v)}>
             {collapsed ? <ChevronRight size={14} strokeWidth={2.25} /> : <ChevronLeft size={14} strokeWidth={2.25} />}
             {effectiveExpanded && <span>{collapsed ? 'Menüyü Sabitle' : 'Menüyü Daralt'}</span>}

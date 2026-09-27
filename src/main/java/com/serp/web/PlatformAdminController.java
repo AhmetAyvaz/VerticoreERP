@@ -64,6 +64,8 @@ public class PlatformAdminController {
     private com.serp.service.CompanyPurgeService companyPurgeService;
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.PlatformRoleService platformRoleService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.config.TemplateCompanyProperties templateCompanyProperties;
 
     public record PlatformRoleRequest(String code, String name, java.util.List<String> permissions, boolean canSupport) {}
 
@@ -706,9 +708,9 @@ public class PlatformAdminController {
     @PostMapping("/companies")
     public CompanyProvisioningService.ProvisionResult createCompany(@RequestBody CreateCompanyRequest request) {
         requirePlatformAdmin();
-        // bkz. CompanyProvisioningService sınıf yorumu - şablon şirket şimdilik sabit id=1
-        // (ilk/ana şirket); ileride birden çok şablon gerekirse parametrik hale getirilebilir.
-        Long templateCompanyId = 1L;
+        // bkz. TemplateCompanyProperties - denetim bulgusu: koda gömülü sabit yerine ortam değişkeniyle
+        // geçersiz kılınabilen tek kaynak (varsayılan davranış aynı: şirket 1).
+        Long templateCompanyId = templateCompanyProperties.id();
         var result = companyProvisioningService.createCompany(
                 templateCompanyId, request.company(), request.adminFullName(), request.adminUsername());
         Long newId = result.company().getId();

@@ -47,8 +47,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/platform")
 public class PlatformUserController {
 
-    /** Yeni şirketlere rol/izin kopyalanan şablon şirket (bkz. PlatformAdminController#createCompany). */
-    private static final Long TEMPLATE_COMPANY_ID = 1L;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.config.TemplateCompanyProperties templateCompanyProperties;
 
     private final UserRepository userRepository;
     private final CompanyRepository companyRepository;
@@ -161,7 +161,7 @@ public class PlatformUserController {
         boolean platformAdmin = platformOnly || Boolean.TRUE.equals(req.platformAdmin());
         Company home;
         if (platformOnly) {
-            home = companyRepository.findById(TEMPLATE_COMPANY_ID).orElseGet(() -> companyRepository.findAll().stream().findFirst().orElseThrow());
+            home = companyRepository.findById(templateCompanyProperties.id()).orElseGet(() -> companyRepository.findAll().stream().findFirst().orElseThrow());
         } else {
             if (req.companyId() == null) {
                 throw new BusinessRuleViolationException("Şirketsiz kullanıcı yalnızca 'yalnızca platform hesabı' olarak açılabilir; bir şirket seçin.");
@@ -340,7 +340,7 @@ public class PlatformUserController {
         requirePlatformAdmin();
         var keyById = permissionNodeRepository.findAll().stream()
                 .collect(Collectors.toMap(com.serp.domain.user.PermissionNode::getId, com.serp.domain.user.PermissionNode::getKey));
-        return roleRepository.findByCompanyIdOrderByNameAsc(TEMPLATE_COMPANY_ID).stream()
+        return roleRepository.findByCompanyIdOrderByNameAsc(templateCompanyProperties.id()).stream()
                 .filter(r -> Boolean.TRUE.equals(r.getIsSystem()))
                 .map(r -> new RoleTemplate(r.getId(), r.getCode(), r.getName(), r.getDescription(),
                         rolePermissionRepository.findByRoleId(r.getId()).stream()
@@ -362,11 +362,11 @@ public class PlatformUserController {
         if (req.name() == null || req.name().isBlank()) {
             throw new BusinessRuleViolationException("Rol adı boş olamaz.");
         }
-        if (roleRepository.findByCompanyIdOrderByNameAsc(TEMPLATE_COMPANY_ID).stream().anyMatch(r -> code.equals(r.getCode()))) {
+        if (roleRepository.findByCompanyIdOrderByNameAsc(templateCompanyProperties.id()).stream().anyMatch(r -> code.equals(r.getCode()))) {
             throw new BusinessRuleViolationException("Bu kodla bir rol şablonu zaten var: " + code);
         }
         Role role = new Role();
-        role.setCompanyId(TEMPLATE_COMPANY_ID);
+        role.setCompanyId(templateCompanyProperties.id());
         role.setCode(code);
         role.setName(req.name().trim());
         role.setDescription(req.description());
@@ -381,7 +381,7 @@ public class PlatformUserController {
     @Transactional
     public void deleteRoleTemplate(@PathVariable Long id) {
         requirePlatformAdmin();
-        Role role = roleRepository.findByIdAndCompanyId(id, TEMPLATE_COMPANY_ID)
+        Role role = roleRepository.findByIdAndCompanyId(id, templateCompanyProperties.id())
                 .filter(r -> Boolean.TRUE.equals(r.getIsSystem()))
                 .orElseThrow(() -> new BusinessRuleViolationException("Şablon rol bulunamadı."));
         if ("ADMIN".equals(role.getCode())) {
@@ -406,7 +406,7 @@ public class PlatformUserController {
     @Transactional
     public RoleTemplate setTemplatePermissions(@PathVariable Long id, @RequestBody Map<String, List<String>> body) {
         User actor = requirePlatformAdmin();
-        Role role = roleRepository.findByIdAndCompanyId(id, TEMPLATE_COMPANY_ID)
+        Role role = roleRepository.findByIdAndCompanyId(id, templateCompanyProperties.id())
                 .filter(r -> Boolean.TRUE.equals(r.getIsSystem()))
                 .orElseThrow(() -> new BusinessRuleViolationException("Şablon rol bulunamadı."));
         if ("ADMIN".equals(role.getCode())) {
@@ -427,7 +427,7 @@ public class PlatformUserController {
             rp.setPermissionId(pid);
             rolePermissionRepository.save(rp);
         }
-        audit(actor, TEMPLATE_COMPANY_ID, "PLATFORM_ROLE_TEMPLATE_UPDATED", "Platform yöneticisi '" + role.getCode() + "' şablon rolünün izinlerini değiştirdi ("
+        audit(actor, templateCompanyProperties.id(), "PLATFORM_ROLE_TEMPLATE_UPDATED", "Platform yöneticisi '" + role.getCode() + "' şablon rolünün izinlerini değiştirdi ("
                 + keys.size() + " izin).", null);
         return roleTemplates().stream().filter(r -> r.id().equals(id)).findFirst().orElseThrow();
     }
