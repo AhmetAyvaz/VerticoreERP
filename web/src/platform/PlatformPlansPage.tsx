@@ -8,11 +8,12 @@ import { confirmDialog } from '../components/ConfirmDialog'
 import { useNotification } from '../layout/NotificationContext'
 import { MODULE_LABEL } from './platformLabels'
 
-export interface WorkflowOverride { documentType: string; fromState: string; toState: string; active: boolean }
-export interface Plan { code: string; name: string; description: string | null; modules: string[]; parameters: Record<string, string>; workflowOverrides: WorkflowOverride[] }
+export interface Plan { code: string; name: string; description: string | null; modules: string[] }
 export const errMsg = (e: unknown, fallback: string) => (e as { response?: { data?: { message?: string } } }).response?.data?.message ?? fallback
 
-/** Paketler: şirketlere uygulanan modül + varsayılan parametre setleri. Oluşturma/düzenleme uzun sürdüğü için ayrı sayfada (bkz. PlatformPlanFormPage). */
+/** Paketler: şirketlere uygulanan modül seti (ticari/fiyatlandırma bilgisi). Parametre/İş Akışı/Numaratör
+ * gibi işletme ayrıntıları PAKETTEN GELMEZ - her şirket için sihirbazda/Yönet ekranında elle ayarlanır
+ * (bkz. kullanıcı direktifi - platform ekibi her şirketi tek tek kurar ve yönetir). */
 export function PlatformPlansPage() {
   const navigate = useNavigate()
   const { showNotification } = useNotification()
@@ -49,14 +50,6 @@ export function PlatformPlansPage() {
     },
     { key: 'code', header: 'Kod', accessor: (p) => p.code, filterType: 'text', width: '140px' },
     { key: 'modules', header: 'Modüller', accessor: (p) => p.modules.map((m) => MODULE_LABEL[m] ?? m).join(', '), filterType: 'text' },
-    {
-      key: 'params',
-      header: 'Parametre Varsayılanı',
-      accessor: (p) => String(Object.keys(p.parameters).length),
-      filterType: 'text',
-      width: '170px',
-      render: (p) => (Object.keys(p.parameters).length ? `${Object.keys(p.parameters).length} parametre` : '—'),
-    },
   ]
 
   return (
@@ -64,7 +57,7 @@ export function PlatformPlansPage() {
       <PageHeader
         breadcrumb={['Platform', 'Paketler']}
         title="Paketler"
-        subtitle="Şirketlere uygulanan modül + varsayılan parametre setleri. Bir şirkete paket uygulamak için Şirketler > Paket & Erişim'i kullanın."
+        subtitle="Şirketlere uygulanan modül seti (ticari paket). Bir şirkete paket uygulamak için Şirketler > Paket & Erişim'i kullanın."
         badge={{ icon: Package, text: `${rows.length} paket` }}
         actions={<button type="button" className="btn btn-primary" onClick={() => navigate('/platform/plans/new')}>+ Paket Oluştur</button>}
       />

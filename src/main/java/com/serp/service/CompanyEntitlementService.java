@@ -1,8 +1,5 @@
 package com.serp.service;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.serp.repository.SystemParameterRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -14,9 +11,10 @@ import org.springframework.stereotype.Service;
 /**
  * Şirket paketi: hangi modüllerin (SALES, PURCHASE, INVENTORY, WMS, PRICING, FINANCE, ACCOUNTING, EDEFTER, HR ...) kapalı olduğu.
  * Satır yoksa modül açıktır. Menü ve API erişimi bu bilgiyle daraltılır; SYSTEM ve USERS hiçbir zaman kapatılamaz (yönetici kilitlenmesi).
- * Paketlerin kendisi de burada tanımlanır (Paket Oluşturucu): modül seti + isteğe bağlı varsayılan parametre değerleri
- * (bkz. araştırma: "plan_entitlements" deseni - paket, fiyatlandırmanın yanı sıra bir kaç davranış parametresinin
- * varsayılanını da taşıyabilir, örn. "Kurumsal paket: onay eşiği 50.000 TL").
+ * Paketlerin kendisi de burada tanımlanır (Paket Oluşturucu): yalnızca modül seti (ticari/fiyatlandırma bilgisi) -
+ * bkz. kullanıcı direktifi "Paket sadece modül/fiyatlandırma için kalsın": parametre/İş Akışı/Numaratör gibi
+ * işletme ayrıntıları PAKETTEN GELMEZ, her şirket için platform ekibi tarafından sihirbazda/Yönet ekranında
+ * elle ayarlanır (şirket kendi "Sistem" modülüne hiç erişemez).
  */
 @Service
 public class CompanyEntitlementService {
@@ -24,31 +22,21 @@ public class CompanyEntitlementService {
     public static final List<String> ALL_MODULES = List.of(
             "SALES", "PURCHASE", "INVENTORY", "WMS", "PRICING", "FINANCE", "ACCOUNTING", "EDEFTER", "HR");
     private static final long TTL_MS = 30_000;
-    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private record Cached(Set<String> disabled, long at) {}
 
     public record ScreenInfo(String key, String module, String label, boolean enabled) {}
 
-    public record PlanInfo(String code, String name, String description, List<String> modules, Map<String, String> parameters,
-            List<WorkflowOverride> workflowOverrides) {}
-
-    /** bkz. "Paket + İş Akışı" kullanıcı direktifi - paketin AÇIKÇA aç/kapa yaptığı geçiş kenarları
-     * (delta - listede olmayan kenarlar Şablon Şirket'ten geldiği hâliyle dokunulmaz). */
-    public record WorkflowOverride(String documentType, String fromState, String toState, boolean active) {}
+    public record PlanInfo(String code, String name, String description, List<String> modules) {}
 
     public record ChangeLogEntry(String kind, String target, String oldValue, String newValue, Long changedBy, java.time.LocalDateTime changedAt) {}
 
     private final JdbcTemplate jdbc;
-    private final SystemParameterRepository parameterRepository;
-    private final WorkflowEngine workflowEngine;
     private final Map<Long, Cached> cache = new ConcurrentHashMap<>();
     private final Map<Long, Cached> screenCache = new ConcurrentHashMap<>();
 
-    public CompanyEntitlementService(JdbcTemplate jdbc, SystemParameterRepository parameterRepository, WorkflowEngine workflowEngine) {
+    public CompanyEntitlementService(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
-        this.parameterRepository = parameterRepository;
-        this.workflowEngine = workflowEngine;
     }
 
     /** Kapalı modül anahtarları (kısa süreli önbellek). */
@@ -200,12 +188,11 @@ public class CompanyEntitlementService {
     }
 
     public List<PlanInfo> plans() {
-        return jdbc.query("SELECT code, name, description, modules, parameters, workflow_overrides FROM plans ORDER BY sort_order",
-                (rs, i) -> new PlanInfo(rs.getString(1), rs.getString(2), rs.getString(3), List.of(rs.getString(4).split(",")),
-                        parseParameters(rs.getString(5)), parseWorkflowOverrides(rs.getString(6))));
+        return jdbc.query("SELECT code, name, description, modules FROM plans ORDER BY sort_order",
+                (rs, i) -> new PlanInfo(rs.getString(1), rs.getString(2), rs.getString(3), List.of(rs.getString(4).split(","))));
     }
 
-    /** Paketi uygular: paketteki modüller açılır, diğerleri kapanır, paketin varsayılan parametreleri yazılır; ekran istisnaları korunur. */
+    /** Paketi uygular: paketteki modüller açılır, diğerleri kapanır; ekran istisnaları korunur. */
     public void applyPlan(Long companyId, String planCode, Long actorId) {
         applyPlan(companyId, planCode, actorId, false);
     }
@@ -217,27 +204,11 @@ public class CompanyEntitlementService {
         Map<String, Boolean> target = new java.util.LinkedHashMap<>();
         ALL_MODULES.forEach(m -> target.put(m, plan.modules().contains(m)));
         setModules(companyId, target, actorId, force);
-        plan.parameters().forEach((key, value) -> ParameterSeeder.upsert(parameterRepository, companyId, key, value));
-        applyWorkflowOverrides(companyId, plan.workflowOverrides());
         jdbc.update("UPDATE companies SET plan_code = ? WHERE id = ?", planCode, companyId);
         log(companyId, "PLAN", "plan_code", old, planCode, actorId);
     }
 
-    /** bkz. "Paket + İş Akışı" kullanıcı direktifi - delta uygulanır (var olmayan kenar sessizce
-     * atlanır, şirket onu zaten manuel silmiş/pasifleştirmiş olabilir - bu zorlayıcı bir kısıt değil). */
-    private void applyWorkflowOverrides(Long companyId, List<WorkflowOverride> overrides) {
-        if (overrides == null || overrides.isEmpty()) {
-            return;
-        }
-        for (WorkflowOverride o : overrides) {
-            jdbc.update("UPDATE workflow_transition SET active = ? WHERE company_id = ? AND document_type = ? "
-                    + "AND from_state = ? AND to_state = ?", o.active(), companyId, o.documentType(), o.fromState(), o.toState());
-        }
-        workflowEngine.reload();
-    }
-
-    public record CreatePlanRequest(String code, String name, String description, List<String> modules,
-            Map<String, String> parameters, List<WorkflowOverride> workflowOverrides) {}
+    public record CreatePlanRequest(String code, String name, String description, List<String> modules) {}
 
     /** Yeni paket tanımlar (Paket Oluşturucu). Kod benzersiz olmalı; sıra en sona eklenir. */
     public PlanInfo createPlan(CreatePlanRequest req) {
@@ -246,18 +217,16 @@ public class CompanyEntitlementService {
             throw new BusinessRuleViolationException("Bu kodla bir paket zaten var: " + req.code());
         }
         int nextOrder = jdbc.queryForObject("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM plans", Integer.class);
-        jdbc.update("INSERT INTO plans (code, name, description, modules, parameters, workflow_overrides, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                req.code(), req.name(), req.description(), String.join(",", req.modules()), writeParameters(req.parameters()),
-                writeWorkflowOverrides(req.workflowOverrides()), nextOrder);
+        jdbc.update("INSERT INTO plans (code, name, description, modules, sort_order) VALUES (?, ?, ?, ?, ?)",
+                req.code(), req.name(), req.description(), String.join(",", req.modules()), nextOrder);
         return plans().stream().filter(p -> p.code().equals(req.code())).findFirst().orElseThrow();
     }
 
     /** Var olan paketi düzenler (kod sabit kalır). Kullanımdaki şirketler yeni değerleri yalnızca yeniden uygulandığında alır. */
     public PlanInfo updatePlan(String code, CreatePlanRequest req) {
         validatePlan(code, req.name(), req.modules());
-        int n = jdbc.update("UPDATE plans SET name = ?, description = ?, modules = ?, parameters = ?, workflow_overrides = ? WHERE code = ?",
-                req.name(), req.description(), String.join(",", req.modules()), writeParameters(req.parameters()),
-                writeWorkflowOverrides(req.workflowOverrides()), code);
+        int n = jdbc.update("UPDATE plans SET name = ?, description = ?, modules = ? WHERE code = ?",
+                req.name(), req.description(), String.join(",", req.modules()), code);
         if (n == 0) {
             throw new BusinessRuleViolationException("Bilinmeyen paket: " + code);
         }
@@ -284,38 +253,6 @@ public class CompanyEntitlementService {
         }
         if (modules == null || modules.isEmpty() || !modules.stream().allMatch(ALL_MODULES::contains)) {
             throw new BusinessRuleViolationException("Modül seti geçersiz (bilinen modüllerden en az biri seçilmeli).");
-        }
-    }
-
-    private static Map<String, String> parseParameters(String json) {
-        try {
-            return MAPPER.readValue(json, new TypeReference<>() {});
-        } catch (Exception e) {
-            return Map.of();
-        }
-    }
-
-    private static String writeParameters(Map<String, String> parameters) {
-        try {
-            return MAPPER.writeValueAsString(parameters == null ? Map.of() : parameters);
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    private static List<WorkflowOverride> parseWorkflowOverrides(String json) {
-        try {
-            return json == null ? List.of() : MAPPER.readValue(json, new TypeReference<List<WorkflowOverride>>() {});
-        } catch (Exception e) {
-            return List.of();
-        }
-    }
-
-    private static String writeWorkflowOverrides(List<WorkflowOverride> overrides) {
-        try {
-            return MAPPER.writeValueAsString(overrides == null ? List.of() : overrides);
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
         }
     }
 

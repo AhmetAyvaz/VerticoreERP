@@ -2,18 +2,17 @@ package com.serp.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.serp.service.CompanyEntitlementService.CreatePlanRequest;
 import com.serp.web.dto.CompanyProfileDto;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Paket Oluşturucu: platform yeni paket tanımlar (modül + varsayılan parametre), günceller, siler; kullanımdaki paket silinemez. */
+/** Paket Oluşturucu: platform yeni paket tanımlar (yalnızca modül seti - bkz. "Paket sadece
+ * modül/fiyatlandırma için kalsın" kullanıcı direktifi), günceller, siler; kullanımdaki paket silinemez. */
 @SpringBootTest
 @Transactional
 class PlanBuilderTest {
@@ -30,12 +29,12 @@ class PlanBuilderTest {
     @Test
     void createUpdateApplyAndDeletePlan() {
         var created = entitlementService.createPlan(new CreatePlanRequest("OZEL_TEST", "Özel Test Paketi", "açıklama",
-                List.of("SALES", "FINANCE"), Map.of("SALES_INV_DEFAULT_DUE_DAYS", "45"), List.of()));
+                List.of("SALES", "FINANCE")));
         assertEquals("OZEL_TEST", created.code());
-        assertEquals("45", created.parameters().get("SALES_INV_DEFAULT_DUE_DAYS"));
+        assertEquals(List.of("SALES", "FINANCE"), created.modules());
 
         assertThrows(BusinessRuleViolationException.class,
-                () -> entitlementService.createPlan(new CreatePlanRequest("OZEL_TEST", "Tekrar", null, List.of("SALES"), Map.of(), List.of())));
+                () -> entitlementService.createPlan(new CreatePlanRequest("OZEL_TEST", "Tekrar", null, List.of("SALES"))));
 
         Long id = newCompany();
         entitlementService.applyPlan(id, "OZEL_TEST", null);
@@ -44,16 +43,16 @@ class PlanBuilderTest {
 
         assertThrows(BusinessRuleViolationException.class, () -> entitlementService.deletePlan("OZEL_TEST")); // kullanımda
 
-        var updated = entitlementService.updatePlan("OZEL_TEST", new CreatePlanRequest("OZEL_TEST", "Güncel Ad", null, List.of("SALES"), Map.of(), List.of()));
+        var updated = entitlementService.updatePlan("OZEL_TEST", new CreatePlanRequest("OZEL_TEST", "Güncel Ad", null, List.of("SALES")));
         assertEquals("Güncel Ad", updated.name());
-        assertTrue(updated.parameters().isEmpty());
+        assertEquals(List.of("SALES"), updated.modules());
     }
 
     @Test
     void invalidPlanIsRejected() {
         assertThrows(BusinessRuleViolationException.class,
-                () -> entitlementService.createPlan(new CreatePlanRequest("kucuk", "x", null, List.of("SALES"), Map.of(), List.of())));
+                () -> entitlementService.createPlan(new CreatePlanRequest("kucuk", "x", null, List.of("SALES"))));
         assertThrows(BusinessRuleViolationException.class,
-                () -> entitlementService.createPlan(new CreatePlanRequest("GECERSIZ_MODUL", "x", null, List.of("YOK_MODUL"), Map.of(), List.of())));
+                () -> entitlementService.createPlan(new CreatePlanRequest("GECERSIZ_MODUL", "x", null, List.of("YOK_MODUL"))));
     }
 }
