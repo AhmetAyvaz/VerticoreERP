@@ -114,6 +114,20 @@ public class PlatformAdminController {
     private com.serp.service.WorkflowAdminService workflowAdminService;
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.repository.ApprovalRuleRepository approvalRuleRepository;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.DocumentTemplateService documentTemplateService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.integration.IntegrationConfigService integrationConfigService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.integration.IntegrationProviderRegistry integrationProviderRegistry;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.repository.IntegrationExecutionLogRepository integrationExecutionLogRepository;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.integration.IntegrationExecutor integrationExecutor;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.EmailService emailService;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.serp.service.SmsService smsService;
 
     public PlatformAdminController(
             CompanyRepository companyRepository,
@@ -729,6 +743,183 @@ public class PlatformAdminController {
     public java.util.List<com.serp.domain.approval.ApprovalRule> companyApprovalRules(@PathVariable Long id) {
         requirePlatformAdmin();
         return approvalRuleRepository.findByCompanyIdOrderByDocTypeAscStepOrderAsc(id);
+    }
+
+    // ── Belge Şablonları (platform panelinden yönetim - bkz. kullanıcı direktifi) ──
+
+    @GetMapping("/companies/{id}/document-templates")
+    public java.util.List<com.serp.domain.settings.DocumentTemplate> companyDocumentTemplates(@PathVariable Long id) {
+        requirePlatformAdmin();
+        return documentTemplateService.list(id);
+    }
+
+    @GetMapping("/companies/{id}/document-templates/{docType}")
+    public com.serp.domain.settings.DocumentTemplate companyDocumentTemplate(@PathVariable Long id, @PathVariable String docType) {
+        requirePlatformAdmin();
+        return documentTemplateService.get(id, docType);
+    }
+
+    @PutMapping("/companies/{id}/document-templates/{docType}")
+    public com.serp.domain.settings.DocumentTemplate saveCompanyDocumentTemplate(@PathVariable Long id, @PathVariable String docType,
+            @RequestBody com.serp.domain.settings.DocumentTemplate body) {
+        requirePlatformAdmin();
+        var saved = documentTemplateService.save(id, docType, body, CurrentUser.get().userId());
+        auditLogService.record(com.serp.domain.audit.AuditSeverity.INFO, id, "PLATFORM_DOCUMENT_TEMPLATE_UPDATED",
+                "Platform yöneticisi belge şablonunu güncelledi: " + docType, "DocumentTemplate", saved.getId(),
+                CurrentUser.get().userId(), null, null, "UPDATE", "PLATFORM", null, null, null);
+        return saved;
+    }
+
+    // ── Entegrasyonlar (platform panelinden yönetim - bkz. kullanıcı direktifi; sırlar burada
+    // TAM GÖRÜNÜR, revealSecrets=true - şirket tarafında HER ZAMAN maskeli) ──
+
+    @GetMapping("/integration-providers")
+    public java.util.List<IntegrationController.ProviderDto> integrationProviders() {
+        requirePlatformAdmin();
+        return integrationProviderRegistry.allDefinitions().stream()
+                .map(d -> new IntegrationController.ProviderDto(d.providerCode(), d.category().name(), d.displayName(),
+                        d.description(), d.supportsHealthCheck(), d.wired(),
+                        d.fields().stream().map(f -> new IntegrationController.ProviderFieldDto(
+                                f.key(), f.label(), f.type(), f.required(), f.secret(), f.defaultValue(), f.placeholder())).toList()))
+                .toList();
+    }
+
+    @GetMapping("/companies/{id}/integrations")
+    public java.util.List<com.serp.web.dto.IntegrationConfigDto> companyIntegrations(@PathVariable Long id) {
+        requirePlatformAdmin();
+        return integrationConfigService.list(id, true);
+    }
+
+    @GetMapping("/companies/{id}/integrations/{configId}")
+    public com.serp.web.dto.IntegrationConfigDto companyIntegration(@PathVariable Long id, @PathVariable Long configId) {
+        requirePlatformAdmin();
+        return integrationConfigService.get(id, configId, true);
+    }
+
+    @PostMapping("/companies/{id}/integrations")
+    public com.serp.web.dto.IntegrationConfigDto createCompanyIntegration(@PathVariable Long id,
+            @RequestBody com.serp.web.dto.IntegrationConfigDto req) {
+        requirePlatformAdmin();
+        var saved = integrationConfigService.create(id, CurrentUser.get().userId(), req);
+        auditLogService.record(com.serp.domain.audit.AuditSeverity.INFO, id, "PLATFORM_INTEGRATION_CREATED",
+                "Platform yöneticisi entegrasyon tanımladı: " + saved.getProviderCode(), "IntegrationConfig", saved.getId(),
+                CurrentUser.get().userId(), null, null, "CREATE", "PLATFORM", null, null, null);
+        return saved;
+    }
+
+    @PutMapping("/companies/{id}/integrations/{configId}")
+    public com.serp.web.dto.IntegrationConfigDto updateCompanyIntegration(@PathVariable Long id, @PathVariable Long configId,
+            @RequestBody com.serp.web.dto.IntegrationConfigDto req) {
+        requirePlatformAdmin();
+        var saved = integrationConfigService.update(id, CurrentUser.get().userId(), configId, req);
+        auditLogService.record(com.serp.domain.audit.AuditSeverity.INFO, id, "PLATFORM_INTEGRATION_UPDATED",
+                "Platform yöneticisi entegrasyonu güncelledi: " + saved.getProviderCode(), "IntegrationConfig", saved.getId(),
+                CurrentUser.get().userId(), null, null, "UPDATE", "PLATFORM", null, null, null);
+        return saved;
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/companies/{id}/integrations/{configId}")
+    public void deleteCompanyIntegration(@PathVariable Long id, @PathVariable Long configId) {
+        requirePlatformAdmin();
+        integrationConfigService.delete(id, configId);
+        auditLogService.record(com.serp.domain.audit.AuditSeverity.WARNING, id, "PLATFORM_INTEGRATION_DELETED",
+                "Platform yöneticisi entegrasyonu sildi: id=" + configId, "IntegrationConfig", configId,
+                CurrentUser.get().userId(), null, null, "DELETE", "PLATFORM", null, null, null);
+    }
+
+    @PostMapping("/companies/{id}/integrations/{configId}/health-check")
+    public java.util.Map<String, Object> companyIntegrationHealthCheck(@PathVariable Long id, @PathVariable Long configId) {
+        requirePlatformAdmin();
+        var ctx = integrationConfigService.resolveById(id, configId)
+                .orElseThrow(() -> new IllegalArgumentException("Entegrasyon yapılandırması bulunamadı: " + configId));
+        var handler = integrationProviderRegistry.handler(ctx.providerCode()).orElse(null);
+        com.serp.service.integration.IntegrationResult result;
+        if (handler == null || !handler.definition().supportsHealthCheck()) {
+            result = new com.serp.service.integration.IntegrationResult("UNKNOWN", null, null,
+                    "Bu sağlayıcı için bağlantı testi tanımlı değil.");
+        } else {
+            result = integrationExecutor.run(ctx, "HEALTH_CHECK", null, () -> handler.healthCheck(ctx));
+        }
+        integrationConfigService.recordHealth(id, configId, result.status());
+        java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("status", result.status());
+        out.put("httpStatusCode", result.httpStatusCode());
+        out.put("message", result.errorMessage());
+        out.put("checkedAt", java.time.LocalDateTime.now());
+        return out;
+    }
+
+    @GetMapping("/companies/{id}/integrations/{configId}/logs")
+    public java.util.Map<String, Object> companyIntegrationLogs(@PathVariable Long id, @PathVariable Long configId,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "50") int limit) {
+        requirePlatformAdmin();
+        integrationConfigService.get(id, configId); // varlık kontrolü
+        int capped = Math.min(Math.max(limit, 1), 200);
+        var rows = integrationExecutionLogRepository
+                .findByIntegrationConfigIdOrderByCreatedAtDesc(configId, org.springframework.data.domain.PageRequest.of(0, capped))
+                .stream().map(l -> new IntegrationController.LogRowDto(l.getId(), l.getActionName(), l.getStatus(),
+                        l.getHttpStatusCode(), l.getExecutionTimeMs(), l.getRequestPayload(), l.getResponsePayload(),
+                        l.getErrorMessage(), l.getCreatedAt())).toList();
+        var agg = integrationExecutionLogRepository.aggregateByStatus(configId, java.time.LocalDateTime.now().minusDays(30));
+        long total = agg.stream().mapToLong(com.serp.repository.IntegrationExecutionLogRepository.StatusAgg::getCnt).sum();
+        long success = agg.stream().filter(a -> "SUCCESS".equals(a.getStatus()) || "HEALTHY".equals(a.getStatus()))
+                .mapToLong(com.serp.repository.IntegrationExecutionLogRepository.StatusAgg::getCnt).sum();
+        double avgMs = agg.stream().filter(a -> a.getAvgMs() != null)
+                .mapToDouble(a -> a.getAvgMs() * a.getCnt()).sum() / Math.max(total, 1);
+        java.util.Map<String, Long> byStatus = new java.util.LinkedHashMap<>();
+        agg.forEach(a -> byStatus.put(a.getStatus(), a.getCnt()));
+        java.util.Map<String, Object> kpi = new java.util.LinkedHashMap<>();
+        kpi.put("total30d", total);
+        kpi.put("successRate", total == 0 ? null : Math.round(success * 1000.0 / total) / 10.0);
+        kpi.put("avgResponseMs", total == 0 ? null : Math.round(avgMs));
+        kpi.put("byStatus", byStatus);
+        java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("kpi", kpi);
+        out.put("rows", rows);
+        return out;
+    }
+
+    // ── E-Mail (SMTP) / SMS (platform panelinden yönetim) - ayarların KENDİSİ (host/port/api key
+    // vb.) zaten Kontrol Paneli sekmesinde (SYSTEM modülü, SMTP_*/SMS_*) yönetilir; burada yalnızca
+    // "bağlantıyı test et" / "test gönder" eylemleri var - bkz. EmailOrchestratorController/EmailSmsSettingsController. ──
+
+    @PostMapping("/companies/{id}/email/test-connection")
+    public java.util.Map<String, Object> companyEmailTestConnection(@PathVariable Long id) {
+        requirePlatformAdmin();
+        var result = emailService.testConnection(id);
+        if (!result.success()) {
+            throw new com.serp.service.BusinessRuleViolationException(result.errorMessage());
+        }
+        return java.util.Map.of("success", true, "detail", result.errorMessage() == null ? "OK" : result.errorMessage());
+    }
+
+    @PostMapping("/companies/{id}/email/test-send")
+    public java.util.Map<String, Object> companyEmailTestSend(@PathVariable Long id, @RequestBody java.util.Map<String, String> body) {
+        requirePlatformAdmin();
+        String toEmail = body.get("toEmail");
+        if (toEmail == null || toEmail.isBlank()) {
+            throw new IllegalArgumentException("Test e-postasının gönderileceği adres zorunludur");
+        }
+        var result = emailService.send(id, toEmail, "VertiCore SERP - Test E-postası",
+                "<p>Bu, SMTP ayarlarınızın doğru çalıştığını doğrulamak için platform panelinden gönderilen bir test e-postasıdır.</p>");
+        if (!result.success()) {
+            throw new com.serp.service.BusinessRuleViolationException(result.errorMessage());
+        }
+        return java.util.Map.of("success", true);
+    }
+
+    @PostMapping("/companies/{id}/sms/test-send")
+    public java.util.Map<String, Object> companySmsTestSend(@PathVariable Long id, @RequestBody java.util.Map<String, String> body) {
+        requirePlatformAdmin();
+        String toPhone = body.get("toPhone");
+        if (toPhone == null || toPhone.isBlank()) {
+            throw new IllegalArgumentException("Test SMS'inin gönderileceği telefon numarası zorunludur");
+        }
+        var result = smsService.send(id, toPhone, "VertiCore SERP: Platform panelinden gönderilen test SMS'i.");
+        if (!result.success()) {
+            throw new com.serp.service.BusinessRuleViolationException(result.errorMessage());
+        }
+        return java.util.Map.of("success", true);
     }
 
     @GetMapping("/plans")

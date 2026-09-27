@@ -59,6 +59,13 @@ function categoryLabel(code: string): string {
 }
 
 export function IntegrationsSettingsPage() {
+  return <IntegrationsManager apiBase="/api/settings/integrations" providersApiBase="/api/settings/integrations/providers" />
+}
+
+/** bkz. kullanıcı direktifi - "Sistem" modülü şirket tarafından kaldırılır, Entegrasyonlar da
+ * dahil bu ekran yalnızca platform panelinden yönetilir. AYNI bileşen `apiBase`/`providersApiBase`'e
+ * göre hem eski şirket rotasında (kaldırılacak) hem platformda çalışır - mantık tekrar edilmez. */
+export function IntegrationsManager({ apiBase, providersApiBase, embedded }: { apiBase: string; providersApiBase: string; embedded?: boolean }) {
   const { showNotification } = useNotification()
   const [providers, setProviders] = useState<IntegrationProvider[]>([])
   const [configs, setConfigs] = useState<IntegrationConfig[]>([])
@@ -69,8 +76,8 @@ export function IntegrationsSettingsPage() {
 
   const load = () =>
     Promise.all([
-      apiClient.get<IntegrationProvider[]>('/api/settings/integrations/providers'),
-      apiClient.get<IntegrationConfig[]>('/api/settings/integrations'),
+      apiClient.get<IntegrationProvider[]>(providersApiBase),
+      apiClient.get<IntegrationConfig[]>(apiBase),
     ]).then(([p, c]) => {
       setProviders(p.data)
       setConfigs(c.data)
@@ -78,7 +85,8 @@ export function IntegrationsSettingsPage() {
 
   useEffect(() => {
     load()
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiBase, providersApiBase])
 
   // bkz. kullanıcı bulgusu - V147 (eski E_INTEGRATION_* migration) hiçbir zaman gerçekten
   // doldurulmamış GENERIC satırları da oluşturmuştu (bkz. V232 temizlik migration'ı - VAR OLAN
@@ -112,7 +120,7 @@ export function IntegrationsSettingsPage() {
     setPinging(c.id)
     try {
       const res = await apiClient.post<{ status: string; message?: string }>(
-        `/api/settings/integrations/${c.id}/health-check`,
+        `${apiBase}/${c.id}/health-check`,
       )
       const s = res.data.status
       showNotification({
@@ -131,7 +139,7 @@ export function IntegrationsSettingsPage() {
 
   const remove = async (c: IntegrationConfig) => {
     try {
-      await apiClient.delete(`/api/settings/integrations/${c.id}`)
+      await apiClient.delete(`${apiBase}/${c.id}`)
       showNotification({ type: 'success', title: 'Silindi', message: `${c.name} kaldırıldı.` })
       load()
     } catch (e) {
@@ -191,20 +199,27 @@ export function IntegrationsSettingsPage() {
     },
   ]
 
+  const newButton = (
+    <button type="button" className="btn btn-primary" onClick={() => setPickerOpen(true)} disabled={providers.length === 0}>
+      <Plus size={14} /> Yeni Entegrasyon
+    </button>
+  )
+
   return (
     <div>
-      <PageHeader
-        breadcrumb={['Sistem', 'Kurulum', 'Entegrasyonlar']}
-        title="Entegrasyon Merkezi"
-        badge={{ icon: Link2, text: `${realConfigs.length} yapılandırma` }}
-        actions={
-          <IfPageAction action="CREATE">
-            <button type="button" className="btn btn-primary" onClick={() => setPickerOpen(true)} disabled={providers.length === 0}>
-              <Plus size={14} /> Yeni Entegrasyon
-            </button>
-          </IfPageAction>
-        }
-      />
+      {embedded ? (
+        <div className="card-actions" style={{ justifyContent: 'space-between' }}>
+          <p className="form-hint" style={{ margin: 0 }}>{realConfigs.length} yapılandırma.</p>
+          {newButton}
+        </div>
+      ) : (
+        <PageHeader
+          breadcrumb={['Sistem', 'Kurulum', 'Entegrasyonlar']}
+          title="Entegrasyon Merkezi"
+          badge={{ icon: Link2, text: `${realConfigs.length} yapılandırma` }}
+          actions={<IfPageAction action="CREATE">{newButton}</IfPageAction>}
+        />
+      )}
 
       <p className="form-hint" style={{ marginTop: 0, marginBottom: 'var(--space-3)' }}>
         e-Dönüşüm gerçek downstream'e bağlıdır; diğer kategorilerdeki sağlayıcılar yapılandırılabilir ve
@@ -217,7 +232,7 @@ export function IntegrationsSettingsPage() {
         columns={columns}
         getRowId={(c) => c.id}
         searchPlaceholder="Tanım adı / sağlayıcı ara..."
-        storageKey="table_integrations_v1"
+        storageKey={embedded ? undefined : 'table_integrations_v1'}
         emptyMessage='Henüz yapılandırılmış entegrasyon yok. "Yeni Entegrasyon" ile ekleyin.'
         actionsWidth="170px"
         renderRowActions={(c) => {
@@ -297,8 +312,10 @@ export function IntegrationsSettingsPage() {
           onClose={() => setFormState(null)}
         >
           <IntegrationForm
+            apiBase={apiBase}
             provider={formState.provider}
             config={formState.config}
+            revealSecrets={embedded}
             onSaved={() => {
               setFormState(null)
               load()
@@ -307,19 +324,25 @@ export function IntegrationsSettingsPage() {
         </Modal>
       )}
 
-      {logsFor && <IntegrationLogsDrawer config={logsFor} onClose={() => setLogsFor(null)} />}
+      {logsFor && <IntegrationLogsDrawer apiBase={apiBase} config={logsFor} onClose={() => setLogsFor(null)} />}
     </div>
   )
 }
 
 function IntegrationForm({
+  apiBase,
   provider,
   config,
   onSaved,
+  revealSecrets,
 }: {
+  apiBase: string
   provider: IntegrationProvider
   config?: IntegrationConfig
   onSaved: () => void
+  /** bkz. kullanıcı direktifi - platform panelinden sırlar DÜZ METİN gösterilir (backend zaten
+   * düz metin döner) - şirket tarafında bu prop hiç geçilmez (varsayılan false → maskeli). */
+  revealSecrets?: boolean
 }) {
   const { showNotification } = useNotification()
   const [name, setName] = useState(config?.name ?? provider.displayName)
@@ -349,9 +372,9 @@ function IntegrationForm({
         version: config?.version ?? null,
       }
       if (config) {
-        await apiClient.put(`/api/settings/integrations/${config.id}`, payload)
+        await apiClient.put(`${apiBase}/${config.id}`, payload)
       } else {
-        await apiClient.post('/api/settings/integrations', payload)
+        await apiClient.post(apiBase, payload)
       }
       showNotification({ type: 'success', title: 'Kaydedildi', message: 'Entegrasyon yapılandırması kaydedildi.' })
       onSaved()
@@ -375,9 +398,9 @@ function IntegrationForm({
           <label key={f.key} className="form-col-span-2">
             {f.label} {f.required && <span style={{ color: 'var(--color-danger)' }}>*</span>}
             <input
-              type={f.type === 'password' ? 'password' : f.type === 'number' ? 'number' : 'text'}
+              type={f.type === 'password' && !revealSecrets ? 'password' : f.type === 'number' ? 'number' : 'text'}
               autoComplete="off"
-              placeholder={f.secret && config ? '•••••• (değiştirmek için yeni değer girin)' : f.placeholder ?? ''}
+              placeholder={f.secret && config && !revealSecrets ? '•••••• (değiştirmek için yeni değer girin)' : f.placeholder ?? ''}
               value={values[f.key] === '***' ? '' : values[f.key] ?? ''}
               onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
             />
@@ -399,13 +422,13 @@ function IntegrationForm({
   )
 }
 
-function IntegrationLogsDrawer({ config, onClose }: { config: IntegrationConfig; onClose: () => void }) {
+function IntegrationLogsDrawer({ apiBase, config, onClose }: { apiBase: string; config: IntegrationConfig; onClose: () => void }) {
   const [data, setData] = useState<IntegrationLogsResponse | null>(null)
   const [selected, setSelected] = useState<number | null>(null)
 
   useEffect(() => {
-    apiClient.get<IntegrationLogsResponse>(`/api/settings/integrations/${config.id}/logs?limit=100`).then((r) => setData(r.data))
-  }, [config.id])
+    apiClient.get<IntegrationLogsResponse>(`${apiBase}/${config.id}/logs?limit=100`).then((r) => setData(r.data))
+  }, [apiBase, config.id])
 
   return (
     <Drawer title={`${config.name} — Entegrasyon Logları`} onClose={onClose} width="900px">

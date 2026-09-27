@@ -46,11 +46,22 @@ public class IntegrationConfigService {
     // ── okuma ──
 
     public List<IntegrationConfigDto> list(Long companyId) {
-        return repository.findByCompanyIdOrderByCategoryAscNameAsc(companyId).stream().map(this::toDto).toList();
+        return list(companyId, false);
+    }
+
+    /** @param revealSecrets true ise (yalnızca platform paneli - bkz. kullanıcı direktifi) kimlik
+     *      bilgisi alanları DÜZ METİN döner; şirket tarafı HER ZAMAN maskeler. */
+    public List<IntegrationConfigDto> list(Long companyId, boolean revealSecrets) {
+        return repository.findByCompanyIdOrderByCategoryAscNameAsc(companyId).stream()
+                .map(c -> toDto(c, revealSecrets)).toList();
     }
 
     public IntegrationConfigDto get(Long companyId, Long id) {
-        return toDto(require(companyId, id));
+        return get(companyId, id, false);
+    }
+
+    public IntegrationConfigDto get(Long companyId, Long id, boolean revealSecrets) {
+        return toDto(require(companyId, id), revealSecrets);
     }
 
     // ── yazma ──
@@ -199,6 +210,10 @@ public class IntegrationConfigService {
     }
 
     private IntegrationConfigDto toDto(IntegrationConfig c) {
+        return toDto(c, false);
+    }
+
+    private IntegrationConfigDto toDto(IntegrationConfig c, boolean revealSecrets) {
         IntegrationProviderDefinition def = registry.definition(c.getProviderCode()).orElse(null);
         IntegrationConfigDto dto = new IntegrationConfigDto();
         dto.setId(c.getId());

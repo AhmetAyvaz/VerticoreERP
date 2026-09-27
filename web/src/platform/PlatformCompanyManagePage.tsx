@@ -10,8 +10,11 @@ import { useAuth } from '../auth/AuthContext'
 import { useNotification } from '../layout/NotificationContext'
 import { NumeratorManager } from '../pages/settings/NumeratorListPage'
 import { WorkflowManager } from '../pages/settings/WorkflowSettingsPage'
+import { DocumentTemplateManager } from '../pages/settings/DocumentTemplatesPage'
+import { IntegrationsManager } from '../pages/settings/IntegrationsSettingsPage'
 import { CreditCell, type CreditSummary } from './PlatformDashboardPage'
 import { PlatformControlPanelTab } from './PlatformControlPanelTab'
+import { PlatformEmailSmsTab } from './PlatformEmailSmsTab'
 import { MODULE_LABEL, PRESENCE_LABEL, STATUS_LABEL } from './platformLabels'
 
 interface CompanyInfo {
@@ -103,9 +106,15 @@ function ConfigTab({ companyId }: { companyId: number }) {
           embedded
         />
       )}
-      {sub === 'DOCUMENT_TEMPLATES' && <p className="form-hint">Belge Şablonları - yakında.</p>}
-      {sub === 'INTEGRATIONS' && <p className="form-hint">Entegrasyonlar - yakında.</p>}
-      {sub === 'EMAIL_SMS' && <p className="form-hint">E-Mail / SMS - yakında.</p>}
+      {sub === 'DOCUMENT_TEMPLATES' && <DocumentTemplateManager apiBase={`/api/platform/companies/${companyId}/document-templates`} embedded />}
+      {sub === 'INTEGRATIONS' && (
+        <IntegrationsManager
+          apiBase={`/api/platform/companies/${companyId}/integrations`}
+          providersApiBase="/api/platform/integration-providers"
+          embedded
+        />
+      )}
+      {sub === 'EMAIL_SMS' && <PlatformEmailSmsTab companyId={companyId} />}
     </div>
   )
 }

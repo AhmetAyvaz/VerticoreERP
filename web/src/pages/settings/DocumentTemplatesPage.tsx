@@ -31,18 +31,24 @@ const emptyFor = (docType: string): Template => ({
   signatureLabel: 'Kaşe / İmza', docLanguage: 'TR', isActive: true,
 })
 
-/** bkz. PROGRESS madde 135 BÖLÜM E ([TC-EKRAN-036]) - belge şablonu özelleştirme:
- * logo, renk, alt not, KVKK metni, banka bilgileri, kaşe/imza alanı, dil. */
 export function DocumentTemplatesPage() {
+  return <DocumentTemplateManager apiBase="/api/settings/document-templates" />
+}
+
+/** bkz. PROGRESS madde 135 BÖLÜM E ([TC-EKRAN-036]) - belge şablonu özelleştirme: logo, renk, alt
+ * not, KVKK metni, banka bilgileri, kaşe/imza alanı, dil. bkz. kullanıcı direktifi - "Sistem"
+ * modülü şirket tarafından kaldırılır; bu ekran da yalnızca platform panelinden yönetilir - AYNI
+ * bileşen `apiBase`'e göre hem eski şirket rotasında (kaldırılacak) hem platformda çalışır. */
+export function DocumentTemplateManager({ apiBase, embedded }: { apiBase: string; embedded?: boolean }) {
   const { showNotification } = useNotification()
   const [docType, setDocType] = useState('SALES_INVOICE')
   const [form, setForm] = useState<Template>(emptyFor('SALES_INVOICE'))
   const [saving, setSaving] = useState(false)
 
   const load = (dt: string) => {
-    apiClient.get<Template>(`/api/settings/document-templates/${dt}`).then((r) => setForm({ ...emptyFor(dt), ...r.data }))
+    apiClient.get<Template>(`${apiBase}/${dt}`).then((r) => setForm({ ...emptyFor(dt), ...r.data }))
   }
-  useEffect(() => { load(docType) }, [docType])
+  useEffect(() => { load(docType) }, [docType, apiBase])
 
   const onLogoPick = (file?: File) => {
     if (!file) return
@@ -58,7 +64,7 @@ export function DocumentTemplatesPage() {
   const save = async () => {
     setSaving(true)
     try {
-      await apiClient.put(`/api/settings/document-templates/${docType}`, form)
+      await apiClient.put(`${apiBase}/${docType}`, form)
       showNotification({ type: 'success', title: 'Kaydedildi', message: 'Belge şablonu güncellendi.' })
     } catch (err) {
       const e = err as { response?: { data?: { message?: string } } }
@@ -68,12 +74,18 @@ export function DocumentTemplatesPage() {
 
   return (
     <div>
-      <PageHeader
-        breadcrumb={['Sistem', 'Kurulum', 'Belge Şablonları']}
-        title="Belge Şablonu Özelleştirme"
-        badge={{ icon: FileText, text: 'Logo / Renk / KVKK / İmza' }}
-        actions={<button className="btn btn-primary" onClick={save} disabled={saving}>Kaydet</button>}
-      />
+      {embedded ? (
+        <div className="card-actions" style={{ justifyContent: 'flex-end', marginBottom: 'var(--space-2)' }}>
+          <button className="btn btn-primary" onClick={save} disabled={saving}>Kaydet</button>
+        </div>
+      ) : (
+        <PageHeader
+          breadcrumb={['Sistem', 'Kurulum', 'Belge Şablonları']}
+          title="Belge Şablonu Özelleştirme"
+          badge={{ icon: FileText, text: 'Logo / Renk / KVKK / İmza' }}
+          actions={<button className="btn btn-primary" onClick={save} disabled={saving}>Kaydet</button>}
+        />
+      )}
       <div className="card">
         <div className="pill-tabs" style={{ marginBottom: 'var(--space-3)' }}>
           {DOC_TYPES.map((d) => (
