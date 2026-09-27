@@ -1,4 +1,4 @@
-import { Boxes, Building2, LayoutDashboard, LogOut, Megaphone, ScrollText, Shield, ShieldCheck, Users } from 'lucide-react'
+import { Boxes, Building2, LayoutDashboard, LogOut, Megaphone, Package, ScrollText, Shield, ShieldCheck, Users } from 'lucide-react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { ConfirmHost } from '../components/ConfirmDialog'
@@ -8,7 +8,8 @@ import { ToastContainer } from '../components/ToastContainer'
 const LINKS = [
   { to: '/platform', label: 'Pano', icon: LayoutDashboard, end: true },
   { to: '/platform/companies', label: 'Şirketler', icon: Building2, end: false },
-  { to: '/platform/users', label: 'Kullanıcılar', icon: Users, end: false },
+  { to: '/platform/users', label: 'Platform Ekibi', icon: Users, end: false },
+  { to: '/platform/plans', label: 'Paketler', icon: Package, end: false },
   { to: '/platform/roles', label: 'Rol şablonları', icon: ShieldCheck, end: false },
   { to: '/platform/announcements', label: 'Duyurular', icon: Megaphone, end: false },
   { to: '/platform/audit', label: 'Denetim', icon: ScrollText, end: false },

@@ -549,6 +549,37 @@ public class PlatformAdminController {
         return entitlementService.plans();
     }
 
+    /** Paket Oluşturucu: yeni paket tanımlar (modül seti + isteğe bağlı varsayılan parametre değerleri). */
+    @PostMapping("/plans")
+    public com.serp.service.CompanyEntitlementService.PlanInfo createPlan(@RequestBody com.serp.service.CompanyEntitlementService.CreatePlanRequest req) {
+        requirePlatformAdmin();
+        var plan = entitlementService.createPlan(req);
+        auditLogService.record(com.serp.domain.audit.AuditSeverity.INFO, null, "PLATFORM_PLAN_CREATED",
+                "Platform yöneticisi yeni paket tanımladı: " + plan.code(), "Plan", null, CurrentUser.get().userId(),
+                null, null, "CREATE", "PLATFORM", null, null, null);
+        return plan;
+    }
+
+    @PutMapping("/plans/{code}")
+    public com.serp.service.CompanyEntitlementService.PlanInfo updatePlan(@PathVariable String code,
+            @RequestBody com.serp.service.CompanyEntitlementService.CreatePlanRequest req) {
+        requirePlatformAdmin();
+        var plan = entitlementService.updatePlan(code, req);
+        auditLogService.record(com.serp.domain.audit.AuditSeverity.INFO, null, "PLATFORM_PLAN_UPDATED",
+                "Platform yöneticisi paketi düzenledi: " + code, "Plan", null, CurrentUser.get().userId(),
+                null, null, "UPDATE", "PLATFORM", null, null, null);
+        return plan;
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/plans/{code}")
+    public void deletePlan(@PathVariable String code) {
+        requirePlatformAdmin();
+        entitlementService.deletePlan(code);
+        auditLogService.record(com.serp.domain.audit.AuditSeverity.WARNING, null, "PLATFORM_PLAN_DELETED",
+                "Platform yöneticisi paketi sildi: " + code, "Plan", null, CurrentUser.get().userId(),
+                null, null, "DELETE", "PLATFORM", null, null, null);
+    }
+
     public record ApplyPlanRequest(String planCode) {}
 
     /** Paketi şirkete uygular (modül kümesi paketten gelir; ekran istisnaları korunur). */

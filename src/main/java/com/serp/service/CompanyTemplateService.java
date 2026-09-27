@@ -3,9 +3,7 @@ package com.serp.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.serp.domain.parameter.SystemParameter;
-import com.serp.domain.parameter.catalog.ParameterCatalog;
 import com.serp.repository.SystemParameterRepository;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -70,24 +68,7 @@ public class CompanyTemplateService {
     }
 
     private void upsert(Long companyId, String paramKey, String paramValue) {
-        var def = ParameterCatalog.byKey(paramKey)
-                .orElseThrow(() -> new IllegalStateException("Şablon anahtarı katalogda yok: " + paramKey));
-        SystemParameter p = parameterRepository.findByCompanyIdAndParamKey(companyId, paramKey).orElseGet(() -> {
-            SystemParameter c = new SystemParameter();
-            c.setCompanyId(companyId);
-            c.setParamKey(paramKey);
-            c.setDataType(def.dataType());
-            c.setModule(def.module().name());
-            c.setDisplayTitle(def.displayTitle());
-            c.setDescription(def.description());
-            c.setEnumOptions(def.enumOptions());
-            c.setUnitLabel(def.unitLabel());
-            c.setIsActiveLogic(def.bound());
-            return c;
-        });
-        p.setParamValue(paramValue);
-        p.setUpdatedAt(LocalDateTime.now());
-        parameterRepository.save(p);
+        ParameterSeeder.upsert(parameterRepository, companyId, paramKey, paramValue);
     }
 
     private static Map<String, String> parse(String json) {

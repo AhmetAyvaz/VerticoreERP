@@ -37,8 +37,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Platform paneli: tüm kullanıcıların (şirketli / şirketsiz) yönetimi, şirket üyelikleri ve yeni şirketlere kopyalanan rol şablonları.
- * Yalnızca iki adımlı doğrulamayla açılan PLATFORM oturumundaki platform yöneticisi kullanabilir.
+ * Platform paneli: platform ekibinin (personel) yönetimi ve yeni şirketlere kopyalanan rol şablonları. Şirket kullanıcıları
+ * (normal çalışanlar) burada YÖNETİLMEZ - her şirket kendi `/users` ekranından kendi ekibini yönetir; platform paneli tüm
+ * şirketlerin kullanıcılarını tek listede göstermez (bkz. araştırma: kiracı kullanıcı yönetimi tenant panelinde kalır).
+ * `GET /users` yalnızca platform personelini (is_platform_admin veya platform_only) döner. Yalnızca iki adımlı doğrulamayla
+ * açılan PLATFORM oturumundaki platform yöneticisi kullanabilir.
  */
 @RestController
 @RequestMapping("/api/platform")
@@ -120,6 +123,9 @@ public class PlatformUserController {
         Map<Long, String> names = companyNames();
         var allMemberships = membershipRepository.findAll().stream().collect(Collectors.groupingBy(UserCompanyMembership::getUserId));
         return userRepository.findAll().stream()
+                // Yalnızca platform ekibi (personel); şirket çalışanları burada listelenmez - her şirket kendi
+                // kullanıcılarını kendi /users ekranından yönetir.
+                .filter(u -> Boolean.TRUE.equals(u.getIsPlatformAdmin()) || Boolean.TRUE.equals(u.getPlatformOnly()))
                 .sorted(java.util.Comparator.comparing(User::getUsername, String.CASE_INSENSITIVE_ORDER))
                 .map(u -> new UserRow(u.getId(), u.getUsername(), u.getFullName(), Boolean.TRUE.equals(u.getIsActive()), String.valueOf(u.getStatus()),
                         Boolean.TRUE.equals(u.getIsPlatformAdmin()), Boolean.TRUE.equals(u.getPlatformOnly()),
