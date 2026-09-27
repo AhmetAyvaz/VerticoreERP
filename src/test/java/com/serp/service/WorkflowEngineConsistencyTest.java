@@ -61,24 +61,24 @@ class WorkflowEngineConsistencyTest {
 
     @Test
     void seededGraphMatchesRetiredStateMachines() {
-        assertThat(engine.graph("SALES_ORDER")).isEqualTo(SALES_ORDER);
-        assertThat(engine.graph("PURCHASE_ORDER")).isEqualTo(PURCHASE_ORDER);
-        assertThat(engine.graph("OFFER")).isEqualTo(OFFER);
-        assertThat(engine.graph("DELIVERY_NOTE")).isEqualTo(DELIVERY_NOTE);
-        assertThat(engine.graph("CHECK_NOTE")).isEqualTo(CHECK_NOTE);
+        assertThat(engine.graph(1L, "SALES_ORDER")).isEqualTo(SALES_ORDER);
+        assertThat(engine.graph(1L, "PURCHASE_ORDER")).isEqualTo(PURCHASE_ORDER);
+        assertThat(engine.graph(1L, "OFFER")).isEqualTo(OFFER);
+        assertThat(engine.graph(1L, "DELIVERY_NOTE")).isEqualTo(DELIVERY_NOTE);
+        assertThat(engine.graph(1L, "CHECK_NOTE")).isEqualTo(CHECK_NOTE);
     }
 
     @Test
     void canTransition_rejectsSelfAndUnknownEdges() {
-        assertThat(engine.canTransition("SALES_ORDER", "FULFILLED", "FULFILLED")).isFalse();
-        assertThat(engine.canTransition("SALES_ORDER", "FULFILLED", "APPROVED")).isFalse();
-        assertThat(engine.canTransition("SALES_ORDER", "DRAFT", "PENDING_APPROVAL")).isTrue();
-        assertThat(engine.canTransition("CHECK_NOTE", "CIRO_EDILDI", "PORTFOYDE")).isFalse(); // terminal
+        assertThat(engine.canTransition(1L, "SALES_ORDER", "FULFILLED", "FULFILLED")).isFalse();
+        assertThat(engine.canTransition(1L, "SALES_ORDER", "FULFILLED", "APPROVED")).isFalse();
+        assertThat(engine.canTransition(1L, "SALES_ORDER", "DRAFT", "PENDING_APPROVAL")).isTrue();
+        assertThat(engine.canTransition(1L, "CHECK_NOTE", "CIRO_EDILDI", "PORTFOYDE")).isFalse(); // terminal
     }
 
     @Test
     void assertTransition_throws400_withAllowedListInMessage() {
-        assertThatThrownBy(() -> engine.assertTransition("SALES_ORDER", "DRAFT", "FULFILLED"))
+        assertThatThrownBy(() -> engine.assertTransition(1L, "SALES_ORDER", "DRAFT", "FULFILLED"))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Geçersiz sipariş durum geçişi")
                 .hasMessageContaining("PENDING_APPROVAL");
@@ -86,7 +86,7 @@ class WorkflowEngineConsistencyTest {
 
     @Test
     void assertTransitionConflict_throws409_forCheckNote() {
-        assertThatThrownBy(() -> engine.assertTransitionConflict("CHECK_NOTE", "PORTFOYDE", "PORTFOYDE"))
+        assertThatThrownBy(() -> engine.assertTransitionConflict(1L, "CHECK_NOTE", "PORTFOYDE", "PORTFOYDE"))
                 .isInstanceOf(BusinessRuleViolationException.class);
     }
 }

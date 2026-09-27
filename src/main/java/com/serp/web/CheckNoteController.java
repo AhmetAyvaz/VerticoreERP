@@ -282,7 +282,7 @@ public class CheckNoteController {
                                 "Çek/senet zaten '" + oldStatus + "' durumunda - aynı duruma geçiş yapılamaz.");
                     }
                     // bkz. test.md §15 FAZ 3 - grafik + (varsa) SpEL guard; geçersizde 409.
-                    workflowEngine.assertTransitionConflict("CHECK_NOTE", oldStatus.name(), newStatus.name(), checkNote);
+                    workflowEngine.assertTransitionConflict(companyId, "CHECK_NOTE", oldStatus.name(), newStatus.name(), checkNote);
 
                     if (newStatus == CheckStatus.TAHSIL_EDILDI) {
                         postCollection(checkNote, collectionCashBankAccountId);

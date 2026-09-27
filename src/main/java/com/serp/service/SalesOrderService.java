@@ -211,7 +211,7 @@ public class SalesOrderService {
     @Transactional
     public SalesOrder submitForApproval(Long companyId, Long id) {
         SalesOrder order = get(companyId, id);
-        workflowEngine.assertTransition(DOC_TYPE, order.getStatus().name(), SalesOrderStatus.PENDING_APPROVAL.name());
+        workflowEngine.assertTransition(companyId, DOC_TYPE, order.getStatus().name(), SalesOrderStatus.PENDING_APPROVAL.name());
         order.setStatus(SalesOrderStatus.PENDING_APPROVAL);
         order.setUpdatedAt(LocalDateTime.now());
         // bkz. PROGRESS madde 135 ([TC-SAT-003/031]) - tutar bazlı çok kademeli onay adımları üretilir.
@@ -222,7 +222,7 @@ public class SalesOrderService {
     @Transactional
     public SalesOrder rejectApproval(Long companyId, Long id, String reason) {
         SalesOrder order = get(companyId, id);
-        workflowEngine.assertTransition(DOC_TYPE, order.getStatus().name(), SalesOrderStatus.DRAFT.name());
+        workflowEngine.assertTransition(companyId, DOC_TYPE, order.getStatus().name(), SalesOrderStatus.DRAFT.name());
         order.setStatus(SalesOrderStatus.DRAFT);
         order.setApprovalRejectionReason(reason);
         order.setUpdatedAt(LocalDateTime.now());
@@ -259,7 +259,7 @@ public class SalesOrderService {
     public SalesOrder approve(Long companyId, Long id) {
         SalesOrder order = get(companyId, id);
         // bkz. test.md §15 FAZ 2 - context'li overload: guard ifadesi (#doc) sipariş üzerinde değerlendirilir.
-        workflowEngine.assertTransition(DOC_TYPE, order.getStatus().name(), SalesOrderStatus.APPROVED.name(), order);
+        workflowEngine.assertTransition(companyId, DOC_TYPE, order.getStatus().name(), SalesOrderStatus.APPROVED.name(), order);
         // bkz. PROGRESS madde 135 ([TC-SAT-003/031]) - tanımlı çok kademeli onay varsa TÜM adımlar
         // APPROVED olmadan sipariş onaylanamaz (kural yoksa isFullyApproved true → davranış değişmez).
         if (approvalWorkflowService.isRejected(companyId, "SALES_ORDER", id)) {
@@ -302,7 +302,7 @@ public class SalesOrderService {
     @Transactional
     public SalesOrder cancel(Long companyId, Long id) {
         SalesOrder order = get(companyId, id);
-        workflowEngine.assertTransition(DOC_TYPE, order.getStatus().name(), SalesOrderStatus.CANCELLED.name());
+        workflowEngine.assertTransition(companyId, DOC_TYPE, order.getStatus().name(), SalesOrderStatus.CANCELLED.name());
 
         boolean hadReservation = order.getStatus() == SalesOrderStatus.APPROVED
                 || order.getStatus() == SalesOrderStatus.PARTIALLY_FULFILLED

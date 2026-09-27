@@ -28,6 +28,9 @@ public class WorkflowTransition {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "company_id", nullable = false)
+    private Long companyId;
+
     @Column(name = "document_type", nullable = false, length = 40)
     private String documentType;
 

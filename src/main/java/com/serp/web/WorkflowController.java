@@ -60,24 +60,26 @@ public class WorkflowController {
 
     @GetMapping
     public List<WorkflowDto> list() {
-        return definitionRepository.findAll().stream().map(this::toDto).toList();
+        Long companyId = CurrentUser.get().companyId();
+        return definitionRepository.findAll().stream().map(def -> toDto(companyId, def)).toList();
     }
 
     @GetMapping("/{documentType}")
     public WorkflowDto get(@PathVariable String documentType) {
-        return toDto(requireDefinition(documentType));
+        return toDto(CurrentUser.get().companyId(), requireDefinition(documentType));
     }
 
     /** Grafik açık uçlu (from -> [to]) - hata mesajı / diyagram için. */
     @GetMapping("/{documentType}/graph")
     public Map<String, java.util.Set<String>> graph(@PathVariable String documentType) {
         requireDefinition(documentType);
-        return workflowEngine.graph(documentType);
+        return workflowEngine.graph(CurrentUser.get().companyId(), documentType);
     }
 
     @PostMapping("/{documentType}/transitions")
     @Transactional
     public ResponseEntity<TransitionDto> create(@PathVariable String documentType, @RequestBody TransitionDto body) {
+        Long companyId = CurrentUser.get().companyId();
         WorkflowDefinition def = requireDefinition(documentType);
         String from = requireState(def, body.fromState(), "Kaynak");
         String to = requireState(def, body.toState(), "Hedef");
@@ -85,12 +87,13 @@ public class WorkflowController {
             throw new BusinessRuleViolationException("Kaynak ve hedef durum aynı olamaz");
         }
         transitionRepository
-                .findByDocumentTypeOrderByFromStateAscToStateAsc(documentType).stream()
+                .findByCompanyIdAndDocumentTypeOrderByFromStateAscToStateAsc(companyId, documentType).stream()
                 .filter(t -> t.getFromState().equals(from) && t.getToState().equals(to))
                 .findAny()
                 .ifPresent(t -> { throw new BusinessRuleViolationException("Bu geçiş zaten tanımlı: " + from + " -> " + to); });
 
         WorkflowTransition t = new WorkflowTransition();
+        t.setCompanyId(companyId);
         t.setDocumentType(documentType);
         t.setFromState(from);
         t.setToState(to);
@@ -105,8 +108,9 @@ public class WorkflowController {
     @PutMapping("/{documentType}/transitions/{id}")
     @Transactional
     public TransitionDto update(@PathVariable String documentType, @PathVariable Long id, @RequestBody TransitionDto body) {
+        Long companyId = CurrentUser.get().companyId();
         WorkflowTransition t = transitionRepository.findById(id)
-                .filter(x -> x.getDocumentType().equals(documentType))
+                .filter(x -> x.getDocumentType().equals(documentType) && companyId.equals(x.getCompanyId()))
                 .orElseThrow(() -> new IllegalArgumentException("Geçiş bulunamadı: id=" + id));
         if (body.version() != null && !body.version().equals(t.getVersion())) {
             throw new ObjectOptimisticLockingFailureException(WorkflowTransition.class, id);
@@ -123,8 +127,9 @@ public class WorkflowController {
     @DeleteMapping("/{documentType}/transitions/{id}")
     @Transactional
     public void deactivate(@PathVariable String documentType, @PathVariable Long id) {
+        Long companyId = CurrentUser.get().companyId();
         transitionRepository.findById(id)
-                .filter(x -> x.getDocumentType().equals(documentType))
+                .filter(x -> x.getDocumentType().equals(documentType) && companyId.equals(x.getCompanyId()))
                 .ifPresent(t -> {
                     t.setActive(false);
                     t.setUpdatedBy(CurrentUser.get().userId());
@@ -173,9 +178,9 @@ public class WorkflowController {
         return s;
     }
 
-    private WorkflowDto toDto(WorkflowDefinition def) {
+    private WorkflowDto toDto(Long companyId, WorkflowDefinition def) {
         List<TransitionDto> transitions = transitionRepository
-                .findByDocumentTypeOrderByFromStateAscToStateAsc(def.getDocumentType())
+                .findByCompanyIdAndDocumentTypeOrderByFromStateAscToStateAsc(companyId, def.getDocumentType())
                 .stream().map(TransitionDto::of).toList();
         return new WorkflowDto(def.getDocumentType(), def.getLabel(), def.stateList(), def.getInitialState(),
                 def.terminalStateList(), def.getNote(), transitions);

@@ -22,6 +22,8 @@ import com.serp.repository.PostingRuleRepository;
 import com.serp.repository.RolePermissionRepository;
 import com.serp.repository.RoleRepository;
 import com.serp.repository.SystemParameterRepository;
+import com.serp.domain.workflow.WorkflowTransition;
+import com.serp.repository.WorkflowTransitionRepository;
 import com.serp.web.dto.CompanyProfileDto;
 import com.serp.web.dto.UserDto;
 import java.time.LocalDateTime;
@@ -65,6 +67,7 @@ public class CompanyProvisioningService {
     private final NumeratorRepository numeratorRepository;
     private final PostingRuleRepository postingRuleRepository;
     private final DocumentTemplateRepository documentTemplateRepository;
+    private final WorkflowTransitionRepository workflowTransitionRepository;
     private final UserService userService;
     private final com.serp.repository.UserRepository userRepository;
 
@@ -79,6 +82,7 @@ public class CompanyProvisioningService {
             NumeratorRepository numeratorRepository,
             PostingRuleRepository postingRuleRepository,
             DocumentTemplateRepository documentTemplateRepository,
+            WorkflowTransitionRepository workflowTransitionRepository,
             UserService userService,
             com.serp.repository.UserRepository userRepository) {
         this.companyRepository = companyRepository;
@@ -91,6 +95,7 @@ public class CompanyProvisioningService {
         this.numeratorRepository = numeratorRepository;
         this.postingRuleRepository = postingRuleRepository;
         this.documentTemplateRepository = documentTemplateRepository;
+        this.workflowTransitionRepository = workflowTransitionRepository;
         this.userService = userService;
         this.userRepository = userRepository;
     }
@@ -152,6 +157,7 @@ public class CompanyProvisioningService {
         cloneNumerators(templateCompanyId, newId);
         clonePostingRules(templateCompanyId, newId);
         cloneDocumentTemplates(templateCompanyId, newId);
+        cloneWorkflowTransitions(templateCompanyId, newId);
 
         UserDto adminReq = new UserDto();
         adminReq.setFullName(adminFullName);
@@ -342,6 +348,26 @@ private void cloneDocumentTemplates(Long templateCompanyId, Long newCompanyId) {
             copy.setIsActive(t.getIsActive());
             copy.setUpdatedAt(LocalDateTime.now());
             documentTemplateRepository.save(copy);
+        }
+    }
+
+    /** bkz. "İş Akışı'nı şirket bazlı yap" kullanıcı direktifi (V290) - şablon şirketin geçiş
+     * grafiği (workflow_transition) yeni şirkete TAM klonlanır; her şirket kendi grafiğini
+     * bağımsız düzenleyebilir (bkz. WorkflowController, /config/workflows). */
+    private void cloneWorkflowTransitions(Long templateCompanyId, Long newCompanyId) {
+        for (WorkflowTransition t : workflowTransitionRepository.findByCompanyId(templateCompanyId)) {
+            WorkflowTransition copy = new WorkflowTransition();
+            copy.setCompanyId(newCompanyId);
+            copy.setDocumentType(t.getDocumentType());
+            copy.setFromState(t.getFromState());
+            copy.setToState(t.getToState());
+            copy.setGuardExpression(t.getGuardExpression());
+            copy.setSideEffects(t.getSideEffects());
+            copy.setApprovalRuleId(t.getApprovalRuleId());
+            copy.setActive(t.isActive());
+            copy.setNote(t.getNote());
+            copy.setCreatedAt(LocalDateTime.now());
+            workflowTransitionRepository.save(copy);
         }
     }
 

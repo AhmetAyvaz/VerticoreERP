@@ -514,7 +514,7 @@ public class DeliveryNoteService {
     @Transactional
     public DeliveryNote rejectApprovalInternal(Long id, String reason) {
         DeliveryNote dn = get(id);
-        workflowEngine.assertTransition(DOC_TYPE, dn.getState().name(), DeliveryNoteState.TASLAK.name(), dn);
+        workflowEngine.assertTransition(dn.getCompanyId(), DOC_TYPE, dn.getState().name(), DeliveryNoteState.TASLAK.name(), dn);
         // bkz. #cancel'daki AYNI düzeltme (madde 196) - staging açık depoda sipariş-bağlantısı
         // sorumluluğu artık WmsOutboundService/WmsInboundService#cancel'e taşındı.
         boolean wasApproved = dn.getState() != DeliveryNoteState.KAYDEDILDI;
@@ -794,7 +794,7 @@ public class DeliveryNoteService {
 
     private DeliveryNote transitionTo(Long id, DeliveryNoteState target) {
         DeliveryNote dn = get(id);
-        workflowEngine.assertTransition(DOC_TYPE, dn.getState().name(), target.name(), dn);
+        workflowEngine.assertTransition(dn.getCompanyId(), DOC_TYPE, dn.getState().name(), target.name(), dn);
         dn.setState(target);
         DeliveryNote saved = deliveryNoteRepository.save(dn);
         Hibernate.initialize(saved.getItems());

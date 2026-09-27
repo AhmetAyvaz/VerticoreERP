@@ -6,7 +6,6 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.expression.Expression;
@@ -24,8 +23,13 @@ import org.springframework.web.server.ResponseStatusException;
  * {@code workflow_transition} tablosuna taşındı; bu motor onu okur.
  *
  * <p>FAZ 1: grafik guard'ı (davranış-korumalı). FAZ 2: {@code guardExpression} (SpEL, {@code #doc}
- * değişkeni) — {@link #assertTransition(String, String, String, Object)} ile context verilirse
+ * değişkeni) — {@link #assertTransition(Long, String, String, String, Object)} ile context verilirse
  * değerlendirilir. Context'siz çağrıda guard'lı geçiş 500 verir (çağıran taşınmalı — FAZ 3).
+ *
+ * <p>V290 - İş Akışı şirket bazlı: her şirketin KENDİ geçiş grafiği var (workflow_transition.company_id).
+ * {@code workflow_definition} (belge tipleri/durumlar) yapısal sabit olduğundan global kalır; yalnızca
+ * hangi geçişlerin açık olduğu şirkete göre değişir (Şablon Şirket klonlamasıyla taşınır, config-access
+ * ekranından şirket bazlı düzenlenir).
  *
  * <p>{@code from == to} → false (self-edge satırı seed edilmez). Geçiş satırı yoksa
  * {@link #assertTransition} 400, {@link #assertTransitionConflict} 409 fırlatır.
@@ -40,15 +44,15 @@ public class WorkflowEngine {
 
     private final WorkflowTransitionRepository transitionRepository;
 
-    /** documentType -> "from->to" -> geçiş (guard dahil). */
-    private volatile Map<String, Map<String, WorkflowTransition>> cache;
+    /** companyId -> documentType -> "from->to" -> geçiş (guard dahil). */
+    private volatile Map<Long, Map<String, Map<String, WorkflowTransition>>> cache;
 
     public WorkflowEngine(WorkflowTransitionRepository transitionRepository) {
         this.transitionRepository = transitionRepository;
     }
 
-    private Map<String, Map<String, WorkflowTransition>> transitions() {
-        Map<String, Map<String, WorkflowTransition>> local = cache;
+    private Map<Long, Map<String, Map<String, WorkflowTransition>>> transitions() {
+        Map<Long, Map<String, Map<String, WorkflowTransition>>> local = cache;
         if (local == null) {
             synchronized (this) {
                 if (cache == null) {
@@ -60,13 +64,14 @@ public class WorkflowEngine {
         return local;
     }
 
-    private Map<String, Map<String, WorkflowTransition>> build() {
-        Map<String, Map<String, WorkflowTransition>> map = new ConcurrentHashMap<>();
+    private Map<Long, Map<String, Map<String, WorkflowTransition>>> build() {
+        Map<Long, Map<String, Map<String, WorkflowTransition>>> map = new ConcurrentHashMap<>();
         for (WorkflowTransition t : transitionRepository.findByActiveTrue()) {
-            map.computeIfAbsent(t.getDocumentType(), k -> new ConcurrentHashMap<>())
+            map.computeIfAbsent(t.getCompanyId(), k -> new ConcurrentHashMap<>())
+                    .computeIfAbsent(t.getDocumentType(), k -> new ConcurrentHashMap<>())
                     .put(edgeKey(t.getFromState(), t.getToState()), t);
         }
-        log.info("WorkflowEngine: {} belge tipi için geçiş grafiği yüklendi", map.size());
+        log.info("WorkflowEngine: {} şirket için geçiş grafiği yüklendi", map.size());
         return map;
     }
 
@@ -81,22 +86,23 @@ public class WorkflowEngine {
         return from + "->" + to;
     }
 
-    private WorkflowTransition edge(String documentType, String from, String to) {
+    private WorkflowTransition edge(Long companyId, String documentType, String from, String to) {
         if (from == null || to == null || from.equals(to)) {
             return null;
         }
-        return transitions().getOrDefault(documentType, Map.of()).get(edgeKey(from, to));
+        return transitions().getOrDefault(companyId, Map.of())
+                .getOrDefault(documentType, Map.of()).get(edgeKey(from, to));
     }
 
     /** Grafikte bu geçiş var mı? (guard DEĞERLENDİRİLMEZ - yalnız yol var mı.) */
-    public boolean canTransition(String documentType, String from, String to) {
-        return edge(documentType, from, to) != null;
+    public boolean canTransition(Long companyId, String documentType, String from, String to) {
+        return edge(companyId, documentType, from, to) != null;
     }
 
     /** {@code from} durumundan izinli hedef durumlar (UI + hata mesajı için). */
-    public Set<String> allowedNext(String documentType, String from) {
+    public Set<String> allowedNext(Long companyId, String documentType, String from) {
         Set<String> out = new LinkedHashSet<>();
-        transitions().getOrDefault(documentType, Map.of()).values().forEach(t -> {
+        transitions().getOrDefault(companyId, Map.of()).getOrDefault(documentType, Map.of()).values().forEach(t -> {
             if (t.getFromState().equals(from)) {
                 out.add(t.getToState());
             }
@@ -105,31 +111,31 @@ public class WorkflowEngine {
     }
 
     /** Geçersizse 400 ({@code ResponseStatusException}). Guard'lı geçişte context zorunlu → bkz. overload. */
-    public void assertTransition(String documentType, String from, String to) {
-        assertTransition(documentType, from, to, null);
+    public void assertTransition(Long companyId, String documentType, String from, String to) {
+        assertTransition(companyId, documentType, from, to, null);
     }
 
     /**
      * bkz. test.md §15 FAZ 2 - grafik + (varsa) SpEL guard. {@code doc} guard ifadesinde {@code #doc}
      * olarak erişilir. Guard {@code false} → 400 (guard'ın {@code note}'u varsa mesaj olarak).
      */
-    public void assertTransition(String documentType, String from, String to, Object doc) {
-        WorkflowTransition t = edge(documentType, from, to);
+    public void assertTransition(Long companyId, String documentType, String from, String to, Object doc) {
+        WorkflowTransition t = edge(companyId, documentType, from, to);
         if (t == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, invalidMessage(documentType, from, to));
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, invalidMessage(companyId, documentType, from, to));
         }
         evaluateGuard(t, doc, HttpStatus.BAD_REQUEST);
     }
 
     /** Geçersizse 409 ({@code BusinessRuleViolationException}) - eski çek/senet kontrolü gibi. */
-    public void assertTransitionConflict(String documentType, String from, String to) {
-        assertTransitionConflict(documentType, from, to, null);
+    public void assertTransitionConflict(Long companyId, String documentType, String from, String to) {
+        assertTransitionConflict(companyId, documentType, from, to, null);
     }
 
-    public void assertTransitionConflict(String documentType, String from, String to, Object doc) {
-        WorkflowTransition t = edge(documentType, from, to);
+    public void assertTransitionConflict(Long companyId, String documentType, String from, String to, Object doc) {
+        WorkflowTransition t = edge(companyId, documentType, from, to);
         if (t == null) {
-            throw new BusinessRuleViolationException(invalidMessage(documentType, from, to));
+            throw new BusinessRuleViolationException(invalidMessage(companyId, documentType, from, to));
         }
         evaluateGuard(t, doc, HttpStatus.CONFLICT);
     }
@@ -167,7 +173,7 @@ public class WorkflowEngine {
         }
     }
 
-    private String invalidMessage(String documentType, String from, String to) {
+    private String invalidMessage(Long companyId, String documentType, String from, String to) {
         String label = switch (documentType) {
             case "SALES_ORDER" -> "sipariş";
             case "PURCHASE_ORDER" -> "satın alma sipariş";
@@ -176,15 +182,15 @@ public class WorkflowEngine {
             case "CHECK_NOTE" -> "çek/senet";
             default -> documentType;
         };
-        Set<String> allowed = allowedNext(documentType, from);
+        Set<String> allowed = allowedNext(companyId, documentType, from);
         String allowedStr = allowed.isEmpty() ? "hiçbir geçiş" : allowed.toString();
         return "Geçersiz " + label + " durum geçişi: " + from + " -> " + to + " (izinli: " + allowedStr + ")";
     }
 
     /** bkz. test.md §15 - drift guard testi + UI diyagramı için: bir belge tipinin tam geçiş haritası. */
-    public Map<String, Set<String>> graph(String documentType) {
+    public Map<String, Set<String>> graph(Long companyId, String documentType) {
         Map<String, Set<String>> out = new java.util.LinkedHashMap<>();
-        transitions().getOrDefault(documentType, Map.of()).values().forEach(t ->
+        transitions().getOrDefault(companyId, Map.of()).getOrDefault(documentType, Map.of()).values().forEach(t ->
                 out.computeIfAbsent(t.getFromState(), k -> new LinkedHashSet<>()).add(t.getToState()));
         return out;
     }

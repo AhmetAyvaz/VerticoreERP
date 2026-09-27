@@ -43,6 +43,7 @@ class WorkflowControllerTest {
 
     @Test
     void list_returnsSeededDefinitions() {
+        auth();
         var all = controller.list();
         assertThat(all).extracting(WorkflowController.WorkflowDto::documentType)
                 .contains("SALES_ORDER", "PURCHASE_ORDER", "OFFER", "DELIVERY_NOTE", "CHECK_NOTE");
@@ -82,17 +83,17 @@ class WorkflowControllerTest {
         // küçük sipariş → geçer
         var small = new com.serp.domain.order.SalesOrder();
         small.setGrandTotal(new java.math.BigDecimal("300"));
-        engine.assertTransition("SALES_ORDER", "PENDING_APPROVAL", "APPROVED", small);
+        engine.assertTransition(1L, "SALES_ORDER", "PENDING_APPROVAL", "APPROVED", small);
 
         // büyük sipariş → 400
         var big = new com.serp.domain.order.SalesOrder();
         big.setGrandTotal(new java.math.BigDecimal("999"));
-        assertThatThrownBy(() -> engine.assertTransition("SALES_ORDER", "PENDING_APPROVAL", "APPROVED", big))
+        assertThatThrownBy(() -> engine.assertTransition(1L, "SALES_ORDER", "PENDING_APPROVAL", "APPROVED", big))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("500 TL");
 
         // context'siz çağrı guard'lı geçişte 500 verir
-        assertThatThrownBy(() -> engine.assertTransition("SALES_ORDER", "PENDING_APPROVAL", "APPROVED"))
+        assertThatThrownBy(() -> engine.assertTransition(1L, "SALES_ORDER", "PENDING_APPROVAL", "APPROVED"))
                 .isInstanceOf(ResponseStatusException.class);
     }
 
@@ -104,7 +105,7 @@ class WorkflowControllerTest {
                 .filter(x -> x.fromState().equals("DRAFT") && x.toState().equals("CANCELLED"))
                 .findFirst().orElseThrow();
         controller.deactivate("OFFER", t.id());
-        assertThat(engine.canTransition("OFFER", "DRAFT", "CANCELLED")).isFalse();
-        assertThat(engine.canTransition("OFFER", "DRAFT", "SENT")).isTrue();
+        assertThat(engine.canTransition(1L, "OFFER", "DRAFT", "CANCELLED")).isFalse();
+        assertThat(engine.canTransition(1L, "OFFER", "DRAFT", "SENT")).isTrue();
     }
 }
