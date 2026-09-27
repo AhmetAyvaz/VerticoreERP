@@ -81,6 +81,24 @@ public class JwtService {
                 .compact();
     }
 
+    /** Yapılandırma erişimi: destek oturumundan AYRI, dar kapsamlı - platform personeli şirketin "ortamına girmeden"
+     * yalnızca SYSTEM.* ekranlarını düzenler (bkz. AuthenticatedPrincipal#configOnly, RbacGuardInterceptor). */
+    public String generateConfigToken(User user, Long sessionId, Long companyId, int minutes) {
+        Instant now = Instant.now();
+        return Jwts.builder()
+                .subject(user.getUsername())
+                .claim("userId", user.getId())
+                .claim("companyId", companyId)
+                .claim("role", com.serp.domain.user.UserRole.ADMIN.name())
+                .claim("scp", AuthenticatedPrincipal.COMPANY)
+                .claim("cfg", true)
+                .claim("sid", sessionId)
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plusSeconds(minutes * 60L)))
+                .signWith(key)
+                .compact();
+    }
+
     /** Gecersiz/suresi dolmus token icin JwtException firlatir. */
     public Claims parseClaims(String token) throws JwtException {
         return Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();

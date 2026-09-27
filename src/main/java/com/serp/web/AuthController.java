@@ -261,6 +261,97 @@ public class AuthController {
                 List.of(), true, "SUPPORT");
     }
 
+    /** Yapılandırma erişiminin azami süresi (dakika) - destek oturumundan daha kısa, çünkü yalnızca ayar ekranlarını kapsar. */
+    public static final int CONFIG_SESSION_MINUTES = 30;
+
+    /**
+     * Yapılandırma erişimi: destek oturumundan AYRI - şirketin ortamına GİRİLMEZ, yalnızca SYSTEM.* (Kontrol
+     * Paneli/İş Akışı/Numaratör/Entegrasyonlar/E-Mail-SMS) uçlarına erişim açılır (bkz. RbacGuardInterceptor,
+     * AuthenticatedPrincipal#configOnly). Aynı şirket/erişilebilirlik/gerekçe kuralları geçerlidir; bu yetki de
+     * platform rolünün {@code can_support} bayrağına bağlıdır (destek verebilen kişi yapılandırma da yapabilir).
+     */
+    @PostMapping("/config/start")
+    public LoginResponse startConfigAccess(@RequestBody Map<String, Object> body, HttpServletRequest httpRequest,
+            jakarta.servlet.http.HttpServletResponse httpResponse) {
+        var principal = requirePrincipal();
+        if (!com.serp.security.AuthenticatedPrincipal.PLATFORM.equals(principal.scope())) {
+            throw new com.serp.service.ForbiddenOperationException("Yapılandırma erişimi yalnızca Platform Paneli oturumundan başlatılır.");
+        }
+        User user = userRepository.findById(principal.userId()).orElseThrow(() -> new InvalidCredentialsException("Oturum geçersiz"));
+        if (!Boolean.TRUE.equals(user.getIsPlatformAdmin())) {
+            throw new com.serp.service.ForbiddenOperationException("Platform yöneticisi değilsiniz.");
+        }
+        if (!platformRoleService.canSupport(user.getPlatformRoleCode())) {
+            throw new com.serp.service.ForbiddenOperationException("Rolünüz yapılandırma erişimine izin vermiyor.");
+        }
+        Long companyId = body.get("companyId") instanceof Number n ? n.longValue() : null;
+        String reason = body.get("reason") == null ? "" : String.valueOf(body.get("reason")).trim();
+        if (reason.length() < 10) {
+            throw new com.serp.service.BusinessRuleViolationException("Yapılandırma erişimi için en az 10 karakterlik bir gerekçe zorunludur.");
+        }
+        var company = companyRepository.findById(companyId == null ? -1L : companyId)
+                .orElseThrow(() -> new com.serp.service.BusinessRuleViolationException("Şirket bulunamadı."));
+        if (!company.usable()) {
+            throw new com.serp.service.BusinessRuleViolationException("Şirket kullanıma kapalı; yapılandırma erişimi açılamaz.");
+        }
+        if (principal.sessionId() != null) {
+            sessionService.revoke(principal.sessionId(), "CONFIG_ACCESS_START");
+        }
+        String ip = clientIp(httpRequest);
+        UserSession session = sessionService.open(user.getId(), company.getId(), ip, httpRequest.getHeader("User-Agent"));
+        auditLogService.record(
+                com.serp.domain.audit.AuditSeverity.WARNING,
+                company.getId(),
+                "CONFIG_ACCESS_STARTED",
+                user.getUsername() + " yapılandırma erişimi başlattı (" + CONFIG_SESSION_MINUTES + " dk). Gerekçe: " + reason,
+                "Company",
+                company.getId(),
+                user.getId(),
+                ip,
+                httpRequest.getHeader("User-Agent"),
+                "LOGIN",
+                "PLATFORM",
+                null,
+                null,
+                null);
+        String token = jwtService.generateConfigToken(user, session.getId(), company.getId(), CONFIG_SESSION_MINUTES);
+        if (com.serp.security.AuthTokens.isWebClient(httpRequest)) {
+            com.serp.security.AuthTokens.writeCookie(httpRequest, httpResponse, token, false,
+                    java.time.Duration.ofMinutes(CONFIG_SESSION_MINUTES));
+            token = null;
+        }
+        return new LoginResponse(token, user.getId(), company.getId(), user.getUsername(), "ADMIN", false, false, false,
+                List.of(), true, "CONFIG");
+    }
+
+    @PostMapping("/config/end")
+    public LoginResponse endConfigAccess(HttpServletRequest httpRequest, jakarta.servlet.http.HttpServletResponse httpResponse) {
+        var principal = requirePrincipal();
+        if (!principal.configOnly()) {
+            throw new com.serp.service.BusinessRuleViolationException("Açık bir yapılandırma erişimi yok.");
+        }
+        User user = userRepository.findById(principal.userId()).orElseThrow(() -> new InvalidCredentialsException("Oturum geçersiz"));
+        if (principal.sessionId() != null) {
+            sessionService.revoke(principal.sessionId(), "CONFIG_ACCESS_END");
+        }
+        auditLogService.record(
+                com.serp.domain.audit.AuditSeverity.INFO,
+                principal.companyId(),
+                "CONFIG_ACCESS_ENDED",
+                user.getUsername() + " yapılandırma erişimini bitirdi.",
+                "Company",
+                principal.companyId(),
+                user.getId(),
+                clientIp(httpRequest),
+                httpRequest.getHeader("User-Agent"),
+                "LOGOUT",
+                "PLATFORM",
+                null,
+                null,
+                null);
+        return completePlatformLogin(user, clientIp(httpRequest), httpRequest, httpResponse);
+    }
+
     /** Destek oturumunu bitirir ve platform paneline döner (yeni PLATFORM kapsamlı oturum; TOTP giriş sırasında zaten doğrulanmıştı). */
     @PostMapping("/support/end")
     public LoginResponse endSupport(HttpServletRequest httpRequest, jakarta.servlet.http.HttpServletResponse httpResponse) {

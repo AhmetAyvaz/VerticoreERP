@@ -61,15 +61,19 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'OFFBOARD', label: 'Kapatma & Silme' },
 ]
 
-/** Şirket uygulamasından kaldırılan, yalnızca platform ekibinin destek oturumunda düzenlediği ayar ekranları. */
+/**
+ * Şirket uygulamasından kaldırılan, yalnızca platform ekibinin düzenlediği ayar ekranları. "Yapılandırma erişimi"
+ * (bkz. startConfig) destek oturumundan FARKLI - şirketin normal ortamına girilmez, yalnızca bu dar sayfa kümesi
+ * açılır (/config/...). Şirket Profili istisna: zaten platformun kendi ekranı, ayrıca erişim açmaya gerek yok.
+ */
 const CONFIG_SCREENS: { route: string; title: string; text: string }[] = [
-  { route: '/system/control-panel', title: 'Kontrol Paneli', text: 'Süreç parametreleri, alan tanımları, Excel içe aktarma, veri denetimi.' },
-  { route: '/settings/workflows', title: 'İş Akışı', text: 'Belge durum geçişleri ve onay kuralları.' },
-  { route: '/settings/numerators', title: 'Numaratör', text: 'Belge numara biçimleri.' },
-  { route: '/settings/document-templates', title: 'Belge Şablonları', text: 'Yazdırma ve e-belge şablonları.' },
-  { route: '/system/integrations', title: 'Entegrasyonlar', text: 'e-Fatura sağlayıcı ve diğer bağlantılar (kimlik bilgileri şifreli).' },
-  { route: '/system/email-settings', title: 'E-Mail (SMTP)', text: 'Şirketin giden e-posta ayarları.' },
-  { route: '/system/sms-settings', title: 'SMS', text: 'Şirketin SMS sağlayıcı ayarları.' },
+  { route: '/config/control-panel', title: 'Kontrol Paneli', text: 'Süreç parametreleri, alan tanımları, Excel içe aktarma, veri denetimi.' },
+  { route: '/config/workflows', title: 'İş Akışı', text: 'Belge durum geçişleri ve onay kuralları.' },
+  { route: '/config/numerators', title: 'Numaratör', text: 'Belge numara biçimleri.' },
+  { route: '/config/document-templates', title: 'Belge Şablonları', text: 'Yazdırma ve e-belge şablonları.' },
+  { route: '/config/integrations', title: 'Entegrasyonlar', text: 'e-Fatura sağlayıcı ve diğer bağlantılar (kimlik bilgileri şifreli).' },
+  { route: '/config/email-settings', title: 'E-Mail (SMTP)', text: 'Şirketin giden e-posta ayarları.' },
+  { route: '/config/sms-settings', title: 'SMS', text: 'Şirketin SMS sağlayıcı ayarları.' },
   { route: '/platform/companies/:id', title: 'Şirket Profili', text: 'Unvan, vergi, adres, mali müşavir ve logo bilgileri.' },
 ]
 
@@ -81,11 +85,14 @@ export function PlatformCompanyManagePage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { showNotification } = useNotification()
-  const { startSupport } = useAuth()
+  const { startSupport, startConfig } = useAuth()
   const [supportOpen, setSupportOpen] = useState(false)
   const [supportReason, setSupportReason] = useState('')
   const [supportBusy, setSupportBusy] = useState(false)
-  const [supportTarget, setSupportTarget] = useState('/')
+  const [configOpen, setConfigOpen] = useState(false)
+  const [configReason, setConfigReason] = useState('')
+  const [configBusy, setConfigBusy] = useState(false)
+  const [configTarget, setConfigTarget] = useState('/config/control-panel')
   const [tab, setTab] = useState<Tab>('STATUS')
   const [company, setCompany] = useState<CompanyInfo | null>(null)
 
@@ -104,7 +111,7 @@ export function PlatformCompanyManagePage() {
         badge={{ icon: Building2, text: STATUS_LABEL[company.status] ?? company.status }}
         actions={
           <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn btn-secondary" onClick={() => { setSupportTarget('/'); setSupportOpen(true) }} disabled={company.status === 'SUSPENDED' || company.status === 'CLOSED'}>
+            <button type="button" className="btn btn-secondary" onClick={() => setSupportOpen(true)} disabled={company.status === 'SUSPENDED' || company.status === 'CLOSED'}>
               Şirket adına gir (destek)
             </button>
             <button type="button" className="btn btn-secondary" onClick={() => navigate('/platform/companies')}>Listeye dön</button>
@@ -130,7 +137,8 @@ export function PlatformCompanyManagePage() {
       {tab === 'CONFIG' && (
         <div className="card">
           <p className="form-hint" style={{ marginTop: 0 }}>
-            Bu ayarlar şirket uygulamasında görünmez; yalnızca sizin tarafınızdan, gerekçeli ve denetim izine yazılan bir destek oturumunda değiştirilir.
+            Bu ayarlar şirket uygulamasında görünmez; yalnızca sizin tarafınızdan değiştirilir. Şirketin normal ortamına girmeden, dar kapsamlı bir
+            "Yapılandırma Erişimi" açılır (en fazla 30 dk); her değişiklik denetim izine yazılır ve şirkete bildirim gider.
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '0.75rem' }}>
             {CONFIG_SCREENS.map((c) => (
@@ -144,8 +152,8 @@ export function PlatformCompanyManagePage() {
                     navigate('/platform/companies/' + company.id)
                     return
                   }
-                  setSupportTarget(c.route)
-                  setSupportOpen(true)
+                  setConfigTarget(c.route)
+                  setConfigOpen(true)
                 }}
               >
                 <strong>{c.title}</strong>
@@ -178,7 +186,7 @@ export function PlatformCompanyManagePage() {
                 setSupportBusy(true)
                 try {
                   await startSupport(company.id, supportReason.trim())
-                  window.location.assign(supportTarget)
+                  window.location.assign('/')
                 } catch (e) {
                   showNotification({ type: 'error', title: 'Destek oturumu açılamadı', message: errMsg(e, 'Hata') })
                   setSupportBusy(false)
@@ -186,6 +194,37 @@ export function PlatformCompanyManagePage() {
               }}
             >
               Oturumu başlat
+            </button>
+          </div>
+        </Modal>
+      )}
+      {configOpen && (
+        <Modal title={`Yapılandırma Erişimi — ${company.name}`} onClose={() => setConfigOpen(false)}>
+          <p className="form-hint">
+            Şirketin normal ortamına girmezsiniz; yalnızca Sistem ayarlarını en fazla 30 dakikalığına düzenlersiniz. Gerekçe ve her değişiklik
+            denetim izine kaydedilir; şirkete bir bildirim gönderilir.
+          </p>
+          <label>
+            Gerekçe (en az 10 karakter)
+            <textarea rows={3} value={configReason} onChange={(e) => setConfigReason(e.target.value)} placeholder="ör. Fatura numaratör formatı değişikliği (talep no: 1234)" />
+          </label>
+          <div className="card-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={configBusy || configReason.trim().length < 10}
+              onClick={async () => {
+                setConfigBusy(true)
+                try {
+                  await startConfig(company.id, configReason.trim())
+                  window.location.assign(configTarget)
+                } catch (e) {
+                  showNotification({ type: 'error', title: 'Yapılandırma erişimi açılamadı', message: errMsg(e, 'Hata') })
+                  setConfigBusy(false)
+                }
+              }}
+            >
+              Erişimi Başlat
             </button>
           </div>
         </Modal>
