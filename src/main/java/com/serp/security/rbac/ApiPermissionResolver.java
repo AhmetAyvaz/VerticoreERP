@@ -123,15 +123,28 @@ public final class ApiPermissionResolver {
             "ACCOUNTING.PAYMENT_TYPES", "ACCOUNTING.TAX_OFFICES", "ACCOUNTING.VAT_RATES", "HR.DEPARTMENTS",
             "HR.EMPLOYMENT_TYPES", "HR.LEAVE_TYPES", "HR.TITLES");
 
-    private static final Map<String, String> EXCEL_ENTITY_PAGES = Map.of(
-            "CUSTOMERS", "SALES.CUSTOMERS",
-            "SUPPLIERS", "PURCHASE.SUPPLIERS",
-            "PRODUCTS", "INVENTORY.PRODUCTS",
-            "WAREHOUSES", "INVENTORY.WAREHOUSES",
-            "CATEGORIES", "INVENTORY.CATEGORIES",
-            "CASH_BANK_ACCOUNTS", "FINANCE.ACCOUNTS",
-            "DRIVERS", "HR.DRIVERS",
-            "SALES_REPS", "SALES.REPS");
+    private static final Map<String, String> EXCEL_ENTITY_PAGES = Map.ofEntries(
+            Map.entry("CUSTOMERS", "SALES.CUSTOMERS"),
+            Map.entry("SUPPLIERS", "PURCHASE.SUPPLIERS"),
+            Map.entry("PRODUCTS", "INVENTORY.PRODUCTS"),
+            Map.entry("WAREHOUSES", "INVENTORY.WAREHOUSES"),
+            Map.entry("CATEGORIES", "INVENTORY.CATEGORIES"),
+            Map.entry("CASH_BANK_ACCOUNTS", "FINANCE.ACCOUNTS"),
+            Map.entry("DRIVERS", "HR.DRIVERS"),
+            Map.entry("SALES_REPS", "SALES.REPS"),
+            // Kurulum listeleri de kendi ekranının izniyle içe aktarılır (eskiden platform-only Kontrol Paneli'ne düşüyordu).
+            Map.entry("CUSTOMER_GROUPS", "SALES.CUSTOMER_GROUPS"),
+            Map.entry("SUPPLIER_GROUPS", "PURCHASE.SUPPLIER_GROUPS"),
+            Map.entry("MD_CURRENCY", "ACCOUNTING.CURRENCIES"),
+            Map.entry("MD_VAT_RATE", "ACCOUNTING.VAT_RATES"),
+            Map.entry("MD_TAX_OFFICE", "ACCOUNTING.TAX_OFFICES"),
+            Map.entry("MD_INVOICE_PROFILE", "ACCOUNTING.INVOICE_SCENARIOS"),
+            Map.entry("MD_INVOICE_TYPE", "ACCOUNTING.INVOICE_TYPES"),
+            Map.entry("MD_PAYMENT_TYPE", "ACCOUNTING.PAYMENT_TYPES"),
+            Map.entry("MD_HR_DEPARTMENT", "HR.DEPARTMENTS"),
+            Map.entry("MD_HR_JOB_TITLE", "HR.TITLES"),
+            Map.entry("MD_HR_EMPLOYMENT_TYPE", "HR.EMPLOYMENT_TYPES"),
+            Map.entry("MD_HR_LEAVE_TYPE", "HR.LEAVE_TYPES"));
 
     private static final Pattern ID_SEGMENT = Pattern.compile(
             "\\d+|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|\\{[^}]+}");

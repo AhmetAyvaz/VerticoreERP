@@ -33,6 +33,15 @@ class ApiPermissionResolverTest {
     }
 
     @Test
+    void excelImportOfSetupListsUsesTheirOwnScreenNotPlatformOnlyControlPanel() {
+        for (String[] e : new String[][] {{"CUSTOMER_GROUPS", "SALES.CUSTOMER_GROUPS"}, {"SUPPLIER_GROUPS", "PURCHASE.SUPPLIER_GROUPS"},
+                {"MD_VAT_RATE", "ACCOUNTING.VAT_RATES"}, {"MD_HR_DEPARTMENT", "HR.DEPARTMENTS"}}) {
+            var keys = ApiPermissionResolver.resolve("POST", "/api/settings/excel/import", Map.of("entity", e[0])).keys();
+            assertThat(keys).allMatch(k -> k.startsWith(e[1])).noneMatch(k -> k.startsWith("SYSTEM."));
+        }
+    }
+
+    @Test
     void longestPrefixWins() {
         assertThat(keys("GET", "/api/wms/inbound/putaway/pending")).containsExactly("WMS.PUTAWAY");
         assertThat(keys("GET", "/api/wms/inbound/5")).containsExactly("WMS.INBOUND");
