@@ -119,6 +119,10 @@ final class SalesParameters {
 
         of("SALES_INV_JOURNAL_MOMENT", SALES, ENUM, "ON_APPROVE").enumOpts("ON_APPROVE,ON_CONFIRM").title("Satış Faturası Yevmiye Anı")
             .desc("Yevmiye fişinin kesildiği an: ON_APPROVE = fatura onayında (yardımcı defter = büyük defter), ON_CONFIRM = GİB onayında. e-Arşiv/kağıt faturada her koşulda onay anında kesilir.")
-            .consumedBy("service.SalesInvoiceService").build()
+            .consumedBy("service.SalesInvoiceService").build(),
+
+        of("SALES_INV_MAX_BACKDATE_DAYS", SALES, INTEGER, "7").title("Satış Faturası Geriye Dönük Tarih Sınırı").unit("gün").range("0", "3650")
+            .desc("Satış faturası formunda seçilebilecek en eski tarih (bugünden kaç gün geriye). Yasal e-Fatura/e-Arşiv düzenleme süresi 7 gündür; başka bir yazılımdan geçen (devir) şirketler geçmiş dönem kayıtlarını girmek için geçici olarak artırabilir.")
+            .consumedBy("web.SalesInvoiceController").build()
     );
 }

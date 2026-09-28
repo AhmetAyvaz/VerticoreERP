@@ -1,4 +1,5 @@
 import { Calculator, Printer } from 'lucide-react'
+import { useSystemSettings } from '../../layout/SystemSettingsContext'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -742,7 +743,9 @@ export function SalesInvoiceFormPage() {
     showNotification({ type: 'info', title: 'Rezerve Edildi', message: 'Hediye satırı "sonra gönderilmek üzere" işaretiyle eklendi (stok kontrolünü bloklamaz).' })
   }
 
-  const minInvoiceDate = daysAgoIso(7)
+  const { getParam } = useSystemSettings()
+  const backdateDays = Number(getParam('SALES_INV_MAX_BACKDATE_DAYS', '7')) || 7
+  const minInvoiceDate = daysAgoIso(backdateDays)
   const listRoute = '/sales/invoices'
   // bkz. sınıf yorumu - InvoiceListPage.tsx'in `table-link` tıklama kuralıyla AYNI TASLAK
   // (status==='DRAFT') tanımı.
@@ -809,7 +812,7 @@ export function SalesInvoiceFormPage() {
       errors.push('Fatura Tipi alanı zorunludur')
     }
     if (invoiceDate < minInvoiceDate) {
-      errors.push('Fatura Tarihi yasal olarak bugünden en fazla 7 gün geriye seçilebilir')
+      errors.push(`Fatura Tarihi bugünden en fazla ${backdateDays} gün geriye seçilebilir`)
     }
     // bkz. PROGRESS madde 115 QA bulgusu (FINDING-25) - en az bir ürün satırı + pozitif
     // miktar/fiyat zorunlu. Aksi halde negatif miktar "Toplam İskonto"yu bozuyor ve satırsız
