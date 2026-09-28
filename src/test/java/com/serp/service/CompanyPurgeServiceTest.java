@@ -66,5 +66,8 @@ class CompanyPurgeServiceTest {
         assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM chart_of_accounts WHERE company_id = ?", Long.class, id));
         assertEquals(mainUsersBefore, jdbc.queryForObject("SELECT COUNT(*) FROM chart_of_accounts WHERE company_id = 1", Long.class));
         assertTrue(cert.totalRows() > 0 && cert.sha256().length() == 64 && cert.tableCounts().containsKey("companies"));
+        // sertifika JSON olarak dönerken (API yanıtı) sayaçlar Long olmalı; Integer kalırsa yanıt 500 verir
+        cert.tableCounts().values().forEach(v -> assertTrue(((Object) v) instanceof Long));
+        assertTrue(new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules().writeValueAsString(cert).contains("companies"));
     }
 }

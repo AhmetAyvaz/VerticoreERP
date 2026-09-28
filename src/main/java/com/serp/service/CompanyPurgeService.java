@@ -106,8 +106,8 @@ public class CompanyPurgeService {
                         + "FROM company_deletion_certificates ORDER BY deleted_at DESC LIMIT 200",
                 (rs, i) -> {
                     try {
-                        @SuppressWarnings("unchecked")
-                        Map<String, Long> counts = MAPPER.readValue(rs.getString(8), LinkedHashMap.class);
+                        Map<String, Long> counts = MAPPER.readValue(rs.getString(8),
+                                new com.fasterxml.jackson.core.type.TypeReference<LinkedHashMap<String, Long>>() {});
                         return new Certificate(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5),
                                 rs.getTimestamp(6).toLocalDateTime(), rs.getLong(7), counts, rs.getString(9));
                     } catch (Exception e) {
