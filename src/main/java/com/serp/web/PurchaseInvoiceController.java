@@ -46,7 +46,7 @@ public class PurchaseInvoiceController {
     private final com.serp.service.pricing.DocumentPricingService documentPricingService;
     private final com.serp.service.IdempotencyService idempotencyService;
     private final com.serp.repository.WithholdingTaxCodeRepository withholdingTaxCodeRepository;
-    private final com.serp.service.SystemParameterService systemParameterService;
+    private final com.serp.service.LegalRateService legalRateService;
     private final com.serp.service.OrderInvoiceLinkService orderInvoiceLinkService;
     private final com.serp.service.DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService;
     private final com.serp.service.SourceDocLabelResolver sourceDocLabelResolver;
@@ -67,7 +67,7 @@ public class PurchaseInvoiceController {
             com.serp.service.pricing.DocumentPricingService documentPricingService,
             com.serp.service.IdempotencyService idempotencyService,
             com.serp.repository.WithholdingTaxCodeRepository withholdingTaxCodeRepository,
-            com.serp.service.SystemParameterService systemParameterService,
+            com.serp.service.LegalRateService legalRateService,
             com.serp.service.OrderInvoiceLinkService orderInvoiceLinkService,
             com.serp.service.DeliveryNoteInvoiceLinkService deliveryNoteInvoiceLinkService,
             com.serp.service.SourceDocLabelResolver sourceDocLabelResolver,
@@ -77,7 +77,7 @@ public class PurchaseInvoiceController {
         this.sourceDocLabelResolver = sourceDocLabelResolver;
         this.exchangeRateService = exchangeRateService;
         this.withholdingTaxCodeRepository = withholdingTaxCodeRepository;
-        this.systemParameterService = systemParameterService;
+        this.legalRateService = legalRateService;
         this.idempotencyService = idempotencyService;
         this.documentPricingService = documentPricingService;
         this.orderReferenceValidator = orderReferenceValidator;
@@ -405,7 +405,7 @@ public class PurchaseInvoiceController {
                 whNum = wtc.getNumerator();
                 whDen = wtc.getDenominator();
                 withheldVat = com.serp.service.WithholdingCalculator.withheldVat(effVat, effGrand,
-                        whNum, whDen, systemParameterService.getBigDecimal(companyId, "VERGI_TEVKIFAT_ALT_SINIR", BigDecimal.ZERO));
+                        whNum, whDen, legalRateService.decimal(companyId, "VERGI_TEVKIFAT_ALT_SINIR", request.getInvoiceDate()));
             } else {
                 whCode = null;
             }

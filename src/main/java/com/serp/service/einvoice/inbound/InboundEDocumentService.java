@@ -767,8 +767,11 @@ public class InboundEDocumentService {
             item.setProductId(productId);
             item.setQuantity(nz(l.quantity(), BigDecimal.ONE));
             item.setUnitPrice(nz(l.unitPrice(), BigDecimal.ZERO));
-            item.setVatRate(l.vatRate() != null ? l.vatRate()
-                    : systemParameterService.getBigDecimal(companyId, "SYS_DEFAULT_VAT_RATE", new BigDecimal("20")));
+            if (l.vatRate() == null) {
+                throw new BusinessRuleViolationException(
+                        "Gelen belgede KDV oranı olmayan satır var (satır " + (i + 1) + "); taslak fatura oluşturulamadı.");
+            }
+            item.setVatRate(l.vatRate());
             item.setUnitCode(l.unitCode());
             BigDecimal lineNet = l.lineExtensionAmount() != null
                     ? l.lineExtensionAmount()

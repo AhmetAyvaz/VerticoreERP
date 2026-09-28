@@ -20,17 +20,17 @@ public class TaxDeclarationService {
 
     private final EntityManager em;
     private final JournalEntryLineRepository jelRepository;
-    private final SystemParameterService systemParameterService;
+    private final LegalRateService legalRateService;
     private final ExchangeRateService exchangeRateService;
 
     @org.springframework.beans.factory.annotation.Autowired
     private AccountRoleService accountRoleService;
 
     public TaxDeclarationService(EntityManager em, JournalEntryLineRepository jelRepository,
-            SystemParameterService systemParameterService, ExchangeRateService exchangeRateService) {
+            LegalRateService legalRateService, ExchangeRateService exchangeRateService) {
         this.em = em;
         this.jelRepository = jelRepository;
-        this.systemParameterService = systemParameterService;
+        this.legalRateService = legalRateService;
         this.exchangeRateService = exchangeRateService;
     }
 
@@ -39,7 +39,7 @@ public class TaxDeclarationService {
     public BaBsResult baBs(Long companyId, int year, int month) {
         LocalDate from = LocalDate.of(year, month, 1);
         LocalDate to = from.plusMonths(1);
-        BigDecimal threshold = systemParameterService.getBigDecimal(companyId, "TAX_BABS_THRESHOLD", new BigDecimal("5000"));
+        BigDecimal threshold = legalRateService.decimal(companyId, "TAX_BABS_THRESHOLD", from);
 
         // bkz. test.md 2. tur BUG-R2-003 - eskiden yalnızca CANCELLED hariç tutuluyordu → DRAFT +
         // PENDING_APPROVAL (onaylanmamış) faturalar da Ba/Bs özetine giriyordu (gerçek dışı, çoğu

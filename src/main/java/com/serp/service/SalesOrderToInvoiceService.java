@@ -39,7 +39,6 @@ public class SalesOrderToInvoiceService {
     private final DocumentNumberGenerator documentNumberGenerator;
     private final SalesOrderInvoiceRepository orderInvoiceRepository;
     private final SalesRuleValidationService salesRuleValidationService;
-    private final SystemParameterService systemParameterService;
     private final OrderReferenceValidator orderReferenceValidator;
     /** bkz. test.md WARNING-2 - siparişten dönüşen faturaya SEPET (BASKET) kampanyasını uygula. */
     private final com.serp.service.pricing.CampaignEngine campaignEngine;
@@ -52,7 +51,6 @@ public class SalesOrderToInvoiceService {
             DocumentNumberGenerator documentNumberGenerator,
             SalesOrderInvoiceRepository orderInvoiceRepository,
             SalesRuleValidationService salesRuleValidationService,
-            SystemParameterService systemParameterService,
             OrderReferenceValidator orderReferenceValidator,
             com.serp.service.pricing.CampaignEngine campaignEngine,
             FieldDefinitionValidationService fieldDefinitionValidationService) {
@@ -62,7 +60,6 @@ public class SalesOrderToInvoiceService {
         this.documentNumberGenerator = documentNumberGenerator;
         this.orderInvoiceRepository = orderInvoiceRepository;
         this.salesRuleValidationService = salesRuleValidationService;
-        this.systemParameterService = systemParameterService;
         this.orderReferenceValidator = orderReferenceValidator;
         this.campaignEngine = campaignEngine;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
@@ -107,15 +104,12 @@ public class SalesOrderToInvoiceService {
     /**
      * bkz. PROGRESS madde 131 (test.md LOGIC-04 / LOGIC-09 / CODE-11) - dönüşümle üretilen fatura
      * da doğrudan fatura girişindeki (SalesInvoiceController) AYNI doğrulamalardan geçer:
-     * Fatura Senaryosu/Tipi varsayılanı doldurulur (aksi halde onay 400 verir), vade politikası
-     * (SALES_INV_OVERDUE_POLICY) ve KDV beyaz listesi uygulanır.
+     * Fatura Tipi SATIS olarak doldurulur; Senaryo kullanıcı tarafından taslakta seçilir (onayda zorunlu), vade politikası
+     * (SALES_INV_OVERDUE_POLICY) ve şirketin KDV Oranları tablosu uygulanır.
      */
     private void applyInvoiceDefaultsAndValidate(Long companyId, Invoice invoice) {
-        if (invoice.getInvoiceProfile() == null || invoice.getInvoiceProfile().isBlank()) {
-            invoice.setInvoiceProfile(systemParameterService.getString(companyId, "SALES_INV_DEFAULT_PROFILE", "TEMEL_FATURA"));
-        }
         if (invoice.getInvoiceType() == null || invoice.getInvoiceType().isBlank()) {
-            invoice.setInvoiceType(systemParameterService.getString(companyId, "SALES_INV_DEFAULT_TYPE", "SATIS"));
+            invoice.setInvoiceType("SATIS");
         }
         orderReferenceValidator.requireExplicitAllowedVatRates(
                 companyId, invoice.getItems().stream().map(com.serp.domain.sales.InvoiceItem::getVatRate).toList());

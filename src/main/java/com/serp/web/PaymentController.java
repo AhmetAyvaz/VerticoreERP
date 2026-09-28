@@ -502,7 +502,10 @@ public class PaymentController {
             }
             BigDecimal fee = nz(request.getBankFeeAmount());
             if (fee.compareTo(BigDecimal.ZERO) > 0) {
-                BigDecimal feeVatRate = request.getBankFeeVatRate() == null ? systemParameterService.defaultVatRate(companyId) : request.getBankFeeVatRate();
+                if (request.getBankFeeVatRate() == null) {
+                    throw new BusinessRuleViolationException("Banka masrafı için KDV oranı seçilmelidir (KDV yoksa %0).");
+                }
+                BigDecimal feeVatRate = request.getBankFeeVatRate();
                 BigDecimal feeVat = round2(fee.multiply(feeVatRate).divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP));
                 // ODEME: banka hesabindan (islem tutari + masraf + masraf KDV) CIKAR.
                 // TAHSILAT (simetrik/opsiyonel): bankaya (tutar - masraf - masraf KDV) GIRER.

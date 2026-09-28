@@ -1,7 +1,9 @@
 package com.serp.web;
 
 import com.serp.domain.accounting.TaxExemptionReason;
+import com.serp.domain.accounting.IncomeTaxWithholdingCode;
 import com.serp.domain.accounting.WithholdingTaxCode;
+import com.serp.repository.IncomeTaxWithholdingCodeRepository;
 import com.serp.repository.TaxExemptionReasonRepository;
 import com.serp.repository.WithholdingTaxCodeRepository;
 import com.serp.security.CurrentUser;
@@ -19,10 +21,13 @@ public class TaxReferenceController {
 
     private final WithholdingTaxCodeRepository withholdingRepo;
     private final TaxExemptionReasonRepository exemptionRepo;
+    private final IncomeTaxWithholdingCodeRepository incomeTaxRepo;
 
-    public TaxReferenceController(WithholdingTaxCodeRepository withholdingRepo, TaxExemptionReasonRepository exemptionRepo) {
+    public TaxReferenceController(WithholdingTaxCodeRepository withholdingRepo, TaxExemptionReasonRepository exemptionRepo,
+            IncomeTaxWithholdingCodeRepository incomeTaxRepo) {
         this.withholdingRepo = withholdingRepo;
         this.exemptionRepo = exemptionRepo;
+        this.incomeTaxRepo = incomeTaxRepo;
     }
 
     // ── Tevkifat kodları ──
@@ -83,5 +88,50 @@ public class TaxReferenceController {
         target.setAppliesTo(body.getAppliesTo() == null ? "ISTISNA" : body.getAppliesTo());
         target.setIsActive(body.getIsActive() == null || body.getIsActive());
         return exemptionRepo.save(target);
+    }
+
+    // ── Gelir vergisi stopaj kodları (GVK 94; KDV tevkifatından ayrı, yüzde oranlı) ──
+    @GetMapping("/income-tax-codes")
+    public List<IncomeTaxWithholdingCode> listIncomeTax(@RequestParam(defaultValue = "true") boolean activeOnly) {
+        Long companyId = CurrentUser.get().companyId();
+        return activeOnly
+                ? incomeTaxRepo.findByCompanyIdAndIsActiveTrueOrderByCodeAsc(companyId)
+                : incomeTaxRepo.findByCompanyIdOrderByCodeAsc(companyId);
+    }
+
+    @PostMapping("/income-tax-codes")
+    public IncomeTaxWithholdingCode saveIncomeTax(@RequestBody IncomeTaxWithholdingCode body) {
+        Long companyId = CurrentUser.get().companyId();
+        if (body.getCode() == null || body.getCode().isBlank() || body.getName() == null || body.getName().isBlank()
+                || body.getRatePercent() == null || body.getRatePercent().signum() < 0
+                || body.getRatePercent().compareTo(java.math.BigDecimal.valueOf(100)) > 0) {
+            throw new BusinessRuleViolationException("Stopaj kodu, adı ve 0-100 arası oran zorunlu.");
+        }
+        IncomeTaxWithholdingCode target = body.getId() != null
+                ? incomeTaxRepo.findById(body.getId())
+                        .filter(w -> companyId.equals(w.getCompanyId()))
+                        .orElseThrow(() -> new BusinessRuleViolationException("Kayıt bulunamadı"))
+                : incomeTaxRepo.findByCompanyIdAndCode(companyId, body.getCode().trim())
+                        .orElseGet(IncomeTaxWithholdingCode::new);
+        String receiptType = body.getReceiptType() == null || body.getReceiptType().isBlank() ? null : body.getReceiptType();
+        if (receiptType != null && !List.of("SMM", "MUSTAHSIL").contains(receiptType)) {
+            throw new BusinessRuleViolationException("Makbuz türü SMM veya MUSTAHSIL olmalı.");
+        }
+        if (receiptType != null && Boolean.FALSE.equals(body.getIsActive())) {
+            throw new BusinessRuleViolationException("Varsayılan makbuz kodu pasife alınamaz; önce başka bir kodu varsayılan yapın.");
+        }
+        target.setCompanyId(companyId);
+        target.setCode(body.getCode().trim());
+        target.setName(body.getName());
+        target.setRatePercent(body.getRatePercent());
+        if (receiptType != null) { // bir makbuz türünün tek varsayılan kodu olur
+            incomeTaxRepo.findByCompanyIdOrderByCodeAsc(companyId).stream()
+                    .filter(c -> receiptType.equals(c.getReceiptType()) && !c.getCode().equals(target.getCode()))
+                    .forEach(c -> { c.setReceiptType(null); incomeTaxRepo.save(c); });
+            incomeTaxRepo.flush();
+        }
+        target.setReceiptType(receiptType);
+        target.setIsActive(body.getIsActive() == null || body.getIsActive());
+        return incomeTaxRepo.save(target);
     }
 }

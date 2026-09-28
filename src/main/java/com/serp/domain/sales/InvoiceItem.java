@@ -56,7 +56,7 @@ public class InvoiceItem {
     private BigDecimal discountAmount = BigDecimal.ZERO;
 
     @Column(name = "vat_rate", precision = 5, scale = 2)
-    private BigDecimal vatRate = new BigDecimal("20");
+    private BigDecimal vatRate;
 
     /** bkz. V231 - master_data_items(VAT_RATE).id, YALNIZCA izleme/raporlama amaçlı (kullanıcı
      * kararı: KDV hesaplaması HER ZAMAN {@link #vatRate} sayısal alanından yapılır, bu id ASLA

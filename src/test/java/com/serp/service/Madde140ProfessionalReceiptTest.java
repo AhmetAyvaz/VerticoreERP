@@ -55,6 +55,9 @@ class Madde140ProfessionalReceiptTest {
         r.setReceiptType(type);
         r.setPartyName("Test Taraf " + (seq++));
         r.setGrossAmount(new BigDecimal(gross));
+        if ("SMM".equals(type)) {
+            r.setVatRate(new BigDecimal("20")); // KDV oranı artık örtük varsayılan değil, açıkça verilir
+        }
         r.setCashBankAccountId(cashAccountId);
         return receiptService.create(COMPANY, r, USER);
     }

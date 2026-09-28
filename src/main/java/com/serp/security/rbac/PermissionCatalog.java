@@ -307,7 +307,11 @@ public final class PermissionCatalog {
         p.add(page("ACCOUNTING.TAX_ACCOUNT_MAPPINGS", "Vergi Hesap Bağlantısı",
                 r("/accounting/setup/tax-account-mappings"), a("/api/accounting/vat-rate-account-mappings"), CRUD));
         p.add(page("ACCOUNTING.SPECIAL_TAXES", "Özel Vergi Listesi", r("/accounting/setup/special-taxes"),
-                a("/api/accounting/special-taxes", "/api/accounting/tax-reference"), CRUD));
+                a("/api/accounting/special-taxes"), CRUD));
+        p.add(page("ACCOUNTING.TAX_REFERENCE", "Vergi Kodları (Tevkifat / İstisna / Stopaj)", r("/accounting/setup/tax-reference"),
+                a("/api/accounting/tax-reference"), CRUD));
+        p.add(page("ACCOUNTING.LEGAL_RATES", "Yasal Oranlar ve Eşikler", r("/accounting/setup/legal-rates"),
+                a("/api/accounting/legal-rates"), List.of(Action.CREATE)));
         p.add(page("ACCOUNTING.CURRENCIES", "Para Birimleri", r("/accounting/setup/currencies"), a(), CRUD));
         p.add(page("ACCOUNTING.INVOICE_SCENARIOS", "Fatura Senaryoları", r("/accounting/setup/invoice-scenarios"), a(),
                 CRUD));

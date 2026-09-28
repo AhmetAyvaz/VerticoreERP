@@ -109,15 +109,7 @@ final class AccountingParameters {
             .desc("Ba/Bs formu eşiği (KDV hariç). Bir mükellefe ait aylık toplam alım/satım bu tutarı aşıyorsa forma dahil edilir.")
             .consumedBy("service.TaxDeclarationService").build(),
 
-        of("TAX_MUSTAHSIL_WITHHOLDING_RATE", ACCOUNTING, DECIMAL, "2").title("e-Müstahsil Stopaj Oranı").unit("%").range("0", "100")
-            .desc("e-Müstahsil (defter tutmayan çiftçiden alım) GVK 94 stopaj oranı %.")
-            .consumedBy("service.ProfessionalReceiptService").build(),
-
-        of("TAX_SMM_WITHHOLDING_RATE", ACCOUNTING, DECIMAL, "20").title("e-SMM Stopaj Oranı").unit("%").range("0", "100")
-            .desc("e-SMM (serbest meslek) GVK 94 gelir vergisi stopaj oranı %.")
-            .consumedBy("service.ProfessionalReceiptService").build(),
-
-        of("VERGI_TEVKIFAT_ALT_SINIR", ACCOUNTING, DECIMAL, "6900").title("KDV Tevkifatı Alt Sınırı").unit("TL").min("0")
+        of("VERGI_TEVKIFAT_ALT_SINIR", ACCOUNTING, DECIMAL, "12000").title("KDV Tevkifatı Alt Sınırı").unit("TL").min("0")
             .desc("KDV tevkifatı alt sınırı - bu tutarın altındaki KDV dahil işlemlerde kısmi tevkifat uygulanmaz.")
             .consumedBy("web.SalesInvoiceController", "web.PurchaseInvoiceController").build()
     );

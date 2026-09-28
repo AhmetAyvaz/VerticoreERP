@@ -1,4 +1,4 @@
-import { useDefaultVatRate } from '../../hooks/useDefaultVatRate'
+import { useStandardVatRate } from '../../hooks/useStandardVatRate'
 import { FormPageHeader } from '../../components/FormPageHeader'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -56,13 +56,20 @@ export function ProfessionalReceiptFormPage() {
   const [description, setDescription] = useState('')
   const [grossAmount, setGrossAmount] = useState('')
   const [withholdingRate, setWithholdingRate] = useState('')
-  const defaultVat = useDefaultVatRate()
+  const defaultVat = useStandardVatRate()
   const [vatRate, setVatRate] = useState(defaultVat)
   useEffect(() => { if (!id) setVatRate(defaultVat) }, [defaultVat, id])
   const [cashBankAccountId, setCashBankAccountId] = useState<number | ''>('')
 
   const readOnly = status !== 'DRAFT'
   const smm = receiptType === 'SMM'
+  // Varsayılan stopaj oranı: Vergi Kodları > Gelir Vergisi Stopaj Kodları'nda bu makbuz türü için işaretli kodun oranı
+  const [defaultWithholding, setDefaultWithholding] = useState<number | undefined>(undefined)
+  useEffect(() => {
+    apiClient.get<Array<{ receiptType?: string; ratePercent: number }>>('/api/accounting/tax-reference/income-tax-codes')
+      .then((r) => setDefaultWithholding(r.data.find((c) => c.receiptType === (smm ? 'SMM' : 'MUSTAHSIL'))?.ratePercent))
+      .catch(() => setDefaultWithholding(undefined))
+  }, [smm])
 
   useEffect(() => {
     apiClient.get<CashBankAccount[]>('/api/finance/accounts').then((r) => setAccounts(r.data))
@@ -92,9 +99,9 @@ export function ProfessionalReceiptFormPage() {
 
   const withholdingPreview = useMemo(() => {
     const gross = Number(grossAmount) || 0
-    const rate = withholdingRate ? Number(withholdingRate) : smm ? 20 : 2
+    const rate = withholdingRate ? Number(withholdingRate) : defaultWithholding ?? 0
     return Math.round(gross * rate) / 100
-  }, [grossAmount, withholdingRate, smm])
+  }, [grossAmount, withholdingRate, defaultWithholding])
   const vatPreview = useMemo(() => (smm ? Math.round(((Number(grossAmount) || 0) * (Number(vatRate) || 0))) / 100 : 0), [smm, grossAmount, vatRate])
   const netPreview = (Number(grossAmount) || 0) + vatPreview - withholdingPreview
 
@@ -226,7 +233,7 @@ export function ProfessionalReceiptFormPage() {
               <input
                 type="number"
                 step="0.001"
-                placeholder={smm ? '20 (varsayılan)' : '2 (varsayılan)'}
+                placeholder={defaultWithholding != null ? `${defaultWithholding} (varsayılan kod)` : 'Stopaj kodu tanımlı değil'}
                 value={withholdingRate}
                 onChange={(e) => setWithholdingRate(e.target.value)}
               />

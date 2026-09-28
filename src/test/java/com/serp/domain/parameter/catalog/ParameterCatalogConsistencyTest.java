@@ -50,7 +50,8 @@ class ParameterCatalogConsistencyTest {
         Set<String> missing = new TreeSet<>();
         Map<String, SystemParameter> db = dbRows();
         for (ParameterDefinition def : ParameterCatalog.ALL) {
-            if (!db.containsKey(def.key())) {
+            // yasal oranlar system_parameters'ta değil, tarihli parameter_value'da tutulur (LegalRates)
+            if (!db.containsKey(def.key()) && !LegalRates.is(def.key())) {
                 missing.add(def.key());
             }
         }

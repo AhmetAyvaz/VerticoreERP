@@ -5,6 +5,7 @@ import com.serp.domain.accounting.PostingEventType;
 import com.serp.domain.finance.CashBankAccount;
 import com.serp.domain.finance.ProfessionalReceipt;
 import com.serp.engine.PostingContext;
+import com.serp.repository.IncomeTaxWithholdingCodeRepository;
 import com.serp.repository.CashBankAccountRepository;
 import com.serp.repository.ProfessionalReceiptRepository;
 import java.math.BigDecimal;
@@ -38,7 +39,7 @@ public class ProfessionalReceiptService {
     private final ProfessionalReceiptRepository repository;
     private final CashBankAccountRepository cashBankAccountRepository;
     private final JournalPostingService journalPostingService;
-    private final SystemParameterService systemParameterService;
+    private final IncomeTaxWithholdingCodeRepository incomeTaxWithholdingCodeRepository;
     private final DocumentNumberGenerator documentNumberGenerator;
     private final com.serp.repository.CompanyRepository companyRepository;
     private final com.serp.service.einvoice.UblXmlBuilder ublXmlBuilder;
@@ -48,7 +49,7 @@ public class ProfessionalReceiptService {
     public ProfessionalReceiptService(ProfessionalReceiptRepository repository,
             CashBankAccountRepository cashBankAccountRepository,
             JournalPostingService journalPostingService,
-            SystemParameterService systemParameterService,
+            IncomeTaxWithholdingCodeRepository incomeTaxWithholdingCodeRepository,
             DocumentNumberGenerator documentNumberGenerator,
             com.serp.repository.CompanyRepository companyRepository,
             com.serp.service.einvoice.UblXmlBuilder ublXmlBuilder,
@@ -57,7 +58,7 @@ public class ProfessionalReceiptService {
         this.repository = repository;
         this.cashBankAccountRepository = cashBankAccountRepository;
         this.journalPostingService = journalPostingService;
-        this.systemParameterService = systemParameterService;
+        this.incomeTaxWithholdingCodeRepository = incomeTaxWithholdingCodeRepository;
         this.documentNumberGenerator = documentNumberGenerator;
         this.companyRepository = companyRepository;
         this.ublXmlBuilder = ublXmlBuilder;
@@ -275,16 +276,20 @@ public class ProfessionalReceiptService {
         }
         requireBank(companyId, r);
 
-        BigDecimal defaultWh = systemParameterService.getBigDecimal(companyId,
-                smm ? "TAX_SMM_WITHHOLDING_RATE" : "TAX_MUSTAHSIL_WITHHOLDING_RATE",
-                smm ? new BigDecimal("20") : new BigDecimal("2"));
         BigDecimal whRate = r.getWithholdingRate() != null && r.getWithholdingRate().signum() > 0
-                ? r.getWithholdingRate() : defaultWh;
+                ? r.getWithholdingRate()
+                : incomeTaxWithholdingCodeRepository
+                        .findFirstByCompanyIdAndReceiptTypeAndIsActiveTrue(companyId, smm ? "SMM" : "MUSTAHSIL")
+                        .orElseThrow(() -> new BusinessRuleViolationException("Stopaj oranı girilmedi ve bu makbuz türü için varsayılan stopaj kodu tanımlı değil (Muhasebe > Kurulum > Vergi Kodları)."))
+                        .getRatePercent();
         r.setWithholdingRate(whRate);
 
         BigDecimal gross = r.getGrossAmount();
         BigDecimal withholding = gross.multiply(whRate).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
-        BigDecimal vatRate = smm ? (r.getVatRate() != null && r.getVatRate().signum() > 0 ? r.getVatRate() : systemParameterService.defaultVatRate(companyId)) : BigDecimal.ZERO;
+        if (smm && r.getVatRate() == null) {
+            throw new BusinessRuleViolationException("Serbest meslek makbuzunda KDV oranı seçilmelidir (KDV yoksa %0).");
+        }
+        BigDecimal vatRate = smm ? r.getVatRate() : BigDecimal.ZERO;
         BigDecimal vat = smm ? gross.multiply(vatRate).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP) : BigDecimal.ZERO;
         BigDecimal net = gross.add(vat).subtract(withholding);
 

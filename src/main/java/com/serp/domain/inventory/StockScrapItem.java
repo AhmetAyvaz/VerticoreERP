@@ -31,5 +31,5 @@ public class StockScrapItem {
     private BigDecimal unitCost = BigDecimal.ZERO;
 
     @Column(name = "vat_rate", nullable = false, precision = 5, scale = 2)
-    private BigDecimal vatRate = new BigDecimal("20");
+    private BigDecimal vatRate;
 }

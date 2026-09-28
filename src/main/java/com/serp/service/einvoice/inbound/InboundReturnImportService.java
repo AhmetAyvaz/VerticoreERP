@@ -82,7 +82,10 @@ public class InboundReturnImportService {
             }
             BigDecimal qty = l.quantity() == null ? BigDecimal.ONE : l.quantity();
             BigDecimal price = l.unitPrice() == null ? BigDecimal.ZERO : l.unitPrice();
-            BigDecimal rate = l.vatRate() == null ? new BigDecimal("20") : l.vatRate();
+            if (l.vatRate() == null) {
+                throw new BusinessRuleViolationException("İade faturasındaki '" + l.name() + "' kaleminde KDV oranı yok; içe aktarılamadı.");
+            }
+            BigDecimal rate = l.vatRate();
             BigDecimal lineNet = l.lineExtensionAmount() != null ? l.lineExtensionAmount()
                     : qty.multiply(price).setScale(2, RoundingMode.HALF_UP);
             BigDecimal lineVat = l.vatAmount() != null ? l.vatAmount()

@@ -25,7 +25,7 @@ class FiscalYearTaxProvisionTest {
     @Autowired FiscalYearService fiscalYearService;
     @Autowired FiscalYearClosingService fiscalYearClosingService;
     @Autowired FinanceJournalPostingService financeJournalPostingService;
-    @Autowired SystemParameterService systemParameterService;
+    @Autowired LegalRateService legalRateService;
 
     @Test
     void closingSplitsProfitIntoTaxProvisionAndEquity() {
@@ -34,7 +34,7 @@ class FiscalYearTaxProvisionTest {
         financeJournalPostingService.post(COMPANY, LocalDate.of(year, 3, 1), PostingEventType.CHECK_NOTE_ACCEPTED, 990101L, "test gelir", 1L,
                 List.of(Line.debit("120.01", new BigDecimal("1000")), Line.credit("600.01", new BigDecimal("1000"))));
 
-        BigDecimal rate = systemParameterService.getBigDecimal(COMPANY, "ACCT_CORPORATE_TAX_RATE", BigDecimal.ZERO);
+        BigDecimal rate = legalRateService.decimal(COMPANY, "ACCT_CORPORATE_TAX_RATE", fy.getEndDate());
         var result = fiscalYearClosingService.closeWithEntry(fy.getId(), COMPANY, 1L);
         JournalEntry entry = result.closingEntry();
 

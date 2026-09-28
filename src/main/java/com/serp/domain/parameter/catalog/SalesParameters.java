@@ -15,11 +15,6 @@ final class SalesParameters {
     private SalesParameters() {}
 
     static final List<ParameterDefinition> LIST = List.of(
-        of("ORDER_ALLOWED_VAT_RATES", SALES, STRING, "0,1,10,20").title("Sipariş Geçerli KDV Oranları").unit("%")
-            .regex(CatalogRegex.INT_CSV)
-            .desc("Sipariş kalemlerinde kabul edilen KDV oranları (virgülle ayrık). Liste dışı oran girilirse kaydedilmez.")
-            .consumedBy("service.OrderReferenceValidator").build(),
-
         of("POS_ALLOW_PRICE_CHANGE", SALES, BOOLEAN, "false").title("Kasiyer Fiyat Değiştirebilir mi?")
             .desc("POS Terminali'nde kasiyer, sepete eklenen bir ürünün birim fiyatını manuel değiştirebilsin mi?")
             .consumedBy("service.PosReceiptService").build(),
@@ -66,11 +61,6 @@ final class SalesParameters {
             .desc("Müşterinin risk limiti aşıldığında sistem ne yapsın: izin ver, uyarıp izin ver, ya da engelle.")
             .consumedBy("service.SalesRuleValidationService").build(),
 
-        of("SALES_DEFAULT_RETAIL_TCKN", SALES, STRING, "11111111111").title("Nihai Tüketici Varsayılan TCKN")
-            .regex(CatalogRegex.ELEVEN_DIGITS)
-            .desc("Perakende e-Arşiv faturalarında TCKN girilmediğinde kullanılacak 11 haneli varsayılan numara.")
-            .consumedBy("service.B2bSalesAnalysisService").build(),
-
         of("SALES_DN_DEADLINE_ACTION", SALES, ENUM, "WARN").enumOpts("WARN,BLOCK_NEW_DN").title("İrsaliye Süre Aşımı Aksiyonu")
             .desc("Faturalandırma süresi geçen açık irsaliyeler için: yalnızca uyarı, ya da yeni açık irsaliye oluşturmayı engelle.")
             .consumedBy("service.SalesRuleValidationService").build(),
@@ -91,14 +81,6 @@ final class SalesParameters {
         of("SALES_INV_DEFAULT_DUE_DAYS", SALES, INTEGER, "").title("Varsayılan Vade Süresi").unit("Gün").range("0", "365")
             .desc("Yeni bir vadeli satış faturası oluşturulurken önerilecek varsayılan ödeme vadesi.")
             .consumedBy("web.SalesInvoiceController").build(),
-
-        of("SALES_INV_DEFAULT_PROFILE", SALES, STRING, "TEMEL_FATURA").title("Varsayılan Fatura Senaryosu")
-            .desc("Sipariş/İrsaliye→Fatura dönüşümünde senaryo boşsa kullanılacak varsayılan (master_data_items INVOICE_PROFILE kodu).")
-            .consumedBy("service.SalesOrderToInvoiceService").build(),
-
-        of("SALES_INV_DEFAULT_TYPE", SALES, STRING, "SATIS").title("Varsayılan Fatura Tipi")
-            .desc("Sipariş/İrsaliye→Fatura dönüşümünde tip boşsa kullanılacak varsayılan (master_data_items INVOICE_TYPE kodu).")
-            .consumedBy("service.SalesOrderToInvoiceService").build(),
 
         of("SALES_INV_OVERDUE_POLICY", SALES, ENUM, "ALLOW").enumOpts("ALLOW,REQUIRE_PIN,BLOCK").title("Vade Aşımı Politikası")
             .desc("Vadesi geçmiş bakiyesi olan bir müşteriye yeni fatura kesilmek istendiğinde: izin ver, PIN/onay iste, ya da engelle.")

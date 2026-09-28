@@ -20,6 +20,7 @@ import com.serp.service.PricingCalculator.LineTotals;
 import com.serp.service.FieldDefinitionValidationService;
 import com.serp.service.SalesInvoiceService;
 import com.serp.service.SalesRuleValidationService;
+import com.serp.service.LegalRateService;
 import com.serp.service.SystemParameterService;
 import com.serp.web.dto.InvoiceDto;
 import com.serp.web.dto.InvoiceItemDto;
@@ -50,6 +51,7 @@ public class SalesInvoiceController {
     private final DocumentNumberGenerator documentNumberGenerator;
     private final DomainEventDispatcher domainEventDispatcher;
     private final SystemParameterService systemParameterService;
+    private final LegalRateService legalRateService;
     private final FieldDefinitionValidationService fieldDefinitionValidationService;
     private final CustomerRepository customerRepository;
     private final PartyAddressRepository partyAddressRepository;
@@ -78,6 +80,7 @@ public class SalesInvoiceController {
             DocumentNumberGenerator documentNumberGenerator,
             DomainEventDispatcher domainEventDispatcher,
             SystemParameterService systemParameterService,
+            LegalRateService legalRateService,
             FieldDefinitionValidationService fieldDefinitionValidationService,
             CustomerRepository customerRepository,
             PartyAddressRepository partyAddressRepository,
@@ -114,6 +117,7 @@ public class SalesInvoiceController {
         this.documentNumberGenerator = documentNumberGenerator;
         this.domainEventDispatcher = domainEventDispatcher;
         this.systemParameterService = systemParameterService;
+        this.legalRateService = legalRateService;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
         this.customerRepository = customerRepository;
         this.partyAddressRepository = partyAddressRepository;
@@ -362,7 +366,7 @@ public class SalesInvoiceController {
         DocumentSource source = request.getSource() == null ? DocumentSource.STANDARD : DocumentSource.valueOf(request.getSource());
         Long customerId = request.getCustomerId();
         // Nihai Tuketici (perakende): POS disinda da, "retailCustomer" isaretliyken musteri
-        // secilmemesi gecerlidir - SALES_DEFAULT_RETAIL_TCKN ile eslesen ayni varsayilan-cari
+        // secilmemesi gecerlidir - ayni varsayilan-cari
         // mekanizmasi (POS_DEFAULT_CUSTOMER_ID) kullanilir (bkz. PROGRESS.md madde 31, madde 4.4 -
         // Faz 1 altyapi kapsaminda invoice seviyesinde ayri bir TCKN alani yok).
         boolean retailCustomer = Boolean.TRUE.equals(request.getRetailCustomer());
@@ -451,7 +455,7 @@ public class SalesInvoiceController {
         invoice.setAccommodationTaxRate(request.getAccommodationTaxRate() != null
                 ? request.getAccommodationTaxRate()
                 : (Boolean.TRUE.equals(request.getApplyAccommodationTax())
-                        ? systemParameterService.getBigDecimal(companyId, "TAX_ACCOMMODATION_RATE", new BigDecimal("2.0"))
+                        ? legalRateService.decimal(companyId, "TAX_ACCOMMODATION_RATE", request.getInvoiceDate())
                         : BigDecimal.ZERO));
         invoice.setDeliveryTerms(blankNull(request.getDeliveryTerms()));
         invoice.setPaymentMeansCode(blankNull(request.getPaymentMeansCode()));
@@ -489,7 +493,7 @@ public class SalesInvoiceController {
         }
 
         // bkz. PROGRESS madde 130 (test.md BUG-C-001 / BUG-L-001) - fatura kalemi KDV oranı
-        // beyaz listeye (ORDER_ALLOWED_VAT_RATES, varsayılan 0,1,10,20) göre doğrulanır; geçersiz
+        // şirketin KDV Oranları tablosuna göre doğrulanır; geçersiz
         // master-data seçiminin ürettiği null oran da reddedilir (sessiz 0-KDV faturası engellenir).
         orderReferenceValidator.requireExplicitAllowedVatRates(
                 companyId,
@@ -610,8 +614,7 @@ public class SalesInvoiceController {
                                 "Geçersiz/pasif tevkifat kodu: " + itemDto.getWithholdingCode()));
                 whNum = wtc.getNumerator();
                 whDen = wtc.getDenominator();
-                BigDecimal lowerLimit = systemParameterService.getBigDecimal(
-                        companyId, "VERGI_TEVKIFAT_ALT_SINIR", BigDecimal.ZERO);
+                BigDecimal lowerLimit = legalRateService.decimal(companyId, "VERGI_TEVKIFAT_ALT_SINIR", request.getInvoiceDate());
                 withheldVat = com.serp.service.WithholdingCalculator.withheldVat(
                         effVat, effGrand, whNum, whDen, lowerLimit);
             } else {

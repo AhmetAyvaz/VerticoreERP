@@ -70,6 +70,7 @@ public class CompanyProvisioningService {
     private final WorkflowTransitionRepository workflowTransitionRepository;
     private final UserService userService;
     private final com.serp.repository.UserRepository userRepository;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     public CompanyProvisioningService(
             CompanyRepository companyRepository,
@@ -84,7 +85,8 @@ public class CompanyProvisioningService {
             DocumentTemplateRepository documentTemplateRepository,
             WorkflowTransitionRepository workflowTransitionRepository,
             UserService userService,
-            com.serp.repository.UserRepository userRepository) {
+            com.serp.repository.UserRepository userRepository,
+            org.springframework.jdbc.core.JdbcTemplate jdbc) {
         this.companyRepository = companyRepository;
         this.roleRepository = roleRepository;
         this.rolePermissionRepository = rolePermissionRepository;
@@ -98,6 +100,7 @@ public class CompanyProvisioningService {
         this.workflowTransitionRepository = workflowTransitionRepository;
         this.userService = userService;
         this.userRepository = userRepository;
+        this.jdbc = jdbc;
     }
 
     /** {@code inviteToken}: ilk yöneticinin şifre belirleme bağlantısının anahtarı. SMTP yapılandırılmamış olabilir
@@ -158,6 +161,7 @@ public class CompanyProvisioningService {
         clonePostingRules(templateCompanyId, newId);
         cloneDocumentTemplates(templateCompanyId, newId);
         cloneWorkflowTransitions(templateCompanyId, newId);
+        cloneTaxReference(templateCompanyId, newId);
 
         UserDto adminReq = new UserDto();
         adminReq.setFullName(adminFullName);
@@ -233,6 +237,26 @@ public class CompanyProvisioningService {
             copy.setUpdatedAt(LocalDateTime.now());
             masterDataItemRepository.save(copy);
         }
+    }
+
+    /** KDV tevkifat kodları, istisna nedenleri, gelir vergisi stopaj kodları ve şirketin yasal oran/eşik değerleri
+     * (tarihli parameter_value). Bunlar yalnızca migration ile mevcut şirketlere tohumlanmıştı; yeni şirkette boş kalıyordu. */
+    private void cloneTaxReference(Long templateCompanyId, Long newCompanyId) {
+        jdbc.update("INSERT INTO withholding_tax_codes (company_id, code, name, numerator, denominator, tax_type_code, is_active) "
+                + "SELECT ?, code, name, numerator, denominator, tax_type_code, is_active FROM withholding_tax_codes WHERE company_id = ?",
+                newCompanyId, templateCompanyId);
+        jdbc.update("INSERT INTO tax_exemption_reasons (company_id, code, name, applies_to, is_active) "
+                + "SELECT ?, code, name, applies_to, is_active FROM tax_exemption_reasons WHERE company_id = ?",
+                newCompanyId, templateCompanyId);
+        jdbc.update("INSERT INTO income_tax_withholding_codes (company_id, code, name, rate_percent, receipt_type, is_active) "
+                + "SELECT ?, code, name, rate_percent, receipt_type, is_active FROM income_tax_withholding_codes WHERE company_id = ?",
+                newCompanyId, templateCompanyId);
+        String in = String.join(",", java.util.Collections.nCopies(com.serp.domain.parameter.catalog.LegalRates.KEYS.size(), "?"));
+        java.util.List<Object> args = new java.util.ArrayList<>(java.util.List.of(newCompanyId, templateCompanyId));
+        args.addAll(com.serp.domain.parameter.catalog.LegalRates.KEYS);
+        jdbc.update("INSERT INTO parameter_value (company_id, param_key, scope_type, scope_id, param_value, valid_from, valid_to, note) "
+                + "SELECT ?, param_key, scope_type, scope_id, param_value, valid_from, valid_to, note FROM parameter_value "
+                + "WHERE company_id = ? AND scope_type = 'COMPANY' AND param_key IN (" + in + ")", args.toArray());
     }
 
     private void cloneFieldDefinitions(Long templateCompanyId, Long newCompanyId) {

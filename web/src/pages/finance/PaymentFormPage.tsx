@@ -1,4 +1,4 @@
-import { useDefaultVatRate } from '../../hooks/useDefaultVatRate'
+import { useStandardVatRate } from '../../hooks/useStandardVatRate'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
@@ -64,7 +64,7 @@ export function PaymentFormPage() {
   const [referenceNo, setReferenceNo] = useState('')
   const [counterpartyIban, setCounterpartyIban] = useState('')
   const [bankFeeAmount, setBankFeeAmount] = useState('')
-  const defaultVat = useDefaultVatRate()
+  const defaultVat = useStandardVatRate()
   const [bankFeeVatRate, setBankFeeVatRate] = useState(defaultVat)
   useEffect(() => setBankFeeVatRate(defaultVat), [defaultVat])
   const [paymentDate, setPaymentDate] = useState(() => todayLocalDate())

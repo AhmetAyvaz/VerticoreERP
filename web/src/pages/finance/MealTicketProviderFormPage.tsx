@@ -1,4 +1,4 @@
-import { useDefaultVatRate } from '../../hooks/useDefaultVatRate'
+import { useStandardVatRate } from '../../hooks/useStandardVatRate'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { CreditCard } from 'lucide-react'
@@ -19,7 +19,7 @@ const FORM_ID = 'meal-ticket-provider-form'
 
 export function MealTicketProviderFormPage() {
   const { id } = useParams<{ id: string }>()
-  const defaultVat = useDefaultVatRate()
+  const defaultVat = useStandardVatRate()
   const navigate = useNavigate()
   const { showNotification } = useNotification()
   const [accounts, setAccounts] = useState<CashBankAccount[]>([])

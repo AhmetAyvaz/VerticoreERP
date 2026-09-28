@@ -49,6 +49,7 @@ class Madde135ProfessionalReceiptTest {
         r.setPartyName("Av. Test");
         r.setReceiptDate(LocalDate.now());
         r.setGrossAmount(new BigDecimal("1000.00"));   // %20 stopaj = 200, %20 KDV = 200
+        r.setVatRate(new BigDecimal("20"));
         r.setCashBankAccountId(bankId());
 
         ProfessionalReceipt draft = service.create(COMPANY, r, 1L);

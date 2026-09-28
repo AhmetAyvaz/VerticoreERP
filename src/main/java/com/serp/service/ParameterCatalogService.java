@@ -1,6 +1,7 @@
 package com.serp.service;
 
 import com.serp.domain.parameter.SystemParameter;
+import com.serp.domain.parameter.catalog.LegalRates;
 import com.serp.domain.parameter.catalog.ParameterCatalog;
 import com.serp.domain.parameter.catalog.ParameterDefinition;
 import com.serp.domain.parameter.catalog.ScopeType;
@@ -51,7 +52,8 @@ public class ParameterCatalogService {
                 : ParameterCatalog.forModule(module);
         Map<String, SystemParameter> current = systemParameterRepository.findByCompanyId(companyId).stream()
                 .collect(Collectors.toMap(SystemParameter::getParamKey, Function.identity(), (a, b) -> a));
-        return defs.stream().map(def -> toDto(def, current.get(def.key()), revealSecrets)).toList();
+        return defs.stream().filter(def -> !LegalRates.is(def.key()))
+                .map(def -> toDto(def, current.get(def.key()), revealSecrets)).toList();
     }
 
     private ParameterCatalogEntryDto toDto(ParameterDefinition def, SystemParameter row, boolean revealSecrets) {

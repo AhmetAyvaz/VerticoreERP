@@ -60,6 +60,23 @@ export const ACCOUNTING_SETUP_PAGES: HelpEntry[] = [
     links: [{ title: 'İlgili ekranlar', items: [{ label: 'Ürün Formu', to: '/inventory/products/new', note: 'Ürünün ÖTV tanımı.' }, { label: 'Vergi Hesap Bağlantısı', to: '/accounting/setup/tax-account-mappings', note: 'ÖTV hesap eşleştirmeleri.' }] }],
   },
   {
+    route: '/accounting/setup/tax-reference',
+    title: 'Vergi Kodları',
+    summary: ['Faturalarda ve makbuzlarda seçilen üç vergi kod listesini tutar: KDV tevkifat kodları (601-627, kesir ile), KDV istisna nedenleri (301, 350…) ve gelir vergisi stopaj kodları (serbest meslek, müstahsil vb.). Kodlar tebliğ değiştiğinde buradan güncellenir; belgeler seçim anındaki oranı saklar, sonradan değişiklik eski belgeyi etkilemez.'],
+    steps: ['Üstteki sekmelerden listeyi seçin, "+ Yeni" ile kod, ad ve oran/kesri girin.', 'Kullanılmayan kodu silmek yerine pasife alın.', 'Stopaj sekmesinde bir kodu "Varsayılan olduğu makbuz" olarak işaretlerseniz makbuzda oran girilmediğinde bu kodun oranı uygulanır.'],
+    fields: [{ name: 'Kesir Payı / Paydası', meaning: 'KDV tevkifat oranı; 7/10 ise hesaplanan KDV’nin onda yedisi alıcı tarafından beyan edilir.' }, { name: 'Stopaj Oranı (%)', meaning: 'Brüt tutar üzerinden kesilen gelir vergisi yüzdesi; net ödenecek = brüt + KDV − stopaj.' }],
+    links: [{ title: 'Kullanıldığı yerler', items: [{ label: 'Satış Faturası', to: '/sales/invoices/form', note: 'Tevkifat ve istisna seçimi.' }, { label: 'Serbest Meslek / Müstahsil Makbuzu', to: '/accounting/operations/professional-receipts', note: 'Stopaj oranı.' }] }],
+    warnings: ['Yeni şirket kurulurken bu listeler şablon şirketten kopyalanır; sonradan şablonda yapılan değişiklik mevcut şirketleri etkilemez.'],
+  },
+  {
+    route: '/accounting/setup/legal-rates',
+    title: 'Yasal Oranlar ve Eşikler',
+    summary: ['Yıl içinde değişebilen yasal oran ve eşikleri (KDV tevkifat alt sınırı, Ba/Bs eşiği, konaklama vergisi, kurumlar vergisi, reeskont faizi, e-Arşiv iptal süresi, azalan bakiyeler amortisman tavanı) tarih aralıklı tutar. Her belge kendi tarihindeki değere göre hesaplanır.'],
+    steps: ['Satıra tıklayın, yeni değeri ve geçerlilik başlangıç tarihini girin.', 'Dayanak olarak Resmî Gazete tarihi/sayısını nota yazın.'],
+    fields: [{ name: 'Geçerlilik Başlangıcı', meaning: 'Yeni değerin devreye girdiği tarih; bir önceki değer o tarihte sona erer.' }, { name: 'Bugün Geçerli Değer', meaning: 'Şu an uygulanan değer; tarihli kayıt yoksa sistem varsayılanı gösterilir.' }],
+    warnings: ['Geçmiş bir tarihe değer eklemek o tarihteki yeni belgeleri etkiler; onaylı belgeler yeniden hesaplanmaz.', 'Sistem varsayılanları tavsiye niteliğindedir; güncel değeri mevzuattan veya mali müşavirinizden teyit edin.'],
+  },
+  {
     route: '/accounting/setup/account-mappings',
     title: 'Cari Hesap Bağlantısı',
     summary: ['Müşteri ve tedarikçilerin muhasebede hangi alt hesaba (120.xx / 320.xx) yazılacağını belirleyen kurallardır. Bir cariye özel kural olabileceği gibi cari grubu için de kural tanımlanabilir. Yeni bir cari kaydında grup seçilince bu kurala göre hesap kodu otomatik gelir. Hiçbir kural uymazsa aşağıdaki varsayılan hesaplar (120.01 Alıcılar, 320.01 Satıcılar) kullanılır.'],

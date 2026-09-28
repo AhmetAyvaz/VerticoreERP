@@ -43,9 +43,6 @@ public class CashBankAccountController {
 
 
     @org.springframework.beans.factory.annotation.Autowired
-    private com.serp.service.SystemParameterService systemParameterService;
-
-    @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.MasterDataLinkResolver masterDataLinkResolver;
 
     private static final String SCREEN_KEY = "finance.accounts.form";
@@ -215,7 +212,10 @@ public class CashBankAccountController {
         } else if (accountType == AccountType.POS) {
             account.setLinkedBankAccountId(request.getLinkedBankAccountId());
             account.setCommissionRate(request.getCommissionRate());
-            account.setCommissionVatRate(request.getCommissionVatRate() == null ? systemParameterService.defaultVatRate(CurrentUser.get().companyId()) : request.getCommissionVatRate());
+            if (request.getCommissionVatRate() == null) {
+                throw new BusinessRuleViolationException("POS hesabı için komisyon KDV oranı seçilmelidir.");
+            }
+            account.setCommissionVatRate(request.getCommissionVatRate());
             account.setValorDays(request.getValorDays());
             requireValidAccountCodeIfPresent(companyId, request.getCommissionExpenseAccountCode());
             requireValidAccountCodeIfPresent(companyId, request.getCommissionVatAccountCode());

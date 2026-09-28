@@ -85,7 +85,7 @@ public class CashBankAccount {
 
     /** Komisyon KDV Orani (%) - varsayilan %20. */
     @Column(name = "commission_vat_rate", precision = 7, scale = 4)
-    private BigDecimal commissionVatRate = new BigDecimal("20");
+    private BigDecimal commissionVatRate;
 
     /** Valor Gun Sayisi. */
     @Column(name = "valor_days")

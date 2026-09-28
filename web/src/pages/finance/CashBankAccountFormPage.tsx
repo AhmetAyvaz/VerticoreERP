@@ -1,4 +1,4 @@
-import { useDefaultVatRate } from '../../hooks/useDefaultVatRate'
+import { useStandardVatRate } from '../../hooks/useStandardVatRate'
 import { Link2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -42,7 +42,7 @@ export function CashBankAccountFormPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const editId = searchParams.get('id')
-  const defaultVat = useDefaultVatRate()
+  const defaultVat = useStandardVatRate()
   useEffect(() => { if (!editId) setForm((f) => ({ ...f, commissionVatRate: defaultVat })) }, [defaultVat, editId])
   const { fields } = useFieldDefinitions(SCREEN_KEY)
   const { items: currencyItems } = useMasterData('CURRENCY')

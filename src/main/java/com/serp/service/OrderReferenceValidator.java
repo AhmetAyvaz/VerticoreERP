@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import com.serp.repository.CustomerRepository;
+import com.serp.repository.MasterDataItemRepository;
 import com.serp.repository.ProductRepository;
 import com.serp.repository.SupplierRepository;
 import com.serp.repository.WarehouseRepository;
@@ -22,8 +23,8 @@ import org.springframework.stereotype.Component;
  *   <li><b>BUG-1:</b> müşteri/tedarikçi/ürün/depo yalnızca {@code != null} değil; DB'den
  *       {@code company_id} + {@code is_deleted=false} filtresiyle çözülür.</li>
  *   <li><b>BUG-2:</b> onay anında deponun {@code is_active} olduğu da doğrulanır.</li>
- *   <li><b>BUG-6:</b> kalem KDV oranları {@code ORDER_ALLOWED_VAT_RATES} beyaz listesine
- *       (varsayılan {@code 0,1,10,20}) göre doğrulanır.</li>
+ *   <li><b>BUG-6:</b> kalem KDV oranları şirketin KDV Oranları tablosundaki (master data
+ *       {@code VAT_RATE}, aktif) kayıtlara göre doğrulanır.</li>
  * </ul>
  *
  * <p>Tüm ihlaller {@link BusinessRuleViolationException} (HTTP 409) fırlatır → çağıran servisin
@@ -32,26 +33,25 @@ import org.springframework.stereotype.Component;
 @Component
 public class OrderReferenceValidator {
 
-    static final String ALLOWED_VAT_PARAM = "ORDER_ALLOWED_VAT_RATES";
-    static final String DEFAULT_ALLOWED_VAT = "0,1,10,20";
+    private static final String VAT_RATE_CATEGORY = "VAT_RATE";
 
     private final CustomerRepository customerRepository;
     private final SupplierRepository supplierRepository;
     private final ProductRepository productRepository;
     private final WarehouseRepository warehouseRepository;
-    private final SystemParameterService systemParameterService;
+    private final MasterDataItemRepository masterDataItemRepository;
 
     public OrderReferenceValidator(
             CustomerRepository customerRepository,
             SupplierRepository supplierRepository,
             ProductRepository productRepository,
             WarehouseRepository warehouseRepository,
-            SystemParameterService systemParameterService) {
+            MasterDataItemRepository masterDataItemRepository) {
         this.customerRepository = customerRepository;
         this.supplierRepository = supplierRepository;
         this.productRepository = productRepository;
         this.warehouseRepository = warehouseRepository;
-        this.systemParameterService = systemParameterService;
+        this.masterDataItemRepository = masterDataItemRepository;
     }
 
     // ── BUG-1: cari + ürün referans bütünlüğü ─────────────────────────────────
@@ -118,7 +118,7 @@ public class OrderReferenceValidator {
                 throw new BusinessRuleViolationException(
                         "Geçersiz KDV oranı: %" + strip(v) + ". İzin verilen oranlar: "
                                 + allowed.stream().map(OrderReferenceValidator::strip).collect(Collectors.joining(", "))
-                                + " (Sistem > Parametreler: " + ALLOWED_VAT_PARAM + ").");
+                                + " (Muhasebe > Kurulum > KDV Oranları).");
             }
         }
     }
@@ -141,30 +141,16 @@ public class OrderReferenceValidator {
         requireAllowedVatRates(companyId, vatRates);
     }
 
+    /** Şirketin aktif KDV Oranları kayıtları (kod = oran %). Sayı olmayan kod atlanır; tablo boşsa hiçbir oran geçmez. */
     Set<BigDecimal> allowedVatRates(Long companyId) {
-        String raw = systemParameterService.getString(companyId, ALLOWED_VAT_PARAM, DEFAULT_ALLOWED_VAT);
-        if (raw == null || raw.isBlank()) {
-            raw = DEFAULT_ALLOWED_VAT;
-        }
         Set<BigDecimal> set = new LinkedHashSet<>();
-        for (String token : raw.split(",")) {
-            String t = token.trim();
-            if (t.isEmpty()) {
-                continue;
-            }
+        for (var item : masterDataItemRepository
+                .findByCompanyIdAndCategoryAndIsActiveTrueOrderByDisplayOrderAscNameAsc(companyId, VAT_RATE_CATEGORY)) {
             try {
-                set.add(new BigDecimal(t));
-            } catch (NumberFormatException ignore) {
-                // bozuk parametre → o token atlanır; en kötü ihtimalle koddaki varsayılana düşülür.
+                set.add(new BigDecimal(item.getCode().trim().replace(',', '.')));
+            } catch (NumberFormatException | NullPointerException ignore) {
+                // oran olarak okunamayan kayıt listeye girmez
             }
-        }
-        return set.isEmpty() ? defaultSet() : set;
-    }
-
-    private static Set<BigDecimal> defaultSet() {
-        Set<BigDecimal> set = new LinkedHashSet<>();
-        for (String t : DEFAULT_ALLOWED_VAT.split(",")) {
-            set.add(new BigDecimal(t.trim()));
         }
         return set;
     }

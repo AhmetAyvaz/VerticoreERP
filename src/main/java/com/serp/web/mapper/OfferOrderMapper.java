@@ -34,9 +34,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class OfferOrderMapper {
 
-    @org.springframework.beans.factory.annotation.Autowired
-    private com.serp.service.SystemParameterService systemParameterService;
-
     private final CustomerRepository customerRepository;
     private final SupplierRepository supplierRepository;
     private final ProductRepository productRepository;
@@ -434,23 +431,18 @@ public class OfferOrderMapper {
         return v == null ? BigDecimal.ZERO : v;
     }
 
-    /** bkz. PROGRESS madde 131 (test.md LOGIC-05) - DTO KDV oranı boşsa ürün kartındaki
-     * satış/alış KDV oranından çözülür; sabit "20" fallback yalnızca ürün de bulunamazsa. */
+    /** DTO KDV oranı boşsa ürün kartındaki oran kullanılır (bkz. test.md LOGIC-05); ikisi de yoksa sessiz varsayılan uygulanmaz, kayıt reddedilir. */
     private BigDecimal salesVat(Long productId, BigDecimal dtoRate) {
-        if (dtoRate != null) return dtoRate;
-        if (productId == null) return systemParameterService.defaultVatRate(com.serp.security.CurrentUser.get().companyId());
-        return productRepository.findById(productId)
-                .map(Product::getSalesVatRate)
-                .filter(java.util.Objects::nonNull)
-                .orElseGet(() -> systemParameterService.defaultVatRate(com.serp.security.CurrentUser.get().companyId()));
+        return dtoRate != null ? dtoRate : requireProductVat(productId, Product::getSalesVatRate);
     }
 
     private BigDecimal purchaseVat(Long productId, BigDecimal dtoRate) {
-        if (dtoRate != null) return dtoRate;
-        if (productId == null) return systemParameterService.defaultVatRate(com.serp.security.CurrentUser.get().companyId());
-        return productRepository.findById(productId)
-                .map(Product::getPurchaseVatRate)
-                .filter(java.util.Objects::nonNull)
-                .orElseGet(() -> systemParameterService.defaultVatRate(com.serp.security.CurrentUser.get().companyId()));
+        return dtoRate != null ? dtoRate : requireProductVat(productId, Product::getPurchaseVatRate);
+    }
+
+    private BigDecimal requireProductVat(Long productId, java.util.function.Function<Product, BigDecimal> rateOf) {
+        return (productId == null ? java.util.Optional.<BigDecimal>empty() : productRepository.findById(productId).map(rateOf))
+                .orElseThrow(() -> new com.serp.service.BusinessRuleViolationException(
+                        "Kalem için KDV oranı belirlenemedi: KDV oranını seçin veya ürün kartına KDV oranı girin."));
     }
 }

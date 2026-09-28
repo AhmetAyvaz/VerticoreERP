@@ -43,6 +43,7 @@ public class DepreciationService {
     private final AccountingPeriodLockService accountingPeriodLockService;
     private final ResilientJournalNumberService resilientJournalNumberService;
     private final SystemParameterService systemParameterService;
+    private final LegalRateService legalRateService;
     private final JournalVoucherTypeResolver journalVoucherTypeResolver;
 
     // bkz. test.md HC-04 - hesap kodlari V137 ile system_parameters'a tasindi; asagidakiler
@@ -54,6 +55,7 @@ public class DepreciationService {
             AccountingPeriodLockService accountingPeriodLockService,
             ResilientJournalNumberService resilientJournalNumberService,
             SystemParameterService systemParameterService,
+            LegalRateService legalRateService,
             JournalVoucherTypeResolver journalVoucherTypeResolver) {
         this.assetRepository = assetRepository;
         this.scheduleRepository = scheduleRepository;
@@ -62,6 +64,7 @@ public class DepreciationService {
         this.accountingPeriodLockService = accountingPeriodLockService;
         this.resilientJournalNumberService = resilientJournalNumberService;
         this.systemParameterService = systemParameterService;
+        this.legalRateService = legalRateService;
         this.journalVoucherTypeResolver = journalVoucherTypeResolver;
     }
 
@@ -129,7 +132,7 @@ public class DepreciationService {
             BigDecimal rate = asset.getDecliningRate() != null && asset.getDecliningRate().signum() > 0
                     ? asset.getDecliningRate().divide(BigDecimal.valueOf(100), 6, RoundingMode.HALF_UP)
                     : BigDecimal.valueOf(2).divide(BigDecimal.valueOf(asset.getUsefulLifeYears()), 6, RoundingMode.HALF_UP);
-            BigDecimal maxRate = systemParameterService.getBigDecimal(asset.getCompanyId(), "LEGAL_DECLINING_MAX_RATE", new BigDecimal("50"))
+            BigDecimal maxRate = legalRateService.decimal(asset.getCompanyId(), "LEGAL_DECLINING_MAX_RATE", null)
                     .divide(BigDecimal.valueOf(100), 6, RoundingMode.HALF_UP); // VUK azalan bakiyeler tavanı (varsayılan %50)
             if (rate.compareTo(maxRate) > 0) {
                 rate = maxRate;
@@ -182,7 +185,7 @@ public class DepreciationService {
         BigDecimal rate = asset.getDecliningRate() != null && asset.getDecliningRate().signum() > 0
                 ? asset.getDecliningRate().divide(BigDecimal.valueOf(100), 6, RoundingMode.HALF_UP)
                 : BigDecimal.valueOf(2).divide(BigDecimal.valueOf(life), 6, RoundingMode.HALF_UP);
-        BigDecimal maxRate = systemParameterService.getBigDecimal(asset.getCompanyId(), "LEGAL_DECLINING_MAX_RATE", new BigDecimal("50"))
+        BigDecimal maxRate = legalRateService.decimal(asset.getCompanyId(), "LEGAL_DECLINING_MAX_RATE", null)
                 .divide(BigDecimal.valueOf(100), 6, RoundingMode.HALF_UP);
         if (rate.compareTo(maxRate) > 0) {
             rate = maxRate;

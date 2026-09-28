@@ -537,6 +537,9 @@ public class ProductController {
                     request.getSalesVatRate() != null ? request.getSalesVatRate() : product.getSalesVatRate());
             product.setSalesVatRateId(salesVatRateItem != null ? salesVatRateItem.getId() : null);
         }
+        if (product.getPurchaseVatRate() == null || product.getSalesVatRate() == null) {
+            throw new BusinessRuleViolationException("Ürün için alış ve satış KDV oranı seçilmelidir.");
+        }
         if (request.getDefaultDiscountRate() != null) {
             product.setDefaultDiscountRate(request.getDefaultDiscountRate());
         }

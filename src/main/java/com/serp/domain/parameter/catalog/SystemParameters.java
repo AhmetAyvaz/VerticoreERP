@@ -64,10 +64,6 @@ final class SystemParameters {
             .desc("Kullanıcıya gönderilen davet bağlantısının geçerlilik süresi.")
             .consumedBy("service.UserService").build(),
 
-        of("SYS_DEFAULT_VAT_RATE", SYSTEM, DECIMAL, "20").title("Varsayılan KDV Oranı").unit("%").range("0", "100")
-            .desc("Ürün kartında KDV oranı tanımlı değilse irsaliyeden fatura ve gelen e-belge içe aktarmada kullanılan oran.")
-            .consumedBy("service.DeliveryNoteToInvoiceService", "service.einvoice.inbound.InboundEDocumentService").build(),
-
         of("SYS_UPLOAD_MAX_MB", SYSTEM, INTEGER, "10").title("Dosya Yükleme Üst Sınırı").unit("MB").range("1", "100")
             .desc("Personel belgesi ve sipariş eki gibi yüklemelerde izin verilen en büyük dosya boyutu.")
             .consumedBy("service.EmployeeDocumentService", "web.PurchaseOrderAttachmentController").build(),

@@ -14,7 +14,10 @@ import com.serp.repository.PostingRuleRepository;
 import com.serp.repository.RolePermissionRepository;
 import com.serp.repository.RoleRepository;
 import com.serp.repository.SystemParameterRepository;
+import com.serp.repository.IncomeTaxWithholdingCodeRepository;
+import com.serp.repository.TaxExemptionReasonRepository;
 import com.serp.repository.UserRepository;
+import com.serp.repository.WithholdingTaxCodeRepository;
 import com.serp.repository.UserRoleAssignmentRepository;
 import com.serp.web.dto.CompanyProfileDto;
 import java.util.List;
@@ -45,6 +48,9 @@ class CompanyProvisioningServiceTest {
     @Autowired NumeratorRepository numeratorRepository;
     @Autowired PostingRuleRepository postingRuleRepository;
     @Autowired UserRepository userRepository;
+    @Autowired WithholdingTaxCodeRepository withholdingTaxCodeRepository;
+    @Autowired TaxExemptionReasonRepository taxExemptionReasonRepository;
+    @Autowired IncomeTaxWithholdingCodeRepository incomeTaxWithholdingCodeRepository;
     @Autowired UserRoleAssignmentRepository userRoleAssignmentRepository;
 
     @Test
@@ -60,6 +66,13 @@ class CompanyProvisioningServiceTest {
         Long newId = result.company().getId();
         assertThat(newId).isNotNull().isNotEqualTo(TEMPLATE);
         assertThat(result.company().getName()).isEqualTo(profile.getName());
+
+        // Vergi referansları (KDV tevkifat kodları, istisna nedenleri, stopaj kodları) şablondan gelir.
+        assertThat(withholdingTaxCodeRepository.findByCompanyIdOrderByCodeAsc(newId))
+                .hasSameSizeAs(withholdingTaxCodeRepository.findByCompanyIdOrderByCodeAsc(TEMPLATE)).isNotEmpty();
+        assertThat(taxExemptionReasonRepository.findByCompanyIdOrderByCodeAsc(newId))
+                .hasSameSizeAs(taxExemptionReasonRepository.findByCompanyIdOrderByCodeAsc(TEMPLATE)).isNotEmpty();
+        assertThat(incomeTaxWithholdingCodeRepository.findFirstByCompanyIdAndReceiptTypeAndIsActiveTrue(newId, "SMM")).isPresent();
 
         // Roller — yalnızca isSystem=true olanlar (QA/test rolleri KLONLANMAZ).
         long templateSystemRoles = roleRepository.findByCompanyIdOrderByNameAsc(TEMPLATE).stream()

@@ -80,6 +80,7 @@ public class SalesInvoiceService {
     private final ProductRepository productRepository;
     private final CustomerRepository customerRepository;
     private final SystemParameterService systemParameterService;
+    private final LegalRateService legalRateService;
     private final com.serp.repository.JournalEntryRepository journalEntryRepository;
     private final com.serp.repository.ProductKitComponentRepository productKitComponentRepository;
     private final InvoicePaymentStatusService invoicePaymentStatusService;
@@ -122,6 +123,7 @@ public class SalesInvoiceService {
             ProductRepository productRepository,
             CustomerRepository customerRepository,
             SystemParameterService systemParameterService,
+            LegalRateService legalRateService,
             com.serp.repository.JournalEntryRepository journalEntryRepository,
             com.serp.repository.ProductKitComponentRepository productKitComponentRepository,
             InvoicePaymentStatusService invoicePaymentStatusService,
@@ -168,6 +170,7 @@ public class SalesInvoiceService {
         this.productRepository = productRepository;
         this.customerRepository = customerRepository;
         this.systemParameterService = systemParameterService;
+        this.legalRateService = legalRateService;
         this.journalEntryRepository = journalEntryRepository;
         this.productKitComponentRepository = productKitComponentRepository;
         this.exchangeRateService = exchangeRateService;
@@ -1065,7 +1068,7 @@ public class SalesInvoiceService {
                     "Sadece GİB Onaylandı (CONFIRMED) durumundaki fatura iptal edilebilir: id=" + invoiceId);
         }
 
-        int earsivCancelDays = systemParameterService.getInteger(invoice.getCompanyId(), "LEGAL_EARSIV_CANCEL_DAYS", 7);
+        int earsivCancelDays = legalRateService.integer(invoice.getCompanyId(), "LEGAL_EARSIV_CANCEL_DAYS", null);
         // e-Arşiv faturada iptal, düzenleme tarihinden itibaren 7 gün içinde yapılabilir (GİB e-Arşiv İptal/İtiraz Kılavuzu); sonrası iade faturasıyla düzeltilir.
         if (invoice.getInvoiceProfile() != null && invoice.getInvoiceProfile().toUpperCase().contains("ARSIV")
                 && invoice.getInvoiceDate() != null && invoice.getInvoiceDate().isBefore(java.time.LocalDate.now().minusDays(earsivCancelDays))) {

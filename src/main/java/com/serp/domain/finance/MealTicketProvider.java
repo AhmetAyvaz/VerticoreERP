@@ -37,7 +37,7 @@ public class MealTicketProvider {
     private BigDecimal commissionRate = BigDecimal.ZERO;
 
     @Column(name = "commission_vat_rate", nullable = false, precision = 5, scale = 2)
-    private BigDecimal commissionVatRate = new BigDecimal("20");
+    private BigDecimal commissionVatRate;
 
     @Column(name = "receivable_account", nullable = false, length = 20)
     private String receivableAccount = "108.02";

@@ -35,7 +35,7 @@ public class SalesOfferItem {
     private BigDecimal unitPrice;
 
     @Column(name = "vat_rate", precision = 5, scale = 2)
-    private BigDecimal vatRate = new BigDecimal("20");
+    private BigDecimal vatRate;
 
     @Column(name = "discount_rate", precision = 5, scale = 2)
     private BigDecimal discountRate = BigDecimal.ZERO;

@@ -46,17 +46,20 @@ public class NoteRediscountService {
     private final CheckNoteRepository checkNoteRepository;
     private final FinanceJournalPostingService financeJournalPostingService;
     private final SystemParameterService systemParameterService;
+    private final LegalRateService legalRateService;
 
     public NoteRediscountService(NoteRediscountRunRepository runRepository,
             NoteRediscountLineRepository lineRepository,
             CheckNoteRepository checkNoteRepository,
             FinanceJournalPostingService financeJournalPostingService,
-            SystemParameterService systemParameterService) {
+            SystemParameterService systemParameterService,
+            LegalRateService legalRateService) {
         this.runRepository = runRepository;
         this.lineRepository = lineRepository;
         this.checkNoteRepository = checkNoteRepository;
         this.financeJournalPostingService = financeJournalPostingService;
         this.systemParameterService = systemParameterService;
+        this.legalRateService = legalRateService;
     }
 
     public List<NoteRediscountRun> listRuns(Long companyId) {
@@ -71,7 +74,7 @@ public class NoteRediscountService {
     public List<NoteRediscountLine> preview(Long companyId, LocalDate valuationDate, BigDecimal annualRatePct) {
         BigDecimal rate = annualRatePct != null && annualRatePct.signum() > 0
                 ? annualRatePct
-                : systemParameterService.getBigDecimal(companyId, "NOTE_REDISCOUNT_ANNUAL_RATE", new BigDecimal("42.0"));
+                : legalRateService.decimal(companyId, "NOTE_REDISCOUNT_ANNUAL_RATE", valuationDate);
         boolean onlySenet = systemParameterService.getBoolean(companyId, "NOTE_REDISCOUNT_ONLY_SENET", true);
 
         List<NoteRediscountLine> out = new ArrayList<>();
@@ -115,7 +118,7 @@ public class NoteRediscountService {
     public NoteRediscountRun create(Long companyId, LocalDate valuationDate, BigDecimal annualRatePct, Long userId) {
         BigDecimal rate = annualRatePct != null && annualRatePct.signum() > 0
                 ? annualRatePct
-                : systemParameterService.getBigDecimal(companyId, "NOTE_REDISCOUNT_ANNUAL_RATE", new BigDecimal("42.0"));
+                : legalRateService.decimal(companyId, "NOTE_REDISCOUNT_ANNUAL_RATE", valuationDate);
         List<NoteRediscountLine> lines = preview(companyId, valuationDate, rate);
         NoteRediscountRun run = new NoteRediscountRun();
         run.setCompanyId(companyId);

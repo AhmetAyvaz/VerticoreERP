@@ -14,6 +14,8 @@ import {
   ChevronRight,
   Clock,
   BadgePercent,
+  FileSpreadsheet,
+  Scale,
   ClipboardList,
   Coins,
   Columns2,
@@ -263,6 +265,8 @@ const ROUTE_ICONS: Record<string, LucideIcon> = {
   '/accounting/setup/payment-types': CreditCard,
   // bkz. UI/UX Yeniden Tasarım Paketi madde 12 - "Özel Vergi Listesi".
   '/accounting/setup/special-taxes': BadgePercent,
+  '/accounting/setup/tax-reference': FileSpreadsheet,
+  '/accounting/setup/legal-rates': Scale,
   // bkz. "Hesap Eşleştirme Kuralları" Faz 1 (Cari/Cari Grubu).
   '/accounting/setup/account-mappings': Link2,
   // bkz. "Hesap Eşleştirme Kuralları" Faz 3 (Bölüm C) - domain-bazlı bağlantı sayfaları.
@@ -424,6 +428,8 @@ const IMPLEMENTED_ROUTES = new Set([
   '/accounting/setup/payment-types',
   // bkz. UI/UX Yeniden Tasarım Paketi madde 12 - "Özel Vergi Listesi".
   '/accounting/setup/special-taxes',
+  '/accounting/setup/tax-reference',
+  '/accounting/setup/legal-rates',
   // bkz. "Hesap Eşleştirme Kuralları" Faz 1 (Cari/Cari Grubu).
   '/accounting/setup/account-mappings',
   // bkz. "Hesap Eşleştirme Kuralları" Faz 3 (Bölüm C) - domain-bazlı bağlantı sayfaları.

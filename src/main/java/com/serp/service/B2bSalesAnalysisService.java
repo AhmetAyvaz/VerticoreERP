@@ -75,10 +75,6 @@ public class B2bSalesAnalysisService {
             ids.add(posDefault);
         }
         java.util.Set<String> retailTax = new HashSet<>(java.util.List.of("1111111111", "2222222222", "11111111111"));
-        String paramTckn = systemParameterService.getString(companyId, "SALES_DEFAULT_RETAIL_TCKN", "");
-        if (paramTckn != null && !paramTckn.isBlank()) {
-            retailTax.add(paramTckn.trim());
-        }
         for (Customer c : customersById.values()) {
             if (c.getTaxNumber() != null && retailTax.contains(c.getTaxNumber().trim())) {
                 ids.add(c.getId());

@@ -55,11 +55,6 @@ public class SystemParameterService {
                 .orElse(defaultValue);
     }
 
-    /** Ürün/istemci KDV oranı vermediğinde kullanılan şirket varsayılan KDV oranı (SYS_DEFAULT_VAT_RATE, varsayılan 20). */
-    public BigDecimal defaultVatRate(Long companyId) {
-        return getBigDecimal(companyId, "SYS_DEFAULT_VAT_RATE", new BigDecimal("20"));
-    }
-
     public boolean getBoolean(Long companyId, String paramKey, boolean defaultValue) {
         String value = getString(companyId, paramKey, null);
         return value == null ? defaultValue : Boolean.parseBoolean(value);

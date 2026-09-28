@@ -58,7 +58,7 @@ public class FiscalYearClosingService {
     private final JournalEntryRepository journalEntryRepository;
     private final DocumentNumberGenerator documentNumberGenerator;
     private final ResilientJournalNumberService resilientJournalNumberService;
-    private final SystemParameterService systemParameterService;
+    private final LegalRateService legalRateService;
     private final AccountRoleService accountRoleService;
 
     public FiscalYearClosingService(
@@ -68,9 +68,9 @@ public class FiscalYearClosingService {
             JournalEntryRepository journalEntryRepository,
             DocumentNumberGenerator documentNumberGenerator,
             ResilientJournalNumberService resilientJournalNumberService,
-            SystemParameterService systemParameterService, AccountRoleService accountRoleService) {
+            LegalRateService legalRateService, AccountRoleService accountRoleService) {
         this.accountRoleService = accountRoleService;
-        this.systemParameterService = systemParameterService;
+        this.legalRateService = legalRateService;
         this.fiscalYearService = fiscalYearService;
         this.profitLossCalculationService = profitLossCalculationService;
         this.chartOfAccountRepository = chartOfAccountRepository;
@@ -154,7 +154,7 @@ public class FiscalYearClosingService {
         if (profit) {
             // Dönem kârı vergi karşılığı (ACCT_CORPORATE_TAX_RATE, TDHP 370): 590'a vergi sonrası kâr aktarılır.
             // Matrah muhasebe kârı kabul edilen tahmini karşılıktır (KKEG/geçmiş yıl zararı mahsubu beyanname aşamasında).
-            BigDecimal taxRate = systemParameterService.getBigDecimal(companyId, "ACCT_CORPORATE_TAX_RATE", BigDecimal.ZERO);
+            BigDecimal taxRate = legalRateService.decimal(companyId, "ACCT_CORPORATE_TAX_RATE", fiscalYear.getEndDate());
             BigDecimal tax = taxRate.signum() > 0
                     ? netResult.multiply(taxRate).divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP) : BigDecimal.ZERO;
             if (tax.signum() > 0) {

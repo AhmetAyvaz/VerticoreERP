@@ -101,7 +101,7 @@ public class Product {
     private BigDecimal salesPrice = BigDecimal.ZERO;
 
     @Column(name = "purchase_vat_rate", precision = 5, scale = 2)
-    private BigDecimal purchaseVatRate = new BigDecimal("20");
+    private BigDecimal purchaseVatRate;
 
     /** bkz. V231 - master_data_items(VAT_RATE).id, YALNIZCA izleme/raporlama amaçlı (bkz.
      * InvoiceItem#vatRateId yorumu - AYNI ilke: hesaplama HER ZAMAN {@link #purchaseVatRate}
@@ -110,7 +110,7 @@ public class Product {
     private Long purchaseVatRateId;
 
     @Column(name = "sales_vat_rate", precision = 5, scale = 2)
-    private BigDecimal salesVatRate = new BigDecimal("20");
+    private BigDecimal salesVatRate;
 
     /** bkz. #purchaseVatRateId yorumu - AYNI ilke, {@link #salesVatRate} için. */
     @Column(name = "sales_vat_rate_id")

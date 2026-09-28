@@ -140,6 +140,8 @@ import { InvoiceScenariosPage } from './pages/accounting/setup/InvoiceScenariosP
 import { InvoiceTypesPage } from './pages/accounting/setup/InvoiceTypesPage'
 import { PaymentTypesPage } from './pages/accounting/setup/PaymentTypesPage'
 import { SpecialTaxDefinitionListPage } from './pages/accounting/SpecialTaxDefinitionListPage'
+import { LegalRatesPage } from './pages/accounting/LegalRatesPage'
+import { TaxReferencePage } from './pages/accounting/TaxReferencePage'
 import { AccountMappingRuleListPage } from './pages/accounting/AccountMappingRuleListPage'
 import { ProductAccountMappingsPage } from './pages/accounting/ProductAccountMappingsPage'
 import { AccountRolesPage } from './pages/accounting/AccountRolesPage'
@@ -560,6 +562,8 @@ function App() {
           <Route path="accounting/setup/payment-types" element={<PaymentTypesPage />} />
           {/* bkz. UI/UX Yeniden Tasarım Paketi madde 12 - "Özel Vergi Listesi". */}
           <Route path="accounting/setup/special-taxes" element={<SpecialTaxDefinitionListPage />} />
+          <Route path="accounting/setup/legal-rates" element={<LegalRatesPage />} />
+          <Route path="accounting/setup/tax-reference" element={<TaxReferencePage />} />
           <Route path="accounting/setup/account-mappings" element={<AccountMappingRuleListPage />} />
           {/* bkz. "Hesap Eşleştirme Kuralları" Faz 3 (Bölüm C) - domain-bazlı bağlantı sayfaları. */}
           <Route path="accounting/setup/tax-account-mappings" element={<TaxAccountMappingsPage />} />
