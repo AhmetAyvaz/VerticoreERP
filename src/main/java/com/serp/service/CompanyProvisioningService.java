@@ -290,9 +290,15 @@ public class CompanyProvisioningService {
         }
     }
 
+    /** Şablon şirketin cari (120/320), kasa (100) ve banka (102) ALT hesapları o şirketin müşteri/tedarikçi/banka verisidir;
+     * yeni şirkete sızmaması için yalnızca ilk alt hesap (.01) klonlanır, diğerleri şirket kendi kartlarını açtıkça oluşur. */
+    static boolean isTemplateOwnedSubAccount(String code) {
+        return code != null && code.matches("^(120|320|100|102)\\.(?!01$)\\d+(\\..*)?$");
+    }
+
     private void cloneChartOfAccounts(Long templateCompanyId, Long newCompanyId) {
         for (ChartOfAccount a : chartOfAccountRepository.findByCompanyId(templateCompanyId)) {
-            if (Boolean.TRUE.equals(a.getIsDeleted())) {
+            if (Boolean.TRUE.equals(a.getIsDeleted()) || isTemplateOwnedSubAccount(a.getAccountCode())) {
                 continue;
             }
             ChartOfAccount copy = new ChartOfAccount();

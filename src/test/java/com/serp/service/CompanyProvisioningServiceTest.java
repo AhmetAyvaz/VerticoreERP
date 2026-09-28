@@ -97,9 +97,12 @@ class CompanyProvisioningServiceTest {
                 .hasSameSizeAs(rolePermissionRepository.findByRoleId(templateAdminRole.getId()));
 
         // Hesap Planı - silinmemiş kayıtlar birebir, parent_code (iş anahtarı) KORUNUR.
+        // Şablonun cari/kasa/banka alt hesapları (120.02, 320.05, 100.02, 102.03 ...) yeni şirkete SIZMAZ.
         long templateCoaCount = chartOfAccountRepository.findByCompanyId(TEMPLATE).stream()
-                .filter(a -> !Boolean.TRUE.equals(a.getIsDeleted())).count();
-        assertThat(chartOfAccountRepository.findByCompanyId(newId)).hasSize((int) templateCoaCount);
+                .filter(a -> !Boolean.TRUE.equals(a.getIsDeleted()) && !CompanyProvisioningService.isTemplateOwnedSubAccount(a.getAccountCode())).count();
+        assertThat(chartOfAccountRepository.findByCompanyId(newId)).hasSize((int) templateCoaCount)
+                .noneMatch(a -> CompanyProvisioningService.isTemplateOwnedSubAccount(a.getAccountCode()))
+                .anyMatch(a -> "120.01".equals(a.getAccountCode()));
 
         // Master data - TAX_OFFICE hariç tüm kategoriler (bkz. V228/docs/muhasebe-hesap-tanimlari-
         // tasarim.md: Vergi Daireleri uydurma örnek veriydi, yeni şirkete artık KLONLANMAZ).
