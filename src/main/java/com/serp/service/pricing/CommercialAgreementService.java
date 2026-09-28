@@ -34,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class CommercialAgreementService {
 
     private final CommercialAgreementRepository agreementRepository;
+    private final com.serp.service.DocumentNumberGenerator documentNumberGenerator;
     private final CommercialAgreementRuleRepository ruleRepository;
     private final CustomerRepository customerRepository;
     private final SupplierRepository supplierRepository;
@@ -44,12 +45,14 @@ public class CommercialAgreementService {
             CommercialAgreementRuleRepository ruleRepository,
             CustomerRepository customerRepository,
             SupplierRepository supplierRepository,
-            PartyGroupRepository partyGroupRepository) {
+            PartyGroupRepository partyGroupRepository,
+            com.serp.service.DocumentNumberGenerator documentNumberGenerator) {
         this.agreementRepository = agreementRepository;
         this.ruleRepository = ruleRepository;
         this.customerRepository = customerRepository;
         this.supplierRepository = supplierRepository;
         this.partyGroupRepository = partyGroupRepository;
+        this.documentNumberGenerator = documentNumberGenerator;
     }
 
     /** bkz. madde 158 — CUSTOMER_GROUP / SUPPLIER_GROUP taraf tipi grup anlaşması mıdır? */
@@ -502,10 +505,9 @@ public class CommercialAgreementService {
         if (dto.getAgreementNo() != null && !dto.getAgreementNo().isBlank()) {
             return dto.getAgreementNo().trim();
         }
-        String prefix = "AGR-" + java.time.Year.now().getValue() + "-";
-        long base = agreementRepository.countByCompanyIdAndAgreementNoStartingWith(companyId, prefix);
-        for (int i = 1; i <= 100000; i++) {
-            String candidate = prefix + String.format("%06d", base + i);
+        for (int i = 1; i <= 1000; i++) { // eski elle girilmiş numaralarla çakışırsa sonrakine geç
+            String candidate = documentNumberGenerator.generate(companyId,
+                    com.serp.domain.parameter.NumeratorObjectType.COMMERCIAL_AGREEMENT, null, "AGR", "COMMERCIAL_AGREEMENT");
             if (!agreementRepository.existsByCompanyIdAndAgreementNoAndVersionAndIsDeletedFalse(companyId, candidate, 1)) {
                 return candidate;
             }

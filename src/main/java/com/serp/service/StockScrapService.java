@@ -77,8 +77,7 @@ public class StockScrapService {
             doc.setDocumentDate(LocalDate.now());
         }
         if (doc.getDocumentNo() == null || doc.getDocumentNo().isBlank()) {
-            doc.setDocumentNo("FIRE-" + documentNumberGenerator.generate(companyId,
-                    com.serp.domain.parameter.NumeratorObjectType.PAYMENT, "ACCT_JOURNAL_NUMBERING_FORMAT", "FIRE", "ACCT_JOURNAL"));
+            doc.setDocumentNo(documentNumberGenerator.generate(companyId, com.serp.domain.parameter.NumeratorObjectType.STOCK_SCRAP, null, "FRE", "STOCK_SCRAP"));
         }
         if (repository.existsByCompanyIdAndDocumentNo(companyId, doc.getDocumentNo())) {
             throw new BusinessRuleViolationException("Bu fiş numarası zaten var: " + doc.getDocumentNo());
@@ -87,6 +86,13 @@ public class StockScrapService {
         BigDecimal totalCost = BigDecimal.ZERO;
         BigDecimal totalVat = BigDecimal.ZERO;
         for (StockScrapItem it : items) {
+            if (it.getVatRate() == null) {
+                // KDV oranı yalnızca KDV düzeltmesi yapılıyorsa anlamlıdır: mal alınırken indirilen KDV (ürün kartı alış KDV'si)
+                it.setVatRate(!Boolean.TRUE.equals(doc.getVatAdjustment()) ? BigDecimal.ZERO
+                        : productRepository.findById(it.getProductId())
+                                .map(com.serp.domain.inventory.Product::getPurchaseVatRate)
+                                .orElseThrow(() -> new BusinessRuleViolationException("Fire kalemi için KDV oranı belirlenemedi (ürün kartında alış KDV'si yok).")));
+            }
             BigDecimal unitCost = it.getUnitCost() != null && it.getUnitCost().signum() > 0
                     ? it.getUnitCost()
                     : stockCostService.consumeOutbound(companyId, it.getProductId(), doc.getWarehouseId(), it.getQuantity());

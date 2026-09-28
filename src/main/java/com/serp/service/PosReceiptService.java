@@ -45,8 +45,7 @@ public class PosReceiptService {
     private final ProductRepository productRepository;
     private final StockMovementService stockMovementService;
     private final StockLotService stockLotService;
-    private final DocumentSequenceService documentSequenceService;
-    private final DocumentNumberingService documentNumberingService;
+    private final DocumentNumberGenerator documentNumberGenerator;
     private final SystemParameterService systemParameterService;
     private final com.serp.repository.PosReceiptPaymentRepository posReceiptPaymentRepository;
     private final JournalPostingService journalPostingService;
@@ -59,8 +58,7 @@ public class PosReceiptService {
             ProductRepository productRepository,
             StockMovementService stockMovementService,
             StockLotService stockLotService,
-            DocumentSequenceService documentSequenceService,
-            DocumentNumberingService documentNumberingService,
+            DocumentNumberGenerator documentNumberGenerator,
             SystemParameterService systemParameterService,
             com.serp.repository.PosReceiptPaymentRepository posReceiptPaymentRepository,
             JournalPostingService journalPostingService,
@@ -72,8 +70,7 @@ public class PosReceiptService {
         this.productRepository = productRepository;
         this.stockMovementService = stockMovementService;
         this.stockLotService = stockLotService;
-        this.documentSequenceService = documentSequenceService;
-        this.documentNumberingService = documentNumberingService;
+        this.documentNumberGenerator = documentNumberGenerator;
         this.systemParameterService = systemParameterService;
         this.posReceiptPaymentRepository = posReceiptPaymentRepository;
         this.journalPostingService = journalPostingService;
@@ -439,8 +436,7 @@ public class PosReceiptService {
     }
 
     private String nextReceiptNumber(Long companyId) {
-        long sequence = documentSequenceService.next(companyId, "POS_RECEIPT");
-        return documentNumberingService.generate(companyId, "POS_RECEIPT_NUMBERING_FORMAT", "FIS", sequence);
+        return documentNumberGenerator.generate(companyId, com.serp.domain.parameter.NumeratorObjectType.POS_RECEIPT, "POS_RECEIPT_NUMBERING_FORMAT", "FIS", "POS_RECEIPT");
     }
 
     private static BigDecimal nz(BigDecimal v) {

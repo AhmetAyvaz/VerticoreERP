@@ -23,18 +23,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class EmployeeService {
 
     private final EmployeeRepository employeeRepository;
-    private final DocumentSequenceService documentSequenceService;
-    private final DocumentNumberingService documentNumberingService;
+    private final DocumentNumberGenerator documentNumberGenerator;
     private final MasterDataItemRepository masterDataItemRepository;
 
     public EmployeeService(
             EmployeeRepository employeeRepository,
-            DocumentSequenceService documentSequenceService,
-            DocumentNumberingService documentNumberingService,
+            DocumentNumberGenerator documentNumberGenerator,
             MasterDataItemRepository masterDataItemRepository) {
         this.employeeRepository = employeeRepository;
-        this.documentSequenceService = documentSequenceService;
-        this.documentNumberingService = documentNumberingService;
+        this.documentNumberGenerator = documentNumberGenerator;
         this.masterDataItemRepository = masterDataItemRepository;
     }
 
@@ -303,7 +300,6 @@ public class EmployeeService {
      * çakışmaz (ayrıca bkz. #create - elle girilen Sicil No da AYRICA benzersizlik kontrolünden
      * geçer). */
     private String nextEmployeeNo(Long companyId) {
-        long sequence = documentSequenceService.next(companyId, "HR_EMPLOYEE_NO");
-        return documentNumberingService.generate(companyId, "HR_EMPLOYEE_NO_FORMAT", "PER", sequence);
+        return documentNumberGenerator.generate(companyId, com.serp.domain.parameter.NumeratorObjectType.EMPLOYEE, "HR_EMPLOYEE_NO_FORMAT", "PER", "HR_EMPLOYEE_NO");
     }
 }

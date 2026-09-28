@@ -301,10 +301,7 @@ public class ProfessionalReceiptService {
 
     private void assignReceiptNumberIfBlank(Long companyId, ProfessionalReceipt r) {
         if (r.getReceiptNumber() == null || r.getReceiptNumber().isBlank()) {
-            boolean smm = "SMM".equals(r.getReceiptType());
-            r.setReceiptNumber((smm ? "SMM-" : "MUS-") + documentNumberGenerator.generate(companyId,
-                    com.serp.domain.parameter.NumeratorObjectType.PAYMENT, "ACCT_JOURNAL_NUMBERING_FORMAT", "REF",
-                    "ACCT_JOURNAL"));
+            r.setReceiptNumber(documentNumberGenerator.generate(companyId, com.serp.domain.parameter.NumeratorObjectType.PROFESSIONAL_RECEIPT, null, "MAK", "PROFESSIONAL_RECEIPT"));
         }
         if (repository.existsByCompanyIdAndReceiptTypeAndReceiptNumber(companyId, r.getReceiptType(), r.getReceiptNumber())) {
             throw new BusinessRuleViolationException("Bu makbuz numarası zaten var: " + r.getReceiptNumber());

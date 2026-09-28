@@ -18,7 +18,7 @@ import com.serp.service.AccountMappingResolverService;
 import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.InvoicePaymentStatusService;
 import com.serp.service.JournalPostingService;
-import com.serp.service.NumeratorService;
+import com.serp.service.DocumentNumberGenerator;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -62,7 +62,7 @@ public class BalanceOffsetController {
     private final PaymentRepository paymentRepository;
     private final JournalPostingService journalPostingService;
     private final InvoicePaymentStatusService invoicePaymentStatusService;
-    private final NumeratorService numeratorService;
+    private final DocumentNumberGenerator documentNumberGenerator;
     private final AccountMappingResolverService accountMappingResolverService;
 
     public BalanceOffsetController(
@@ -73,7 +73,7 @@ public class BalanceOffsetController {
             PaymentRepository paymentRepository,
             JournalPostingService journalPostingService,
             InvoicePaymentStatusService invoicePaymentStatusService,
-            NumeratorService numeratorService,
+            DocumentNumberGenerator documentNumberGenerator,
             AccountMappingResolverService accountMappingResolverService) {
         this.invoiceRepository = invoiceRepository;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
@@ -82,7 +82,7 @@ public class BalanceOffsetController {
         this.paymentRepository = paymentRepository;
         this.journalPostingService = journalPostingService;
         this.invoicePaymentStatusService = invoicePaymentStatusService;
-        this.numeratorService = numeratorService;
+        this.documentNumberGenerator = documentNumberGenerator;
         this.accountMappingResolverService = accountMappingResolverService;
     }
 
@@ -234,11 +234,7 @@ public class BalanceOffsetController {
     }
 
     private String generatePaymentNumber(Long companyId) {
-        try {
-            return numeratorService.generate(companyId, NumeratorObjectType.PAYMENT, null);
-        } catch (IllegalStateException ex) {
-            return null;
-        }
+        return documentNumberGenerator.generate(companyId, NumeratorObjectType.PAYMENT, null, "ODM", "PAYMENT");
     }
 
     private static BigDecimal nz(BigDecimal value) {

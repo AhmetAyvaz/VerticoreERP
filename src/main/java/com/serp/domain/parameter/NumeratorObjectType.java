@@ -60,5 +60,15 @@ public enum NumeratorObjectType {
     /** Ürün Tipi Kodu (UT-0001) - `ProductTypeService.create()`'te üretilir; `products.product_type` bu koda bağlıdır, değişmez. */
     PRODUCT_TYPE_CODE,
     /** Birim Kodu (BR-0001) - `UnitService.create()`'te üretilir; Birim Kısaltması (`units.code`, ADET/KG) ürün bağlantı anahtarı olarak ayrı kalır. */
-    UNIT_CODE
+    UNIT_CODE,
+    /** Q4 - önceden elle/ayrı sayaçla numaralanan belgeler; hepsi {@link com.serp.service.DocumentNumberGenerator} üzerinden üretilir. */
+    PROFESSIONAL_RECEIPT,
+    STOCK_COUNTING,
+    POS_RECEIPT,
+    EMPLOYEE,
+    STOCK_SCRAP,
+    STOCK_TRANSFER,
+    INTERNAL_TRANSFER,
+    COMMERCIAL_AGREEMENT,
+    FIXED_ASSET
 }

@@ -17,9 +17,11 @@ import org.springframework.web.bind.annotation.*;
 public class FixedAssetController {
 
     private final DepreciationService depreciationService;
+    private final com.serp.service.DocumentNumberGenerator documentNumberGenerator;
 
-    public FixedAssetController(DepreciationService depreciationService) {
+    public FixedAssetController(DepreciationService depreciationService, com.serp.service.DocumentNumberGenerator documentNumberGenerator) {
         this.depreciationService = depreciationService;
+        this.documentNumberGenerator = documentNumberGenerator;
     }
 
     @GetMapping
@@ -75,7 +77,12 @@ public class FixedAssetController {
 
     private Map<String, Object> save(FixedAsset a, Map<String, Object> b) {
         Long companyId = CurrentUser.get().companyId();
-        a.setAssetCode(str(b, "assetCode"));
+        String code = str(b, "assetCode");
+        if (code == null || code.isBlank()) { // boşsa mevcut kod korunur, yeni kayıtta numaratörden üretilir
+            code = a.getAssetCode() != null ? a.getAssetCode()
+                    : documentNumberGenerator.generate(companyId, com.serp.domain.parameter.NumeratorObjectType.FIXED_ASSET, null, "DMR", "FIXED_ASSET");
+        }
+        a.setAssetCode(code);
         a.setName(str(b, "name"));
         a.setCategory(str(b, "category"));
         a.setAcquisitionDate(LocalDate.parse(str(b, "acquisitionDate")));

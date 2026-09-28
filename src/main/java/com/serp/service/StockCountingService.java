@@ -47,8 +47,7 @@ public class StockCountingService {
     private final ProductBarcodeRepository productBarcodeRepository;
     private final StockMovementRepository stockMovementRepository;
     private final StockMovementService stockMovementService;
-    private final DocumentSequenceService documentSequenceService;
-    private final DocumentNumberingService documentNumberingService;
+    private final DocumentNumberGenerator documentNumberGenerator;
     private final JournalPostingService journalPostingService;
     private final StockVoucherService stockVoucherService;
 
@@ -61,8 +60,7 @@ public class StockCountingService {
             ProductBarcodeRepository productBarcodeRepository,
             StockMovementRepository stockMovementRepository,
             StockMovementService stockMovementService,
-            DocumentSequenceService documentSequenceService,
-            DocumentNumberingService documentNumberingService,
+            DocumentNumberGenerator documentNumberGenerator,
             JournalPostingService journalPostingService,
             StockVoucherService stockVoucherService) {
         this.stockVoucherService = stockVoucherService;
@@ -74,8 +72,7 @@ public class StockCountingService {
         this.productBarcodeRepository = productBarcodeRepository;
         this.stockMovementRepository = stockMovementRepository;
         this.stockMovementService = stockMovementService;
-        this.documentSequenceService = documentSequenceService;
-        this.documentNumberingService = documentNumberingService;
+        this.documentNumberGenerator = documentNumberGenerator;
         this.journalPostingService = journalPostingService;
     }
 
@@ -414,7 +411,6 @@ public class StockCountingService {
     /** bkz. GÖREV örneği "SYM-2026-001" - madde 87'deki AYNI atomik `document_sequences`
      * deseni (bkz. DocumentSequenceService). */
     private String nextCountingNumber(Long companyId) {
-        long sequence = documentSequenceService.next(companyId, "STOCK_COUNTING");
-        return documentNumberingService.generate(companyId, "STOCK_COUNTING_NUMBERING_FORMAT", "SYM", sequence);
+        return documentNumberGenerator.generate(companyId, com.serp.domain.parameter.NumeratorObjectType.STOCK_COUNTING, "STOCK_COUNTING_NUMBERING_FORMAT", "SYM", "STOCK_COUNTING");
     }
 }

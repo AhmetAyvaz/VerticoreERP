@@ -29,7 +29,7 @@ import com.serp.service.FinanceJournalPostingService;
 import com.serp.service.FinanceJournalPostingService.Line;
 import com.serp.service.InvoicePaymentStatusService;
 import com.serp.service.JournalPostingService;
-import com.serp.service.NumeratorService;
+import com.serp.service.DocumentNumberGenerator;
 import com.serp.service.SystemParameterService;
 import com.serp.web.dto.PaymentDto;
 import java.math.BigDecimal;
@@ -81,7 +81,7 @@ public class PaymentController {
     private final PurchaseInvoiceRepository purchaseInvoiceRepository;
     private final ExchangeRateService exchangeRateService;
     private final JournalPostingService journalPostingService;
-    private final NumeratorService numeratorService;
+    private final DocumentNumberGenerator documentNumberGenerator;
     private final com.serp.service.AccountingPeriodLockService accountingPeriodLockService;
     private final AccountMappingResolverService accountMappingResolverService;
     private final VatRateAccountRouter vatRateAccountRouter;
@@ -101,7 +101,7 @@ public class PaymentController {
             PurchaseInvoiceRepository purchaseInvoiceRepository,
             ExchangeRateService exchangeRateService,
             JournalPostingService journalPostingService,
-            NumeratorService numeratorService,
+            DocumentNumberGenerator documentNumberGenerator,
             com.serp.service.AccountingPeriodLockService accountingPeriodLockService,
             AccountMappingResolverService accountMappingResolverService,
             VatRateAccountRouter vatRateAccountRouter) {
@@ -122,7 +122,7 @@ public class PaymentController {
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.exchangeRateService = exchangeRateService;
         this.journalPostingService = journalPostingService;
-        this.numeratorService = numeratorService;
+        this.documentNumberGenerator = documentNumberGenerator;
     }
 
     @GetMapping
@@ -528,11 +528,7 @@ public class PaymentController {
     /** bkz. PROGRESS madde 114 bölüm 1 - Numaratör Yönetimi'nden dinamik fiş no. Numaratör
      * tanımlı değilse (IllegalStateException) NULL döner (graceful; SALES_RETURN deseniyle aynı). */
     private String generatePaymentNumber(Long companyId) {
-        try {
-            return numeratorService.generate(companyId, NumeratorObjectType.PAYMENT, null);
-        } catch (IllegalStateException ex) {
-            return null;
-        }
+        return documentNumberGenerator.generate(companyId, NumeratorObjectType.PAYMENT, null, "ODM", "PAYMENT");
     }
 
     /** bkz. PROGRESS madde 114 bölüm 4 - Tahsilat/Ödeme'nin FINANCE_PAYMENT_POSTED kural

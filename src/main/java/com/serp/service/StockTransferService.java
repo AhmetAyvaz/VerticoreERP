@@ -42,7 +42,7 @@ public class StockTransferService {
     private final WarehouseRepository warehouseRepository;
     private final ProductRepository productRepository;
     private final StockMovementService stockMovementService;
-    private final DocumentNumberingService documentNumberingService;
+    private final DocumentNumberGenerator documentNumberGenerator;
     private final StockLotService stockLotService;
     private final WarehouseLocationService warehouseLocationService;
 
@@ -51,14 +51,14 @@ public class StockTransferService {
             WarehouseRepository warehouseRepository,
             ProductRepository productRepository,
             StockMovementService stockMovementService,
-            DocumentNumberingService documentNumberingService,
+            DocumentNumberGenerator documentNumberGenerator,
             StockLotService stockLotService,
             WarehouseLocationService warehouseLocationService) {
         this.stockTransferRepository = stockTransferRepository;
         this.warehouseRepository = warehouseRepository;
         this.productRepository = productRepository;
         this.stockMovementService = stockMovementService;
-        this.documentNumberingService = documentNumberingService;
+        this.documentNumberGenerator = documentNumberGenerator;
         this.stockLotService = stockLotService;
         this.warehouseLocationService = warehouseLocationService;
     }
@@ -84,7 +84,7 @@ public class StockTransferService {
 
         StockTransfer transfer = new StockTransfer();
         transfer.setCompanyId(companyId);
-        transfer.setTransferNumber(documentNumberingService.next("TRF", LocalDateTime.now().getYear(), stockTransferRepository.countByCompanyId(companyId) + 1));
+        transfer.setTransferNumber(documentNumberGenerator.generate(companyId, com.serp.domain.parameter.NumeratorObjectType.STOCK_TRANSFER, null, "TRF", "STOCK_TRANSFER"));
         transfer.setTransferDate(request.getTransferDate() == null ? LocalDateTime.now() : request.getTransferDate());
         transfer.setSourceWarehouseId(sourceWarehouse.getId());
         transfer.setTargetWarehouseId(targetWarehouse.getId());

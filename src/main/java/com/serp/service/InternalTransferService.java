@@ -41,7 +41,7 @@ public class InternalTransferService {
     private final CashBankAccountRepository cashBankAccountRepository;
     private final SystemParameterService systemParameterService;
     private final JournalPostingService journalPostingService;
-    private final DocumentNumberingService documentNumberingService;
+    private final DocumentNumberGenerator documentNumberGenerator;
     private final ExchangeRateService exchangeRateService;
 
     public InternalTransferService(
@@ -49,13 +49,13 @@ public class InternalTransferService {
             CashBankAccountRepository cashBankAccountRepository,
             SystemParameterService systemParameterService,
             JournalPostingService journalPostingService,
-            DocumentNumberingService documentNumberingService,
+            DocumentNumberGenerator documentNumberGenerator,
             ExchangeRateService exchangeRateService) {
         this.internalTransferRepository = internalTransferRepository;
         this.cashBankAccountRepository = cashBankAccountRepository;
         this.systemParameterService = systemParameterService;
         this.journalPostingService = journalPostingService;
-        this.documentNumberingService = documentNumberingService;
+        this.documentNumberGenerator = documentNumberGenerator;
         this.exchangeRateService = exchangeRateService;
     }
 
@@ -98,7 +98,7 @@ public class InternalTransferService {
 
         InternalTransfer transfer = new InternalTransfer();
         transfer.setCompanyId(companyId);
-        transfer.setTransferNumber(documentNumberingService.next("VRM", LocalDateTime.now().getYear(), internalTransferRepository.countByCompanyId(companyId) + 1));
+        transfer.setTransferNumber(documentNumberGenerator.generate(companyId, com.serp.domain.parameter.NumeratorObjectType.INTERNAL_TRANSFER, null, "VRM", "INTERNAL_TRANSFER"));
         transfer.setTransferDate(resolvedTransferDate);
         transfer.setSourceAccountId(source.getId());
         transfer.setTargetAccountId(target.getId());

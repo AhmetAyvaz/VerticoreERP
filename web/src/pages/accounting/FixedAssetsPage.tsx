@@ -256,7 +256,7 @@ export function FixedAssetsPage() {
       {formOpen && (
         <Modal title={editingId ? 'Demirbaş Düzenle' : 'Yeni Demirbaş'} onClose={() => setFormOpen(false)} wide>
           <div className="form-grid-2">
-            <label>Demirbaş Kodu<input value={form.assetCode} onChange={(e) => setForm({ ...form, assetCode: e.target.value })} /></label>
+            <label>Demirbaş Kodu<input value={form.assetCode} placeholder="Boşsa otomatik verilir" onChange={(e) => setForm({ ...form, assetCode: e.target.value })} /></label>
             <label>Ad<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
             <label>Kategori<input value={form.category ?? ''} onChange={(e) => setForm({ ...form, category: e.target.value })} /></label>
             <label>Aktife Giriş Tarihi<DateField value={form.acquisitionDate} onChange={(e) => setForm({ ...form, acquisitionDate: e.target.value })} /></label>
@@ -304,7 +304,7 @@ export function FixedAssetsPage() {
           </div>
           <div className="card-actions">
             <button type="button" className="btn btn-secondary" onClick={() => setFormOpen(false)}>Vazgeç</button>
-            <button type="button" className="btn btn-primary" onClick={submit} disabled={saving || !form.assetCode || !form.name}>
+            <button type="button" className="btn btn-primary" onClick={submit} disabled={saving || !form.name}>
               {editingId ? 'Güncelle' : 'Kaydet'}
             </button>
           </div>
