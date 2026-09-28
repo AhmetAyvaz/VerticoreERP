@@ -48,6 +48,7 @@ class CompanyProvisioningServiceTest {
     @Autowired NumeratorRepository numeratorRepository;
     @Autowired PostingRuleRepository postingRuleRepository;
     @Autowired UserRepository userRepository;
+    @Autowired ParameterResolver parameterResolver;
     @Autowired WithholdingTaxCodeRepository withholdingTaxCodeRepository;
     @Autowired TaxExemptionReasonRepository taxExemptionReasonRepository;
     @Autowired IncomeTaxWithholdingCodeRepository incomeTaxWithholdingCodeRepository;
@@ -73,6 +74,13 @@ class CompanyProvisioningServiceTest {
         assertThat(taxExemptionReasonRepository.findByCompanyIdOrderByCodeAsc(newId))
                 .hasSameSizeAs(taxExemptionReasonRepository.findByCompanyIdOrderByCodeAsc(TEMPLATE)).isNotEmpty();
         assertThat(incomeTaxWithholdingCodeRepository.findFirstByCompanyIdAndReceiptTypeAndIsActiveTrue(newId, "SMM")).isPresent();
+
+        // Yıl-bazlı bordro parametreleri (tarihli) yeni şirkete de gelir: 2026 asgari ücret ve SGK tavanı.
+        var at = java.time.LocalDate.of(2026, 6, 1);
+        assertThat(parameterResolver.resolveBigDecimal(newId, "HR_MIN_WAGE_GROSS", com.serp.domain.parameter.ScopeContext.company(), at, null))
+                .isEqualByComparingTo("33030");
+        assertThat(parameterResolver.resolveBigDecimal(newId, "HR_SGK_CEILING", com.serp.domain.parameter.ScopeContext.company(), at, null))
+                .isEqualByComparingTo("297270");
 
         // Roller — yalnızca isSystem=true olanlar (QA/test rolleri KLONLANMAZ).
         long templateSystemRoles = roleRepository.findByCompanyIdOrderByNameAsc(TEMPLATE).stream()

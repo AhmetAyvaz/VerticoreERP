@@ -161,7 +161,7 @@ public class CompanyProvisioningService {
         clonePostingRules(templateCompanyId, newId);
         cloneDocumentTemplates(templateCompanyId, newId);
         cloneWorkflowTransitions(templateCompanyId, newId);
-        cloneTaxReference(templateCompanyId, newId);
+        cloneStatutoryReference(templateCompanyId, newId);
 
         UserDto adminReq = new UserDto();
         adminReq.setFullName(adminFullName);
@@ -239,9 +239,10 @@ public class CompanyProvisioningService {
         }
     }
 
-    /** KDV tevkifat kodları, istisna nedenleri, gelir vergisi stopaj kodları ve şirketin yasal oran/eşik değerleri
-     * (tarihli parameter_value). Bunlar yalnızca migration ile mevcut şirketlere tohumlanmıştı; yeni şirkette boş kalıyordu. */
-    private void cloneTaxReference(Long templateCompanyId, Long newCompanyId) {
+    /** KDV tevkifat kodları, istisna nedenleri, gelir vergisi stopaj kodları, yasal oran/eşikler ve yıl-bazlı bordro
+     * parametreleri (tarihli parameter_value). Bunlar yalnızca migration ile mevcut şirketlere tohumlanmıştı; yeni şirkette
+     * boş (bordro için eski düz varsayılan) kalıyordu. */
+    private void cloneStatutoryReference(Long templateCompanyId, Long newCompanyId) {
         jdbc.update("INSERT INTO withholding_tax_codes (company_id, code, name, numerator, denominator, tax_type_code, is_active) "
                 + "SELECT ?, code, name, numerator, denominator, tax_type_code, is_active FROM withholding_tax_codes WHERE company_id = ?",
                 newCompanyId, templateCompanyId);
@@ -256,7 +257,7 @@ public class CompanyProvisioningService {
         args.addAll(com.serp.domain.parameter.catalog.LegalRates.KEYS);
         jdbc.update("INSERT INTO parameter_value (company_id, param_key, scope_type, scope_id, param_value, valid_from, valid_to, note) "
                 + "SELECT ?, param_key, scope_type, scope_id, param_value, valid_from, valid_to, note FROM parameter_value "
-                + "WHERE company_id = ? AND scope_type = 'COMPANY' AND param_key IN (" + in + ")", args.toArray());
+                + "WHERE company_id = ? AND scope_type = 'COMPANY' AND (param_key IN (" + in + ") OR param_key LIKE 'HR\\_%')", args.toArray());
     }
 
     private void cloneFieldDefinitions(Long templateCompanyId, Long newCompanyId) {

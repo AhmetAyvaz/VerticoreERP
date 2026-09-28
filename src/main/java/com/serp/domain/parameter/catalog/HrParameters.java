@@ -19,7 +19,7 @@ final class HrParameters {
     private HrParameters() {}
 
     static final List<ParameterDefinition> LIST = List.of(
-        of("HR_INCOME_TAX_BRACKETS", HR, STRING, "110000:15,230000:20,870000:27,3000000:35,999999999:40")
+        of("HR_INCOME_TAX_BRACKETS", HR, STRING, "190000:15,400000:20,1500000:27,5300000:35,999999999:40")
             .title("Gelir Vergisi Dilimleri").regex("^(\\d+:\\d+(\\.\\d+)?,)*\\d+:\\d+(\\.\\d+)?$")
             .desc("Progresif gelir vergisi dilimleri: 'kümülatifMatrahÜstSınırı:oran%' çiftleri virgülle ayrık.")
             .consumedBy("service.PayrollService", "service.SeveranceService").build(),
@@ -40,7 +40,7 @@ final class HrParameters {
             .desc("Fazla mesai saatlik ücreti = aylık brüt / bu değer. Varsayılan 225 (30 gün × 7,5 saat). 0 → 225.")
             .consumedBy("service.PayrollService").build(),
 
-        of("HR_SGK_CEILING", HR, DECIMAL, "195000").title("SGK Tavanı (Aylık)").unit("TL").min("0")
+        of("HR_SGK_CEILING", HR, DECIMAL, "297270.00").title("SGK Tavanı (Aylık)").unit("TL").min("0")
             .desc("Aylık SGK prime esas kazanç tavanı (TL). 0 → tavan uygulanmaz.")
             .consumedBy("service.PayrollService").build(),
 
@@ -65,7 +65,7 @@ final class HrParameters {
             .consumedBy("service.PayrollService").build(),
 
         // ── FAZ 3 (§0): eski payroll_parameter_versions'tan katalog'a alınan yıl-bazlı bordro key'leri ──
-        of("HR_MIN_WAGE_GROSS", HR, DECIMAL, "26005.50").title("Asgari Ücret (Brüt Aylık)").unit("TL").min("0")
+        of("HR_MIN_WAGE_GROSS", HR, DECIMAL, "33030.00").title("Asgari Ücret (Brüt Aylık)").unit("TL").min("0")
             .desc("Aylık brüt asgari ücret. Yıl/ara-dönem değişimleri Yıl-Bazlı Bordro Parametreleri ekranından tarih-dilimli yönetilir.")
             .consumedBy("service.PayrollService").build(),
 
@@ -85,7 +85,7 @@ final class HrParameters {
             .desc("Bireysel Emeklilik otomatik katılım kesinti oranı (%). Brüt üzerinden; yalnız otomatik katılıma tabi personelde.")
             .consumedBy("service.PayrollService").build(),
 
-        of("HR_SEVERANCE_CEILING", HR, DECIMAL, "46655.43").title("Kıdem Tazminatı Tavanı").unit("TL").min("0")
+        of("HR_SEVERANCE_CEILING", HR, DECIMAL, "73729.87").title("Kıdem Tazminatı Tavanı").unit("TL").min("0")
             .desc("Kıdem tazminatı yıllık tavanı (TL). 0 → tavan uygulanmaz. Ara-dönem değişimleri Yıl-Bazlı Bordro Parametreleri ekranından yönetilir.")
             .consumedBy("service.SeveranceService").build()
     );
