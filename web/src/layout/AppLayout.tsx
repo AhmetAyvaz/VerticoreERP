@@ -14,8 +14,6 @@ import {
   ChevronRight,
   Clock,
   BadgePercent,
-  FileSpreadsheet,
-  Scale,
   ClipboardList,
   Coins,
   Columns2,
