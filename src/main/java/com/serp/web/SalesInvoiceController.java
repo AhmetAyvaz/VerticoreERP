@@ -21,7 +21,6 @@ import com.serp.service.FieldDefinitionValidationService;
 import com.serp.service.SalesInvoiceService;
 import com.serp.service.SalesRuleValidationService;
 import com.serp.service.LegalRateService;
-import com.serp.service.SystemParameterService;
 import com.serp.web.dto.InvoiceDto;
 import com.serp.web.dto.InvoiceItemDto;
 import com.serp.web.mapper.InvoiceMapper;
@@ -50,7 +49,6 @@ public class SalesInvoiceController {
     private final SalesRuleValidationService salesRuleValidationService;
     private final DocumentNumberGenerator documentNumberGenerator;
     private final DomainEventDispatcher domainEventDispatcher;
-    private final SystemParameterService systemParameterService;
     private final LegalRateService legalRateService;
     private final FieldDefinitionValidationService fieldDefinitionValidationService;
     private final CustomerRepository customerRepository;
@@ -79,7 +77,6 @@ public class SalesInvoiceController {
             SalesRuleValidationService salesRuleValidationService,
             DocumentNumberGenerator documentNumberGenerator,
             DomainEventDispatcher domainEventDispatcher,
-            SystemParameterService systemParameterService,
             LegalRateService legalRateService,
             FieldDefinitionValidationService fieldDefinitionValidationService,
             CustomerRepository customerRepository,
@@ -116,7 +113,6 @@ public class SalesInvoiceController {
         this.salesRuleValidationService = salesRuleValidationService;
         this.documentNumberGenerator = documentNumberGenerator;
         this.domainEventDispatcher = domainEventDispatcher;
-        this.systemParameterService = systemParameterService;
         this.legalRateService = legalRateService;
         this.fieldDefinitionValidationService = fieldDefinitionValidationService;
         this.customerRepository = customerRepository;
@@ -366,17 +362,16 @@ public class SalesInvoiceController {
         DocumentSource source = request.getSource() == null ? DocumentSource.STANDARD : DocumentSource.valueOf(request.getSource());
         Long customerId = request.getCustomerId();
         // Nihai Tuketici (perakende): POS disinda da, "retailCustomer" isaretliyken musteri
-        // secilmemesi gecerlidir - ayni varsayilan-cari
-        // mekanizmasi (POS_DEFAULT_CUSTOMER_ID) kullanilir (bkz. PROGRESS.md madde 31, madde 4.4 -
+        // secilmemesi gecerlidir - musteri kartinda "Nihai Tuketici" isaretli cari kullanilir (bkz. PROGRESS.md madde 31, madde 4.4 -
         // Faz 1 altyapi kapsaminda invoice seviyesinde ayri bir TCKN alani yok).
         boolean retailCustomer = Boolean.TRUE.equals(request.getRetailCustomer());
         if (customerId == null && (source == DocumentSource.POS || retailCustomer)) {
-            customerId = systemParameterService.getLong(companyId, "POS_DEFAULT_CUSTOMER_ID");
-            if (customerId == null) {
-                throw new BusinessRuleViolationException(
-                        "POS/nihai tuketici satisi için müşteri seçilmedi ve POS_DEFAULT_CUSTOMER_ID parametresi tanımlı değil."
-                                + " Satis Kurulumu ekranindan varsayilan cari atayin ya da satista müşteri secin.");
-            }
+            customerId = customerRepository.findFirstByCompanyIdAndRetailDefaultTrueAndIsDeletedFalse(companyId)
+                    .map(com.serp.domain.sales.Customer::getId)
+                    .orElseThrow(() -> new BusinessRuleViolationException(
+                            "POS/nihai tüketici satışı için müşteri seçilmedi ve Nihai Tüketici carisi işaretli değil."
+                                    + " Müşteri kartında 'Nihai Tüketici (perakende) carisi' seçeneğini işaretleyin ya da satışta müşteri seçin."))
+                    .longValue();
         }
 
         // field_definitions dogrulamasi POS'un/Nihai Tuketici'nin otomatik cozdugu customerId ile
@@ -403,8 +398,7 @@ public class SalesInvoiceController {
         invoice.setWarehouseId(request.getWarehouseId());
         invoice.setInvoiceDate(request.getInvoiceDate());
         // bkz. kullanıcının "cari kartındaki vade bilgisi" talimatı - istemci vade tarihi
-        // göndermezse artık ŞİRKET-GENELİ tek bir sayı (eski SALES_INV_DEFAULT_DUE_DAYS
-        // mekanizması) DEĞİL, o CARİYE ÖZGÜ `customer.paymentTermDays` kullanılır: kart üzerinde
+        // göndermezse ŞİRKET-GENELİ tek bir sayı DEĞİL, o CARİYE ÖZGÜ `customer.paymentTermDays` kullanılır: kart üzerinde
         // vade bilgisi TANIMLIYSA (0 dahil - "aynı gün vadeli" anlamlı bir değerdir) fatura
         // tarihine eklenir; TANIMLI DEĞİLSE (null) bu "cari peşin çalışıyor" demektir ve vade
         // tarihi zorla ÜRETİLMEZ (boş kalır - FE kullanıcı isterse elle girebilir/değiştirebilir,

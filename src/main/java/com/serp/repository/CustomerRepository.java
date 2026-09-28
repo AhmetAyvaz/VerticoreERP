@@ -22,6 +22,9 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
      * şirket sahipliği + mantıksal-silinme durumu doğrulanır (eskiden yalnız {@code != null}). */
     Optional<Customer> findByIdAndCompanyIdAndIsDeletedFalse(Long id, Long companyId);
 
+    /** Nihai Tüketici (perakende) varsayılan carisi. */
+    Optional<Customer> findFirstByCompanyIdAndRetailDefaultTrueAndIsDeletedFalse(Long companyId);
+
     List<Customer> findByCompanyIdAndIsDeletedFalse(Long companyId);
 
     /** bkz. PROGRESS.md madde 69 (Rapor 1/2 - "Plasiyer" filtre listesi). Ayrı bir Plasiyer/

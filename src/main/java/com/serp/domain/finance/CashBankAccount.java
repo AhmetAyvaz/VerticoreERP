@@ -99,6 +99,10 @@ public class CashBankAccount {
     @Column(name = "commission_vat_account_code", length = 20)
     private String commissionVatAccountCode;
 
+    /** Virgülle ayrık "varsayılan kullanım" belirteçleri (bkz. CashBankAccountResolverService.Usage); şirkette her belirteç tek kartta bulunur. */
+    @Column(name = "default_usages", nullable = false, length = 120)
+    private String defaultUsages = "";
+
     @Column(name = "is_deleted")
     private Boolean isDeleted = false;
 }

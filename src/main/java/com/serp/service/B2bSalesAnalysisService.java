@@ -44,7 +44,6 @@ public class B2bSalesAnalysisService {
     private final CreditNoteRepository creditNoteRepository;
     private final PartyGroupRepository partyGroupRepository;
     private final ExchangeRateService exchangeRateService;
-    private final SystemParameterService systemParameterService;
     private final com.serp.repository.ProductRepository productRepository;
     private final com.serp.service.CategoryService categoryService;
 
@@ -54,7 +53,6 @@ public class B2bSalesAnalysisService {
             CreditNoteRepository creditNoteRepository,
             PartyGroupRepository partyGroupRepository,
             ExchangeRateService exchangeRateService,
-            SystemParameterService systemParameterService,
             com.serp.repository.ProductRepository productRepository,
             com.serp.service.CategoryService categoryService) {
         this.invoiceRepository = invoiceRepository;
@@ -62,7 +60,6 @@ public class B2bSalesAnalysisService {
         this.creditNoteRepository = creditNoteRepository;
         this.partyGroupRepository = partyGroupRepository;
         this.exchangeRateService = exchangeRateService;
-        this.systemParameterService = systemParameterService;
         this.productRepository = productRepository;
         this.categoryService = categoryService;
     }
@@ -70,13 +67,10 @@ public class B2bSalesAnalysisService {
     /** bkz. PROGRESS madde 136 MODÜL 2 - Perakende (Nihai Tüketici) carileri B2B analizinden süzülür. */
     private java.util.Set<Long> retailCustomerIds(Long companyId, Map<Long, Customer> customersById) {
         java.util.Set<Long> ids = new HashSet<>();
-        Long posDefault = systemParameterService.getLong(companyId, "POS_DEFAULT_CUSTOMER_ID");
-        if (posDefault != null) {
-            ids.add(posDefault);
-        }
         java.util.Set<String> retailTax = new HashSet<>(java.util.List.of("1111111111", "2222222222", "11111111111"));
         for (Customer c : customersById.values()) {
-            if (c.getTaxNumber() != null && retailTax.contains(c.getTaxNumber().trim())) {
+            if (Boolean.TRUE.equals(c.getRetailDefault())
+                    || (c.getTaxNumber() != null && retailTax.contains(c.getTaxNumber().trim()))) {
                 ids.add(c.getId());
             }
         }

@@ -2,6 +2,7 @@ package com.serp.service;
 
 import com.serp.domain.sales.PosReceipt;
 import com.serp.domain.sales.PosReceiptItem;
+import com.serp.repository.CustomerRepository;
 import com.serp.repository.PosReceiptItemRepository;
 import com.serp.repository.PosReceiptRepository;
 import com.serp.web.SalesInvoiceController;
@@ -19,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * bkz. PROGRESS madde 136 MODÜL 1 - Gün Sonu (Z-Raporu) İcmali. Faturalanmamış perakende fişleri
- * Nihai Tüketici (`POS_DEFAULT_CUSTOMER_ID`) adına TEK bir e-Arşiv satış faturasına konsolide eder.
+ * Nihai Tüketici (müşteri kartında işaretli varsayılan perakende cari) adına TEK bir e-Arşiv satış faturasına konsolide eder.
  * Fatura oluşturma mevcut, tam doğrulanmış {@link SalesInvoiceController#create} yolunu (pricing/
  * KDV/numaralandırma/muhasebe kaydı) kullanır — ikinci bir kopya iş mantığı yazılmaz (bkz.
  * {@link PosReceiptService} sınıf yorumu, AYNI ilke).
@@ -32,18 +33,18 @@ public class PosDayEndService {
     private final PosReceiptService posReceiptService;
     private final SalesInvoiceController salesInvoiceController;
     private final SalesInvoiceService salesInvoiceService;
-    private final SystemParameterService systemParameterService;
+    private final CustomerRepository customerRepository;
 
     public PosDayEndService(PosReceiptRepository posReceiptRepository,
             PosReceiptItemRepository posReceiptItemRepository, PosReceiptService posReceiptService,
             SalesInvoiceController salesInvoiceController, SalesInvoiceService salesInvoiceService,
-            SystemParameterService systemParameterService) {
+            CustomerRepository customerRepository) {
         this.posReceiptRepository = posReceiptRepository;
         this.posReceiptItemRepository = posReceiptItemRepository;
         this.posReceiptService = posReceiptService;
         this.salesInvoiceController = salesInvoiceController;
         this.salesInvoiceService = salesInvoiceService;
-        this.systemParameterService = systemParameterService;
+        this.customerRepository = customerRepository;
     }
 
     public record DayEndResult(Long invoiceId, String invoiceNumber, int receiptCount,
@@ -75,11 +76,10 @@ public class PosDayEndService {
         if (pending.isEmpty()) {
             throw new BusinessRuleViolationException("Bu tarih/kapsam için faturalanmamış fiş bulunamadı.");
         }
-        Long retailCustomerId = systemParameterService.getLong(companyId, "POS_DEFAULT_CUSTOMER_ID");
-        if (retailCustomerId == null) {
-            throw new BusinessRuleViolationException(
-                    "Nihai Tüketici carisi tanımlı değil (POS_DEFAULT_CUSTOMER_ID). Satış Kurulumu'ndan atayın.");
-        }
+        Long retailCustomerId = customerRepository.findFirstByCompanyIdAndRetailDefaultTrueAndIsDeletedFalse(companyId)
+                .map(com.serp.domain.sales.Customer::getId)
+                .orElseThrow(() -> new BusinessRuleViolationException(
+                        "Nihai Tüketici carisi işaretli değil. Müşteri kartında 'Nihai Tüketici (perakende) carisi' seçeneğini işaretleyin."));
 
         // kalemleri (productId, birim fiyat, KDV oranı) bazında konsolide et
         record Key(Long productId, String unitPrice, String vatRate) {}

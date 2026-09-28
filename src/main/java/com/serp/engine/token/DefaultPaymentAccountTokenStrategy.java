@@ -4,7 +4,7 @@ import com.serp.engine.PostingContext;
 import com.serp.service.CashBankAccountResolverService;
 import org.springframework.stereotype.Component;
 
-/** {DEFAULT_PAYMENT_ACCOUNT} -&gt; PURCH_INV_DEFAULT_PAYMENT_ACCOUNT_ID'ye cozumlenir (bkz. serp-spec.md SS9.3). */
+/** {DEFAULT_PAYMENT_ACCOUNT} -&gt; kartta 'Peşin Alış Ödemesi' varsayılan kullanımı işaretli Kasa/Banka'ya cozumlenir (bkz. serp-spec.md SS9.3). */
 @Component
 public class DefaultPaymentAccountTokenStrategy implements AccountTokenResolverStrategy {
 

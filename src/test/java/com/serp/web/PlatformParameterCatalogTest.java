@@ -36,7 +36,7 @@ class PlatformParameterCatalogTest {
     @Test
     void catalogExcludesSecretsAndIncludesKnownParameter() {
         var rows = controller.parameterCatalog();
-        assertTrue(rows.stream().anyMatch(r -> r.key().equals("SALES_INV_DEFAULT_DUE_DAYS")));
+        assertTrue(rows.stream().anyMatch(r -> r.key().equals("SALES_INV_CANCEL_POLICY")));
         assertFalse(rows.stream().anyMatch(r -> r.key().equals("SMTP_PASSWORD")));
     }
 }

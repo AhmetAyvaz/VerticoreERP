@@ -34,6 +34,7 @@ public class PurchaseOrderToInvoiceService {
     private final DocumentNumberGenerator documentNumberGenerator;
     private final PurchaseOrderInvoiceRepository orderInvoiceRepository;
     private final FieldDefinitionValidationService fieldDefinitionValidationService;
+    private final com.serp.repository.SupplierRepository supplierRepository;
 
     public PurchaseOrderToInvoiceService(
             PurchaseOrderService purchaseOrderService,
@@ -41,7 +42,9 @@ public class PurchaseOrderToInvoiceService {
             PurchaseInvoiceService purchaseInvoiceService,
             DocumentNumberGenerator documentNumberGenerator,
             PurchaseOrderInvoiceRepository orderInvoiceRepository,
-            FieldDefinitionValidationService fieldDefinitionValidationService) {
+            FieldDefinitionValidationService fieldDefinitionValidationService,
+            com.serp.repository.SupplierRepository supplierRepository) {
+        this.supplierRepository = supplierRepository;
         this.purchaseOrderService = purchaseOrderService;
         this.purchaseInvoiceRepository = purchaseInvoiceRepository;
         this.purchaseInvoiceService = purchaseInvoiceService;
@@ -57,6 +60,10 @@ public class PurchaseOrderToInvoiceService {
     private void applyInvoiceDefaultsAndValidate(Long companyId, PurchaseInvoice invoice) {
         if (invoice.getInvoiceType() == null || invoice.getInvoiceType().isBlank()) {
             invoice.setInvoiceType("SATIS");
+        }
+        if (invoice.getInvoiceProfile() == null || invoice.getInvoiceProfile().isBlank()) {
+            invoice.setInvoiceProfile(InvoiceProfiles.forParty(supplierRepository.findById(invoice.getSupplierId())
+                    .map(com.serp.domain.purchase.Supplier::getIsEfaturaUser).orElse(false)));
         }
         fieldDefinitionValidationService.validateCreate(companyId, "purchases.invoices.form", Map.of(
                 "supplier_id", invoice.getSupplierId() == null ? "" : invoice.getSupplierId(),

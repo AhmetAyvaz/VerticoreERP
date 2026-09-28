@@ -32,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 @SpringBootTest
 @Transactional
 class Madde136B2bRetailIsolationTest {
+    @org.springframework.beans.factory.annotation.Autowired com.serp.repository.CashBankAccountRepository cashBankAccountRepository;
 
     private static final Long COMPANY = 1L;
 
@@ -52,6 +53,7 @@ class Madde136B2bRetailIsolationTest {
 
     @Test
     void b2bAnalysis_excludesRetailCustomer_andComputesAbc() {
+        com.serp.support.CashDefaults.mark(cashBankAccountRepository, 1L, "SALES_STANDARD");
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                 new AuthenticatedPrincipal(1L, COMPANY, "admin", UserRole.ADMIN, 0L), "x", List.of()));
 
@@ -74,7 +76,12 @@ class Madde136B2bRetailIsolationTest {
 
         Customer retail = customer("RETAIL");
         Customer b2b = customer("B2B");
-        setParam("POS_DEFAULT_CUSTOMER_ID", String.valueOf(retail.getId()));
+        customerRepository.findFirstByCompanyIdAndRetailDefaultTrueAndIsDeletedFalse(COMPANY).ifPresent(c -> {
+            c.setRetailDefault(false);
+            customerRepository.saveAndFlush(c);
+        });
+        retail.setRetailDefault(true);
+        customerRepository.saveAndFlush(retail);
 
         LocalDate today = LocalDate.now();
         createApprovedInvoice(retail.getId(), w.getId(), p.getId(), "5", today);

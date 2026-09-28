@@ -227,8 +227,10 @@ public class DeliveryNoteToInvoiceService {
         invoice.setSource(first.getSource());
         // bkz. test.md SAT-02/SIS-05 - bu dönüşüm yolu invoiceProfile/invoiceType'ı hiç
         // doldurmuyordu (SalesOrderToInvoiceService#applyInvoiceDefaultsAndValidate ile AYNI
-        // varsayılan parametreler kullanılır - iki dönüşüm yolu artık TUTARLI).
+        // kural kullanılır - iki dönüşüm yolu TUTARLI).
         invoice.setInvoiceType("SATIS");
+        invoice.setInvoiceProfile(InvoiceProfiles.forParty(
+                customerRepository.findById(invoice.getCustomerId()).map(com.serp.domain.sales.Customer::getIsEfaturaUser).orElse(false)));
         // bkz. GIB_GONDERIM_DENETIM_RAPORU.md ile aynı denetim - kullanıcının "cari kartındaki
         // vade bilgisi" talimatı: bu dönüşüm yolu ÖNCEDEN dueDate'i hiç set etmiyordu.
         invoice.setDueDate(resolveDueDateFromCustomer(first.getCompanyId(), invoice.getCustomerId(), invoice.getInvoiceDate()));

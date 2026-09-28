@@ -33,10 +33,6 @@ final class PurchaseParameters {
             .desc("Onaylanmış bir alış faturası iptal edilmek istendiğinde izlenecek yöntem.")
             .consumedBy("service.PurchaseInvoiceService").build(),
 
-        of("PURCH_INV_DEFAULT_PAYMENT_ACCOUNT_ID", PURCHASE, INTEGER, "2").title("Peşin Alış Ödeme Hesabı").min("1")
-            .desc("Peşin alış faturalarının ödemesinin otomatik işleneceği varsayılan kasa/banka hesabı kimliği.")
-            .consumedBy("service.CashBankAccountResolverService").build(),
-
         of("PURCH_INV_DUPLICATE_DOC_NO_ACTION", PURCHASE, ENUM, "WARN").enumOpts("WARN,BLOCK").title("Yinelenen Belge No Aksiyonu")
             .desc("Aynı tedarikçiden daha önce kullanılmış bir belge numarasıyla fatura girilmek istendiğinde davranış.")
             .consumedBy("service.PurchaseInvoiceService").build(),
@@ -97,6 +93,14 @@ final class PurchaseParameters {
             .desc("Elle girilmiş bir taslak Satın Alma faturasının, gerçek e-Fatura'nın tarihinden en fazla kaç gün önce/sonra "
                     + "girilmiş olabileceği - bu pencere + tutar toleransı (EDOC_INBOX_AMOUNT_TOLERANCE_ABS/PCT) içindeki "
                     + "taslaklar 'Mühürleme' adayı olarak sunulur (asla otomatik/sessiz birleştirilmez).")
-            .consumedBy("service.einvoice.inbound.InboundEDocumentService").build()
+            .consumedBy("service.einvoice.inbound.InboundEDocumentService").build(),
+
+        of("EDOC_INBOX_FIRST_RUN_DAYS", PURCHASE, INTEGER, "30").title("Gelen Kutusu İlk Çekim Geriye Dönüş").unit("gün").range("1", "365")
+            .desc("Entegratörden gelen e-belge kutusu ilk kez çekilirken kaç gün geriye gidileceği.")
+            .consumedBy("service.einvoice.inbound.InboundEDocumentService").advanced().build(),
+
+        of("EDOC_INBOX_MAX_PER_POLL", PURCHASE, INTEGER, "60").title("Çekim Başına En Fazla Belge").range("1", "500")
+            .desc("Her gelen e-belge çekiminde işlenecek en fazla belge sayısı (entegratör sınırlarına takılmamak için).")
+            .consumedBy("service.einvoice.inbound.InboundEDocumentService").advanced().build()
     );
 }

@@ -87,6 +87,7 @@ export function CustomerFormPage() {
   // bkz. PROGRESS madde 135 ([TC-SAT-081/082/087] / [TC-FIYAT-003/004]).
   const [ext, setExt] = useState({ commercialMessageConsent: false, commercialMessageConsentDate: '', kvkkNoticeDate: '', kepAddress: '', mersisNo: '', tradeRegistryNo: '', isEarsivUser: false, regionCode: '', salesChannel: '' })
   const [isActive, setIsActive] = useState(true)
+  const [retailDefault, setRetailDefault] = useState(false)
   const [addresses, setAddresses] = useState<PartyAddress[]>([])
   const [contacts, setContacts] = useState<PartyContact[]>([])
   // bkz. "SERP ERP SYSTEM FEATURE ENHANCEMENT..." master prompt bölüm 6/7 - statik tekli
@@ -147,6 +148,7 @@ export function CustomerFormPage() {
           regionCode: res.data.regionCode ?? '', salesChannel: res.data.salesChannel ?? '',
         })
         setIsActive(res.data.isActive ?? true)
+        setRetailDefault(res.data.retailDefault ?? false)
         setLoaded(true)
       })
       apiClient
@@ -311,6 +313,7 @@ export function CustomerFormPage() {
         isEarsivUser: ext.isEarsivUser,
         regionCode: ext.regionCode.trim() || undefined,
         salesChannel: ext.salesChannel.trim() || undefined,
+        retailDefault,
         addresses,
         contacts,
         bankAccounts,
@@ -412,6 +415,11 @@ export function CustomerFormPage() {
                   <input value={specialCode} onChange={(e) => setSpecialCode(e.target.value)} />
                 </label>
               )}
+              <label className="field-checkbox">
+                <input type="checkbox" checked={retailDefault} onChange={(e) => setRetailDefault(e.target.checked)} />
+                Nihai Tüketici (perakende) carisi
+                <span className="form-hint">POS gün sonu ve müşterisiz perakende satışlarda bu cari kullanılır; şirkette tek cari olabilir.</span>
+              </label>
               {id && (
                 <label className="field-checkbox">
                   <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />

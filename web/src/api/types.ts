@@ -79,6 +79,8 @@ export interface MasterDataItem {
 }
 
 export interface Customer {
+  /** Nihai Tüketici (perakende) varsayılan carisi; şirkette tek */
+  retailDefault?: boolean
   id?: number
   companyId?: number
   customerCode?: string
@@ -1165,6 +1167,8 @@ export interface CashBankAccount {
   valorDays?: number
   commissionExpenseAccountCode?: string
   commissionVatAccountCode?: string
+  /** Bu kartın varsayılan olduğu kullanımlar: SALES_STANDARD, POS, VAN_SALES, PURCHASE_PAYMENT */
+  defaultUsages?: string[]
 }
 
 export interface CheckNote {

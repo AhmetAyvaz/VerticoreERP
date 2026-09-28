@@ -112,3 +112,33 @@ Katalogsuz 7 parametre ya kataloğa eklenir ya kalkar: `EDOC_INBOX_FIRST_RUN_DAY
 - Logo/Mikro/Netsis parametre şemalarına dair kamuya açık ayrıntı bulunamadı; karşılaştırma SAP B1/Odoo belgelerine ve genel ERP pratiğine dayanıyor (tevkifat kodu vergi/GL/matrah tipini taşır; varsayılan vergi ürün+cari+mali pozisyon zincirinden gelir, şirket parametresinden değil).
 
 Kaynaklar: musavirlerkulubu.com.tr (2026 tevkifat), edonustur.com/faturaport.com (12.000 TL sınırı), mikro.com.tr/vergidegundem.com (2026 damga), parasut.com (konaklama), muhasebetr.com/kolayik.com (bordro), help.sap.com (SAP B1 vergi/stopaj kodları), odoo.com/documentation (varsayılan vergiler, fiscal position).
+
+---
+# 3. TUR — Uygulama durumu ve rapor düzeltmeleri (2026-09-28)
+
+Uygulama PROGRESS.md "Faz Q" altında (Q1–Q6). Kullanıcı kararı: yalnızca kaldırma testsiz; yeni davranış test edildi.
+
+## Yapılanlar
+| Kalem | Sonuç |
+|---|---|
+| Q1 KDV + fatura varsayılanları | `ORDER_ALLOWED_VAT_RATES`, `SYS_DEFAULT_VAT_RATE`, `SALES_INV_DEFAULT_PROFILE/TYPE`, `SALES_DEFAULT_RETAIL_TCKN` kalktı; KDV doğrulaması şirketin KDV Oranları tablosundan; sessiz %20 yok |
+| Q2 yasal oranlar | 7 kalem şirket seviyesinde tarihli (`parameter_value`) + **Yasal Oranlar ve Eşikler** ekranı; belge tarihine göre çözülür; stopaj → yeni `income_tax_withholding_codes` |
+| Q3 Vergi Kodları | Tevkifat/İstisna/Stopaj yönetim ekranı; yeni şirket kurulumunda vergi referansları klonlanır (önceden boş kalıyordu) |
+| Q4 numaratör | 9 yeni tür + hata düzeltmeleri (null ödeme no, PAYMENT sayacı tüketimi, count()+1 yarışı) |
+| Q5 bordro | Yeni şirkete tarihli bordro satırları klonlanır; düz varsayılanlar 2026 |
+| Q6 kimlik parametreleri | 4 kasa/ödeme hesabı + POS cari parametresi kalktı → Kasa/Banka kartında "Varsayılan Kullanım", müşteri kartında "Nihai Tüketici carisi"; `SALES_INV_DEFAULT_DUE_DAYS` (zaten ölüydü) kaldırıldı; katalogsuz 6 parametre kataloğa alındı |
+
+## Rapor düzeltmeleri (1. turdaki yanlış/eksik tespitler)
+- **Bordro "eski varsayılan":** mevcut şirketlerde 2026 değerleri V246 ile zaten vardı; asıl sorun yeni şirket klonuydu (düzeltildi).
+- **İl/ilçe:** `tr_provinces`/`tr_districts` mevcut; "ekran/tablo yok" kalemi hatalıydı.
+- **FX_REVAL_AR/AP_ACCOUNT:** Hesap Eşleştirme ekranında (Cari Hesap Bağlantısı, varsayılan alıcı/satıcı hesabı) zaten yönetiliyor; kaldırılmadı.
+- **Ölü parametre:** `SALES_INV_DEFAULT_DUE_DAYS` yalnız yorum satırında geçiyordu (katalog "SalesInvoiceController okur" diyordu ama okumuyordu).
+- **HR ve e-Defter parametreleri panelde yok:** bilinçli bırakıldı. HR değerleri şirketin "Yıl-Bazlı Bordro Parametreleri" ekranında tarihli yönetilir (düz değerler yalnız yedek); e-Defter XSD/ikincil arşiv yolu sunucu altyapı ayarıdır, hiçbir kullanıcı ekranında görünmez (zararsız) ve e-Defter içeriğine dokunmama ilkesi gereği bu turda değiştirilmedi.
+- **Mağaza kodu "MRK":** otomatik oluşturulan varsayılan mağazanın adı; belge numarası değil, dokunulmadı. **Çek/senet numarası:** bankanın bastığı numara, girilen değer olmalı.
+
+## Açık / kullanıcıda teyit gereken
+- Konaklama vergisi %2→%1 (1 Mayıs 2026): tek kaynak; varsayılan %2 bırakıldı, şirket "Yasal Oranlar ve Eşikler"den tarihli girer.
+- Tevkifat alt sınırı 12.000 TL (2026) çoklu kaynaklı; yine de mali müşavirle teyit.
+- Ba/Bs eşiği 5.000 TL (2026) ve yemek/yol istisnası 2026 tutarları resmî kaynakla teyit edilmedi.
+- e-Müstahsil stopajı ürün bazında farklı; varsayılan tek kod %2 tohumlandı, ürün bazlı kodlar şirket tarafından eklenir.
+- Mali müşavir teyidi gereken yasal değerler kodda "tavsiye" olarak işaretli (ekran yardımında uyarı var).

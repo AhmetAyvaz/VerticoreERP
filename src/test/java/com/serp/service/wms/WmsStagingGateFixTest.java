@@ -59,6 +59,7 @@ import org.springframework.transaction.annotation.Transactional;
 @SpringBootTest
 @Transactional
 class WmsStagingGateFixTest {
+    @org.springframework.beans.factory.annotation.Autowired com.serp.repository.CashBankAccountRepository cashBankAccountRepository;
 
     private static final Long COMPANY = 1L;
 
@@ -205,6 +206,7 @@ class WmsStagingGateFixTest {
 
     @Test
     void directSalesInvoiceApprove_onOutboundStagingWarehouse_deferStockToWmsSevkiyat_notBypassed() {
+        com.serp.support.CashDefaults.mark(cashBankAccountRepository, 1L, "SALES_STANDARD");
         Product p = persistProduct("WMSFIX-OUT-INV", new BigDecimal("20"));
         Warehouse w = persistWarehouse(false, true);
         Customer customer = persistCustomer("WMSFIX-OUT-INV");

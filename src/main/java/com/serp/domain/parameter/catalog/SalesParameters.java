@@ -23,14 +23,6 @@ final class SalesParameters {
             .desc("Her gece çalışan gün sonu icmali: faturalanmamış perakende fişler tek e-Arşiv faturasına konsolide edilir.")
             .consumedBy("service.PosDayEndScheduledJob").build(),
 
-        of("POS_DEFAULT_CASH_ACCOUNT_ID", SALES, INTEGER, "1").title("POS Varsayılan Kasa Hesabı").min("1")
-            .desc("POS satışlarının tahsilatının otomatik işleneceği varsayılan kasa hesabı kimliği.")
-            .consumedBy("service.CashBankAccountResolverService").build(),
-
-        of("POS_DEFAULT_CUSTOMER_ID", SALES, INTEGER, "").title("POS Varsayılan Cari").min("1")
-            .desc("POS satışlarında müşteri seçilmediğinde kullanılacak varsayılan cari kartın kimliği.")
-            .consumedBy("web.SalesInvoiceController", "service.PosDayEndService", "service.B2bSalesAnalysisService").build(),
-
         of("POS_ENABLED", SALES, BOOLEAN, "false").title("Hızlı Satış (POS) Aktif mi?")
             .desc("POS Terminali ve Sıcak Satış Kasa Fişleri menüleri kullanıma açılsın mı?")
             .consumedBy("web.PosShiftController", "service.PosReceiptService").build(),
@@ -74,14 +66,6 @@ final class SalesParameters {
             .desc("Onaylanmış bir satış faturası iptal edilmek istendiğinde: sadece taslak silinebilir, ters kayıt (storno) atılır, ya da ikisi.")
             .consumedBy("service.SalesInvoiceService").build(),
 
-        of("SALES_INV_DEFAULT_CASH_ACCOUNT_ID", SALES, INTEGER, "1").title("Standart Peşin Satış Kasa Hesabı").min("1")
-            .desc("Peşin satış faturalarının tahsilatının otomatik işleneceği varsayılan kasa/banka hesabı kimliği.")
-            .consumedBy("service.CashBankAccountResolverService").build(),
-
-        of("SALES_INV_DEFAULT_DUE_DAYS", SALES, INTEGER, "").title("Varsayılan Vade Süresi").unit("Gün").range("0", "365")
-            .desc("Yeni bir vadeli satış faturası oluşturulurken önerilecek varsayılan ödeme vadesi.")
-            .consumedBy("web.SalesInvoiceController").build(),
-
         of("SALES_INV_OVERDUE_POLICY", SALES, ENUM, "ALLOW").enumOpts("ALLOW,REQUIRE_PIN,BLOCK").title("Vade Aşımı Politikası")
             .desc("Vadesi geçmiş bakiyesi olan bir müşteriye yeni fatura kesilmek istendiğinde: izin ver, PIN/onay iste, ya da engelle.")
             .consumedBy("service.SalesRuleValidationService").build(),
@@ -110,10 +94,6 @@ final class SalesParameters {
             .desc("Müşteri risk limiti kontrolünde açık (onaylı, karşılanmamış) siparişlerin tutarı da projeksiyona eklensin mi?")
             .consumedBy("service.SalesRuleValidationService").build(),
 
-        of("SALES_VAN_SALES_DEFAULT_CASH_ACCOUNT_ID", SALES, INTEGER, "1").title("Sıcak Satış Varsayılan Kasa Hesabı").min("1")
-            .desc("Sıcak satış (doğrudan fatura) tahsilatının otomatik işleneceği varsayılan kasa hesabı kimliği.")
-            .consumedBy("service.CashBankAccountResolverService").build(),
-
         of("SALES_VAN_SALES_DOCUMENT_TYPE", SALES, ENUM, "OPEN_DELIVERY_NOTE").enumOpts("OPEN_DELIVERY_NOTE,DIRECT_INVOICE")
             .title("Sıcak Satış Belge Tipi")
             .requires("OPEN_DELIVERY_NOTE", "SALES_OPEN_DELIVERY_NOTE_ENABLED", "true",
@@ -123,6 +103,22 @@ final class SalesParameters {
 
         of("SALES_VAN_SALES_ENABLED", SALES, BOOLEAN, "false").title("Sıcak Satış Aktif mi?")
             .desc("Araç üstü (sıcak) satış akışı kullanıma açılsın mı?")
-            .consumedBy("service.VanSalesService").build()
+            .consumedBy("service.VanSalesService").build(),
+
+        of("SALES_OFFER_EXPIRED_CONVERT_POLICY", SALES, ENUM, "BLOCK").enumOpts("BLOCK,ALLOW").title("Süresi Geçmiş Teklif Siparişe Dönüşsün mü?")
+            .desc("Geçerlilik tarihi geçmiş satış teklifinin siparişe dönüştürülmesi: BLOCK = engelle (teklifi revize edin), ALLOW = izin ver.")
+            .consumedBy("service.OfferOrderLinkService", "service.SalesOfferToOrderService").build(),
+
+        of("PRICING_PRICE_SCALE", SALES, INTEGER, "2").title("Fiyat Yuvarlama Hane Sayısı").range("0", "6")
+            .desc("Fiyat motorunun hesapladığı birim fiyatların yuvarlanacağı ondalık hane sayısı.")
+            .consumedBy("service.pricing.PricingEngine").advanced().build(),
+
+        of("PRICING_ROUND_MODE", SALES, ENUM, "HALF_UP").enumOpts("HALF_UP,HALF_EVEN,HALF_DOWN,UP,DOWN,CEILING,FLOOR").title("Fiyat Yuvarlama Yöntemi")
+            .desc("Fiyat motoru birim fiyat yuvarlama yöntemi (Java RoundingMode): HALF_UP = 0,5 ve üstü yukarı.")
+            .consumedBy("service.pricing.PricingEngine").advanced().build(),
+
+        of("SALES_INV_JOURNAL_MOMENT", SALES, ENUM, "ON_APPROVE").enumOpts("ON_APPROVE,ON_CONFIRM").title("Satış Faturası Yevmiye Anı")
+            .desc("Yevmiye fişinin kesildiği an: ON_APPROVE = fatura onayında (yardımcı defter = büyük defter), ON_CONFIRM = GİB onayında. e-Arşiv/kağıt faturada her koşulda onay anında kesilir.")
+            .consumedBy("service.SalesInvoiceService").build()
     );
 }

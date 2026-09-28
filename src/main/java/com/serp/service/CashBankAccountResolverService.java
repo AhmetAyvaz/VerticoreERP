@@ -2,60 +2,62 @@ package com.serp.service;
 
 import com.serp.domain.common.DocumentSource;
 import com.serp.domain.finance.CashBankAccount;
-import com.serp.domain.parameter.catalog.ParameterCatalog;
 import com.serp.repository.CashBankAccountRepository;
 import org.springframework.stereotype.Service;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
- * Kasa/banka hesap parametrelerini (bkz. serp-spec.md SS9.3
- * "Cozumlenebilir Token'lar" ve SS1.14/SS6.9) tek yerden cozumler; hem
- * {@code posting_rule_lines} token stratejileri hem de fatura onay
- * servisleri (tahsilat kaydi) tarafindan kullanilir.
+ * Kasa/banka "varsayılan kullanım" çözümleyici: hangi kartın peşin satış / POS / sıcak satış tahsilatında ve peşin alış
+ * ödemesinde kullanılacağı kartın kendisinde işaretlenir (bkz. {@code cash_bank_accounts.default_usages}); hem
+ * {@code posting_rule_lines} token stratejileri hem de fatura onay servisleri tarafından kullanılır.
  */
 @Service
 public class CashBankAccountResolverService {
 
-    private final SystemParameterService systemParameterService;
+    /** Kartta işaretlenebilen varsayılan kullanımlar. */
+    public enum Usage {
+        SALES_STANDARD("Standart Peşin Satış"), POS("POS"), VAN_SALES("Sıcak Satış"), PURCHASE_PAYMENT("Peşin Alış Ödemesi");
+
+        public final String label;
+
+        Usage(String label) {
+            this.label = label;
+        }
+    }
+
     private final CashBankAccountRepository cashBankAccountRepository;
 
-    public CashBankAccountResolverService(
-            SystemParameterService systemParameterService, CashBankAccountRepository cashBankAccountRepository) {
-        this.systemParameterService = systemParameterService;
+    public CashBankAccountResolverService(CashBankAccountRepository cashBankAccountRepository) {
         this.cashBankAccountRepository = cashBankAccountRepository;
     }
 
-    /** source=POS -&gt; POS_DEFAULT_CASH_ACCOUNT_ID, source=VAN_SALES -&gt; SALES_VAN_SALES_DEFAULT_CASH_ACCOUNT_ID, digerleri -&gt; SALES_INV_DEFAULT_CASH_ACCOUNT_ID. */
+    /** source=POS -&gt; POS, source=VAN_SALES -&gt; VAN_SALES, diğerleri -&gt; SALES_STANDARD. */
     public CashBankAccount resolveSalesCashAccount(Long companyId, DocumentSource source) {
-        String paramKey = switch (source == null ? DocumentSource.STANDARD : source) {
-            case POS -> "POS_DEFAULT_CASH_ACCOUNT_ID";
-            case VAN_SALES -> "SALES_VAN_SALES_DEFAULT_CASH_ACCOUNT_ID";
-            case STANDARD -> "SALES_INV_DEFAULT_CASH_ACCOUNT_ID";
-        };
-        return findByParam(companyId, paramKey);
+        return find(companyId, switch (source == null ? DocumentSource.STANDARD : source) {
+            case POS -> Usage.POS;
+            case VAN_SALES -> Usage.VAN_SALES;
+            case STANDARD -> Usage.SALES_STANDARD;
+        });
     }
 
-    /** PURCH_INV_DEFAULT_PAYMENT_ACCOUNT_ID'ye cozumlenir. */
     public CashBankAccount resolvePurchasePaymentAccount(Long companyId) {
-        return findByParam(companyId, "PURCH_INV_DEFAULT_PAYMENT_ACCOUNT_ID");
+        return find(companyId, Usage.PURCHASE_PAYMENT);
     }
 
-    private CashBankAccount findByParam(Long companyId, String paramKey) {
-        Long accountId = systemParameterService.getLong(companyId, paramKey);
-        if (accountId == null) {
-            throw new IllegalStateException("'" + paramLabel(paramKey) + "' ayarlanmamış. Sistem > Kontrol "
-                    + "Paneli ekranından bu parametreye bir Kasa/Banka kartı seçin.");
-        }
-        return cashBankAccountRepository
-                .findById(accountId)
-                .filter(tg_ -> com.serp.security.TenantGuard.sameCompany(tg_.getCompanyId()))
-                .orElseThrow(() -> new IllegalStateException("'" + paramLabel(paramKey) + "' parametresinde "
-                        + "seçili Kasa/Banka kartı artık mevcut değil (silinmiş olabilir). Sistem > Kontrol "
-                        + "Paneli ekranından bu parametreyi geçerli bir karta yeniden ayarlayın."));
+    /** Kartın varsayılan olduğu kullanım belirteçleri. */
+    public static Set<String> usagesOf(CashBankAccount account) {
+        String raw = account.getDefaultUsages();
+        return raw == null || raw.isBlank() ? Set.of()
+                : Arrays.stream(raw.split(",")).map(String::trim).filter(s -> !s.isEmpty()).collect(Collectors.toSet());
     }
 
-    /** bkz. `ParameterCatalog` - Kontrol Paneli'nde bu parametrenin gösterildiği başlık; teknik
-     * anahtar (ör. {@code SALES_INV_DEFAULT_CASH_ACCOUNT_ID}) yerine kullanıcıya BUNU gösteririz. */
-    private static String paramLabel(String paramKey) {
-        return ParameterCatalog.byKey(paramKey).map(def -> def.displayTitle()).orElse(paramKey);
+    private CashBankAccount find(Long companyId, Usage usage) {
+        List<CashBankAccount> accounts = cashBankAccountRepository.findByCompanyIdAndIsDeletedFalseOrderByIdAsc(companyId);
+        return accounts.stream().filter(a -> usagesOf(a).contains(usage.name())).findFirst()
+                .orElseThrow(() -> new IllegalStateException("'" + usage.label + "' için varsayılan Kasa/Banka kartı işaretlenmemiş. "
+                        + "Finans > Kasa/Banka Tanımları'nda ilgili kartı düzenleyip 'Varsayılan kullanım' alanından seçin."));
     }
 }

@@ -187,6 +187,7 @@ public class CashBankAccountController {
     }
 
     private void applyRequest(Long companyId, CashBankAccount account, CashBankAccountDto request, AccountType accountType) {
+        applyDefaultUsages(companyId, account, request.getDefaultUsages());
         account.setAccountName(request.getAccountName());
         account.setAccountType(accountType);
         var currencyItem = masterDataLinkResolver.resolve(companyId, "CURRENCY", request.getCurrencyId(), request.getCurrency());
@@ -240,6 +241,32 @@ public class CashBankAccountController {
         }
     }
 
+    /** Varsayılan kullanım işaretleri (null = değişiklik yok). Bir kullanım şirkette tek kartta durur: yeni karta verilince eski karttan kalkar. */
+    private void applyDefaultUsages(Long companyId, CashBankAccount account, java.util.List<String> requested) {
+        if (requested == null) {
+            return;
+        }
+        java.util.Set<String> usages = new java.util.TreeSet<>();
+        for (String u : requested) {
+            try {
+                usages.add(com.serp.service.CashBankAccountResolverService.Usage.valueOf(u).name());
+            } catch (IllegalArgumentException | NullPointerException e) {
+                throw new BusinessRuleViolationException("Geçersiz varsayılan kullanım: " + u);
+            }
+        }
+        for (CashBankAccount other : cashBankAccountRepository.findByCompanyIdAndIsDeletedFalseOrderByIdAsc(companyId)) {
+            if (other.getId() != null && other.getId().equals(account.getId())) {
+                continue;
+            }
+            java.util.Set<String> kept = new java.util.TreeSet<>(com.serp.service.CashBankAccountResolverService.usagesOf(other));
+            if (kept.removeAll(usages)) {
+                other.setDefaultUsages(String.join(",", kept));
+                cashBankAccountRepository.save(other);
+            }
+        }
+        account.setDefaultUsages(String.join(",", usages));
+    }
+
     private boolean blank(String value) {
         return value == null || value.isBlank();
     }
@@ -282,6 +309,7 @@ public class CashBankAccountController {
         dto.setValorDays(account.getValorDays());
         dto.setCommissionExpenseAccountCode(account.getCommissionExpenseAccountCode());
         dto.setCommissionVatAccountCode(account.getCommissionVatAccountCode());
+        dto.setDefaultUsages(new java.util.ArrayList<>(new java.util.TreeSet<>(com.serp.service.CashBankAccountResolverService.usagesOf(account))));
         return dto;
     }
 

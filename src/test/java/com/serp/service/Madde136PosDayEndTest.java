@@ -97,7 +97,12 @@ class Madde136PosDayEndTest {
         retail.setCustomerCode("M136DE-RETAIL-" + (seq++));
         retail.setCompanyName("Nihai Tüketici (Test)");
         retail = customerRepository.save(retail);
-        setParam("POS_DEFAULT_CUSTOMER_ID", String.valueOf(retail.getId()));
+        customerRepository.findFirstByCompanyIdAndRetailDefaultTrueAndIsDeletedFalse(COMPANY).ifPresent(c -> {
+            c.setRetailDefault(false);
+            customerRepository.saveAndFlush(c);
+        });
+        retail.setRetailDefault(true);
+        customerRepository.saveAndFlush(retail);
 
         Long r1 = createReceipt(w.getId(), retail.getId(), p.getId(), "2", false).getId();
         Long r2 = createReceipt(w.getId(), retail.getId(), p.getId(), "3", false).getId();

@@ -53,6 +53,7 @@ import com.serp.domain.inventory.StockMovement;
 @SpringBootTest
 @Transactional
 class SalesInvoiceApprovalIntegrationTest {
+    @org.springframework.beans.factory.annotation.Autowired com.serp.repository.CashBankAccountRepository cashBankAccountRepository;
 
     private static final Long COMPANY_ID = 1L;
 
@@ -121,6 +122,7 @@ class SalesInvoiceApprovalIntegrationTest {
 
     @Test
     void cashInvoiceLifecycleResolvesDefaultCashAccountToken() {
+        com.serp.support.CashDefaults.mark(cashBankAccountRepository, 1L, "SALES_STANDARD");
         mockIntegratorSuccess();
         User approver = persistUser("test.approver2");
         Customer customer = persistCustomer("MUS-002");

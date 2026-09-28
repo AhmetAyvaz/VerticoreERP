@@ -219,6 +219,7 @@ public class CustomerController {
         customer.setBalance(BigDecimal.ZERO);
         customer.setIsActive(true);
         customer.setCreatedAt(LocalDateTime.now());
+        applyRetailDefault(companyId, customer, request.getRetailDefault());
         Customer saved = customerRepository.save(customer);
 
         // bkz. "Hesap Eşleştirme Kuralları" Faz 2 - ZORUNLU "Muhasebe Hesap Kodu" alani sahnenin
@@ -244,6 +245,22 @@ public class CustomerController {
         }
 
         return toDto(saved, null, null, groupNameMap(companyId), accountCodeMap(companyId));
+    }
+
+    /** Nihai Tüketici (perakende) işareti; null = değişiklik yok. Şirkette tek cari olur: yenisi işaretlenince eskisinden kalkar (benzersiz indeks için önce flush). */
+    private void applyRetailDefault(Long companyId, Customer customer, Boolean requested) {
+        if (requested == null) {
+            return;
+        }
+        if (requested) {
+            customerRepository.findFirstByCompanyIdAndRetailDefaultTrueAndIsDeletedFalse(companyId)
+                    .filter(c -> !c.getId().equals(customer.getId()))
+                    .ifPresent(c -> {
+                        c.setRetailDefault(false);
+                        customerRepository.saveAndFlush(c);
+                    });
+        }
+        customer.setRetailDefault(requested);
     }
 
     /** bkz. test.md WARNING-3 / WARNING-6 - negatif risk limiti ve unvanda HTML reddedilir
@@ -306,6 +323,7 @@ public class CustomerController {
                     if (request.getIsActive() != null) {
                         customer.setIsActive(request.getIsActive());
                     }
+                    applyRetailDefault(companyId, customer, request.getRetailDefault());
                     Customer saved = customerRepository.save(customer);
                     accountMappingRuleService.upsertCariMapping(companyId, PartyType.CUSTOMER, saved.getId(), request.getAccountCode());
                     // bkz. PROGRESS.md madde 36 - id'si olan adresler guncellenir, id'siz
@@ -459,6 +477,7 @@ public class CustomerController {
         dto.setRegionCode(customer.getRegionCode());
         dto.setSalesChannel(customer.getSalesChannel());
         dto.setIsActive(customer.getIsActive());
+        dto.setRetailDefault(customer.getRetailDefault());
         // bkz. PROGRESS.md madde 37 - "Kullanilabilir Limit" = Kredi Limiti - Guncel Bakiye (hesaplanan, saklanmaz).
         BigDecimal riskLimit = customer.getRiskLimit() == null ? BigDecimal.ZERO : customer.getRiskLimit();
         BigDecimal balance = customer.getBalance() == null ? BigDecimal.ZERO : customer.getBalance();

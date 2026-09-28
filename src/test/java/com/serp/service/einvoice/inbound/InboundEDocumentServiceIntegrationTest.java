@@ -545,6 +545,7 @@ class InboundEDocumentServiceIntegrationTest {
         po.setCurrency("TRY");
         po.setGrandTotal(grandTotal);
         PurchaseOrderItem item = new PurchaseOrderItem();
+        item.setVatRate(new java.math.BigDecimal("20"));
         item.setProductId(anyProduct().getId());
         item.setQuantity(BigDecimal.ONE);
         item.setUnitPrice(grandTotal);

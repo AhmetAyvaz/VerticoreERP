@@ -60,6 +60,7 @@ class SourceDocumentServiceF2Test {
         o.setOfferNumber("TEK-F2-" + c.getCustomerCode());
         o.setCurrency("TRY");
         SalesOfferItem it = new SalesOfferItem();
+        it.setVatRate(new java.math.BigDecimal("20"));
         it.setProductId(p.getId());
         it.setQuantity(new BigDecimal("100"));
         it.setUnitPrice(new BigDecimal("50"));
@@ -94,6 +95,7 @@ class SourceDocumentServiceF2Test {
         o.setStatus(OfferStatus.ACCEPTED);
         o.setOfferNumber("TEK-F2-" + c.getCustomerCode());
         SalesOfferItem it = new SalesOfferItem();
+        it.setVatRate(new java.math.BigDecimal("20"));
         it.setProductId(p.getId());
         it.setQuantity(new BigDecimal("10"));
         it.setUnitPrice(new BigDecimal("5"));
@@ -133,6 +135,7 @@ class SourceDocumentServiceF2Test {
         o.setOrderNumber("SAS-F2-" + s.getSupplierCode());
         o.setCurrency("TRY");
         PurchaseOrderItem it = new PurchaseOrderItem();
+        it.setVatRate(new java.math.BigDecimal("20"));
         it.setProductId(p.getId());
         it.setQuantity(new BigDecimal("100"));
         it.setUnitPrice(new BigDecimal("40"));
@@ -166,6 +169,7 @@ class SourceDocumentServiceF2Test {
         o.setStatus(PurchaseOrderStatus.APPROVED);
         o.setOrderNumber("SAS-F2-" + s.getSupplierCode());
         PurchaseOrderItem it = new PurchaseOrderItem();
+        it.setVatRate(new java.math.BigDecimal("20"));
         it.setProductId(p.getId());
         it.setQuantity(new BigDecimal("10"));
         it.setUnitPrice(new BigDecimal("5"));
@@ -213,6 +217,7 @@ class SourceDocumentServiceF2Test {
         o.setOrderNumber("SAS-F3-" + s.getSupplierCode());
         o.setCurrency("ZZT");
         PurchaseOrderItem it = new PurchaseOrderItem();
+        it.setVatRate(new java.math.BigDecimal("20"));
         it.setProductId(p.getId());
         it.setQuantity(new BigDecimal("10"));
         it.setUnitPrice(new BigDecimal("5")); // 5 ZZT
@@ -246,6 +251,7 @@ class SourceDocumentServiceF2Test {
         o.setOrderNumber("SAS-F3-" + s.getSupplierCode());
         o.setCurrency("TRY");
         PurchaseOrderItem it = new PurchaseOrderItem();
+        it.setVatRate(new java.math.BigDecimal("20"));
         it.setProductId(p.getId());
         it.setQuantity(new BigDecimal("10"));
         it.setUnitPrice(new BigDecimal("5"));
@@ -292,6 +298,8 @@ class SourceDocumentServiceF2Test {
         o.setCurrency("TRY");
 
         PurchaseOrderItem physicalItem = new PurchaseOrderItem();
+
+        physicalItem.setVatRate(new java.math.BigDecimal("20"));
         physicalItem.setProductId(physical.getId());
         physicalItem.setQuantity(new BigDecimal("10"));
         physicalItem.setUnitPrice(new BigDecimal("40"));
@@ -299,6 +307,8 @@ class SourceDocumentServiceF2Test {
         o.getItems().add(physicalItem);
 
         PurchaseOrderItem serviceItem = new PurchaseOrderItem();
+
+        serviceItem.setVatRate(new java.math.BigDecimal("20"));
         serviceItem.setProductId(serviceProduct.getId());
         serviceItem.setQuantity(new BigDecimal("5"));
         serviceItem.setUnitPrice(new BigDecimal("100"));

@@ -98,6 +98,8 @@ class Madde204SalesOrderToDeliveryNoteFxCostTest {
 
     private Product persistProduct() {
         Product p = new Product();
+        p.setSalesVatRate(new java.math.BigDecimal("20"));
+        p.setPurchaseVatRate(new java.math.BigDecimal("20"));
         p.setCompanyId(COMPANY);
         p.setStockCode("M204-" + (seq++));
         p.setProductName("M204 FX Test Ürün");

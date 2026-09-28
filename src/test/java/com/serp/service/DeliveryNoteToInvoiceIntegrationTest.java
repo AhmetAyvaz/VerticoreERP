@@ -245,6 +245,8 @@ class DeliveryNoteToInvoiceIntegrationTest {
 
     private Product persistProduct(String code) {
         Product product = new Product();
+        product.setSalesVatRate(new java.math.BigDecimal("20"));
+        product.setPurchaseVatRate(new java.math.BigDecimal("20"));
         product.setCompanyId(COMPANY_ID);
         product.setStockCode(code);
         product.setProductName("Test Urun " + code);

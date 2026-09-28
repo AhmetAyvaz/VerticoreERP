@@ -190,6 +190,8 @@ class ProcurementDocumentMatchingEndToEndTest {
 
     private Product persistProduct(String code) {
         Product p = new Product();
+        p.setSalesVatRate(new java.math.BigDecimal("20"));
+        p.setPurchaseVatRate(new java.math.BigDecimal("20"));
         p.setCompanyId(COMPANY);
         p.setStockCode(code);
         p.setProductName("Test Urun " + code);

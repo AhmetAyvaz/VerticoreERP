@@ -119,6 +119,10 @@ public class Customer {
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
+    /** Nihai Tüketici (perakende) varsayılan carisi: POS/gün sonu ve müşterisiz perakende faturada kullanılır; şirket başına tek. */
+    @Column(name = "retail_default", nullable = false)
+    private Boolean retailDefault = false;
+
     @Column(name = "is_deleted")
     private Boolean isDeleted = false;
 }

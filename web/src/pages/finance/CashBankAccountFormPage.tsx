@@ -30,6 +30,7 @@ const emptyForm = {
   valorDays: '',
   commissionExpenseAccountCode: '',
   commissionVatAccountCode: '',
+  defaultUsages: [] as string[],
 }
 
 /**
@@ -78,6 +79,7 @@ export function CashBankAccountFormPage() {
         linkedBankAccountId: a.linkedBankAccountId ? String(a.linkedBankAccountId) : '',
         commissionRate: a.commissionRate != null ? String(a.commissionRate) : '',
         commissionVatRate: a.commissionVatRate != null ? String(a.commissionVatRate) : '20',
+        defaultUsages: a.defaultUsages ?? [],
         valorDays: a.valorDays != null ? String(a.valorDays) : '',
         commissionExpenseAccountCode: a.commissionExpenseAccountCode ?? '',
         commissionVatAccountCode: a.commissionVatAccountCode ?? '',
@@ -108,6 +110,7 @@ export function CashBankAccountFormPage() {
         valorDays: form.accountType === 'POS' && form.valorDays ? Number(form.valorDays) : undefined,
         commissionExpenseAccountCode: form.accountType === 'POS' ? form.commissionExpenseAccountCode || undefined : undefined,
         commissionVatAccountCode: form.accountType === 'POS' ? form.commissionVatAccountCode || undefined : undefined,
+        defaultUsages: form.defaultUsages,
       }
       if (editId) {
         await apiClient.put(`/api/finance/accounts/${editId}`, payload)
@@ -214,6 +217,27 @@ export function CashBankAccountFormPage() {
               </>
             )}
           </div>
+
+          <FormSectionCard flat icon={Link2} title="Varsayılan Kullanım">
+            <p className="form-hint">
+              Bu kart aşağıdaki işlemlerde otomatik kullanılsın. Her kullanım şirkette tek kartta durur; başka karta verirseniz eski karttan kalkar.
+            </p>
+            {[
+              ['SALES_STANDARD', 'Peşin satış tahsilatı'],
+              ['POS', 'POS gün sonu tahsilatı'],
+              ['VAN_SALES', 'Sıcak satış tahsilatı'],
+              ['PURCHASE_PAYMENT', 'Peşin alış ödemesi'],
+            ].map(([key, label]) => (
+              <label key={key} className="field-checkbox">
+                <input
+                  type="checkbox"
+                  checked={form.defaultUsages.includes(key)}
+                  onChange={(e) => set('defaultUsages', e.target.checked ? [...form.defaultUsages, key] : form.defaultUsages.filter((u) => u !== key))}
+                />
+                {label}
+              </label>
+            ))}
+          </FormSectionCard>
 
           <FormSectionCard
             flat

@@ -43,6 +43,7 @@ public class SalesOrderToInvoiceService {
     /** bkz. test.md WARNING-2 - siparişten dönüşen faturaya SEPET (BASKET) kampanyasını uygula. */
     private final com.serp.service.pricing.CampaignEngine campaignEngine;
     private final FieldDefinitionValidationService fieldDefinitionValidationService;
+    private final com.serp.repository.CustomerRepository customerRepository;
 
     public SalesOrderToInvoiceService(
             SalesOrderService salesOrderService,
@@ -53,7 +54,9 @@ public class SalesOrderToInvoiceService {
             SalesRuleValidationService salesRuleValidationService,
             OrderReferenceValidator orderReferenceValidator,
             com.serp.service.pricing.CampaignEngine campaignEngine,
-            FieldDefinitionValidationService fieldDefinitionValidationService) {
+            FieldDefinitionValidationService fieldDefinitionValidationService,
+            com.serp.repository.CustomerRepository customerRepository) {
+        this.customerRepository = customerRepository;
         this.salesOrderService = salesOrderService;
         this.invoiceRepository = invoiceRepository;
         this.productRepository = productRepository;
@@ -104,12 +107,16 @@ public class SalesOrderToInvoiceService {
     /**
      * bkz. PROGRESS madde 131 (test.md LOGIC-04 / LOGIC-09 / CODE-11) - dönüşümle üretilen fatura
      * da doğrudan fatura girişindeki (SalesInvoiceController) AYNI doğrulamalardan geçer:
-     * Fatura Tipi SATIS olarak doldurulur; Senaryo kullanıcı tarafından taslakta seçilir (onayda zorunlu), vade politikası
+     * Fatura Tipi SATIS, Senaryo carinin e-Fatura mükellefiyetinden ({@link InvoiceProfiles}) doldurulur - kullanıcı taslakta değiştirebilir; vade politikası
      * (SALES_INV_OVERDUE_POLICY) ve şirketin KDV Oranları tablosu uygulanır.
      */
     private void applyInvoiceDefaultsAndValidate(Long companyId, Invoice invoice) {
         if (invoice.getInvoiceType() == null || invoice.getInvoiceType().isBlank()) {
             invoice.setInvoiceType("SATIS");
+        }
+        if (invoice.getInvoiceProfile() == null || invoice.getInvoiceProfile().isBlank()) {
+            invoice.setInvoiceProfile(InvoiceProfiles.forParty(customerRepository.findById(invoice.getCustomerId())
+                    .map(com.serp.domain.sales.Customer::getIsEfaturaUser).orElse(false)));
         }
         orderReferenceValidator.requireExplicitAllowedVatRates(
                 companyId, invoice.getItems().stream().map(com.serp.domain.sales.InvoiceItem::getVatRate).toList());

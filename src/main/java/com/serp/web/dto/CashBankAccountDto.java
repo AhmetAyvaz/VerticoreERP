@@ -31,4 +31,6 @@ public class CashBankAccountDto {
     private Integer valorDays;
     private String commissionExpenseAccountCode;
     private String commissionVatAccountCode;
+    /** Bu kartın varsayılan olduğu kullanımlar: SALES_STANDARD, POS, VAN_SALES, PURCHASE_PAYMENT. null = değiştirme. */
+    private java.util.List<String> defaultUsages;
 }

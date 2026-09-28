@@ -27,6 +27,8 @@ public class CustomerDto {
     private String salesmanCode;
     private BigDecimal balance;
     private Boolean isActive;
+    /** Nihai Tüketici (perakende) varsayılan carisi mi? Şirket başına tek. */
+    private Boolean retailDefault;
     /** bkz. PROGRESS.md madde 36 (V16) - Gelismis DataGrid finansal/operasyonel kolonlari. */
     private String currency;
     /** Para Birimi id bağlantısı (master_data_items.id). İstekte gönderilirse `currency` bundan türetilir. */
