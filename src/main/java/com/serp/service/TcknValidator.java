@@ -67,12 +67,18 @@ public final class TcknValidator {
         return check == (vkn.charAt(9) - '0');
     }
 
+    /** GİB'in sabit kimlikleri: nihai tüketici (11111111111 / 1111111111) ve yurt dışı alıcı (2222222222) sağlama basamağını tutmaz ama geçerlidir. */
+    private static final java.util.Set<String> GIB_FIXED_IDS = java.util.Set.of("11111111111", "1111111111", "2222222222");
+
     /** TCKN (11 hane) veya VKN (10 hane) - hangisi uygunsa doğrular; başka uzunlukta {@code false}. */
     public static boolean isValidTcknOrVkn(String raw) {
         if (raw == null) {
             return false;
         }
         String s = raw.trim();
+        if (GIB_FIXED_IDS.contains(s)) {
+            return true;
+        }
         if (s.matches("\\d{11}")) {
             return isValidMod11(s);
         }
