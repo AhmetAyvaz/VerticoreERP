@@ -38,7 +38,21 @@ public class RoleController {
 
     @GetMapping("/api/permissions")
     public List<PermissionNodeDto> listPermissions() {
-        return permissionNodeRepository.findAllByOrderBySortOrderAsc().stream().map(this::toDto).toList();
+        // Sistem modülü şirket uygulamasından kalktı (yalnızca platform ekibi / destek oturumu yönetir): şirket yöneticisi
+        // rol ağacında göremez ve bir role veremez.
+        boolean support = isSupportSession();
+        return permissionNodeRepository.findAllByOrderBySortOrderAsc().stream()
+                .filter(n -> support || !isSystemNode(n))
+                .map(this::toDto).toList();
+    }
+
+    private static boolean isSystemNode(PermissionNode n) {
+        return "SYSTEM".equals(n.getKey()) || (n.getKey() != null && n.getKey().startsWith("SYSTEM."));
+    }
+
+    private static boolean isSupportSession() {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getPrincipal() instanceof com.serp.security.AuthenticatedPrincipal p && p.support();
     }
 
     /** bkz. GÖREV bölüm 9.B "UI Directives" - admin Rol Yönetimi ekranından canlı yeni izin
@@ -122,11 +136,22 @@ public class RoleController {
     public ResponseEntity<RoleDto> setPermissions(@PathVariable Long id, @RequestBody Map<String, List<Long>> body) {
         Long companyId = CurrentUser.get().companyId();
         Role role = roleRepository.findByIdAndCompanyId(id, companyId).orElseThrow(() -> new IllegalArgumentException("Rol bulunamadı"));
+        // Şirket yöneticisi rol ağacında Sistem izinlerini göremediği için kaydederken mevcut Sistem izinleri korunur.
+        java.util.Set<Long> keepIds = new java.util.HashSet<>();
+        java.util.Set<Long> systemIds = new java.util.HashSet<>();
+        if (!isSupportSession()) {
+            permissionNodeRepository.findAll().stream().filter(RoleController::isSystemNode)
+                    .map(PermissionNode::getId).forEach(systemIds::add);
+            rolePermissionRepository.findByRoleId(id).stream().map(RolePermission::getPermissionId)
+                    .filter(systemIds::contains).forEach(keepIds::add);
+        }
         rolePermissionRepository.deleteByRoleId(id);
         // Silmeler yeni satırlardan ÖNCE veritabanına yazılmalı - Hibernate flush sırasında INSERT'ler DELETE'lerden
         // önce çalışır, aynı izin yeniden işaretlenince (role_id, permission_id) tekil kısıtı çakışıyordu.
         rolePermissionRepository.flush();
-        List<Long> permissionIds = body.getOrDefault("permissionIds", List.of());
+        java.util.Set<Long> permissionIds = new java.util.LinkedHashSet<>(body.getOrDefault("permissionIds", List.of()));
+        permissionIds.removeAll(systemIds); // şirket yöneticisi istekle Sistem izni veremez
+        permissionIds.addAll(keepIds);
         for (Long permissionId : permissionIds) {
             RolePermission rp = new RolePermission();
             rp.setRoleId(id);
