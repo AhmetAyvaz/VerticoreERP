@@ -1,11 +1,15 @@
-import { Building2, Copy, Eye, Mail, Plus, Settings2 } from 'lucide-react'
+import { Building2, Copy, Eye, LogIn, Mail, Plus, Settings2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import type { CompanyProfile } from '../../api/types'
+import { useAuth } from '../../auth/AuthContext'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
+import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
+
+const errMsg = (e: unknown, fallback: string) => (e as { response?: { data?: { message?: string } } }).response?.data?.message ?? fallback
 
 interface InviteLinkResponse {
   userId: number
@@ -47,10 +51,17 @@ const HEALTH_LABEL: Record<string, string> = {
 export function CompaniesPage() {
   const navigate = useNavigate()
   const { showNotification } = useNotification()
+  const { startSupport } = useAuth()
   const [companies, setCompanies] = useState<CompanyProfile[]>([])
   const [loading, setLoading] = useState(true)
   const [inviteCard, setInviteCard] = useState<InviteCard | null>(null)
   const [reinvitingId, setReinvitingId] = useState<number | null>(null)
+  // bkz. ISLETME_KURULUM_BULGULARI.md - destek oturumu önceden yalnızca "Yönet" ekranından
+  // açılabiliyordu (liste → Yönet → buton, 2 tıklama); günlük iş akışında en sık kullanılan
+  // eylem olduğu için doğrudan bu listeden (satır eylemi) açılabilir hale getirildi.
+  const [supportTarget, setSupportTarget] = useState<CompanyProfile | null>(null)
+  const [supportReason, setSupportReason] = useState('')
+  const [supportBusy, setSupportBusy] = useState(false)
 
   const load = () => {
     setLoading(true)
@@ -211,6 +222,14 @@ export function CompaniesPage() {
               <button
                 type="button"
                 className="icon-btn"
+                title="Şirket adına gir (destek)"
+                onClick={() => { setSupportTarget(r); setSupportReason('') }}
+              >
+                <LogIn size={15} />
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
                 title="Yönet (durum, paket, modüller, kullanıcılar, kontör)"
                 onClick={() => navigate(`/platform/companies/${r.id}/manage`)}
               >
@@ -226,10 +245,42 @@ export function CompaniesPage() {
               </button>
             </>
           )}
-          actionsWidth="160px"
+          actionsWidth="200px"
         />
       )}
 
+      {supportTarget && (
+        <Modal title={`Destek oturumu — ${supportTarget.name}`} onClose={() => setSupportTarget(null)}>
+          <p className="form-hint">
+            Şirket adına en fazla 60 dakikalığına, yönetici yetkisiyle çalışırsınız. Gerekçe ve yaptığınız her değişiklik şirketin
+            denetim izine kaydedilir; şirket destek erişimini kapatmışsa giriş reddedilir.
+          </p>
+          <label>
+            Gerekçe
+            <input value={supportReason} onChange={(e) => setSupportReason(e.target.value)} placeholder="ör. Müşteri talebi: fatura onay hatası inceleniyor" />
+          </label>
+          <div className="card-actions" style={{ marginTop: '0.75rem' }}>
+            <button type="button" className="btn btn-secondary" onClick={() => setSupportTarget(null)}>Vazgeç</button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!supportReason.trim() || supportBusy}
+              onClick={async () => {
+                setSupportBusy(true)
+                try {
+                  await startSupport(supportTarget.id, supportReason.trim())
+                  window.location.assign('/')
+                } catch (e) {
+                  showNotification({ type: 'error', title: 'Destek oturumu açılamadı', message: errMsg(e, 'Hata') })
+                  setSupportBusy(false)
+                }
+              }}
+            >
+              {supportBusy ? 'Açılıyor…' : 'Destek Olarak Gir'}
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }

@@ -2,7 +2,9 @@ import { ShieldCheck } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { apiClient } from '../api/client'
 import { DataTable, type ColumnDef } from '../components/DataTable'
+import { Modal } from '../components/Modal'
 import { PageHeader } from '../components/PageHeader'
+import { useNotification } from '../layout/NotificationContext'
 
 interface Membership { companyId: number; companyName: string; role: string; active: boolean }
 interface UserRow {
@@ -18,21 +20,27 @@ interface UserRow {
 }
 interface StaffRole { code: string; name: string; canSupport: boolean }
 
-const errText = (e: unknown) => (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'İşlem başarısız.'
+const errMsg = (e: unknown, fallback: string) => (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? fallback
 
 /**
  * Platform ekibi (personel): burada yalnızca sizin destek/yönetim ekibiniz listelenir - şirket çalışanları değil.
  * Şirket kullanıcıları (satış, muhasebe, depo vb.) her şirketin kendi "/users" ekranından, o şirketin yöneticisi
  * tarafından yönetilir (bkz. platform-panel araştırması: kiracı kullanıcı yönetimi platformda tutulmaz).
+ *
+ * bkz. ISLETME_KURULUM_BULGULARI.md - Ekleme/Yönetme eskiden sayfa içine gömülü çıplak input'lar ve
+ * sınıfsız (stilsiz) <button>'larla yapılıyordu; bu, uygulamanın geri kalanının "+ Oluştur" → Modal
+ * deseniyle (bkz. PlatformRoleTemplatesPage, PlatformAnnouncementsPage) TUTARSIZDI.
  */
 export function PlatformUsersPage() {
+  const { showNotification } = useNotification()
   const [rows, setRows] = useState<UserRow[]>([])
   const [roles, setRoles] = useState<StaffRole[]>([])
-  const [selId, setSelId] = useState<number | null>(null)
-  const [msg, setMsg] = useState<string | null>(null)
+  const [createOpen, setCreateOpen] = useState(false)
   const [form, setForm] = useState({ username: '', fullName: '', password: '', platformRoleCode: '' })
+  const [manageTarget, setManageTarget] = useState<UserRow | null>(null)
   const [newPw, setNewPw] = useState('')
   const [editRoleCode, setEditRoleCode] = useState('')
+  const [busy, setBusy] = useState(false)
 
   const load = useCallback(() => {
     apiClient.get<UserRow[]>('/api/platform/users').then((r) => setRows(r.data))
@@ -42,20 +50,23 @@ export function PlatformUsersPage() {
     apiClient.get<StaffRole[]>('/api/platform/platform-roles').then((r) => setRoles(r.data))
   }, [])
 
-  const sel = rows.find((u) => u.id === selId) ?? null
   useEffect(() => {
-    setEditRoleCode(sel?.platformRoleCode ?? '')
-  }, [sel])
+    setEditRoleCode(manageTarget?.platformRoleCode ?? '')
+    setNewPw('')
+  }, [manageTarget])
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
+    setBusy(true)
     try {
       await fn()
-      setMsg(ok)
+      showNotification({ type: 'success', title: 'Tamam', message: ok })
       load()
       return true
     } catch (e) {
-      setMsg(errText(e))
+      showNotification({ type: 'error', title: 'İşlem başarısız', message: errMsg(e, 'İşlem başarısız.') })
       return false
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -72,7 +83,10 @@ export function PlatformUsersPage() {
         }),
       'Platform personeli eklendi.',
     )
-    if (ok) setForm({ ...form, username: '', fullName: '', password: '' })
+    if (ok) {
+      setForm({ username: '', fullName: '', password: '', platformRoleCode: '' })
+      setCreateOpen(false)
+    }
   }
 
   const roleName = (code: string | null) => roles.find((r) => r.code === code)?.name ?? (code ?? '—')
@@ -95,21 +109,8 @@ export function PlatformUsersPage() {
         title="Platform Ekibi"
         subtitle="Yalnızca sizin destek/yönetim ekibiniz. Şirket kullanıcıları her şirketin kendi Kullanıcılar ekranından yönetilir."
         badge={{ icon: ShieldCheck, text: `${rows.length} personel` }}
+        actions={<button type="button" className="btn btn-primary" onClick={() => setCreateOpen(true)}>+ Yeni Personel</button>}
       />
-      {msg && <p className="lx-notice">{msg}</p>}
-      <div className="card" style={{ marginBottom: '1rem', padding: '1rem' }}>
-        <strong>Yeni platform personeli</strong>
-        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.6rem', alignItems: 'center' }}>
-          <input placeholder="Kullanıcı adı" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
-          <input placeholder="Ad Soyad" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
-          <input type="password" placeholder="Parola" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
-          <select value={form.platformRoleCode} onChange={(e) => setForm({ ...form, platformRoleCode: e.target.value })}>
-            <option value="">Rol seçin…</option>
-            {roles.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
-          </select>
-          <button type="button" onClick={create} disabled={!form.username || !form.password}>Ekle</button>
-        </div>
-      </div>
       <DataTable
         columns={columns}
         rows={rows}
@@ -117,22 +118,67 @@ export function PlatformUsersPage() {
         searchPlaceholder="Personel ara..."
         storageKey="table_platform_staff_v1"
         emptyMessage="Platform personeli yok."
-        renderRowActions={(r) => <button type="button" title="Yönet" onClick={() => setSelId(r.id)}>Yönet</button>}
+        renderRowActions={(r) => <button type="button" className="btn btn-secondary btn-sm" title="Yönet" onClick={() => setManageTarget(r)}>Yönet</button>}
       />
-      {sel && (
-        <div className="card" style={{ marginTop: '1rem', padding: '1rem' }}>
-          <strong>{sel.username}</strong>
-          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', margin: '0.6rem 0' }}>
-            <button type="button" onClick={() => run(() => apiClient.put(`/api/platform/users/${sel.id}`, { active: !sel.active }), 'Durum güncellendi.')}>{sel.active ? 'Pasifleştir' : 'Aktifleştir'}</button>
-            <select value={editRoleCode} onChange={(e) => setEditRoleCode(e.target.value)}>
-              <option value="">Rol yok</option>
-              {roles.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
-            </select>
-            <button type="button" onClick={() => run(() => apiClient.put(`/api/platform/users/${sel.id}`, { platformRoleCode: editRoleCode }), 'Rol güncellendi.')}>Rolü Kaydet</button>
-            <input type="password" placeholder="Yeni parola" autoComplete="new-password" value={newPw} onChange={(e) => setNewPw(e.target.value)} />
-            <button type="button" disabled={!newPw} onClick={async () => { if (await run(() => apiClient.post(`/api/platform/users/${sel.id}/reset-password`, { password: newPw }), 'Parola sıfırlandı.')) setNewPw('') }}>Parolayı sıfırla</button>
+
+      {createOpen && (
+        <Modal title="Yeni Platform Personeli" onClose={() => setCreateOpen(false)}>
+          <div className="form-grid-2">
+            <label>
+              Kullanıcı Adı
+              <input value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
+            </label>
+            <label>
+              Ad Soyad
+              <input value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
+            </label>
+            <label>
+              Geçici Parola
+              <input type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+            </label>
+            <label>
+              Rol
+              <select value={form.platformRoleCode} onChange={(e) => setForm({ ...form, platformRoleCode: e.target.value })}>
+                <option value="">Rol seçin…</option>
+                {roles.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
+              </select>
+            </label>
           </div>
-        </div>
+          <div className="card-actions" style={{ marginTop: '0.75rem' }}>
+            <button type="button" className="btn btn-secondary" onClick={() => setCreateOpen(false)}>Vazgeç</button>
+            <button type="button" className="btn btn-primary" disabled={!form.username || !form.password || busy} onClick={create}>
+              {busy ? 'Ekleniyor…' : 'Ekle'}
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {manageTarget && (
+        <Modal title={manageTarget.username} onClose={() => setManageTarget(null)}>
+          <div className="form-grid-2">
+            <button type="button" className="btn btn-secondary" disabled={busy}
+              onClick={() => run(() => apiClient.put(`/api/platform/users/${manageTarget.id}`, { active: !manageTarget.active }), 'Durum güncellendi.').then((ok) => { if (ok) setManageTarget(null) })}>
+              {manageTarget.active ? 'Pasifleştir' : 'Aktifleştir'}
+            </button>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <select value={editRoleCode} onChange={(e) => setEditRoleCode(e.target.value)} style={{ flex: 1 }}>
+                <option value="">Rol yok</option>
+                {roles.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
+              </select>
+              <button type="button" className="btn btn-secondary" disabled={busy}
+                onClick={() => run(() => apiClient.put(`/api/platform/users/${manageTarget.id}`, { platformRoleCode: editRoleCode }), 'Rol güncellendi.')}>
+                Rolü Kaydet
+              </button>
+            </div>
+            <div style={{ display: 'flex', gap: '0.5rem', gridColumn: '1 / -1' }}>
+              <input type="password" placeholder="Yeni parola" autoComplete="new-password" value={newPw} onChange={(e) => setNewPw(e.target.value)} style={{ flex: 1 }} />
+              <button type="button" className="btn btn-secondary" disabled={!newPw || busy}
+                onClick={async () => { if (await run(() => apiClient.post(`/api/platform/users/${manageTarget.id}/reset-password`, { password: newPw }), 'Parola sıfırlandı.')) setNewPw('') }}>
+                Parolayı Sıfırla
+              </button>
+            </div>
+          </div>
+        </Modal>
       )}
     </div>
   )
