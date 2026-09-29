@@ -108,3 +108,29 @@ platform bağımsızlığı: Yap ve şablonu sil; serbest kalem: Ekle; personel 
     oturum notları).
 61. **[madde 23 - doğrulandı, kod değişikliği gerekmedi]** `CustomerFormPage.tsx` incelendi: Vergi Dairesi zorunluluğu zaten VKN/TCKN uzunluğuna göre koşullu (`taxOfficeRequired`) - 11 haneli TCKN (Nihai Tüketici dahil) için ZATEN opsiyonel, yalnızca 10 haneli VKN için zorunlu. Bulgu geçersiz/zaten çözülü.
 62. **[madde 3 - madde 7 ile birlikte çözüldü]** Sihirbaz özeti ile gerçek paket arasındaki tutarsızlık, madde 7'nin kök nedeniyle (planCode boşken hiçbir şey yapılmaması) aynıydı; `clearPlan()` düzeltmesiyle bu da giderildi.
+63. **[madde 13 - kalıcı çözüldü, kod]** Hesap planı sızıntısının kök nedeni bulundu:
+    `PartyAccountProvisioner` sistem referans şirketinde de cari alt hesap açabiliyordu. Artık
+    `is_system_reference` şirketinde reddediyor + **V308** DB tetikleyicisi hangi yoldan gelirse
+    gelsin (gelecekteki kod dahil) aynı korumayı garanti ediyor. 3 test.
+64. **[madde 42 - kalıcı çözüldü, kod]** Saf hizmet şirketlerinde serbest kalem: satın alma satırına
+    "Ürün değil, gider gir" eklendi. `POST /api/inventory/products/quick-expense` kategori+açıklama
+    ile idempotent stoksuz ürün bulur/açar; `ProductAccountRouter`/posting rule motoruna dokunulmadı
+    (madde 58'deki geçici çözümün UI'da otomatikleştirilmiş hali).
+65. **[Yeni bulgu - kod]** Yeni şirket hiçbir Mali Yıl olmadan açılıyordu (ilk kayıt tarih
+    doğrulamasında tıkanıyordu). `CompanyProvisioningService` artık kuruluş yılını (1 Ocak-31
+    Aralık) OPEN olarak otomatik açıyor.
+66. **[Uyumsoft - doğrulandı, kod değişikliği yok]** `integration_configs` tablosu 0 satır - hiçbir
+    şirket şu an bağlı değil. Canlı doğrulama: WSDL erişilebilir (HTTP 200), gerçek SOAP zarfı
+    gönderilince sunucu doğru kimlik-hatası döndürdü ("yetkiniz yok") - bağlantı katmanı hâlâ
+    sağlam. Gerçek kimlik bilgisi kullanılmadı/uydurulmadı (güvenlik ilkesi); üretime geçiş
+    yalnızca baseUrl/username/password (+ boş `senderVkn`) değişimi gerektirmeli, ama gerçek
+    hacimli test hiç yapılmadı.
+67. **[madde 48 - küçük UX düzeltmesi]** Tahsilat/Ödeme Giriş ve Çek/Senet Portföyü ekranları
+    arasına karşılıklı link/açıklama eklendi (nereden oluşturulur / nerede takip edilir).
+68. **[Yeni bulgu - kod, önemli]** `companies` tablosunda şirket türü (ŞAHIS/LIMITED/ANONIM) hiç
+    yoktu. Gerçek risk: Mali Yıl kapanışı (590/591/370) sabit Kurumlar Vergisi oranı varsayıyordu -
+    bu yalnızca sermaye şirketleri için doğru; ŞAHIS firması artan oranlı Gelir Vergisi'ne tabidir.
+    `legal_type` alanı eklendi (V309), `FiscalYearClosingService` artık ŞAHIS şirketlerinde vergi
+    karşılığı AYIRMIYOR (yanlış hesaplamaktansa hiç hesaplamamayı tercih etti). KEP adresi ve Mali
+    Mühür/e-İmza durumu da eklendi (kurulum sihirbazı + Şirket Profili). Mevcut 666-670: hepsi
+    LIMITED/ANONIM (unvanlarından teyit edildi), ŞAHIS riski bu 5 şirket için geçerli değil.
