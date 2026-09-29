@@ -2089,6 +2089,9 @@ export interface CompanyProfile {
   website?: string
   buildingNumber?: string
   naceCode?: string
+  legalType?: string
+  kepAddress?: string
+  hasMaliMuhur?: boolean
   accountantName?: string
   accountantEngagement?: string
   accountantPhone?: string

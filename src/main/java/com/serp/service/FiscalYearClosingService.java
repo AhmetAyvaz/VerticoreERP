@@ -60,6 +60,7 @@ public class FiscalYearClosingService {
     private final ResilientJournalNumberService resilientJournalNumberService;
     private final LegalRateService legalRateService;
     private final AccountRoleService accountRoleService;
+    private final com.serp.repository.CompanyRepository companyRepository;
 
     public FiscalYearClosingService(
             FiscalYearService fiscalYearService,
@@ -68,7 +69,9 @@ public class FiscalYearClosingService {
             JournalEntryRepository journalEntryRepository,
             DocumentNumberGenerator documentNumberGenerator,
             ResilientJournalNumberService resilientJournalNumberService,
-            LegalRateService legalRateService, AccountRoleService accountRoleService) {
+            LegalRateService legalRateService, AccountRoleService accountRoleService,
+            com.serp.repository.CompanyRepository companyRepository) {
+        this.companyRepository = companyRepository;
         this.accountRoleService = accountRoleService;
         this.legalRateService = legalRateService;
         this.fiscalYearService = fiscalYearService;
@@ -154,7 +157,14 @@ public class FiscalYearClosingService {
         if (profit) {
             // Dönem kârı vergi karşılığı (ACCT_CORPORATE_TAX_RATE, TDHP 370): 590'a vergi sonrası kâr aktarılır.
             // Matrah muhasebe kârı kabul edilen tahmini karşılıktır (KKEG/geçmiş yıl zararı mahsubu beyanname aşamasında).
-            BigDecimal taxRate = legalRateService.decimal(companyId, "ACCT_CORPORATE_TAX_RATE", fiscalYear.getEndDate());
+            // bkz. ISLETME_KURULUM_BULGULARI.md - Logo/Netsis/Uyumsoft araştırması: bu SABİT oran
+            // yalnızca sermaye şirketleri (LIMITED/ANONIM/KOLEKTIF) için doğrudur - bir ŞAHIS firması
+            // artan oranlı Gelir Vergisi'ne tabidir, burada YANLIŞ bir karşılık ayrılmasındansa hiç
+            // ayrılmaması (kullanıcı beyanname aşamasında elle işler) tercih edilir.
+            boolean sahisFirmasi = "SAHIS".equals(companyRepository.findById(companyId).map(
+                    com.serp.domain.company.Company::getLegalType).orElse(null));
+            BigDecimal taxRate = sahisFirmasi ? BigDecimal.ZERO
+                    : legalRateService.decimal(companyId, "ACCT_CORPORATE_TAX_RATE", fiscalYear.getEndDate());
             BigDecimal tax = taxRate.signum() > 0
                     ? netResult.multiply(taxRate).divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP) : BigDecimal.ZERO;
             if (tax.signum() > 0) {

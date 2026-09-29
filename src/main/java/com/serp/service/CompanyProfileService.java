@@ -44,6 +44,13 @@ public class CompanyProfileService {
         c.setWebsite(blank(request.getWebsite()));
         c.setBuildingNumber(blank(request.getBuildingNumber()));
         c.setNaceCode(blank(request.getNaceCode()));
+        if (request.getLegalType() != null && !request.getLegalType().isBlank()) {
+            c.setLegalType(request.getLegalType().trim());
+        }
+        c.setKepAddress(blank(request.getKepAddress()));
+        if (request.getHasMaliMuhur() != null) {
+            c.setHasMaliMuhur(request.getHasMaliMuhur());
+        }
         c.setAccountantName(blank(request.getAccountantName()));
         c.setAccountantEngagement(blank(request.getAccountantEngagement()));
         c.setAccountantPhone(blank(request.getAccountantPhone()));
@@ -76,6 +83,9 @@ public class CompanyProfileService {
         dto.setWebsite(c.getWebsite());
         dto.setBuildingNumber(c.getBuildingNumber());
         dto.setNaceCode(c.getNaceCode());
+        dto.setLegalType(c.getLegalType());
+        dto.setKepAddress(c.getKepAddress());
+        dto.setHasMaliMuhur(c.getHasMaliMuhur());
         dto.setAccountantName(c.getAccountantName());
         dto.setAccountantEngagement(c.getAccountantEngagement());
         dto.setAccountantPhone(c.getAccountantPhone());

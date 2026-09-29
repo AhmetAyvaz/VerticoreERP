@@ -148,6 +148,14 @@ public class CompanyProvisioningService {
         company.setWebsite(profile.getWebsite());
         company.setMersisNo(profile.getMersisNo());
         company.setTradeRegistryNo(profile.getTradeRegistryNo());
+        company.setNaceCode(profile.getNaceCode());
+        if (profile.getLegalType() != null && !profile.getLegalType().isBlank()) {
+            company.setLegalType(profile.getLegalType().trim());
+        }
+        company.setKepAddress(profile.getKepAddress());
+        if (profile.getHasMaliMuhur() != null) {
+            company.setHasMaliMuhur(profile.getHasMaliMuhur());
+        }
         company.setIban(profile.getIban());
         company.setDefaultCurrency(profile.getDefaultCurrency() == null || profile.getDefaultCurrency().isBlank()
                 ? "TRY" : profile.getDefaultCurrency());

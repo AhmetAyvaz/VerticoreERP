@@ -22,6 +22,7 @@ const inviteLinkOf = (token: string) => `${window.location.origin}/accept-invite
 
 const blank = () => ({
   name: '', taxNumber: '', taxOffice: '', mersisNo: '', tradeRegistryNo: '',
+  legalType: 'LIMITED', naceCode: '', kepAddress: '', hasMaliMuhur: false,
   address: '', city: '', district: '', postalCode: '', country: 'Türkiye',
   phone: '', email: '', website: '', iban: '', defaultCurrency: 'TRY',
   adminFullName: '', adminUsername: '', adminEmail: '',
@@ -43,8 +44,6 @@ export function PlatformCompanyOnboardingPage() {
   const [plans, setPlans] = useState<Plan[]>([])
   const [templateCode, setTemplateCode] = useState('')
   const [planCode, setPlanCode] = useState('')
-  const [templateCompanies, setTemplateCompanies] = useState<{ id: number; name: string }[]>([])
-  const [templateCompanyId, setTemplateCompanyId] = useState('')
   const [startAsTrial, setStartAsTrial] = useState(true)
   const [trialDays, setTrialDays] = useState('14')
   const [result, setResult] = useState<ProvisionResult | null>(null)
@@ -52,10 +51,10 @@ export function PlatformCompanyOnboardingPage() {
   useEffect(() => {
     apiClient.get<Template[]>('/api/platform/templates').then((r) => setTemplates(r.data)).catch(() => {})
     apiClient.get<Plan[]>('/api/platform/plans').then((r) => setPlans(r.data)).catch(() => {})
-    apiClient.get<{ id: number; name: string }[]>('/api/platform/template-companies').then((r) => setTemplateCompanies(r.data)).catch(() => {})
   }, [])
 
   const set = <K extends keyof ReturnType<typeof blank>>(key: K, value: string) => setForm((f) => ({ ...f, [key]: value }))
+  const toggleMaliMuhur = () => setForm((f) => ({ ...f, hasMaliMuhur: !f.hasMaliMuhur }))
 
   const STEPS = ['Firma Kimliği', 'Adres & İletişim', 'Finansal', 'Paket & Şablon', 'İlk Yönetici', 'Özet ve Onay']
 
@@ -80,6 +79,10 @@ export function PlatformCompanyOnboardingPage() {
           taxOffice: form.taxOffice || undefined,
           mersisNo: form.mersisNo || undefined,
           tradeRegistryNo: form.tradeRegistryNo || undefined,
+          legalType: form.legalType || undefined,
+          naceCode: form.naceCode || undefined,
+          kepAddress: form.kepAddress || undefined,
+          hasMaliMuhur: form.hasMaliMuhur,
           address: form.address || undefined,
           city: form.city || undefined,
           district: form.district || undefined,
@@ -98,7 +101,6 @@ export function PlatformCompanyOnboardingPage() {
         // her zaman ÖNCELİKLİDİR; e-posta yalnızca kullanıcı adı boş bırakıldıysa yedek olur.
         adminUsername: form.adminUsername.trim() || form.adminEmail.trim(),
         templateCode: templateCode || undefined,
-        templateCompanyId: templateCompanyId ? Number(templateCompanyId) : undefined,
         planCode: planCode || undefined,
         trialDays: startAsTrial ? Number(trialDays) || 14 : undefined,
       })
@@ -194,12 +196,39 @@ export function PlatformCompanyOnboardingPage() {
                 <input value={form.taxOffice} onChange={(e) => set('taxOffice', e.target.value)} />
               </label>
               <label>
+                Şirket Türü
+                <select value={form.legalType} onChange={(e) => set('legalType', e.target.value)}>
+                  <option value="SAHIS">Şahıs İşletmesi</option>
+                  <option value="LIMITED">Limited Şirket</option>
+                  <option value="ANONIM">Anonim Şirket</option>
+                  <option value="KOLEKTIF">Kolektif Şirket</option>
+                  <option value="KOMANDIT">Komandit Şirket</option>
+                </select>
+                <span className="form-hint">
+                  {form.legalType === 'SAHIS'
+                    ? 'Gelir Vergisi mükellefi - Mali Yıl kapanışında sabit oranlı vergi karşılığı AYRILMAZ.'
+                    : 'Kurumlar Vergisi mükellefi - Mali Yıl kapanışında sabit oranlı vergi karşılığı otomatik ayrılır.'}
+                </span>
+              </label>
+              <label>
                 MERSİS No
                 <input value={form.mersisNo} onChange={(e) => set('mersisNo', e.target.value)} />
               </label>
-              <label className="form-col-span-3">
+              <label>
                 Ticaret Sicil No
                 <input value={form.tradeRegistryNo} onChange={(e) => set('tradeRegistryNo', e.target.value)} />
+              </label>
+              <label>
+                Faaliyet Kodu (NACE)
+                <input value={form.naceCode} onChange={(e) => set('naceCode', e.target.value)} />
+              </label>
+              <label className="form-col-span-2">
+                KEP Adresi
+                <input value={form.kepAddress} onChange={(e) => set('kepAddress', e.target.value)} placeholder="ornek@hs01.kep.tr" />
+              </label>
+              <label className="field-checkbox form-col-span-3">
+                <input type="checkbox" checked={form.hasMaliMuhur} onChange={toggleMaliMuhur} />
+                Mali Mühür / e-İmza temin edildi (e-Fatura başvurusunun ön koşulu)
               </label>
             </div>
           </FormSectionCard>
@@ -261,19 +290,8 @@ export function PlatformCompanyOnboardingPage() {
         )}
 
         {step === 3 && (
-          <FormSectionCard icon={Package} title="Temel Yapı, Paket ve Sektör Ön Ayarı">
+          <FormSectionCard icon={Package} title="Paket ve Sektör Ön Ayarı">
             <div className="form-grid-2">
-              <label className="form-col-span-2">
-                Temel Yapı (Şablon Şirket)
-                <select value={templateCompanyId} onChange={(e) => setTemplateCompanyId(e.target.value)}>
-                  <option value="">Standart kurulum (kod içinden)</option>
-                  {templateCompanies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-                <span className="form-hint">
-                  Yeni şirketin rolleri, hesap planı, numaratörleri ve belge şablonları seçilen şablon şirketten TAM olarak kopyalanır.
-                  Bir şirketi Şirket Yönetimi &gt; Durum sekmesinden "şablon" işaretleyebilirsiniz.
-                </span>
-              </label>
               <label className="form-col-span-2">
                 Sektör Ön Ayarı (parametre varsayılanları)
                 <select
@@ -287,7 +305,7 @@ export function PlatformCompanyOnboardingPage() {
                   {templates.map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}
                 </select>
                 <span className="form-hint">
-                  {templates.find((t) => t.code === templateCode)?.description ?? 'Yalnızca birkaç başlangıç parametresini (POS, açık irsaliye vb.) ayarlar - Temel Yapı ile aynı şey değildir.'}
+                  {templates.find((t) => t.code === templateCode)?.description ?? 'Yalnızca birkaç başlangıç parametresini (POS, açık irsaliye vb.) ayarlar.'}
                 </span>
               </label>
               <label className="form-col-span-2">
@@ -344,10 +362,10 @@ export function PlatformCompanyOnboardingPage() {
             <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '180px 1fr', gap: '0.5rem 1rem', fontSize: '0.875rem' }}>
               <dt className="form-hint">Unvan</dt><dd style={{ margin: 0 }}>{form.name}</dd>
               <dt className="form-hint">VKN / Vergi Dairesi</dt><dd style={{ margin: 0 }}>{[form.taxNumber, form.taxOffice].filter(Boolean).join(' / ') || '—'}</dd>
+              <dt className="form-hint">Şirket Türü</dt><dd style={{ margin: 0 }}>{form.legalType}{form.hasMaliMuhur ? ' · Mali Mühür var' : ''}</dd>
               <dt className="form-hint">Adres</dt><dd style={{ margin: 0 }}>{[form.address, form.district, form.city].filter(Boolean).join(', ') || '—'}</dd>
               <dt className="form-hint">İletişim</dt><dd style={{ margin: 0 }}>{[form.phone, form.email].filter(Boolean).join(' · ') || '—'}</dd>
               <dt className="form-hint">Finansal</dt><dd style={{ margin: 0 }}>{form.iban || '—'} ({form.defaultCurrency})</dd>
-              <dt className="form-hint">Temel Yapı</dt><dd style={{ margin: 0 }}>{templateCompanies.find((c) => String(c.id) === templateCompanyId)?.name ?? 'Standart'}</dd>
               <dt className="form-hint">Sektör Ön Ayarı</dt><dd style={{ margin: 0 }}>{templates.find((t) => t.code === templateCode)?.name ?? 'Yok'}</dd>
               <dt className="form-hint">Paket</dt><dd style={{ margin: 0 }}>{plans.find((p) => p.code === planCode)?.name ?? 'Tüm modüller'}</dd>
               <dt className="form-hint">Durum</dt><dd style={{ margin: 0 }}>{startAsTrial ? `Deneme — ${trialDays} gün` : 'Aktif (tam erişim)'}</dd>

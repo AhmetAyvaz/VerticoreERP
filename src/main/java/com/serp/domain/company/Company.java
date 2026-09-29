@@ -57,6 +57,13 @@ public class Company {
     @Column(name = "is_platform_home", nullable = false)
     private Boolean isPlatformHome = false;
 
+    /** bkz. TemplateCompanyProperties, V302 - yeni şirket kurulumunun (roller, hesap planı,
+     * master data, numaratör, belge şablonları, yevmiye kuralları) kopyalandığı, kullanıcıya HİÇ
+     * GÖRÜNMEYEN tek sistem kaydı. Gerçek bir işletme DEĞİLDİR - hiçbir listede gösterilmez,
+     * "şablon" olarak işaretlenemez, kalıcı silinemez. En fazla bir kayıtta true olabilir. */
+    @Column(name = "is_system_reference", nullable = false)
+    private Boolean isSystemReference = false;
+
     /** Giriş/işlem yapılabilir mi: ACTIVE, veya süresi dolmamış TRIAL. Bitiş tarihi olmayan TRIAL güvenlik amacıyla
      * SÜRESİ DOLMUŞ sayılır (bkz. denetim bulgusu: eskiden null = sınırsız deneme demekti). */
     public boolean usable() {
@@ -117,6 +124,21 @@ public class Company {
 
     @Column(name = "nace_code", length = 20)
     private String naceCode;
+
+    /** bkz. ISLETME_KURULUM_BULGULARI.md - ŞAHIS/LIMITED/ANONIM/KOLEKTIF/KOMANDIT. Kurumlar Vergisi
+     * (sabit oran) yalnızca sermaye şirketleri için geçerlidir; ŞAHIS firması Gelir Vergisi'ne
+     * (artan oranlı) tabidir - bkz. {@link com.serp.service.FiscalYearClosingService}. */
+    @Column(name = "legal_type", length = 20)
+    private String legalType = "LIMITED";
+
+    /** e-Tebligat zorunlu şirketler için KEP (Kayıtlı Elektronik Posta) adresi. */
+    @Column(name = "kep_address", length = 150)
+    private String kepAddress;
+
+    /** Mali Mühür/e-İmza (GİB e-Fatura başvurusu ön koşulu) bu şirket için TEMİN EDİLDİ mi -
+     * yalnızca bilgi amaçlı, sistem tarafından doğrulanmaz. */
+    @Column(name = "has_mali_muhur")
+    private Boolean hasMaliMuhur = false;
 
     @Column(name = "accountant_name", length = 200)
     private String accountantName;

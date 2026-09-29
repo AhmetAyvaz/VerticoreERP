@@ -188,6 +188,29 @@ export function CompanyProfilePage() {
               <input value={form.naceCode ?? ''} onChange={(e) => set('naceCode', e.target.value)} />
             </label>
             <label>
+              Şirket Türü
+              <select value={form.legalType ?? 'LIMITED'} onChange={(e) => set('legalType', e.target.value)}>
+                <option value="SAHIS">Şahıs İşletmesi</option>
+                <option value="LIMITED">Limited Şirket</option>
+                <option value="ANONIM">Anonim Şirket</option>
+                <option value="KOLEKTIF">Kolektif Şirket</option>
+                <option value="KOMANDIT">Komandit Şirket</option>
+              </select>
+              <span className="form-hint">
+                {form.legalType === 'SAHIS'
+                  ? 'Gelir Vergisi mükellefi - Mali Yıl kapanışında sabit oranlı vergi karşılığı AYRILMAZ.'
+                  : 'Kurumlar Vergisi mükellefi - Mali Yıl kapanışında sabit oranlı vergi karşılığı otomatik ayrılır.'}
+              </span>
+            </label>
+            <label>
+              KEP Adresi
+              <input value={form.kepAddress ?? ''} onChange={(e) => set('kepAddress', e.target.value)} placeholder="ornek@hs01.kep.tr" />
+            </label>
+            <label className="field-checkbox">
+              <input type="checkbox" checked={form.hasMaliMuhur ?? false} onChange={(e) => set('hasMaliMuhur', e.target.checked)} />
+              Mali Mühür / e-İmza temin edildi
+            </label>
+            <label>
               Mali Müşavir Adı (SMMM/YMM)
               <input value={form.accountantName ?? ''} onChange={(e) => set('accountantName', e.target.value)} />
             </label>

@@ -33,6 +33,10 @@ public class CompanyProfileDto {
     private String country;
     private String buildingNumber;
     private String naceCode;
+    /** bkz. Company.legalType javadoc'u - ŞAHIS/LIMITED/ANONIM/KOLEKTIF/KOMANDIT. */
+    private String legalType;
+    private String kepAddress;
+    private Boolean hasMaliMuhur;
     private String accountantName;
     private String accountantEngagement;
     private String accountantPhone;
