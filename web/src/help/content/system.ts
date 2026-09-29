@@ -33,15 +33,6 @@ export const SYSTEM_PAGES: HelpEntry[] = [
     warnings: ['VKN veya ünvan değişikliği yapmadan önce mali müşavirinize danışın; bu bilgi tüm resmî belgelerde yer alır.'],
   },
   {
-    route: '/system/companies',
-    alsoRoutes: ['/system/companies/:id'],
-    title: 'Şirketler (Platform Yönetimi)',
-    summary: ['Platformdaki tüm şirketlerin (müşteri firmaların) listesidir; yalnızca platform yöneticisine açıktır. Yeni bir şirket açıldığında mevcut şirketin şablonundan (roller, hesap planı, parametreler, numaratörler) otomatik kurulur ve ilk yöneticiye davet gönderilir. Her şirketin verisi diğerlerinden tamamen ayrıdır.'],
-    steps: ['"Yeni" ile şirket ünvanını ve ilk yönetici kullanıcı adını girin; davet bağlantısı oluşur ve panoya kopyalanabilir.', 'Süresi dolan davet için "Davet yenile"yi kullanın.'],
-    fields: [{ name: 'Kullanıcı', meaning: 'Şirketteki kullanıcı sayısı.' }, { name: 'e-Dönüşüm', meaning: 'Şirketin entegratör bağlantı durumu.' }, { name: 'Davet', meaning: 'İlk yönetici davetinin durumu: Bekliyor, Kabul Edildi, Süresi Doldu.' }],
-    warnings: ['Şirket verileri birbirinden bağımsızdır; bir şirketteki kullanıcı başka bir şirketin verisini göremez.'],
-  },
-  {
     route: '/system/email-settings',
     title: 'E-Mail (SMTP) Ayarları',
     summary: ['Sistemin e-posta gönderebilmesi için SMTP sunucu bağlantısının ve e-posta şablonlarının yönetildiği merkezdir. Şifre sıfırlama, kullanıcı daveti, fatura/irsaliye/teklif gönderimi, cari mutabakat mektubu ve ödeme hatırlatma e-postaları bu ayarlarla gönderilir. Üç bölüm vardır: SMTP Sunucu Ayarları, E-Posta Şablon Yönetimi ve Mail Gönderim Logları.'],

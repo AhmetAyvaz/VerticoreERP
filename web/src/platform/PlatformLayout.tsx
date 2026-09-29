@@ -1,8 +1,10 @@
 import { Boxes, Building2, LayoutDashboard, LogOut, Megaphone, Package, ScrollText, Shield, ShieldCheck, Users } from 'lucide-react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
+import { apiClient } from '../api/client'
 import { ConfirmHost } from '../components/ConfirmDialog'
-import { NotificationProvider } from '../layout/NotificationContext'
+import { NotificationProvider, useNotification } from '../layout/NotificationContext'
 import { ToastContainer } from '../components/ToastContainer'
 
 const LINKS = [
@@ -17,12 +19,49 @@ const LINKS = [
 ]
 
 /**
+ * bkz. ISLETME_KURULUM_BULGULARI.md - "Şirket uygulamasına geç" hiçbir şirkete üye olmayan
+ * platform-only hesaplarda (ör. superadmin) da gösteriliyordu; tıklanınca hatasız/sessizce
+ * login ekranına atıp oturumu kapatıyordu. Artık yalnızca en az bir şirkete üye olan hesapta
+ * gösterilir; beklenmedik bir hata olursa sessizce çıkış yerine bildirim gösterilir.
+ */
+function SwitchToCompanyButton() {
+  const { selectCompany } = useAuth()
+  const { showNotification } = useNotification()
+  const [companyId, setCompanyId] = useState<number | null>(null)
+
+  useEffect(() => {
+    apiClient.get<{ companyId: number }[]>('/api/auth/companies')
+      .then((res) => setCompanyId(res.data.find((c) => c.companyId !== 0)?.companyId ?? null))
+      .catch(() => setCompanyId(null))
+  }, [])
+
+  if (companyId === null) {
+    return null
+  }
+  return (
+    <button
+      type="button"
+      className="btn btn-secondary btn-sm"
+      onClick={async () => {
+        try {
+          await selectCompany(companyId)
+          window.location.assign('/')
+        } catch {
+          showNotification({ type: 'error', title: 'Geçilemedi', message: 'Şirket uygulamasına geçilemedi, tekrar deneyin.' })
+        }
+      }}
+    >
+      Şirket uygulamasına geç
+    </button>
+  )
+}
+
+/**
  * Platform paneli (şirket üstü) düzeni: şirket uygulamasıyla AYNI cam/kart tasarımı, ancak kendi sade menüsü.
  * Yalnızca PLATFORM kapsamlı oturumla açılır (bkz. PlatformRoute); şirket verisi burada gösterilmez.
  */
 export function PlatformLayout() {
-  const { username, logout, selectCompany } = useAuth()
-  const navigate = useNavigate()
+  const { username, logout } = useAuth()
 
   return (
     <NotificationProvider>
@@ -62,27 +101,7 @@ export function PlatformLayout() {
               <span style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>şirket üstü yönetim</span>
             </div>
             <div className="topbar-right">
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={async () => {
-                  // Platform oturumu kapanır; ilk şirketin uygulamasına yeni (şirket kapsamlı) oturumla geçilir.
-                  try {
-                    const res = await (await import('../api/client')).apiClient.get<{ companyId: number }[]>('/api/auth/companies')
-                    const first = res.data.find((c) => c.companyId !== 0)
-                    if (first) {
-                      await selectCompany(first.companyId)
-                      window.location.assign('/')
-                    } else {
-                      navigate('/login')
-                    }
-                  } catch {
-                    navigate('/login')
-                  }
-                }}
-              >
-                Şirket uygulamasına geç
-              </button>
+              <SwitchToCompanyButton />
               <span className="topbar-user-name">{username}</span>
               <button type="button" className="btn btn-ghost btn-sm" title="Çıkış" onClick={() => logout()}>
                 <LogOut size={15} />

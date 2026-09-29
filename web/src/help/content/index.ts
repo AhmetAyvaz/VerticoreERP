@@ -14,10 +14,11 @@ import { ACCOUNTING_EDEFTER_PAGES } from './accounting-edefter'
 import { ACCOUNTING_SETUP_PAGES } from './accounting-setup'
 import { HR_PAGES } from './hr'
 import { SYSTEM_PAGES } from './system'
+import { PLATFORM_PAGES } from './platform'
 import { FORM_SECTIONS } from './sections'
 
 /** Sayfa (rota) rehberleri — modül dosyaları buraya eklenir. */
-export const PAGE_HELP: HelpEntry[] = [...SALES_PAGES, ...SALES_MASTER_PAGES, ...SALES_DOC_PAGES, ...SALES_MISC_PAGES, ...PURCHASE_PAGES, ...INVENTORY_MASTER_PAGES, ...INVENTORY_OPS_PAGES, ...INVENTORY_REPORT_PAGES, ...PRICING_PAGES, ...FINANCE_PAGES, ...ACCOUNTING_CORE_PAGES, ...ACCOUNTING_EDEFTER_PAGES, ...ACCOUNTING_SETUP_PAGES, ...HR_PAGES, ...SYSTEM_PAGES]
+export const PAGE_HELP: HelpEntry[] = [...SALES_PAGES, ...SALES_MASTER_PAGES, ...SALES_DOC_PAGES, ...SALES_MISC_PAGES, ...PURCHASE_PAGES, ...INVENTORY_MASTER_PAGES, ...INVENTORY_OPS_PAGES, ...INVENTORY_REPORT_PAGES, ...PRICING_PAGES, ...FINANCE_PAGES, ...ACCOUNTING_CORE_PAGES, ...ACCOUNTING_EDEFTER_PAGES, ...ACCOUNTING_SETUP_PAGES, ...HR_PAGES, ...SYSTEM_PAGES, ...PLATFORM_PAGES]
 
 /** Bölüm (`FormSectionCard helpKey`) rehberleri. */
 export const SECTION_HELP: HelpEntry[] = [...SALES_SECTIONS, ...FORM_SECTIONS]

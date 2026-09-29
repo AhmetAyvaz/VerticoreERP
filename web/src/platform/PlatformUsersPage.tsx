@@ -76,10 +76,14 @@ export function PlatformUsersPage() {
   }
 
   const roleName = (code: string | null) => roles.find((r) => r.code === code)?.name ?? (code ?? '—')
+  // bkz. ISLETME_KURULUM_BULGULARI.md - platformRoleCode ataması olmayan ama is_platform_admin=true
+  // olan hesaplar (ör. bir şirketin kendi yöneticisi aynı zamanda platform yöneticisiyse) "—" ile
+  // boş/bozuk görünüyordu; bu hesaplar fiilen tam yetkiye sahiptir, öyle gösterilmeli.
+  const roleLabel = (r: UserRow) => (r.platformRoleCode ? roleName(r.platformRoleCode) : r.platformAdmin ? 'Süper Yönetici (şirket admini)' : '—')
   const columns: ColumnDef<UserRow>[] = [
     { key: 'u', header: 'Kullanıcı', accessor: (r) => r.username, filterType: 'text', searchable: true, width: '160px' },
     { key: 'n', header: 'Ad Soyad', accessor: (r) => r.fullName ?? '', filterType: 'text', searchable: true },
-    { key: 'p', header: 'Rol', accessor: (r) => roleName(r.platformRoleCode), filterType: 'text', width: '180px' },
+    { key: 'p', header: 'Rol', accessor: (r) => roleLabel(r), filterType: 'text', width: '180px' },
     { key: 't', header: '2FA', accessor: (r) => (r.totpEnabled ? 'Açık' : 'Kapalı'), filterType: 'text', width: '80px' },
     { key: 'a', header: 'Durum', accessor: (r) => (r.active ? 'Aktif' : 'Pasif'), filterType: 'text', width: '80px' },
   ]
