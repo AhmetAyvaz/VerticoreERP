@@ -348,6 +348,42 @@ public class ProductController {
         return enrichUnits(companyId, toDto(saved, categoryPathLabelMap(companyId), barcodesOf(companyId, saved.getId()), null));
     }
 
+    /** bkz. ISLETME_KURULUM_BULGULARI.md madde 42 - saf hizmet şirketinde (ürün kataloğu olmayan)
+     * satın alma faturasına "serbest kalem" (ofis kirası, kırtasiye vb.) girişi. Gerçek bir ürün
+     * SEÇİMİ değil - kullanıcı yalnızca açıklama + gider kategorisi girer, arka planda o kategori
+     * altında stoksuz (tracking_type=NONE) bir ürün İDEMPOTENT olarak bulunur/oluşturulur; mevcut
+     * kategori-hesap eşleştirmesi ({@link CategoryService#seedDefaultAccountMappings}) ve
+     * {@link com.serp.engine.ProductAccountRouter} DEĞİŞMEDEN kullanılır - muhasebe motoruna
+     * hiçbir yeni kod yolu eklenmez. */
+    public record QuickExpenseRequest(Long categoryId, String name) {}
+
+    @PostMapping("/quick-expense")
+    @Transactional
+    public ProductDto quickExpense(@RequestBody QuickExpenseRequest request) {
+        Long companyId = CurrentUser.get().companyId();
+        if (request.categoryId() == null) {
+            throw new BusinessRuleViolationException("Gider kategorisi seçilmelidir.");
+        }
+        String name = request.name() == null ? "" : request.name().trim();
+        if (name.isEmpty()) {
+            throw new BusinessRuleViolationException("Açıklama girilmelidir.");
+        }
+        Product product = productRepository
+                .findByCompanyIdAndCategoryIdAndTrackingTypeAndProductNameIgnoreCaseAndIsDeletedFalse(
+                        companyId, request.categoryId(), "NONE", name)
+                .orElseGet(() -> {
+                    Product p = new Product();
+                    p.setCompanyId(companyId);
+                    p.setStockCode(numeratorService.generate(companyId, NumeratorObjectType.PRODUCT_STOCK_CODE, request.categoryId()));
+                    p.setProductName(name);
+                    p.setCategoryId(request.categoryId());
+                    p.setTrackingType("NONE");
+                    p.setIsActive(true);
+                    return productRepository.save(p);
+                });
+        return enrichUnits(companyId, toDto(product, categoryPathLabelMap(companyId), barcodesOf(companyId, product.getId()), null));
+    }
+
     @PutMapping("/{id}")
     @Transactional
     public ResponseEntity<ProductDto> update(@PathVariable Long id, @RequestBody ProductDto request) {

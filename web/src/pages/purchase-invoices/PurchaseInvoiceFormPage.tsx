@@ -3,7 +3,7 @@ import { Printer } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
-import type { Product, PurchaseInvoice, PurchaseInvoiceItem, Supplier, Warehouse } from '../../api/types'
+import type { Category, Product, PurchaseInvoice, PurchaseInvoiceItem, Supplier, Warehouse } from '../../api/types'
 import { isFieldActive, isFieldRequired, useFieldDefinitions } from '../../hooks/useFieldDefinitions'
 import { masterDataValue, useMasterData, withPreservedValue } from '../../hooks/useMasterData'
 import { addDaysIso, todayLocalDate } from '../../utils/date'
@@ -78,6 +78,12 @@ export function PurchaseInvoiceFormPage() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [products, setProducts] = useState<Product[]>([])
   const [whCodes, setWhCodes] = useState<WithholdingCode[]>([])
+  // bkz. ISLETME_KURULUM_BULGULARI.md madde 42 - saf hizmet şirketinde "serbest kalem"; satır
+  // bazında ürün arama yerine kategori + açıklama girilip arka planda stoksuz ürün bulunur/açılır.
+  const [categories, setCategories] = useState<Category[]>([])
+  const [expenseMode, setExpenseMode] = useState<Record<number, boolean>>({})
+  const [expenseDraft, setExpenseDraft] = useState<Record<number, { categoryId: number | ''; name: string }>>({})
+  const [expenseBusy, setExpenseBusy] = useState<Record<number, boolean>>({})
 
   const [supplierId, setSupplierId] = useState<number | ''>('')
   // bkz. PROGRESS madde 175 - canlı bulgu (bug-hunting fork'u, madde 174'ün Satın Alma
@@ -155,6 +161,7 @@ export function PurchaseInvoiceFormPage() {
     apiClient.get<Warehouse[]>('/api/inventory/warehouses').then((res) => setWarehouses(res.data))
     apiClient.get<Product[]>('/api/inventory/products', { params: { activeCategoryOnly: true } }).then((res) => setProducts(res.data))
     apiClient.get<WithholdingCode[]>('/api/accounting/tax-reference/withholding-codes').then((r) => setWhCodes(r.data)).catch(() => {})
+    apiClient.get<Category[]>('/api/inventory/categories').then((res) => setCategories(res.data)).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -231,7 +238,45 @@ export function PurchaseInvoiceFormPage() {
     updateItem(index, { unitCode, unitMultiplier: isBase ? 1 : Number(u?.baseMultiplier ?? 1), isSecondaryUnit: !isBase })
   }
   const addItemRow = () => setItems((prev) => [...prev, { ...emptyItem }])
-  const removeItemRow = (index: number) => setItems((prev) => prev.filter((_, i) => i !== index))
+  const removeItemRow = (index: number) => {
+    setItems((prev) => prev.filter((_, i) => i !== index))
+    const reindex = <T,>(map: Record<number, T>) => {
+      const next: Record<number, T> = {}
+      Object.entries(map).forEach(([k, v]) => {
+        const i = Number(k)
+        if (i < index) next[i] = v
+        else if (i > index) next[i - 1] = v
+      })
+      return next
+    }
+    setExpenseMode(reindex)
+    setExpenseDraft(reindex)
+    setExpenseBusy(reindex)
+  }
+
+  /** bkz. ISLETME_KURULUM_BULGULARI.md madde 42 - "Gider (ürün değil)" satırı: kategori + açıklama
+   * girilince arka planda stoksuz ürün bulunur/oluşturulur, sonra AYNI normal ürün akışı devam eder. */
+  const resolveExpenseLine = async (index: number) => {
+    const draft = expenseDraft[index]
+    if (!draft || !draft.categoryId || !draft.name.trim()) {
+      showNotification({ type: 'error', title: 'Doğrulama Hatası', message: 'Gider kategorisi ve açıklama girilmelidir.' })
+      return
+    }
+    setExpenseBusy((prev) => ({ ...prev, [index]: true }))
+    try {
+      const res = await apiClient.post<Product>('/api/inventory/products/quick-expense', {
+        categoryId: draft.categoryId,
+        name: draft.name.trim(),
+      })
+      setProducts((prev) => (prev.some((p) => p.id === res.data.id) ? prev : [...prev, res.data]))
+      onProductChange(index, res.data.id!)
+      setExpenseMode((prev) => ({ ...prev, [index]: false }))
+    } catch {
+      showNotification({ type: 'error', title: 'Hata', message: 'Gider kalemi oluşturulamadı.' })
+    } finally {
+      setExpenseBusy((prev) => ({ ...prev, [index]: false }))
+    }
+  }
 
   // bkz. PROGRESS madde 162 FAZ 4 - kaynak belgeden gelen kalem (İSTEK'te "herhangi bir kaynak
   // belge bağlandığında" kuralı): ürün/fiyat/miktar kilitli (SalesInvoiceFormPage.isLockedLine ile
@@ -623,24 +668,64 @@ export function PurchaseInvoiceFormPage() {
                   <tr key={index} style={locked ? { background: 'var(--color-surface-alt, #f8fafc)' } : undefined}>
                     {productIdActive && (
                       <td>
-                        <LookupField
-                          options={products}
-                          getId={(p) => p.id!}
-                          columns={productLookupColumns}
-                          getDisplayLabel={productDisplayLabel}
-                          searchText={productSearchText}
-                          value={item.productId || ''}
-                          onChange={(productId) => onProductChange(index, productId)}
-                          required={productIdRequired}
-                          placeholder="Ürün ara..."
-                          tableCell
-                          disabled={locked}
-                        />
-                        {locked && (
-                          <span className="status-badge status-badge-blue" style={{ marginTop: '0.25rem', display: 'inline-block' }}
-                            title="Bu satır bir kaynak belgeden çağrıldı; ürün/fiyat kilitli.">
-                            🔗 {item.sourceDocLabel ?? 'Kaynak belge'}
-                          </span>
+                        {expenseMode[index] ? (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', minWidth: '11rem' }}>
+                            <select
+                              value={expenseDraft[index]?.categoryId ?? ''}
+                              onChange={(e) => setExpenseDraft((prev) => ({
+                                ...prev, [index]: { categoryId: e.target.value ? Number(e.target.value) : '', name: prev[index]?.name ?? '' },
+                              }))}
+                            >
+                              <option value="">Gider kategorisi seç...</option>
+                              {categories.map((c) => <option key={c.id} value={c.id}>{c.pathLabel || c.name}</option>)}
+                            </select>
+                            <input
+                              type="text"
+                              placeholder="Açıklama (örn. Ofis Kirası - Eylül)"
+                              value={expenseDraft[index]?.name ?? ''}
+                              onChange={(e) => setExpenseDraft((prev) => ({
+                                ...prev, [index]: { categoryId: prev[index]?.categoryId ?? '', name: e.target.value },
+                              }))}
+                            />
+                            <div style={{ display: 'flex', gap: '0.25rem' }}>
+                              <button type="button" className="btn btn-secondary btn-sm" disabled={expenseBusy[index]}
+                                onClick={() => resolveExpenseLine(index)}>
+                                {expenseBusy[index] ? 'Ekleniyor...' : 'Ekle'}
+                              </button>
+                              <button type="button" className="btn btn-secondary btn-sm"
+                                onClick={() => setExpenseMode((prev) => ({ ...prev, [index]: false }))}>
+                                Vazgeç
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <LookupField
+                              options={products}
+                              getId={(p) => p.id!}
+                              columns={productLookupColumns}
+                              getDisplayLabel={productDisplayLabel}
+                              searchText={productSearchText}
+                              value={item.productId || ''}
+                              onChange={(productId) => onProductChange(index, productId)}
+                              required={productIdRequired}
+                              placeholder="Ürün ara..."
+                              tableCell
+                              disabled={locked}
+                            />
+                            {locked && (
+                              <span className="status-badge status-badge-blue" style={{ marginTop: '0.25rem', display: 'inline-block' }}
+                                title="Bu satır bir kaynak belgeden çağrıldı; ürün/fiyat kilitli.">
+                                🔗 {item.sourceDocLabel ?? 'Kaynak belge'}
+                              </span>
+                            )}
+                            {!locked && !item.productId && (
+                              <button type="button" className="btn btn-secondary btn-sm"
+                                onClick={() => setExpenseMode((prev) => ({ ...prev, [index]: true }))}>
+                                Ürün değil, gider gir
+                              </button>
+                            )}
+                          </>
                         )}
                       </td>
                     )}

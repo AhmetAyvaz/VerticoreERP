@@ -53,6 +53,11 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
      * Kategorisi" filtresi için productId->categoryId eşlemesi). */
     List<Product> findByCompanyIdAndIsDeletedFalse(Long companyId);
 
+    /** bkz. ProductController#quickExpense - saf hizmet şirketinde "serbest kalem" - aynı kategori
+     * altında aynı isimde stoksuz kalem varsa YENİDEN kullanılır (idempotent, kart çoğalmasını önler). */
+    Optional<Product> findByCompanyIdAndCategoryIdAndTrackingTypeAndProductNameIgnoreCaseAndIsDeletedFalse(
+            Long companyId, Long categoryId, String trackingType, String productName);
+
     // ------------------------------------------------------------------
     // bkz. PROGRESS madde 116 bölüm 7/8/16 - stok rezervasyonu ATOMİK güncellemeleri.
     // Tek bir native `UPDATE` (Postgres satır kilidi) - eşzamanlı iki sipariş onayı arasında
