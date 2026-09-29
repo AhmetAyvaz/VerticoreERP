@@ -70,6 +70,7 @@ public class CompanyProvisioningService {
     private final WorkflowTransitionRepository workflowTransitionRepository;
     private final UserService userService;
     private final com.serp.repository.UserRepository userRepository;
+    private final FiscalYearService fiscalYearService;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     public CompanyProvisioningService(
@@ -86,6 +87,7 @@ public class CompanyProvisioningService {
             WorkflowTransitionRepository workflowTransitionRepository,
             UserService userService,
             com.serp.repository.UserRepository userRepository,
+            FiscalYearService fiscalYearService,
             org.springframework.jdbc.core.JdbcTemplate jdbc) {
         this.companyRepository = companyRepository;
         this.roleRepository = roleRepository;
@@ -100,6 +102,7 @@ public class CompanyProvisioningService {
         this.workflowTransitionRepository = workflowTransitionRepository;
         this.userService = userService;
         this.userRepository = userRepository;
+        this.fiscalYearService = fiscalYearService;
         this.jdbc = jdbc;
     }
 
@@ -164,6 +167,7 @@ public class CompanyProvisioningService {
         cloneDocumentTemplates(templateCompanyId, newId);
         cloneWorkflowTransitions(templateCompanyId, newId);
         cloneStatutoryReference(templateCompanyId, newId);
+        seedCurrentFiscalYear(newId);
 
         UserDto adminReq = new UserDto();
         adminReq.setFullName(adminFullName);
@@ -319,6 +323,16 @@ public class CompanyProvisioningService {
             copy.setIsDeleted(false);
             chartOfAccountRepository.save(copy);
         }
+    }
+
+    /** bkz. ISLETME_KURULUM_BULGULARI.md - yeni şirket için hiçbir Mali Yıl açılmıyordu; ilk
+     * fatura/fiş girişi tarih doğrulamasında ("bu tarih hiçbir Mali Yıl'a düşmüyor") tıkanıyordu -
+     * kullanıcı Şirket Kurulumu bitince önce Muhasebe > Mali Yıllar'a gidip elle bir tane açmak
+     * zorundaydı. Kuruluş yılının takvim yılı (1 Ocak - 31 Aralık) OPEN olarak otomatik açılır;
+     * kullanıcı hâlâ farklı bir mali yıl (ör. kesirli ilk yıl) tanımlayıp bunu kapatabilir/silebilir. */
+    private void seedCurrentFiscalYear(Long newCompanyId) {
+        int year = java.time.LocalDate.now().getYear();
+        fiscalYearService.create(newCompanyId, java.time.LocalDate.of(year, 1, 1), java.time.LocalDate.of(year, 12, 31));
     }
 
     /** bkz. ISLETME_KURULUM_BULGULARI.md madde 27 - yeni şirkette 63 hesap rolünün hiçbiri
