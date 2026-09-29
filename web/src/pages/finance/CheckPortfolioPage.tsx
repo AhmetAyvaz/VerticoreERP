@@ -68,6 +68,12 @@ export function CheckPortfolioPage() {
   return (
     <div>
       <PageHeader breadcrumb={['Finans Yönetimi', 'İşlemler', 'Çek/Senet Portföyü']} title="Çek/Senet Portföyü" badge={{ icon: Wallet, text: `${open.length} açık kıymet` }} actions={<SummaryToggleButton collapsed={summaryCollapsed} onToggle={() => setSummaryCollapsed((v) => !v)} />} />
+      {/* bkz. ISLETME_KURULUM_BULGULARI.md madde 48 - yeni bir çek/senet burada değil,
+       * Tahsilat/Ödeme Giriş ekranından açılır; bu ekran yalnızca takip/durum güncellemesi içindir. */}
+      <p className="form-hint" style={{ marginTop: 0 }}>
+        Yeni bir çek/senet buradan değil, <Link to="/finance/transactions/form">Tahsilat/Ödeme Giriş</Link>i sırasında
+        "Çek/Senet" ödeme yöntemi seçilerek oluşturulur.
+      </p>
       {!summaryCollapsed && (
       <div className="kpi-grid">
         <div className="kpi-card"><div className="kpi-card-label">Açık Portföy Tutarı</div><div className="kpi-card-value">{formatMoney(sum(open))} TL</div></div>

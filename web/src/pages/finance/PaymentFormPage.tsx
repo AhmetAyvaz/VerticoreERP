@@ -1,6 +1,6 @@
 import { useStandardVatRate } from '../../hooks/useStandardVatRate'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { apiClient } from '../../api/client'
 import { useNotification } from '../../layout/NotificationContext'
 import type { CashBankAccount, Customer, Supplier } from '../../api/types'
@@ -623,6 +623,13 @@ export function PaymentFormPage() {
            * alanları. Cari/Cari Tipi zaten üstteki ortak bloktan gelir - burada TEKRARLANMAZ. */}
           {paymentType !== 'VIRMAN' && paymentMethod === 'CEK_SENET' && (
             <div className="card-field-grid">
+              {/* bkz. ISLETME_KURULUM_BULGULARI.md madde 48 - burada oluşturulan çek/senet
+               * kaydının, durumu (portföyde/ciro/tahsile verildi vb.) sonradan nerede takip
+               * edildiği açık değildi. */}
+              <p className="form-hint form-col-span-2" style={{ margin: 0 }}>
+                Bu çek/senet kaydedildikten sonra durumu (Portföyde, Ciro Edildi, Tahsile Verildi vb.){' '}
+                <Link to="/finance/check-portfolio">Çek/Senet Portföyü</Link> ekranından takip edilir.
+              </p>
               <label>
                 Enstrüman Tipi
                 <select value={instrumentType} onChange={(e) => setInstrumentType(e.target.value as 'CEK' | 'SENET')}>
