@@ -4,6 +4,7 @@ import com.serp.domain.accounting.AccountClassifier;
 import com.serp.domain.accounting.AccountLevel;
 import com.serp.domain.accounting.ChartOfAccount;
 import com.serp.repository.ChartOfAccountRepository;
+import com.serp.repository.CompanyRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,14 +13,23 @@ import org.springframework.transaction.annotation.Transactional;
 public class PartyAccountProvisioner {
 
     private final ChartOfAccountRepository chartOfAccountRepository;
+    private final CompanyRepository companyRepository;
 
-    public PartyAccountProvisioner(ChartOfAccountRepository chartOfAccountRepository) {
+    public PartyAccountProvisioner(ChartOfAccountRepository chartOfAccountRepository, CompanyRepository companyRepository) {
         this.chartOfAccountRepository = chartOfAccountRepository;
+        this.companyRepository = companyRepository;
     }
 
-    /** @return açılan alt hesap kodu; ana hesap (parentCode) hesap planında yoksa null (çağıran zorunlu-alan hatasını verir). */
+    /** @return açılan alt hesap kodu; ana hesap (parentCode) hesap planında yoksa null (çağıran zorunlu-alan hatasını verir).
+     * bkz. ISLETME_KURULUM_BULGULARI.md madde 13 - sistem referans şirketi (provisioning'in klon kaynağı)
+     * ASLA gerçek bir cari/banka alt hesabı biriktirmemeli; aksi halde bu şirket ileride yeniden
+     * klonlanırsa (veya provisioning kaynağı değişirse) sızıntı GERİ GELİR. Kaynağında engellenir. */
     @Transactional
     public String createSubAccount(Long companyId, String parentCode, String name) {
+        if (companyRepository.findById(companyId).map(c -> Boolean.TRUE.equals(c.getIsSystemReference())).orElse(false)) {
+            throw new BusinessRuleViolationException(
+                    "Sistem referans şirketinde cari/banka alt hesabı açılamaz.");
+        }
         ChartOfAccount parent = chartOfAccountRepository.findByCompanyIdAndAccountCode(companyId, parentCode).orElse(null);
         if (parent == null || parent.getAccountLevel() != AccountLevel.ANA_HESAP) {
             return null;
