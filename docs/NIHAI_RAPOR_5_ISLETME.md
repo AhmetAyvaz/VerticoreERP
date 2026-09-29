@@ -95,5 +95,25 @@ UI'dan (form veya Excel içe aktarma) girildi.
 4. Saf hizmet şirketlerinde ürünsüz/serbest kalemli satın alma faturası desteklensin (madde 42).
 5. Platform hesapları şirketten bağımsızlaştırılsın (madde 10).
 
+## 8. Gece yapılan düzeltme turu (2026-09-29) — kullanıcı onayıyla kodda kalıcı çözüm
+
+Kullanıcının 4 açık soruya verdiği onaylarla ("Sil", "Yap ve şablonu sil", "Ekle", "Ekle") aşağıdaki
+kalıcı düzeltmeler yapıldı, backend derlendi ve tam test paketi (1083 test, 0 hata) geçti. Ayrıntı:
+`docs/ISLETME_KURULUM_BULGULARI.md` madde 49-62.
+
+**Çözüldü:**
+- Kurulum sihirbazı: kullanıcı adı/e-posta karışması (m.2), paket seçimi artık gerçekten uygulanıyor (m.3, m.7), `ON_CONFIRM` Türkçe etiket (m.9).
+- Provisioning: 63 hesap rolünden hesap planında var olanlar otomatik atanıyor (m.27); KDV hesap bağlantısı 5 taban × 4 oran otomatik tohumlanıyor (m.19/20/25); yeni kategori açılışında stok hesap bağlantısı otomatik tohumlanıyor (m.19/26). **Not:** Katılık kuralı (açık eşleştirme zorunluluğu) kaldırılmadı, yalnızca varsayılan tohumlama eklendi.
+- Veri temizliği: 5 şirkette şablondan sızmış 150 yabancı cari/banka hesabı, sıfır referans doğrulandıktan sonra silindi (m.13).
+- Platform mimarisi: platform-only hesaplar (superadmin vb.) artık ayrı, kapalı "Platform Ekibi" şirketine bağlı (V300 migration); şablon şirket artık teknik olarak silinebilir (m.10).
+- Personel Listesi'ne Excel içe/dışa aktarma eklendi (m.43).
+- Madde 23 ve 3, incelemede zaten çözülü/geçersiz olduğu doğrulandı (m.61-62).
+
+**Bilinçli olarak kod değişikliği yapılmadı (risk yönetimi):**
+- Madde 42 (saf hizmet şirketinde ürünsüz kalem): yevmiye kural motoruna (PostingRuleEngine/ProductAccountRouter) dokunan yeni bir kod yolu gece yarısı, kapsamlı test kapsamı doğrulanmadan yazılmadı. Bunun yerine 669'da zaten çalışan "Giderler kategorisi + hizmet ürünü" deseni Pusula'ya da uygulandı - aynı sonuç, sıfır regresyon riski.
+- Madde 28 (590/591/370 hesapları): ayrı bir hesap planı tasarım kararı gerektiriyor, kapsam dışı bırakıldı.
+
+**Tek kalan manuel adım:** Şablon şirketin (id=1, "Demo Ticaret A.Ş.") platform panelinden TOTP ile kalıcı silinmesi. Artık hiçbir platform hesabı ona bağlı değil, engel ortadan kalktı - yalnızca TOTP girişi bir insan gerektirdiği için tamamlanmadı.
+
 ---
 Tüm maddelerin ayrıntısı, tarihi ve teknik bağlamı için: `docs/ISLETME_KURULUM_BULGULARI.md`.
