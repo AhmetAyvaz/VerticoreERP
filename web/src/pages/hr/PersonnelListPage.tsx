@@ -5,6 +5,7 @@ import { useNotification } from '../../layout/NotificationContext'
 import type { Employee, MasterDataItem } from '../../api/types'
 import { Pencil, UserCheck, UserMinus, Users } from 'lucide-react'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
+import { ExcelDataOperationsDropdown } from '../../components/ExcelDataOperationsDropdown'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { PermissionGuard } from '../../components/PermissionGuard'
@@ -125,11 +126,14 @@ export function PersonnelListPage() {
         title="Personel Listesi"
         badge={{ icon: Users, text: 'Özlük Yönetimi' }}
         actions={
-          <PermissionGuard permission="HR.EMPLOYEES.CREATE">
-            <button type="button" className="btn btn-primary" onClick={() => navigate('/hr/operations/employees/create')}>
-              + Yeni Ekle
-            </button>
-          </PermissionGuard>
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <ExcelDataOperationsDropdown entityKey="EMPLOYEES" entityLabel="Personel" onImported={load} />
+            <PermissionGuard permission="HR.EMPLOYEES.CREATE">
+              <button type="button" className="btn btn-primary" onClick={() => navigate('/hr/operations/employees/create')}>
+                + Yeni Ekle
+              </button>
+            </PermissionGuard>
+          </div>
         }
       />
 

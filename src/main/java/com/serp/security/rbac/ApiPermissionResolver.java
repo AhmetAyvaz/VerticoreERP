@@ -144,7 +144,8 @@ public final class ApiPermissionResolver {
             Map.entry("MD_HR_DEPARTMENT", "HR.DEPARTMENTS"),
             Map.entry("MD_HR_JOB_TITLE", "HR.TITLES"),
             Map.entry("MD_HR_EMPLOYMENT_TYPE", "HR.EMPLOYMENT_TYPES"),
-            Map.entry("MD_HR_LEAVE_TYPE", "HR.LEAVE_TYPES"));
+            Map.entry("MD_HR_LEAVE_TYPE", "HR.LEAVE_TYPES"),
+            Map.entry("EMPLOYEES", "HR.EMPLOYEES"));
 
     private static final Pattern ID_SEGMENT = Pattern.compile(
             "\\d+|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|\\{[^}]+}");

@@ -208,6 +208,19 @@ public class CompanyEntitlementService {
         log(companyId, "PLAN", "plan_code", old, planCode, actorId);
     }
 
+    /** bkz. ISLETME_KURULUM_BULGULARI.md madde 7 - "Paket" alanında kullanıcı "Tüm modüller
+     * açık (paket yok)" seçtiğinde (planCode boş) hiçbir şey yapılmıyordu; sektör ön ayarının
+     * (Şablon) kendi paketi (varsa) sessizce yürürlükte kalıyordu. Kullanıcının açık "paket yok"
+     * seçimini gerçekten uygular: tüm modülleri açar, plan_code'u temizler. */
+    public void clearPlan(Long companyId, Long actorId) {
+        String old = jdbc.query("SELECT plan_code FROM companies WHERE id = ?", rs -> rs.next() ? rs.getString(1) : null, companyId);
+        Map<String, Boolean> target = new java.util.LinkedHashMap<>();
+        ALL_MODULES.forEach(m -> target.put(m, true));
+        setModules(companyId, target, actorId, true);
+        jdbc.update("UPDATE companies SET plan_code = NULL WHERE id = ?", companyId);
+        log(companyId, "PLAN", "plan_code", old, null, actorId);
+    }
+
     public record CreatePlanRequest(String code, String name, String description, List<String> modules) {}
 
     /** Yeni paket tanımlar (Paket Oluşturucu). Kod benzersiz olmalı; sıra en sona eklenir. */

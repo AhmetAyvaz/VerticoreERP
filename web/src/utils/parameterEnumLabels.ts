@@ -24,6 +24,7 @@ const LABELS: Record<string, string> = {
   HEADER_APIVENDOR: 'Başlıkta API anahtarı (özel sağlayıcı)',
   ON_SAVE: 'Kayıtta',
   ON_APPROVE: 'Onayda',
+  ON_CONFIRM: 'GİB Onayında',
   ON_DELIVERY_NOTE: 'İrsaliyede',
   OPEN_DELIVERY_NOTE: 'Açık irsaliye',
   DIRECT_INVOICE: 'Doğrudan fatura',

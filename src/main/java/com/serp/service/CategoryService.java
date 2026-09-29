@@ -1,7 +1,11 @@
 package com.serp.service;
 
+import com.serp.domain.accounting.ProductAccountMapping;
+import com.serp.domain.accounting.ProductAccountMappingDimensionType;
 import com.serp.domain.inventory.Category;
 import com.serp.repository.CategoryRepository;
+import com.serp.repository.ChartOfAccountRepository;
+import com.serp.repository.ProductAccountMappingRepository;
 import com.serp.repository.ProductRepository;
 import com.serp.web.dto.CategoryDto;
 import com.serp.web.dto.CategoryRollupDto;
@@ -27,10 +31,15 @@ public class CategoryService {
 
     private final CategoryRepository categoryRepository;
     private final ProductRepository productRepository;
+    private final ProductAccountMappingRepository productAccountMappingRepository;
+    private final ChartOfAccountRepository chartOfAccountRepository;
 
-    public CategoryService(CategoryRepository categoryRepository, ProductRepository productRepository) {
+    public CategoryService(CategoryRepository categoryRepository, ProductRepository productRepository,
+            ProductAccountMappingRepository productAccountMappingRepository, ChartOfAccountRepository chartOfAccountRepository) {
         this.categoryRepository = categoryRepository;
         this.productRepository = productRepository;
+        this.productAccountMappingRepository = productAccountMappingRepository;
+        this.chartOfAccountRepository = chartOfAccountRepository;
     }
 
     /** Kurulum ekrani (Kategori Iliski Listesi) - aktif+pasif, agac client tarafinda parentId'den kurulur. */
@@ -78,6 +87,7 @@ public class CategoryService {
         // bkz. sinif yorumu - path, ID uretildikten SONRA hesaplanip ikinci bir UPDATE ile yazilir.
         saved.setPath((parent == null ? "/" : parent.getPath()) + saved.getId() + "/");
         saved = categoryRepository.save(saved);
+        seedDefaultAccountMappings(companyId, saved.getId());
 
         // bkz. GÖREV bölüm 3.A - pathLabel'in ATA zincirinin TAMAMINI (yalnizca kendi adini
         // degil) icermesi icin sirketin TUM kategori adlari haritalanir (bkz. list()'teki AYNI desen).
@@ -223,6 +233,40 @@ public class CategoryService {
         BigDecimal totalStock = row[0] == null ? BigDecimal.ZERO : new BigDecimal(row[0].toString());
         long productCount = row[1] == null ? 0L : ((Number) row[1]).longValue();
         return new CategoryRollupDto(id, totalStock, productCount);
+    }
+
+    /** bkz. ISLETME_KURULUM_BULGULARI.md madde 19/26 - yeni bir kategori açıldığında Stok Hesap
+     * Bağlantısı boş geliyordu, ilk fatura onayında 409 ({@link
+     * com.serp.engine.AccountingStrictnessPolicy#allowProductAccountFormulaFallback} üretimde
+     * her zaman katı). Bu KATILIĞI KALDIRMAZ - yalnızca en yaygın/varsayılan hesaplar (153.01
+     * Stok / 600.01 Satış Geliri / 621.01 STMM Gider) hesap planında GERÇEKTEN VAR olduğunda
+     * açık bir satır önceden yazar; kullanıcı Stok Hesap Bağlantısı ekranından değiştirebilir. */
+    private void seedDefaultAccountMappings(Long companyId, Long categoryId) {
+        java.util.Set<String> accountCodes = new HashSet<>();
+        for (var a : chartOfAccountRepository.findByCompanyId(companyId)) {
+            if (!Boolean.TRUE.equals(a.getIsDeleted())) {
+                accountCodes.add(a.getAccountCode());
+            }
+        }
+        String[][] roles = {{"153", "153.01"}, {"600", "600.01"}, {"621", "621.01"}};
+        for (String[] role : roles) {
+            String base = role[0];
+            String defaultCode = role[1];
+            if (!accountCodes.contains(defaultCode)) {
+                continue;
+            }
+            if (productAccountMappingRepository.existsByCompanyIdAndDimensionTypeAndDimensionValueIdAndBaseCode(
+                    companyId, ProductAccountMappingDimensionType.URUN_KATEGORISI, categoryId, base)) {
+                continue;
+            }
+            ProductAccountMapping m = new ProductAccountMapping();
+            m.setCompanyId(companyId);
+            m.setDimensionType(ProductAccountMappingDimensionType.URUN_KATEGORISI);
+            m.setDimensionValueId(categoryId);
+            m.setBaseCode(base);
+            m.setTargetAccountCode(defaultCode);
+            productAccountMappingRepository.save(m);
+        }
     }
 
     private Category resolveParent(Long companyId, Long parentId) {

@@ -166,7 +166,11 @@ public class PlatformAdminController {
     @GetMapping("/companies")
     public List<CompanyProfileDto> listCompanies() {
         requirePlatformAdmin();
-        return companyRepository.findAll().stream().map(this::toSummaryDto).toList();
+        // bkz. ISLETME_KURULUM_BULGULARI.md madde 10 - "Platform Ekibi (Sistem)" gerçek bir
+        // işletme değildir, şirket listelerinde görünmez.
+        return companyRepository.findAll().stream()
+                .filter(c -> !Boolean.TRUE.equals(c.getIsPlatformHome()))
+                .map(this::toSummaryDto).toList();
     }
 
     @GetMapping("/companies/{id}")
@@ -229,6 +233,9 @@ public class PlatformAdminController {
         List<CompanyRow> rows = new java.util.ArrayList<>();
         int a = 0, p = 0, i = 0, low = 0;
         for (Company c : companyRepository.findAll()) {
+            if (Boolean.TRUE.equals(c.getIsPlatformHome())) {
+                continue;
+            }
             var members = membershipRepository.findByCompanyId(c.getId()).stream()
                     .filter(m -> Boolean.TRUE.equals(m.getIsActive())).map(com.serp.domain.user.UserCompanyMembership::getUserId).toList();
             var states = presenceOf(c.getId(), members);
@@ -1117,12 +1124,17 @@ public class PlatformAdminController {
             c.setTrialEndsAt(java.time.LocalDate.now().plusDays(request.trialDays()));
             companyRepository.save(c);
         }
-        // Sektör şablonu paketini ve parametrelerini uygular; ayrıca paket seçilmişse şablonun paketini ezer.
+        // Sektör şablonu paketini ve parametrelerini uygular; "Paket" alanındaki seçim HER ZAMAN
+        // sonda ve KESİN olarak uygulanır (bkz. ISLETME_KURULUM_BULGULARI.md madde 7 - eskiden
+        // kullanıcı "Tüm modüller açık (paket yok)" seçtiğinde planCode boş geldiği için hiçbir
+        // şey yapılmıyordu ve şablonun kendi paketi sessizce yürürlükte kalıyordu).
         if (request.templateCode() != null && !request.templateCode().isBlank()) {
             companyTemplateService.apply(newId, request.templateCode(), actor);
         }
         if (request.planCode() != null && !request.planCode().isBlank()) {
             entitlementService.applyPlan(newId, request.planCode(), actor);
+        } else {
+            entitlementService.clearPlan(newId, actor);
         }
         return result;
     }

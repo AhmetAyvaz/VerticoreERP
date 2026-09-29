@@ -50,6 +50,13 @@ public class Company {
     @Column(name = "is_template", nullable = false)
     private Boolean isTemplate = false;
 
+    /** bkz. ISLETME_KURULUM_BULGULARI.md madde 10 - "yalnızca platform" hesaplarının (superadmin
+     * vb.) bağlı olduğu, gerçek bir işletmeyi TEMSİL ETMEYEN tek şirket kaydı (V300). Hiçbir
+     * kurulum/klonlama akışına (şablon seçimi, Excel, raporlama) dahil edilmez; yalnızca FK
+     * zorunluluğunu (company_id NOT NULL) karşılar. En fazla bir kayıtta true olabilir. */
+    @Column(name = "is_platform_home", nullable = false)
+    private Boolean isPlatformHome = false;
+
     /** Giriş/işlem yapılabilir mi: ACTIVE, veya süresi dolmamış TRIAL. Bitiş tarihi olmayan TRIAL güvenlik amacıyla
      * SÜRESİ DOLMUŞ sayılır (bkz. denetim bulgusu: eskiden null = sınırsız deneme demekti). */
     public boolean usable() {

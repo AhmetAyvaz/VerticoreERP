@@ -161,7 +161,11 @@ public class PlatformUserController {
         boolean platformAdmin = platformOnly || Boolean.TRUE.equals(req.platformAdmin());
         Company home;
         if (platformOnly) {
-            home = companyRepository.findById(templateCompanyProperties.id()).orElseGet(() -> companyRepository.findAll().stream().findFirst().orElseThrow());
+            // bkz. ISLETME_KURULUM_BULGULARI.md madde 10 - şablon şirket ARTIK kullanılmaz (o
+            // silinebilir olmalı); platform hesapları ayrı, kapalı "Platform Ekibi" kaydına bağlanır.
+            home = companyRepository.findByIsPlatformHomeTrue()
+                    .orElseGet(() -> companyRepository.findById(templateCompanyProperties.id())
+                            .orElseGet(() -> companyRepository.findAll().stream().findFirst().orElseThrow()));
         } else {
             if (req.companyId() == null) {
                 throw new BusinessRuleViolationException("Şirketsiz kullanıcı yalnızca 'yalnızca platform hesabı' olarak açılabilir; bir şirket seçin.");

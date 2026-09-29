@@ -156,6 +156,8 @@ public class CompanyProvisioningService {
         cloneMasterDataItems(templateCompanyId, newId);
         cloneFieldDefinitions(templateCompanyId, newId);
         cloneChartOfAccounts(templateCompanyId, newId);
+        seedDefaultAccountRoles(newId);
+        seedDefaultVatRateAccountMappings(newId);
         cloneSystemParameters(templateCompanyId, newId);
         cloneNumerators(templateCompanyId, newId);
         clonePostingRules(templateCompanyId, newId);
@@ -316,6 +318,53 @@ public class CompanyProvisioningService {
             copy.setIsSelectable(a.getIsSelectable());
             copy.setIsDeleted(false);
             chartOfAccountRepository.save(copy);
+        }
+    }
+
+    /** bkz. ISLETME_KURULUM_BULGULARI.md madde 27 - yeni şirkette 63 hesap rolünün hiçbiri
+     * atanmamış geliyordu, ilk belge onayında 409 (bkz. {@code AccountRole} - hiçbir kod içi
+     * varsayılan YOK, {@link com.serp.engine.AccountingStrictnessPolicy} üretimde her zaman
+     * katı). Bu KURALI GEVŞETMEZ - yalnızca V224 migration'ının mevcut şirketlere yazdığı AYNI
+     * {@code legacyDefault} değerleriyle, hesap planında GERÇEKTEN VAR olan kodlar için açık bir
+     * satır önceden yazar; kullanıcı hâlâ Muhasebe Hesap Tanımları'ndan değiştirebilir/kaldırabilir. */
+    private void seedDefaultAccountRoles(Long newCompanyId) {
+        java.util.Set<String> accountCodes = new java.util.HashSet<>();
+        for (ChartOfAccount a : chartOfAccountRepository.findByCompanyId(newCompanyId)) {
+            if (!Boolean.TRUE.equals(a.getIsDeleted())) {
+                accountCodes.add(a.getAccountCode());
+            }
+        }
+        for (com.serp.domain.accounting.AccountRole role : com.serp.domain.accounting.AccountRole.values()) {
+            String code = role.getLegacyDefault();
+            if (code != null && accountCodes.contains(code)) {
+                jdbc.update("INSERT INTO accounting_account_roles (company_id, role_key, account_code) VALUES (?, ?, ?)",
+                        newCompanyId, role.name(), code);
+            }
+        }
+    }
+
+    /** bkz. ISLETME_KURULUM_BULGULARI.md madde 19/20/25 - Vergi Hesap Bağlantısı boş geldiği için
+     * hiçbir KDV oranı için fatura onaylanamıyordu ({@link com.serp.engine.VatRateAccountRouter}
+     * katı modda açık eşleştirme ister). Bu KATILIĞI KALDIRMAZ - yalnızca "taban.oran" formülünün
+     * (ör. 600.20) zaten ürettiği ve hesap planında GERÇEKTEN VAR olan kodlar için açık bir
+     * eşleştirme satırı önceden yazar (191/391/153/600/610 taban × %0/%1/%10/%20 oran). */
+    private void seedDefaultVatRateAccountMappings(Long newCompanyId) {
+        java.util.Set<String> accountCodes = new java.util.HashSet<>();
+        for (ChartOfAccount a : chartOfAccountRepository.findByCompanyId(newCompanyId)) {
+            if (!Boolean.TRUE.equals(a.getIsDeleted())) {
+                accountCodes.add(a.getAccountCode());
+            }
+        }
+        String[] bases = {"153", "191", "391", "600", "610"};
+        int[] rates = {0, 1, 10, 20};
+        for (String base : bases) {
+            for (int rate : rates) {
+                String code = base + "." + String.format("%02d", rate);
+                if (accountCodes.contains(code)) {
+                    jdbc.update("INSERT INTO vat_rate_account_mappings (company_id, base_code, rate_percent, target_account_code, is_active) "
+                            + "VALUES (?, ?, ?, ?, true)", newCompanyId, base, rate, code);
+                }
+            }
         }
     }
 

@@ -92,7 +92,11 @@ export function PlatformCompanyOnboardingPage() {
           defaultCurrency: form.defaultCurrency || undefined,
         },
         adminFullName: form.adminFullName || undefined,
-        adminUsername: form.adminEmail.trim() || form.adminUsername.trim(),
+        // bkz. ISLETME_KURULUM_BULGULARI.md madde 2 - kullanıcı adı girildiği halde e-posta
+        // sessizce onun yerine geçiyordu (UserDto'da ayrı bir email sütunu YOK, bkz. UserDto
+        // yorumu - kullanıcı adı = e-posta kabul edilir). Kullanıcının girdiği kullanıcı adı
+        // her zaman ÖNCELİKLİDİR; e-posta yalnızca kullanıcı adı boş bırakıldıysa yedek olur.
+        adminUsername: form.adminUsername.trim() || form.adminEmail.trim(),
         templateCode: templateCode || undefined,
         templateCompanyId: templateCompanyId ? Number(templateCompanyId) : undefined,
         planCode: planCode || undefined,

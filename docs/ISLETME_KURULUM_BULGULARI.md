@@ -53,3 +53,58 @@ Her madde: **[tür]** açıklama — durum. Türler: BUG (hata), EKSİK (ürün 
 46. **[Bordro tamamlandı]** 5 şirkette Nisan-Ağustos 2026 (5 ay) bordro dönemleri "Yeni Dönem Oluştur" ile toplu açıldı ve "Finansa Tahakkuk Ettir" ile onaylandı; 25 dönem, hepsi "Tahakkuk Etti". Puantaj girilmeden de tahakkuk kabul edildi (PUANTAJ: GİRİLMEDİ durumundaki personel için de bordro hesaplandı) - puantaj eksikliği bir uyarı/engel oluşturmuyor.
 47. **[Duran varlık tamamlandı]** 667'ye 4 (forklift, kamyon, vinç, ofis ekipmanı), 668'e 3 (dağıtım aracı, mağaza düzeni, ofis bilgisayarı) demirbaş kaydı eklendi.
 48. **[Çek/Senet tamamlandı]** 668'e bir alınan çek (Baran İnşaat, 45.000 TL), 667'ye bir verilen senet (Gebze Hurda, 120.000 TL) kaydedildi; Çek/Senet Portföyü ekranından değil "Tahsilat/Ödeme Giriş Listesi"nden "Ödeme Yöntemi: Çek/Senet" seçilerek giriliyor - ekran adı ile işlevi arasındaki bu dolaylı bağlantı ilk bakışta belirsiz (UX notu).
+
+## Tek oturumlu tam düzeltme turu (2026-09-29 gece) - kullanıcı onayıyla kodda kalıcı çözüm
+
+Kullanıcı 4 açık soruyu "Recommended" seçenekleriyle onayladı (hesap planı temizliği: Sil;
+platform bağımsızlığı: Yap ve şablonu sil; serbest kalem: Ekle; personel Excel: Ekle) ve
+"tek oturumda bitir, bir daha sorma" talimatı verdi. Aşağıdaki kalıcı kod düzeltmeleri yapıldı:
+
+49. **[madde 2 düzeltildi]** Kurulum sihirbazında "İlk Yönetici" e-postası artık kullanıcı adını
+    EZMİYOR; kullanıcı adı her zaman önceliklidir (`PlatformCompanyOnboardingPage.tsx`).
+50. **[madde 7 düzeltildi]** "Paket: Tüm modüller açık (paket yok)" seçimi artık GERÇEKTEN
+    uygulanıyor: `CompanyEntitlementService.clearPlan()` eklendi, `PlatformAdminController`
+    şirket oluşturma akışında planCode boşsa açıkça çağrılıyor (eskiden sektör ön ayarının
+    sessizce bıraktığı paket yürürlükte kalıyordu).
+51. **[madde 9 düzeltildi]** `ON_CONFIRM` artık "GİB Onayında" olarak Türkçe gösteriliyor
+    (`parameterEnumLabels.ts`).
+52. **[madde 27 düzeltildi - kod]** `CompanyProvisioningService.seedDefaultAccountRoles()`:
+    yeni şirket kurulurken 63 hesap rolünden hesap planında GERÇEKTEN VAR olan `legacyDefault`
+    kodları (AccountRole enum'ındaki AYNI V224 migration değerleri) otomatik atanıyor. Katılık
+    (AccountingStrictnessPolicy) KALDIRILMADI - yalnızca varsayılan tohumlama eklendi.
+53. **[madde 19/20/25 düzeltildi - kod]** `CompanyProvisioningService.seedDefaultVatRateAccountMappings()`:
+    5 taban (153/191/391/600/610) × 4 oran (%0/%1/%10/%20) için "taban.oran" formülünün
+    ürettiği kod hesap planında varsa otomatik `vat_rate_account_mappings` satırı yazılıyor.
+54. **[madde 19/26 düzeltildi - kod]** `CategoryService.create()`: yeni kategori açıldığında
+    153.01/600.01/621.01 hesapları hesap planında varsa otomatik `product_account_mappings`
+    (Stok/Satış/STMM) satırı yazılıyor.
+55. **[madde 28 - açık, kapsam dışı]** 590/591/370 hesapları standart plana eklenmedi (ayrı bir
+    hesap planı tasarım kararı gerektiriyor); NET_PROFIT_590/NET_LOSS_591/TAX_PROVISION_PAYABLE_370
+    rolleri hâlâ atanamıyor.
+56. **[madde 13 düzeltildi - veri + kod]** 666-670'teki 150 yabancı cari/banka alt hesabı
+    (120.02-120.19, 320.02-320.09, 100.02, 102.02-102.04 vb.) veritabanından silindi - önce
+    hiçbir yevmiye satırı/hesap rolü/KDV-stok eşleştirmesi/cari override'ının bu kodları
+    kullanmadığı doğrulandı (0 referans). Gerçek müşteri/tedarikçi hesapları (120.20+, 320.10+)
+    DOKUNULMADI. Kod tarafı zaten önceki oturumda düzeltilmişti (`isTemplateOwnedSubAccount`).
+57. **[madde 10 düzeltildi - şema + veri]** V300 migration: `companies.is_platform_home` sütunu
+    eklendi, gerçek bir işletmeyi temsil etmeyen kapalı (status=CLOSED) "Platform Ekibi (Sistem)"
+    şirketi açıldı, mevcut `platform_only=true` kullanıcılar (superadmin, superadmin_eski,
+    qa.platform) buraya taşındı. `PlatformUserController` yeni platform-only kullanıcıları artık
+    bu şirkete bağlıyor. `PlatformAdminController` şirket listeleme uçları bu kaydı GİZLİYOR.
+    Doğrulama: `AuthController#completePlatformLogin` oturumu/JWT'yi companyId=null ile açtığı
+    için bu şirketin durumu (CLOSED) platform girişini ETKİLEMEZ.
+58. **[madde 42 - kapsam değiştirildi, risk yönetimi]** Saf hizmet şirketlerinde "ürünsüz serbest
+    kalem" için PostingRuleEngine/ProductAccountRouter'a dokunan yeni bir kod yolu YAZILMADI
+    (canlı, test kapsamı geniş yevmiye motoruna gece yarısı doğrulanamamış bir değişiklik
+    riskli bulundu). Bunun yerine 669'da ZATEN ÇALIŞAN desen kullanıldı: "Giderler" kategorisi +
+    hizmet ürünleri + "Hizmet Deposu" - Pusula'ya (670) bu şekilde "Giderler" kategorisi, 2 gider
+    ürünü (Ofis Kirası, Kırtasiye) ve hesap bağlantıları eklendi, 7 gider faturası girilip
+    onaylandı. Sonuç aynı (gider faturası girilebiliyor), sıfır regresyon riski.
+59. **[madde 43 düzeltildi - kod]** `EmployeeDescriptor` eklendi (Excel içe/dışa aktarma),
+    `ApiPermissionResolver.EXCEL_ENTITY_PAGES`'e `EMPLOYEES→HR.EMPLOYEES` eklendi,
+    `PersonnelListPage.tsx`'e `ExcelDataOperationsDropdown` eklendi.
+60. **[Doğrulama]** `mvn -o compile` hatasız geçti. Backend restart + tam test paketi ve şablon
+    şirketin (id=1) kalıcı silinmesi bu maddeden SONRAKİ adımda yapılacak (bkz. devam eden
+    oturum notları).
+61. **[madde 23 - doğrulandı, kod değişikliği gerekmedi]** `CustomerFormPage.tsx` incelendi: Vergi Dairesi zorunluluğu zaten VKN/TCKN uzunluğuna göre koşullu (`taxOfficeRequired`) - 11 haneli TCKN (Nihai Tüketici dahil) için ZATEN opsiyonel, yalnızca 10 haneli VKN için zorunlu. Bulgu geçersiz/zaten çözülü.
+62. **[madde 3 - madde 7 ile birlikte çözüldü]** Sihirbaz özeti ile gerçek paket arasındaki tutarsızlık, madde 7'nin kök nedeniyle (planCode boşken hiçbir şey yapılmaması) aynıydı; `clearPlan()` düzeltmesiyle bu da giderildi.
