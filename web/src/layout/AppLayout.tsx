@@ -333,6 +333,8 @@ const MODULE_ICONS: Record<string, LucideIcon> = {
 // (bkz. MenuService.java).
 const IMPLEMENTED_ROUTES = new Set([
   '/storefront/storefronts',
+  '/storefront/products',
+  '/storefront/content',
   '/sales/customers',
   '/sales/customers/form',
   '/inventory/products',

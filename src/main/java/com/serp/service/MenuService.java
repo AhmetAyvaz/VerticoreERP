@@ -367,6 +367,8 @@ public class MenuService {
             // yerleştirir (diğer modüllerdeki AYNI mekanizma).
             // bkz. Faz S / S2b - E-Ticaret (isteğe bağlı modül; şirkete açılmadıkça menüde görünmez)
             MenuEntryDefinition.always("/storefront/storefronts", "Vitrinler", "STOREFRONT"),
+            MenuEntryDefinition.always("/storefront/products", "Vitrin Ürünleri", "STOREFRONT"),
+            MenuEntryDefinition.always("/storefront/content", "Kategoriler ve İçerik", "STOREFRONT"),
             MenuEntryDefinition.always("/hr/operations/employees", "Personel Listesi", "HR"),
             MenuEntryDefinition.always("/hr/operations/leave-requests", "İzin Talepleri Listesi", "HR"),
             MenuEntryDefinition.always("/hr/operations/payroll", "Aylık Bordro & Maaş Tahakkuk Listesi", "HR"),

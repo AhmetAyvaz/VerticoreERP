@@ -29,10 +29,12 @@ public class StorefrontService {
 
     private final StorefrontRepository repository;
     private final JdbcTemplate jdbc;
+    private final StorefrontCatalogService catalogService;
 
-    public StorefrontService(StorefrontRepository repository, JdbcTemplate jdbc) {
+    public StorefrontService(StorefrontRepository repository, JdbcTemplate jdbc, StorefrontCatalogService catalogService) {
         this.repository = repository;
         this.jdbc = jdbc;
+        this.catalogService = catalogService;
     }
 
     @Transactional(readOnly = true)
@@ -51,7 +53,9 @@ public class StorefrontService {
         s.setCompanyId(companyId);
         s.setStorefrontType(oneOf(dto.getStorefrontType(), Set.of("B2B", "B2C"), "Vitrin tipi B2B veya B2C olmalıdır."));
         apply(s, dto, companyId, null);
-        return toDto(repository.saveAndFlush(s));
+        Storefront saved = repository.saveAndFlush(s);
+        catalogService.seedRequiredPages(companyId, saved.getId(), saved.getStorefrontType()); // zorunlu hukuki sayfa yuvaları
+        return toDto(saved);
     }
 
     @Transactional
