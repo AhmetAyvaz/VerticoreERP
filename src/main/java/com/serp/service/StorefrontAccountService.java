@@ -4,6 +4,8 @@ import com.serp.domain.storefront.Storefront;
 import com.serp.domain.storefront.StorefrontAccount;
 import com.serp.repository.StorefrontAccountRepository;
 import com.serp.repository.StorefrontRepository;
+import com.serp.security.SecretCodec;
+import com.serp.security.TotpService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -54,16 +56,20 @@ public class StorefrontAccountService {
     private final StorefrontPasswordPolicy policy;
     private final PasswordEncoder encoder;
     private final JdbcTemplate jdbc;
+    private final TotpService totp;
+    private final SecretCodec secrets;
     /** Hesap yokken de aynı maliyette karşılaştırma yapmak için. */
     private final String dummyHash;
 
     public StorefrontAccountService(StorefrontAccountRepository accounts, StorefrontRepository storefronts, StorefrontPasswordPolicy policy,
-            PasswordEncoder encoder, JdbcTemplate jdbc) {
+            PasswordEncoder encoder, JdbcTemplate jdbc, TotpService totp, SecretCodec secrets) {
         this.accounts = accounts;
         this.storefronts = storefronts;
         this.policy = policy;
         this.encoder = encoder;
         this.jdbc = jdbc;
+        this.totp = totp;
+        this.secrets = secrets;
         this.dummyHash = encoder.encode("dummy-password-for-timing-" + RANDOM.nextLong());
     }
 
@@ -120,8 +126,13 @@ public class StorefrontAccountService {
 
     // ───────────────────────────── giriş / oturum ─────────────────────────────
 
-    @Transactional(noRollbackFor = BusinessRuleViolationException.class)
     public Issued login(Long storefrontId, String email, String password) {
+        return login(storefrontId, email, password, null);
+    }
+
+    /** İki adımlı doğrulaması açık hesapta parola doğruysa kod gerekir: kod yoksa {@link TotpRequiredException}, yanlışsa hatalı deneme sayılır. */
+    @Transactional(noRollbackFor = BusinessRuleViolationException.class)
+    public Issued login(Long storefrontId, String email, String password, String totpCode) {
         Storefront sf = storefronts.findById(storefrontId).filter(s -> !Boolean.TRUE.equals(s.getIsDeleted()))
                 .orElseThrow(() -> new BusinessRuleViolationException(BAD_LOGIN));
         Optional<StorefrontAccount> found = accounts.findLive(storefrontId, normalize(email));
@@ -134,7 +145,14 @@ public class StorefrontAccountService {
         if (a.getLockedUntil() != null && a.getLockedUntil().isAfter(LocalDateTime.now())) {
             throw new BusinessRuleViolationException("Çok fazla hatalı deneme; hesap geçici olarak kilitlendi. Daha sonra tekrar deneyin.");
         }
-        if (!matches) {
+        boolean totpOk = true;
+        if (matches && Boolean.TRUE.equals(a.getTotpEnabled())) {
+            if (totpCode == null || totpCode.isBlank()) {
+                throw new TotpRequiredException();
+            }
+            totpOk = totp.verifyCode(secrets.decryptIfNeeded(a.getTotpSecret()), totpCode.trim());
+        }
+        if (!matches || !totpOk) {
             int failed = a.getFailedAttempts() + 1;
             a.setFailedAttempts(failed);
             if (failed >= MAX_FAILED_ATTEMPTS) {
@@ -185,6 +203,66 @@ public class StorefrontAccountService {
         if (rawToken != null) {
             jdbc.update("DELETE FROM storefront_sessions WHERE token_hash = ?", sha256(rawToken));
         }
+    }
+
+    // ───────────────────────────── iki adımlı doğrulama (isteğe bağlı) ─────────────────────────────
+
+    public record TotpSetup(String secret, String otpauthUri) {}
+
+    /** Kurulumu başlatır: sır şifreli saklanır ama kod doğrulanana kadar etkin olmaz. Zaten etkinse yeniden kurulamaz (önce kapatın). */
+    @Transactional
+    public TotpSetup beginTotp(Long companyId, Long accountId, String issuer) {
+        StorefrontAccount a = activeAccount(companyId, accountId);
+        if (Boolean.TRUE.equals(a.getTotpEnabled())) {
+            throw new BusinessRuleViolationException("İki adımlı doğrulama zaten etkin.");
+        }
+        String secret = totp.encodeBase32(totp.generateSecretBytes());
+        a.setTotpSecret(secrets.encrypt(secret));
+        a.setUpdatedAt(LocalDateTime.now());
+        accounts.save(a);
+        return new TotpSetup(secret, totp.buildOtpAuthUri(secret, a.getEmail(), issuer == null || issuer.isBlank() ? "Vitrin" : issuer));
+    }
+
+    @Transactional
+    public void confirmTotp(Long companyId, Long accountId, String code) {
+        StorefrontAccount a = activeAccount(companyId, accountId);
+        if (a.getTotpSecret() == null || Boolean.TRUE.equals(a.getTotpEnabled())) {
+            throw new BusinessRuleViolationException("Önce iki adımlı doğrulama kurulumunu başlatın.");
+        }
+        if (!totp.verifyCode(secrets.decryptIfNeeded(a.getTotpSecret()), code == null ? null : code.trim())) {
+            throw new BusinessRuleViolationException("Doğrulama kodu hatalı.");
+        }
+        a.setTotpEnabled(true);
+        a.setUpdatedAt(LocalDateTime.now());
+        accounts.save(a);
+    }
+
+    /** Kullanıcı kendi iki adımlı doğrulamasını parolasıyla kapatır. */
+    @Transactional
+    public void disableTotp(Long companyId, Long accountId, String password) {
+        StorefrontAccount a = activeAccount(companyId, accountId);
+        if (password == null || a.getPasswordHash() == null || !encoder.matches(password, a.getPasswordHash())) {
+            throw new BusinessRuleViolationException("Parola hatalı.");
+        }
+        clearTotp(a);
+    }
+
+    /** Kurum (ERP) tarafından sıfırlama: telefonunu kaybeden bayi için. */
+    @Transactional
+    public void resetTotp(Long companyId, Long accountId) {
+        clearTotp(accounts.findByIdAndCompanyId(accountId, companyId).orElseThrow(() -> new BusinessRuleViolationException("Hesap bulunamadı.")));
+    }
+
+    private void clearTotp(StorefrontAccount a) {
+        a.setTotpEnabled(false);
+        a.setTotpSecret(null);
+        a.setUpdatedAt(LocalDateTime.now());
+        accounts.save(a);
+    }
+
+    private StorefrontAccount activeAccount(Long companyId, Long accountId) {
+        return accounts.findByIdAndCompanyId(accountId, companyId).filter(x -> "ACTIVE".equals(x.getStatus()))
+                .orElseThrow(() -> new BusinessRuleViolationException("Hesap bulunamadı."));
     }
 
     // ───────────────────────────── parola ─────────────────────────────
