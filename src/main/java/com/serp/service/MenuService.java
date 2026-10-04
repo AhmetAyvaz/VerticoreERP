@@ -369,6 +369,7 @@ public class MenuService {
             MenuEntryDefinition.always("/storefront/storefronts", "Vitrinler", "STOREFRONT"),
             MenuEntryDefinition.always("/storefront/products", "Vitrin Ürünleri", "STOREFRONT"),
             MenuEntryDefinition.always("/storefront/content", "Kategoriler ve İçerik", "STOREFRONT"),
+            MenuEntryDefinition.always("/storefront/orders", "Kanal Siparişleri", "STOREFRONT"),
             MenuEntryDefinition.always("/hr/operations/employees", "Personel Listesi", "HR"),
             MenuEntryDefinition.always("/hr/operations/leave-requests", "İzin Talepleri Listesi", "HR"),
             MenuEntryDefinition.always("/hr/operations/payroll", "Aylık Bordro & Maaş Tahakkuk Listesi", "HR"),

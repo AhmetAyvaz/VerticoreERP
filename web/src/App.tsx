@@ -32,6 +32,7 @@ import { PaymentTermsPage } from './pages/settings/PaymentTermsPage'
 import { StorefrontsPage } from './pages/storefront/StorefrontsPage'
 import { StorefrontProductsPage } from './pages/storefront/StorefrontProductsPage'
 import { StorefrontContentPage } from './pages/storefront/StorefrontContentPage'
+import { ChannelOrdersPage } from './pages/storefront/ChannelOrdersPage'
 import { ExchangeRatesPage } from './pages/settings/ExchangeRatesPage'
 import { DocumentTemplatesPage } from './pages/settings/DocumentTemplatesPage'
 import { PosOperationsConsolePage } from './pages/pos/PosOperationsConsolePage'
@@ -386,6 +387,7 @@ function App() {
           <Route path="storefront/storefronts" element={<StorefrontsPage />} />
           <Route path="storefront/products" element={<StorefrontProductsPage />} />
           <Route path="storefront/content" element={<StorefrontContentPage />} />
+          <Route path="storefront/orders" element={<ChannelOrdersPage />} />
           <Route path="settings/exchange-rates" element={<ExchangeRatesPage />} />
           <Route path="settings/document-templates" element={<DocumentTemplatesPage />} />
           {/* bkz. PROGRESS madde 157 - RFQ konsolu KALDIRILDI; bağımsız Satınalma Talepleri (İç Talep). */}

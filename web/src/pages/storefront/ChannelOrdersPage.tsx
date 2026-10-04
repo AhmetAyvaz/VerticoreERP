@@ -1,0 +1,131 @@
+import { useEffect, useState } from 'react'
+import { ShoppingCart } from 'lucide-react'
+import { apiClient } from '../../api/client'
+import { DataTable, type ColumnDef } from '../../components/DataTable'
+import { Modal } from '../../components/Modal'
+import { PageHeader } from '../../components/PageHeader'
+import { useNotification } from '../../layout/NotificationContext'
+
+/** bkz. Faz S / S2d - Kanal Siparişleri (vitrin/pazaryeri ara kaydı). */
+interface OrderEvent { fromStatus?: string | null; toStatus: string; reason?: string | null; actorUserId?: number | null; createdAt: string }
+interface ChannelOrder {
+  id: number
+  sourceChannel: string
+  channelOrderNo: string
+  status: string
+  statusReason?: string | null
+  isTest: boolean
+  currency: string
+  netTotal: number
+  vatTotal: number
+  shippingFee: number
+  grandTotal: number
+  paymentMethod?: string | null
+  paymentStatus: string
+  salesOrderId?: number | null
+  errorMessage?: string | null
+  createdAt: string
+  events?: OrderEvent[]
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  RECEIVED: 'Alındı', PAYMENT_PENDING: 'Ödeme Bekliyor', PAYMENT_VERIFYING: 'Ödeme Doğrulanıyor', STOCK_WAITING: 'Stok Bekliyor',
+  PROCESSED: 'İşlendi', ERROR: 'Hata', CANCELLED: 'İptal',
+}
+const PAYMENT_LABELS: Record<string, string> = { NONE: '—', PENDING: 'Bekliyor', VERIFYING: 'Doğrulanıyor', PAID: 'Ödendi', FAILED: 'Başarısız', REFUNDED: 'İade' }
+const METHOD_LABELS: Record<string, string> = { CREDIT_CARD: 'Kredi Kartı', BANK_TRANSFER: 'Havale/EFT', COD: 'Kapıda Ödeme', ON_ACCOUNT: 'Cari / Vade', CHEQUE_NOTE: 'Çek / Senet' }
+
+export function ChannelOrdersPage() {
+  const { showNotification } = useNotification()
+  const [rows, setRows] = useState<ChannelOrder[]>([])
+  const [status, setStatus] = useState('')
+  const [detail, setDetail] = useState<ChannelOrder | null>(null)
+  const [reason, setReason] = useState('')
+
+  const load = () => apiClient.get<ChannelOrder[]>('/api/storefront/orders', { params: status ? { status } : {} }).then((r) => setRows(r.data))
+  useEffect(() => { load() }, [status])
+
+  const open = (id: number) => apiClient.get<ChannelOrder>(`/api/storefront/orders/${id}`).then((r) => { setDetail(r.data); setReason('') })
+
+  const act = async (action: 'approve' | 'reject' | 'cancel' | 'retry') => {
+    if (!detail) return
+    try {
+      const body = action === 'reject' || action === 'cancel' ? { reason } : undefined
+      const r = await apiClient.post<ChannelOrder>(`/api/storefront/orders/${detail.id}/${action}`, body)
+      setDetail(r.data)
+      setReason('')
+      load()
+    } catch (err) {
+      const e = err as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'İşlem başarısız', message: e.response?.data?.message ?? 'Hata' })
+    }
+  }
+
+  const money = (n: number, c: string) => `${Number(n).toLocaleString('tr-TR', { minimumFractionDigits: 2 })} ${c}`
+  const columns: ColumnDef<ChannelOrder>[] = [
+    { key: 'channelOrderNo', header: 'Sipariş No', accessor: (r) => r.channelOrderNo, filterType: 'text' },
+    { key: 'sourceChannel', header: 'Kanal', accessor: (r) => r.sourceChannel, filterType: 'text' },
+    { key: 'status', header: 'Durum', accessor: (r) => `${STATUS_LABELS[r.status] ?? r.status}${r.isTest ? ' (TEST)' : ''}`, filterType: 'text' },
+    { key: 'paymentMethod', header: 'Ödeme', accessor: (r) => `${METHOD_LABELS[r.paymentMethod ?? ''] ?? '—'} · ${PAYMENT_LABELS[r.paymentStatus]}`, filterType: 'text' },
+    { key: 'grandTotal', header: 'Toplam', accessor: (r) => Number(r.grandTotal), filterType: 'numberRange', render: (r) => money(r.grandTotal, r.currency) },
+    { key: 'createdAt', header: 'Tarih', accessor: (r) => r.createdAt.replace('T', ' ').slice(0, 16), filterType: 'text' },
+  ]
+  const awaitingPayment = detail && ['PAYMENT_PENDING', 'PAYMENT_VERIFYING'].includes(detail.status)
+  const cancellable = detail && !['PROCESSED', 'CANCELLED'].includes(detail.status)
+
+  return (
+    <div>
+      <PageHeader breadcrumb={['E-Ticaret', 'Kanal Siparişleri']} title="Kanal Siparişleri" badge={{ icon: ShoppingCart, text: 'Vitrin / Pazaryeri' }} />
+      <div className="form-grid-2">
+        <label>Durum
+          <select value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">Tümü</option>
+            {Object.entries(STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </label>
+      </div>
+      <DataTable
+        rows={rows}
+        columns={columns}
+        getRowId={(r) => r.id}
+        onEdit={(r) => open(r.id)}
+        searchPlaceholder="Sipariş ara..."
+        storageKey="table_channel_orders_v1"
+        emptyMessage="Kanal siparişi yok."
+      />
+      {detail && (
+        <Modal title={`${detail.channelOrderNo} — ${STATUS_LABELS[detail.status] ?? detail.status}${detail.isTest ? ' (TEST)' : ''}`} onClose={() => setDetail(null)}>
+          <div className="form-grid-2">
+            <label>Kanal<input disabled value={detail.sourceChannel} /></label>
+            <label>Ödeme<input disabled value={`${METHOD_LABELS[detail.paymentMethod ?? ''] ?? '—'} · ${PAYMENT_LABELS[detail.paymentStatus]}`} /></label>
+            <label>Net<input disabled value={money(detail.netTotal, detail.currency)} /></label>
+            <label>KDV<input disabled value={money(detail.vatTotal, detail.currency)} /></label>
+            <label>Kargo<input disabled value={money(detail.shippingFee, detail.currency)} /></label>
+            <label>Genel Toplam<input disabled value={money(detail.grandTotal, detail.currency)} /></label>
+            {detail.salesOrderId && <label>ERP Satış Siparişi<input disabled value={`#${detail.salesOrderId}`} /></label>}
+            {detail.errorMessage && <label className="doc-col-2">Hata<input disabled value={detail.errorMessage} /></label>}
+          </div>
+          <h4>Durum Geçmişi</h4>
+          <ul>
+            {(detail.events ?? []).map((e, i) => (
+              <li key={i}>
+                {e.createdAt.replace('T', ' ').slice(0, 16)} — {e.fromStatus ? `${STATUS_LABELS[e.fromStatus] ?? e.fromStatus} → ` : ''}{STATUS_LABELS[e.toStatus] ?? e.toStatus}
+                {e.reason ? ` (${e.reason})` : ''}
+              </li>
+            ))}
+          </ul>
+          {(awaitingPayment || cancellable) && (
+            <label>Ret / iptal nedeni<input value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} /></label>
+          )}
+          <div className="card-actions">
+            {awaitingPayment && <button type="button" className="btn btn-primary" onClick={() => act('approve')}>Ödemeyi Onayla</button>}
+            {awaitingPayment && <button type="button" className="btn btn-danger" disabled={!reason.trim()} onClick={() => act('reject')}>Ödemeyi Reddet</button>}
+            {detail && ['ERROR', 'STOCK_WAITING'].includes(detail.status) && <button type="button" className="btn btn-primary" onClick={() => act('retry')}>Yeniden Dene</button>}
+            {cancellable && <button type="button" className="btn btn-secondary" disabled={!reason.trim()} onClick={() => act('cancel')}>Siparişi İptal Et</button>}
+            <button type="button" className="btn btn-secondary" onClick={() => setDetail(null)}>Kapat</button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  )
+}
