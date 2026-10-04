@@ -13,7 +13,9 @@ import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -56,18 +58,20 @@ public class StorefrontAccountService {
     private final StorefrontPasswordPolicy policy;
     private final PasswordEncoder encoder;
     private final JdbcTemplate jdbc;
+    private final StorefrontConsentService consents;
     private final TotpService totp;
     private final SecretCodec secrets;
     /** Hesap yokken de aynı maliyette karşılaştırma yapmak için. */
     private final String dummyHash;
 
     public StorefrontAccountService(StorefrontAccountRepository accounts, StorefrontRepository storefronts, StorefrontPasswordPolicy policy,
-            PasswordEncoder encoder, JdbcTemplate jdbc, TotpService totp, SecretCodec secrets) {
+            PasswordEncoder encoder, JdbcTemplate jdbc, StorefrontConsentService consents, TotpService totp, SecretCodec secrets) {
         this.accounts = accounts;
         this.storefronts = storefronts;
         this.policy = policy;
         this.encoder = encoder;
         this.jdbc = jdbc;
+        this.consents = consents;
         this.totp = totp;
         this.secrets = secrets;
         this.dummyHash = encoder.encode("dummy-password-for-timing-" + RANDOM.nextLong());
@@ -75,9 +79,39 @@ public class StorefrontAccountService {
 
     // ───────────────────────────── kayıt ve doğrulama ─────────────────────────────
 
-    /** B2C üyelik: hesap PENDING açılır, e-posta doğrulanınca ACTIVE olur. Dönen jeton e-postayla gönderilmek içindir. */
+    /** Üyelik formundaki rızalar. Üyelik koşulları + KVKK aydınlatma zorunludur; ticari ileti izinleri AYRI, isteğe bağlıdır ve kanal başınadır. */
+    public record ConsentSubmission(boolean membershipTerms, boolean kvkkNotice, boolean commercialEmail, boolean commercialSms, boolean commercialCall) {}
+
+    /**
+     * Herkese açık B2C üyelik (Store API bunu çağırır): koşullar + KVKK onayı ZORUNLU ve yalnızca YAYINDAKİ metne verilebilir; rızalar,
+     * metin sürümü ve istemci bilgisiyle eklemeli deftere yazılır. Ticari ileti izni üyeliğin koşulu değildir.
+     */
     @Transactional
-    public Registration registerMember(Long companyId, Long storefrontId, String email, String password, String fullName, String phone) {
+    public Registration register(Long companyId, Long storefrontId, String email, String password, String fullName, String phone,
+            ConsentSubmission c, StorefrontConsentService.ClientInfo client) {
+        if (c == null || !c.membershipTerms() || !c.kvkkNotice()) {
+            throw new BusinessRuleViolationException("Üyelik koşullarını ve KVKK aydınlatma metnini okuduğunuzu onaylamanız gerekir.");
+        }
+        var terms = consents.publishedLegalVersion(companyId, storefrontId, "LEGAL_TERMS");
+        var privacy = consents.publishedLegalVersion(companyId, storefrontId, "LEGAL_PRIVACY");
+        Registration reg = registerMember(companyId, storefrontId, email, password, fullName, phone);
+        consents.record(companyId, storefrontId, reg.accountId(), "MEMBERSHIP_TERMS", null, true, terms, "REGISTRATION", client);
+        consents.record(companyId, storefrontId, reg.accountId(), "KVKK_NOTICE", null, true, privacy, "REGISTRATION", client);
+        if (c.commercialEmail()) {
+            consents.record(companyId, storefrontId, reg.accountId(), "COMMERCIAL_MESSAGE", "EMAIL", true, null, "REGISTRATION", client);
+        }
+        if (c.commercialSms()) {
+            consents.record(companyId, storefrontId, reg.accountId(), "COMMERCIAL_MESSAGE", "SMS", true, null, "REGISTRATION", client);
+        }
+        if (c.commercialCall()) {
+            consents.record(companyId, storefrontId, reg.accountId(), "COMMERCIAL_MESSAGE", "CALL", true, null, "REGISTRATION", client);
+        }
+        return reg;
+    }
+
+    /** Rıza kaydı OLMADAN hesap açar: yalnızca iç kullanım ve testler içindir (paket-özel); herkese açık uç {@link #register} kullanır. */
+    @Transactional
+    Registration registerMember(Long companyId, Long storefrontId, String email, String password, String fullName, String phone) {
         Storefront sf = publicStorefront(companyId, storefrontId);
         if (!"B2C".equals(sf.getStorefrontType())) {
             throw new BusinessRuleViolationException("Bu vitrinde herkese açık üyelik yoktur; bayi başvurusu yapın.");
@@ -203,6 +237,63 @@ public class StorefrontAccountService {
         if (rawToken != null) {
             jdbc.update("DELETE FROM storefront_sessions WHERE token_hash = ?", sha256(rawToken));
         }
+    }
+
+    // ───────────────────────────── KVKK: hesap kapatma ve veri indirme ─────────────────────────────
+
+    /**
+     * KVKK hesap kapatma = ANONİMLEŞTİRME (B2C üye, parolasıyla). Kişisel alanlar (e-posta, ad, telefon, parola, TOTP) silinir; oturumlar ve
+     * jetonlar kapanır; rıza ispat satırları kalır ama IP/tarayıcı bilgisi temizlenir. Yasal saklama zorunlu cari/fatura kayıtları ERP'de kalır
+     * (hesap yalnızca cari bağlantısını korur). Devam eden (işlenmemiş/iptal edilmemiş) siparişi olan hesap kapatılamaz.
+     */
+    @Transactional
+    public void deleteAccount(Long companyId, Long accountId, String password) {
+        StorefrontAccount a = activeAccount(companyId, accountId);
+        if (!"B2C_MEMBER".equals(a.getAccountType())) {
+            throw new BusinessRuleViolationException("Bayi kullanıcıları kurum tarafından yönetilir; hesabı kapatmak için kurumla iletişime geçin.");
+        }
+        if (password == null || a.getPasswordHash() == null || !encoder.matches(password, a.getPasswordHash())) {
+            throw new BusinessRuleViolationException("Parola hatalı.");
+        }
+        if (a.getCustomerId() != null) {
+            Integer open = jdbc.queryForObject("SELECT COUNT(*) FROM channel_orders WHERE company_id = ? AND customer_id = ? AND status NOT IN ('PROCESSED', 'CANCELLED')",
+                    Integer.class, companyId, a.getCustomerId());
+            if (open != null && open > 0) {
+                throw new BusinessRuleViolationException("Devam eden siparişiniz olduğu için hesap şu anda kapatılamıyor.");
+            }
+        }
+        a.setEmail("silindi-" + a.getId() + "@anonim.invalid");
+        a.setFullName(null);
+        a.setPhone(null);
+        a.setPasswordHash(null);
+        a.setTotpSecret(null);
+        a.setTotpEnabled(false);
+        a.setEmailVerifiedAt(null);
+        a.setStatus("DELETED");
+        a.setUpdatedAt(LocalDateTime.now());
+        accounts.saveAndFlush(a);
+        jdbc.update("DELETE FROM storefront_sessions WHERE account_id = ?", a.getId());
+        jdbc.update("DELETE FROM storefront_account_tokens WHERE account_id = ?", a.getId());
+        consents.scrubClientData(a.getId());
+    }
+
+    /** "Verilerimi indir" (KVKK m.11): hesabın kendisine ait kişisel verileri ve rıza geçmişi. Sırlar (parola, TOTP) dahil değildir. */
+    @Transactional(readOnly = true)
+    public Map<String, Object> exportData(Long companyId, Long accountId) {
+        StorefrontAccount a = activeAccount(companyId, accountId);
+        Map<String, Object> account = new LinkedHashMap<>();
+        account.put("email", a.getEmail());
+        account.put("fullName", a.getFullName());
+        account.put("phone", a.getPhone());
+        account.put("accountType", a.getAccountType());
+        account.put("createdAt", a.getCreatedAt());
+        account.put("emailVerifiedAt", a.getEmailVerifiedAt());
+        account.put("lastLoginAt", a.getLastLoginAt());
+        account.put("twoFactorEnabled", a.getTotpEnabled());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("account", account);
+        out.put("consents", consents.history(accountId));
+        return out;
     }
 
     // ───────────────────────────── iki adımlı doğrulama (isteğe bağlı) ─────────────────────────────
