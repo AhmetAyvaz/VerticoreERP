@@ -35,6 +35,7 @@ public class StorefrontDto {
     private String primaryColor;
     private String secondaryColor;
     private String fontKey;
+    private String googleClientId; // boş = Google ile giriş kapalı
     private Long version;
     private LocalDateTime createdAt;
 }

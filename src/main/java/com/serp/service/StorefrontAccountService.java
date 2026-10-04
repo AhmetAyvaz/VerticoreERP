@@ -59,19 +59,21 @@ public class StorefrontAccountService {
     private final PasswordEncoder encoder;
     private final JdbcTemplate jdbc;
     private final StorefrontConsentService consents;
+    private final GoogleIdTokenVerifier google;
     private final TotpService totp;
     private final SecretCodec secrets;
     /** Hesap yokken de aynı maliyette karşılaştırma yapmak için. */
     private final String dummyHash;
 
     public StorefrontAccountService(StorefrontAccountRepository accounts, StorefrontRepository storefronts, StorefrontPasswordPolicy policy,
-            PasswordEncoder encoder, JdbcTemplate jdbc, StorefrontConsentService consents, TotpService totp, SecretCodec secrets) {
+            PasswordEncoder encoder, JdbcTemplate jdbc, StorefrontConsentService consents, GoogleIdTokenVerifier google, TotpService totp, SecretCodec secrets) {
         this.accounts = accounts;
         this.storefronts = storefronts;
         this.policy = policy;
         this.encoder = encoder;
         this.jdbc = jdbc;
         this.consents = consents;
+        this.google = google;
         this.totp = totp;
         this.secrets = secrets;
         this.dummyHash = encoder.encode("dummy-password-for-timing-" + RANDOM.nextLong());
@@ -95,18 +97,62 @@ public class StorefrontAccountService {
         var terms = consents.publishedLegalVersion(companyId, storefrontId, "LEGAL_TERMS");
         var privacy = consents.publishedLegalVersion(companyId, storefrontId, "LEGAL_PRIVACY");
         Registration reg = registerMember(companyId, storefrontId, email, password, fullName, phone);
-        consents.record(companyId, storefrontId, reg.accountId(), "MEMBERSHIP_TERMS", null, true, terms, "REGISTRATION", client);
-        consents.record(companyId, storefrontId, reg.accountId(), "KVKK_NOTICE", null, true, privacy, "REGISTRATION", client);
+        recordRegistrationConsents(companyId, storefrontId, reg.accountId(), c, terms, privacy, client);
+        return reg;
+    }
+
+    private void recordRegistrationConsents(Long companyId, Long storefrontId, Long accountId, ConsentSubmission c,
+            StorefrontConsentService.LegalVersion terms, StorefrontConsentService.LegalVersion privacy, StorefrontConsentService.ClientInfo client) {
+        consents.record(companyId, storefrontId, accountId, "MEMBERSHIP_TERMS", null, true, terms, "REGISTRATION", client);
+        consents.record(companyId, storefrontId, accountId, "KVKK_NOTICE", null, true, privacy, "REGISTRATION", client);
         if (c.commercialEmail()) {
-            consents.record(companyId, storefrontId, reg.accountId(), "COMMERCIAL_MESSAGE", "EMAIL", true, null, "REGISTRATION", client);
+            consents.record(companyId, storefrontId, accountId, "COMMERCIAL_MESSAGE", "EMAIL", true, null, "REGISTRATION", client);
         }
         if (c.commercialSms()) {
-            consents.record(companyId, storefrontId, reg.accountId(), "COMMERCIAL_MESSAGE", "SMS", true, null, "REGISTRATION", client);
+            consents.record(companyId, storefrontId, accountId, "COMMERCIAL_MESSAGE", "SMS", true, null, "REGISTRATION", client);
         }
         if (c.commercialCall()) {
-            consents.record(companyId, storefrontId, reg.accountId(), "COMMERCIAL_MESSAGE", "CALL", true, null, "REGISTRATION", client);
+            consents.record(companyId, storefrontId, accountId, "COMMERCIAL_MESSAGE", "CALL", true, null, "REGISTRATION", client);
         }
-        return reg;
+    }
+
+    /**
+     * Google ile giriş/üyelik (yalnız B2C, vitrinde Google istemci kimliği tanımlıysa). Kimlik Google'ın imzalı ID token'ından gelir (e-posta Google
+     * tarafından doğrulanmış olmalı). Hesap yoksa açılır — bunun için üyelik koşulları + KVKK onayı gerekir; yoksa {@link ConsentRequiredException}
+     * fırlar ve arayüz onay adımını gösterip aynı token'la tekrar dener. Bayi (B2B) hesapları Google ile girmez.
+     */
+    @Transactional
+    public Issued loginWithGoogle(Long companyId, Long storefrontId, String idToken, ConsentSubmission c, StorefrontConsentService.ClientInfo client) {
+        Storefront sf = publicStorefront(companyId, storefrontId);
+        if (!"B2C".equals(sf.getStorefrontType()) || sf.getGoogleClientId() == null) {
+            throw new BusinessRuleViolationException("Bu vitrinde Google ile giriş kapalı.");
+        }
+        var identity = google.verify(idToken, sf.getGoogleClientId());
+        String mail = normalize(identity.email());
+        Optional<StorefrontAccount> found = accounts.findLive(sf.getId(), mail);
+        StorefrontAccount a;
+        if (found.isPresent()) {
+            a = found.get();
+            if (!"B2C_MEMBER".equals(a.getAccountType()) || "DISABLED".equals(a.getStatus())) {
+                throw new BusinessRuleViolationException(BAD_LOGIN);
+            }
+            if ("PENDING".equals(a.getStatus())) { // e-postayı Google doğruladı
+                a.setStatus("ACTIVE");
+                a.setEmailVerifiedAt(LocalDateTime.now());
+            }
+        } else {
+            if (c == null || !c.membershipTerms() || !c.kvkkNotice()) {
+                throw new ConsentRequiredException();
+            }
+            var terms = consents.publishedLegalVersion(companyId, storefrontId, "LEGAL_TERMS");
+            var privacy = consents.publishedLegalVersion(companyId, storefrontId, "LEGAL_PRIVACY");
+            a = create(sf, "B2C_MEMBER", null, mail, null, identity.name(), null, "ACTIVE");
+            a.setEmailVerifiedAt(LocalDateTime.now());
+            recordRegistrationConsents(companyId, storefrontId, a.getId(), c, terms, privacy, client);
+        }
+        a.setLastLoginAt(LocalDateTime.now());
+        accounts.save(a);
+        return newSession(sf, a.getId(), null);
     }
 
     /** Rıza kaydı OLMADAN hesap açar: yalnızca iç kullanım ve testler içindir (paket-özel); herkese açık uç {@link #register} kullanır. */

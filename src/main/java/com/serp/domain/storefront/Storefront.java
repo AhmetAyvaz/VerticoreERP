@@ -108,6 +108,10 @@ public class Storefront {
     @Column(name = "font_key", length = 30)
     private String fontKey;
 
+    /** Google OAuth istemci kimliği (sır değildir); boş = Google ile giriş kapalı. */
+    @Column(name = "google_client_id", length = 150)
+    private String googleClientId;
+
     /** Yalnız platform ekibi değiştirir; vitrin bakım sayfası gösterir. */
     @Column(name = "maintenance_mode", nullable = false)
     private Boolean maintenanceMode = false;

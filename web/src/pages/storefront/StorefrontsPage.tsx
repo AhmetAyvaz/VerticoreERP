@@ -32,6 +32,7 @@ interface Storefront {
   primaryColor?: string | null
   secondaryColor?: string | null
   fontKey?: string | null
+  googleClientId?: string | null
   version?: number
 }
 
@@ -154,6 +155,11 @@ export function StorefrontsPage() {
             </label>
             <label>Alan Adı <span className="form-hint">(örn. magaza.firma.com.tr)</span><input value={form.domain ?? ''} onChange={(e) => set('domain', e.target.value)} /></label>
             <label>Stok Kaynağı Deposu<Select value={form.warehouseId} onChange={(v) => set('warehouseId', v)} options={warehouses} /></label>
+            {form.storefrontType === 'B2C' && (
+              <label>Google İstemci Kimliği <span className="form-hint">(boş = Google ile giriş kapalı)</span>
+                <input value={form.googleClientId ?? ''} maxLength={150} placeholder="123456789-abc.apps.googleusercontent.com" onChange={(e) => set('googleClientId', e.target.value)} />
+              </label>
+            )}
             <label>Ödeme Entegrasyonu (iyzico)<Select value={form.paymentIntegrationId} onChange={(v) => set('paymentIntegrationId', v)} options={gateways} blank="Seçilmedi" /></label>
           </div>
 

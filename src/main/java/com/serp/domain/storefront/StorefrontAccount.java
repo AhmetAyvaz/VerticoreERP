@@ -56,6 +56,9 @@ public class StorefrontAccount {
     @Column(name = "email_verified_at")
     private LocalDateTime emailVerifiedAt;
 
+    @Column(name = "phone_verified_at")
+    private LocalDateTime phoneVerifiedAt;
+
     @Column(name = "failed_attempts", nullable = false)
     private Integer failedAttempts = 0;
 

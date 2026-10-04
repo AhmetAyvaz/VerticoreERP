@@ -188,6 +188,11 @@ public class StorefrontService {
             throw new BusinessRuleViolationException("Yazı tipi şunlardan biri olmalıdır: " + new java.util.TreeSet<>(FONTS));
         }
         s.setFontKey(font);
+        String gid = d.getGoogleClientId() == null || d.getGoogleClientId().isBlank() ? null : d.getGoogleClientId().trim();
+        if (gid != null && !gid.matches("[0-9]{6,}-[a-z0-9]{6,}\\.apps\\.googleusercontent\\.com")) {
+            throw new BusinessRuleViolationException("Google istemci kimliği '123456-abc.apps.googleusercontent.com' biçiminde olmalıdır.");
+        }
+        s.setGoogleClientId(gid);
     }
 
     /** Bağlı kaydın aynı şirkete ait olduğunu doğrular (tablo/koşul sabittir, kullanıcı girdisi değildir). */
@@ -250,6 +255,7 @@ public class StorefrontService {
         d.setPrimaryColor(s.getPrimaryColor());
         d.setSecondaryColor(s.getSecondaryColor());
         d.setFontKey(s.getFontKey());
+        d.setGoogleClientId(s.getGoogleClientId());
         d.setVersion(s.getRowVersion());
         d.setCreatedAt(s.getCreatedAt());
         return d;
