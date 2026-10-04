@@ -2717,6 +2717,23 @@ export interface Order {
   expectedDeliveryDate?: string
   customerPoNumber?: string
   supplierReferenceNumber?: string
+  /** bkz. Faz S / S1e - teslimat bilgisi (yazılabilir) */
+  shipToName?: string
+  shipToPhone?: string
+  shipToAddress?: string
+  shipToCity?: string
+  shipToDistrict?: string
+  shipToPostalCode?: string
+  deliveryMethod?: 'SHIPMENT' | 'PICKUP' | ''
+  shippingCarrier?: string
+  /** bkz. Faz S / S1e - salt-okunur (sistem yönetir) */
+  sourceChannel?: string
+  channelOrderNo?: string
+  shippingFee?: number
+  paymentStatus?: string
+  paymentMethod?: string
+  paymentReference?: string
+  priceLockedAt?: string
   currency?: string
   paymentType?: string
   salesRepresentativeId?: number

@@ -134,6 +134,14 @@ public class SalesOrderService {
         existing.setPaymentType(updated.getPaymentType());
         existing.setSalesRepresentativeId(updated.getSalesRepresentativeId());
         existing.setNotes(updated.getNotes());
+        existing.setShipToName(updated.getShipToName());
+        existing.setShipToPhone(updated.getShipToPhone());
+        existing.setShipToAddress(updated.getShipToAddress());
+        existing.setShipToCity(updated.getShipToCity());
+        existing.setShipToDistrict(updated.getShipToDistrict());
+        existing.setShipToPostalCode(updated.getShipToPostalCode());
+        existing.setDeliveryMethod(updated.getDeliveryMethod());
+        existing.setShippingCarrier(updated.getShippingCarrier());
         existing.getItems().clear();
         for (SalesOrderItem item : updated.getItems()) {
             item.setId(null);
@@ -159,6 +167,9 @@ public class SalesOrderService {
      * ürünün {@code salesVatRate}'inden alınır (sabit %20 varsayılanı kaldırıldı).
      */
     private void applyEnginePricing(Long companyId, Long userId, SalesOrder order) {
+        if (order.getPriceLockedAt() != null) {
+            return; // bkz. Faz S / S1e - fiyat kilitli: ödeme anı fiyatları yeniden hesaplanmaz
+        }
         for (SalesOrderItem it : order.getItems()) {
             if (it.getProductId() == null) {
                 continue;
@@ -418,6 +429,9 @@ public class SalesOrderService {
     }
 
     private void validate(SalesOrder order) {
+        if (order.getDeliveryMethod() != null && !List.of("SHIPMENT", "PICKUP").contains(order.getDeliveryMethod())) {
+            throw new BusinessRuleViolationException("Teslimat yöntemi SHIPMENT (kargo) veya PICKUP (gel-al) olmalıdır.");
+        }
         if (order.getCustomerId() == null) {
             throw new BusinessRuleViolationException("Müşteri zorunludur.");
         }

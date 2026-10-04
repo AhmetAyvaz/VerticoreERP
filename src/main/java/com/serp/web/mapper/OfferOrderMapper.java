@@ -205,6 +205,21 @@ public class OfferOrderMapper {
         d.setNotes(o.getNotes());
         d.setApprovalRejectionReason(o.getApprovalRejectionReason());
         d.setSourceOfferId(o.getSourceOfferId());
+        d.setShipToName(o.getShipToName());
+        d.setShipToPhone(o.getShipToPhone());
+        d.setShipToAddress(o.getShipToAddress());
+        d.setShipToCity(o.getShipToCity());
+        d.setShipToDistrict(o.getShipToDistrict());
+        d.setShipToPostalCode(o.getShipToPostalCode());
+        d.setDeliveryMethod(o.getDeliveryMethod());
+        d.setShippingCarrier(o.getShippingCarrier());
+        d.setSourceChannel(o.getSourceChannel());
+        d.setChannelOrderNo(o.getChannelOrderNo());
+        d.setShippingFee(o.getShippingFee());
+        d.setPaymentStatus(o.getPaymentStatus());
+        d.setPaymentMethod(o.getPaymentMethod());
+        d.setPaymentReference(o.getPaymentReference());
+        d.setPriceLockedAt(o.getPriceLockedAt());
         d.setNetTotal(o.getNetTotal());
         d.setDiscountTotal(o.getDiscountTotal());
         d.setVatTotal(o.getVatTotal());
@@ -275,6 +290,15 @@ public class OfferOrderMapper {
         o.setPaymentType(d.getPaymentType());
         o.setSalesRepresentativeId(d.getSalesRepresentativeId());
         o.setNotes(d.getNotes());
+        // bkz. Faz S / S1e - yalnız teslimat bilgisi yazılabilir; kaynak/ödeme/fiyat kilidi alanlarını sistem yönetir.
+        o.setShipToName(d.getShipToName());
+        o.setShipToPhone(d.getShipToPhone());
+        o.setShipToAddress(d.getShipToAddress());
+        o.setShipToCity(d.getShipToCity());
+        o.setShipToDistrict(d.getShipToDistrict());
+        o.setShipToPostalCode(d.getShipToPostalCode());
+        o.setDeliveryMethod(d.getDeliveryMethod());
+        o.setShippingCarrier(d.getShippingCarrier());
         for (OrderItemDto id : d.getItems()) {
             SalesOrderItem it = new SalesOrderItem();
             it.setProductId(id.getProductId());

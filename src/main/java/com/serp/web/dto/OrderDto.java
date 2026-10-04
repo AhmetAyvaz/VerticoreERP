@@ -45,6 +45,23 @@ public class OrderDto {
     private BigDecimal documentDiscount;
     private Long sourceRequisitionId;
     private String sourceRequisitionNo;
+    /** bkz. Faz S / S1e - teslimat bilgisi (ERP kullanıcısı yazabilir). */
+    private String shipToName;
+    private String shipToPhone;
+    private String shipToAddress;
+    private String shipToCity;
+    private String shipToDistrict;
+    private String shipToPostalCode;
+    private String deliveryMethod; // SHIPMENT | PICKUP
+    private String shippingCarrier;
+    /** bkz. Faz S / S1e - SALT-OKUNUR (sistem yönetir; istekte gönderilse de yok sayılır). */
+    private String sourceChannel;
+    private String channelOrderNo;
+    private BigDecimal shippingFee;
+    private String paymentStatus;
+    private String paymentMethod;
+    private String paymentReference;
+    private java.time.LocalDateTime priceLockedAt;
     private BigDecimal netTotal;
     private BigDecimal discountTotal;
     private BigDecimal vatTotal;

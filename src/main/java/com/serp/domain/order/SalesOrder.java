@@ -79,6 +79,61 @@ public class SalesOrder {
     @Column(name = "source_offer_id")
     private Long sourceOfferId;
 
+    /** bkz. Faz S / S1e - kaynak: SALES_ORDER (ERP) | POS | B2B | B2C | MARKETPLACE. Sistem yönetir (REST ile yazılamaz). */
+    @Column(name = "source_channel", nullable = false, length = 20)
+    private String sourceChannel = "SALES_ORDER";
+
+    /** Vitrin/pazaryeri sipariş numarası (kanal içinde tekil). Sistem yönetir. */
+    @Column(name = "channel_order_no", length = 50)
+    private String channelOrderNo;
+
+    @Column(name = "ship_to_name", length = 200)
+    private String shipToName;
+
+    @Column(name = "ship_to_phone", length = 30)
+    private String shipToPhone;
+
+    @Column(name = "ship_to_address", length = 500)
+    private String shipToAddress;
+
+    @Column(name = "ship_to_city", length = 100)
+    private String shipToCity;
+
+    @Column(name = "ship_to_district", length = 100)
+    private String shipToDistrict;
+
+    @Column(name = "ship_to_postal_code", length = 20)
+    private String shipToPostalCode;
+
+    /** SHIPMENT (kargo) | PICKUP (gel-al). */
+    @Column(name = "delivery_method", length = 20)
+    private String deliveryMethod;
+
+    @Column(name = "shipping_carrier", length = 50)
+    private String shippingCarrier;
+
+    /** Kargo ücreti ayrı alandır; sipariş toplamına (grandTotal) DAHİL DEĞİLDİR, faturaya S5'te yansıtılır. Sistem yönetir. */
+    @Column(name = "shipping_fee", nullable = false, precision = 18, scale = 2)
+    private BigDecimal shippingFee = BigDecimal.ZERO;
+
+    /** NONE | PENDING | VERIFYING | PAID | FAILED | REFUNDED. Sistem yönetir (ödeme sağlayıcısı/onay akışı). */
+    @Column(name = "payment_status", nullable = false, length = 20)
+    private String paymentStatus = "NONE";
+
+    @Column(name = "payment_method", length = 20)
+    private String paymentMethod;
+
+    @Column(name = "payment_reference", length = 100)
+    private String paymentReference;
+
+    /** Doluysa fiyatlar kilitlidir: motor kalem fiyatlarını yeniden hesaplamaz (ödeme anı fiyatı korunur). */
+    @Column(name = "price_locked_at")
+    private LocalDateTime priceLockedAt;
+
+    /** Kilit anındaki fiyat dökümü (JSON). */
+    @Column(name = "price_lock_snapshot", columnDefinition = "TEXT")
+    private String priceLockSnapshot;
+
     @Column(name = "net_total", precision = 18, scale = 2)
     private BigDecimal netTotal = BigDecimal.ZERO;
 

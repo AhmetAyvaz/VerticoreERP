@@ -129,6 +129,9 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
   const [currency, setCurrency] = useState('TRY')
   const [paymentType, setPaymentType] = useState('')
   const [notes, setNotes] = useState('')
+  // bkz. Faz S / S1e - satış siparişi teslimat bilgisi
+  const [ship, setShip] = useState({ name: '', phone: '', address: '', city: '', district: '', postalCode: '', method: '', carrier: '' })
+  const [channelInfo, setChannelInfo] = useState<{ source?: string; channelOrderNo?: string; paymentStatus?: string; paymentMethod?: string; shippingFee?: number }>({})
   const [lines, setLines] = useState<Line[]>([emptyLine()])
   const [status, setStatus] = useState('DRAFT')
   const [orderNumber, setOrderNumber] = useState('')
@@ -198,6 +201,11 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
       setCurrency(o.currency ?? 'TRY')
       setPaymentType(o.paymentType ?? '')
       setNotes(o.notes ?? '')
+      setShip({
+        name: o.shipToName ?? '', phone: o.shipToPhone ?? '', address: o.shipToAddress ?? '', city: o.shipToCity ?? '',
+        district: o.shipToDistrict ?? '', postalCode: o.shipToPostalCode ?? '', method: o.deliveryMethod ?? '', carrier: o.shippingCarrier ?? '',
+      })
+      setChannelInfo({ source: o.sourceChannel, channelOrderNo: o.channelOrderNo, paymentStatus: o.paymentStatus, paymentMethod: o.paymentMethod, shippingFee: o.shippingFee })
       setStatus(o.status ?? 'DRAFT')
       setLines(
         (o.items ?? []).map((it) => ({
@@ -401,6 +409,14 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
     if (kind === 'SALES') {
       payload.promisedDeliveryDate = deliveryDate || undefined
       payload.customerPoNumber = refNumber || undefined
+      payload.shipToName = ship.name || undefined
+      payload.shipToPhone = ship.phone || undefined
+      payload.shipToAddress = ship.address || undefined
+      payload.shipToCity = ship.city || undefined
+      payload.shipToDistrict = ship.district || undefined
+      payload.shipToPostalCode = ship.postalCode || undefined
+      payload.deliveryMethod = ship.method || undefined
+      payload.shippingCarrier = ship.carrier || undefined
       payload.salesRepresentativeId = salesRepId ? Number(salesRepId) : undefined
     } else {
       payload.expectedDeliveryDate = deliveryDate || undefined
@@ -568,6 +584,53 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
                     {kind === 'SALES' ? 'Müşteri Sipariş / PO No' : 'Tedarikçi Referans No'}
                     <input value={refNumber} onChange={(e) => setRefNumber(e.target.value)} disabled={readOnly} />
                   </label>
+                  {kind === 'SALES' && (
+                    <>
+                      <label>
+                        Teslimat Yöntemi
+                        <select value={ship.method} onChange={(e) => setShip({ ...ship, method: e.target.value })} disabled={readOnly}>
+                          <option value="">—</option>
+                          <option value="SHIPMENT">Kargo</option>
+                          <option value="PICKUP">Gel-al</option>
+                        </select>
+                      </label>
+                      <label>
+                        Teslim Alan
+                        <input value={ship.name} maxLength={200} onChange={(e) => setShip({ ...ship, name: e.target.value })} disabled={readOnly} />
+                      </label>
+                      <label>
+                        Teslimat Telefonu
+                        <input value={ship.phone} maxLength={30} onChange={(e) => setShip({ ...ship, phone: e.target.value })} disabled={readOnly} />
+                      </label>
+                      <label className="doc-col-2">
+                        Teslimat Adresi
+                        <input value={ship.address} maxLength={500} onChange={(e) => setShip({ ...ship, address: e.target.value })} disabled={readOnly} />
+                      </label>
+                      <label>
+                        İl
+                        <input value={ship.city} maxLength={100} onChange={(e) => setShip({ ...ship, city: e.target.value })} disabled={readOnly} />
+                      </label>
+                      <label>
+                        İlçe
+                        <input value={ship.district} maxLength={100} onChange={(e) => setShip({ ...ship, district: e.target.value })} disabled={readOnly} />
+                      </label>
+                      <label>
+                        Posta Kodu
+                        <input value={ship.postalCode} maxLength={20} onChange={(e) => setShip({ ...ship, postalCode: e.target.value })} disabled={readOnly} />
+                      </label>
+                      {channelInfo.source && channelInfo.source !== 'SALES_ORDER' && (
+                        <label className="doc-col-2">
+                          Kanal / Ödeme <span className="form-hint">(salt-okunur)</span>
+                          <input
+                            disabled
+                            value={[channelInfo.source, channelInfo.channelOrderNo, channelInfo.paymentMethod, channelInfo.paymentStatus]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          />
+                        </label>
+                      )}
+                    </>
+                  )}
                   <label className="doc-col-2">
                     Not / Açıklama
                     <textarea
