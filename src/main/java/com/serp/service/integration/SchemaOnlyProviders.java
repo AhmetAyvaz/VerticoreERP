@@ -25,10 +25,7 @@ public final class SchemaOnlyProviders {
 
     public static final List<IntegrationProviderDefinition> ALL = List.of(
         // ── Sanal POS / Ödeme ──
-        def("IYZICO", PAYMENT_GATEWAY, "iyzico", "iyzico Sanal POS - REST API + HMAC imza.", true, List.of(
-                IntegrationFormField.url("baseUrl", "API Adresi", true, "https://api.iyzipay.com"),
-                IntegrationFormField.secret("apiKey", "API Key", true),
-                IntegrationFormField.secret("secretKey", "Secret Key", true))),
+        // iyzico artık gerçek handler (IyzicoIntegrationHandler) - bkz. docs/VITRIN_TASARIM_BELGESI.md §6.1
         def("PAYTR", PAYMENT_GATEWAY, "PayTR", "PayTR Sanal POS - Merchant kimlik + salt.", true, List.of(
                 IntegrationFormField.text("merchantId", "Merchant ID", true),
                 IntegrationFormField.secret("merchantKey", "Merchant Key", true),
