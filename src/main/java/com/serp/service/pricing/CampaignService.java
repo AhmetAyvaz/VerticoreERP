@@ -351,7 +351,7 @@ public class CampaignService {
         if (raw == null || raw.isBlank()) {
             return null;
         }
-        String code = raw.trim().toUpperCase();
+        String code = raw.trim().toUpperCase(java.util.Locale.ROOT);
         if (!code.matches("[A-Z0-9_-]{3,40}")) {
             throw new BusinessRuleViolationException("Kupon kodu 3-40 karakter olmalı; yalnız harf, rakam, - ve _ kullanılabilir.");
         }

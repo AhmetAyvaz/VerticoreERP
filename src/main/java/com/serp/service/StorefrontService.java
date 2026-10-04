@@ -1,0 +1,242 @@
+package com.serp.service;
+
+import com.serp.domain.storefront.Storefront;
+import com.serp.repository.StorefrontRepository;
+import com.serp.web.dto.StorefrontDto;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Pattern;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * bkz. docs/VITRIN_TASARIM_BELGESI.md §4 - Faz S / S2b. Vitrin kaydı + ayarları. Her sorgu company_id ile süzülür; bağlı kayıtlar
+ * (depo, fiyat listesi, ödeme koşulu, cari grubu, ödeme entegrasyonu) aynı şirkete ait olmalıdır. Durum geçişlerinden LIVE/SUSPENDED
+ * yalnız platform ekibine aittir ({@link #setStatusByPlatform}).
+ */
+@Service
+public class StorefrontService {
+
+    private static final Pattern CODE = Pattern.compile("[A-Za-z0-9_-]{2,30}");
+    private static final Pattern DOMAIN = Pattern.compile("(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}");
+    private static final Pattern COLOR = Pattern.compile("#[0-9A-Fa-f]{6}");
+    private static final Set<String> FONTS = Set.of("INTER", "ROBOTO", "OPEN_SANS", "LATO", "POPPINS", "NUNITO", "MONTSERRAT", "SOURCE_SANS");
+    private static final int MAX_LOGO_CHARS = 700_000;
+
+    private final StorefrontRepository repository;
+    private final JdbcTemplate jdbc;
+
+    public StorefrontService(StorefrontRepository repository, JdbcTemplate jdbc) {
+        this.repository = repository;
+        this.jdbc = jdbc;
+    }
+
+    @Transactional(readOnly = true)
+    public List<StorefrontDto> list(Long companyId) {
+        return repository.findByCompanyIdAndIsDeletedFalseOrderByIdAsc(companyId).stream().map(StorefrontService::toDto).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public StorefrontDto get(Long companyId, Long id) {
+        return toDto(load(companyId, id));
+    }
+
+    @Transactional
+    public StorefrontDto create(Long companyId, StorefrontDto dto) {
+        Storefront s = new Storefront();
+        s.setCompanyId(companyId);
+        s.setStorefrontType(oneOf(dto.getStorefrontType(), Set.of("B2B", "B2C"), "Vitrin tipi B2B veya B2C olmalıdır."));
+        apply(s, dto, companyId, null);
+        return toDto(repository.saveAndFlush(s));
+    }
+
+    @Transactional
+    public StorefrontDto update(Long companyId, Long id, StorefrontDto dto) {
+        Storefront s = load(companyId, id);
+        if (dto.getVersion() != null && !dto.getVersion().equals(s.getRowVersion())) {
+            throw new BusinessRuleViolationException("Vitrin başka bir kullanıcı tarafından değiştirilmiş; sayfayı yenileyip tekrar deneyin.");
+        }
+        boolean editableType = "DRAFT".equals(s.getStatus());
+        if (dto.getStorefrontType() != null && !dto.getStorefrontType().equals(s.getStorefrontType())) {
+            if (!editableType) {
+                throw new BusinessRuleViolationException("Vitrin tipi yalnızca taslak durumunda değiştirilebilir.");
+            }
+            s.setStorefrontType(oneOf(dto.getStorefrontType(), Set.of("B2B", "B2C"), "Vitrin tipi B2B veya B2C olmalıdır."));
+        }
+        apply(s, dto, companyId, id);
+        s.setUpdatedAt(LocalDateTime.now());
+        return toDto(repository.saveAndFlush(s));
+    }
+
+    /** Yalnız taslak vitrin silinebilir (canlıya çıkmış vitrinin siparişleri/hesapları vardır). */
+    @Transactional
+    public void delete(Long companyId, Long id) {
+        Storefront s = load(companyId, id);
+        if (!"DRAFT".equals(s.getStatus())) {
+            throw new BusinessRuleViolationException("Yalnızca taslak durumundaki vitrin silinebilir.");
+        }
+        s.setIsDeleted(true);
+        s.setUpdatedAt(LocalDateTime.now());
+        repository.saveAndFlush(s);
+    }
+
+    /** Platform ekibi: yayına alma / askıya alma / geri çekme. Kurum bu geçişleri yapamaz. */
+    @Transactional
+    public StorefrontDto setStatusByPlatform(Long companyId, Long id, String status) {
+        Storefront s = load(companyId, id);
+        s.setStatus(oneOf(status, Set.of("DRAFT", "TEST", "LIVE", "SUSPENDED"), "Geçersiz vitrin durumu."));
+        s.setUpdatedAt(LocalDateTime.now());
+        return toDto(repository.saveAndFlush(s));
+    }
+
+    private void apply(Storefront s, StorefrontDto d, Long companyId, Long selfId) {
+        long self = selfId == null ? -1L : selfId;
+        String code = d.getCode() == null ? "" : d.getCode().trim();
+        if (!CODE.matcher(code).matches()) {
+            throw new BusinessRuleViolationException("Vitrin kodu 2-30 karakter olmalı; yalnız harf, rakam, - ve _ kullanılabilir.");
+        }
+        if (repository.existsByCompanyIdAndCodeIgnoreCaseAndIsDeletedFalseAndIdNot(companyId, code, self)) {
+            throw new BusinessRuleViolationException("Bu vitrin kodu zaten kullanılıyor: " + code);
+        }
+        s.setCode(code);
+        if (d.getName() == null || d.getName().isBlank() || d.getName().length() > 150) {
+            throw new BusinessRuleViolationException("Vitrin adı 1-150 karakter olmalıdır.");
+        }
+        s.setName(d.getName().trim());
+
+        if (d.getStatus() != null && !d.getStatus().equals(s.getStatus())) {
+            if (!Set.of("DRAFT", "TEST").contains(d.getStatus()) || !Set.of("DRAFT", "TEST").contains(s.getStatus())) {
+                throw new BusinessRuleViolationException("Yayına alma ve askıya alma yalnızca platform ekibi tarafından yapılır; kurum taslak ↔ test arasında geçiş yapabilir.");
+            }
+            s.setStatus(d.getStatus());
+        }
+
+        String domain = d.getDomain() == null || d.getDomain().isBlank() ? null : d.getDomain().trim().toLowerCase(Locale.ROOT);
+        if (domain != null) {
+            if (!DOMAIN.matcher(domain).matches()) {
+                throw new BusinessRuleViolationException("Geçerli bir alan adı girin (örn. magaza.firma.com.tr).");
+            }
+            if (repository.existsByDomainIgnoreCaseAndIsDeletedFalseAndIdNot(domain, self)) {
+                throw new BusinessRuleViolationException("Bu alan adı başka bir vitrinde kullanılıyor.");
+            }
+        }
+        s.setDomain(domain);
+
+        s.setWarehouseId(ref(d.getWarehouseId(), "warehouses", "id = ? AND company_id = ? AND is_deleted = FALSE", companyId, "Depo"));
+        s.setPriceListId(ref(d.getPriceListId(), "price_lists", "id = ? AND company_id = ? AND is_deleted = FALSE", companyId, "Fiyat listesi"));
+        s.setPaymentTermId(ref(d.getPaymentTermId(), "payment_terms", "id = ? AND company_id = ?", companyId, "Ödeme koşulu"));
+        s.setCustomerGroupId(ref(d.getCustomerGroupId(), "party_groups", "id = ? AND company_id = ? AND party_type = 'CUSTOMER'", companyId, "Müşteri grubu"));
+        s.setPaymentIntegrationId(ref(d.getPaymentIntegrationId(), "integration_configs", "id = ? AND company_id = ? AND category = 'PAYMENT_GATEWAY'", companyId, "Ödeme entegrasyonu"));
+
+        BigDecimal risk = d.getDefaultRiskLimit() == null ? BigDecimal.ZERO : d.getDefaultRiskLimit();
+        if (risk.signum() < 0) {
+            throw new BusinessRuleViolationException("Varsayılan risk limiti negatif olamaz.");
+        }
+        s.setDefaultRiskLimit(risk);
+
+        boolean b2b = "B2B".equals(s.getStorefrontType());
+        s.setShowPrices(d.getShowPrices() == null || d.getShowPrices());
+        s.setStockDisplay(oneOf(d.getStockDisplay() == null ? (b2b ? "QUANTITY" : "STATUS") : d.getStockDisplay(),
+                Set.of("NONE", "STATUS", "QUANTITY"), "Stok gösterimi NONE, STATUS veya QUANTITY olmalıdır."));
+        s.setOutOfStockAction(oneOf(d.getOutOfStockAction() == null ? "CLOSE_SALE" : d.getOutOfStockAction(),
+                Set.of("CLOSE_SALE", "HIDE", "PREORDER"), "Stok bitince davranışı CLOSE_SALE, HIDE veya PREORDER olmalıdır."));
+        Integer lead = d.getPreorderLeadDays();
+        if ("PREORDER".equals(s.getOutOfStockAction()) && (lead == null || lead < 1 || lead > 365)) {
+            throw new BusinessRuleViolationException("Ön sipariş için teslim süresi (1-365 gün) zorunludur.");
+        }
+        s.setPreorderLeadDays("PREORDER".equals(s.getOutOfStockAction()) ? lead : null);
+        s.setVatDisplay(oneOf(d.getVatDisplay() == null ? (b2b ? "EXCLUDED" : "INCLUDED") : d.getVatDisplay(),
+                Set.of("INCLUDED", "EXCLUDED"), "KDV gösterimi INCLUDED veya EXCLUDED olmalıdır."));
+        s.setOrderApproval(b2b ? oneOf(d.getOrderApproval() == null ? "AUTO" : d.getOrderApproval(), Set.of("AUTO", "MANUAL"),
+                "Sipariş onayı AUTO veya MANUAL olmalıdır.") : "AUTO");
+        s.setCheckoutMode(b2b ? oneOf(d.getCheckoutMode() == null ? "ORDER" : d.getCheckoutMode(), Set.of("ORDER", "QUOTE"),
+                "Sepet modu ORDER veya QUOTE olmalıdır.") : "ORDER");
+        int days = d.getCartRetentionDays() == null ? 30 : d.getCartRetentionDays();
+        if (days < 1 || days > 365) {
+            throw new BusinessRuleViolationException("Sepet saklama süresi 1-365 gün olmalıdır.");
+        }
+        s.setCartRetentionDays(days);
+
+        String logo = d.getLogoDataUri() == null || d.getLogoDataUri().isBlank() ? null : d.getLogoDataUri();
+        if (logo != null && (!logo.startsWith("data:image/") || logo.length() > MAX_LOGO_CHARS)) {
+            throw new BusinessRuleViolationException("Logo geçerli bir görsel olmalı ve en fazla ~500 KB olabilir.");
+        }
+        s.setLogoDataUri(logo);
+        s.setPrimaryColor(color(d.getPrimaryColor()));
+        s.setSecondaryColor(color(d.getSecondaryColor()));
+        String font = d.getFontKey() == null || d.getFontKey().isBlank() ? null : d.getFontKey().trim().toUpperCase(Locale.ROOT);
+        if (font != null && !FONTS.contains(font)) {
+            throw new BusinessRuleViolationException("Yazı tipi şunlardan biri olmalıdır: " + new java.util.TreeSet<>(FONTS));
+        }
+        s.setFontKey(font);
+    }
+
+    /** Bağlı kaydın aynı şirkete ait olduğunu doğrular (tablo/koşul sabittir, kullanıcı girdisi değildir). */
+    private Long ref(Long id, String table, String where, Long companyId, String label) {
+        if (id == null) {
+            return null;
+        }
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE " + where, Integer.class, id, companyId);
+        if (n == null || n == 0) {
+            throw new BusinessRuleViolationException(label + " bulunamadı: id=" + id);
+        }
+        return id;
+    }
+
+    private static String color(String c) {
+        if (c == null || c.isBlank()) {
+            return null;
+        }
+        if (!COLOR.matcher(c.trim()).matches()) {
+            throw new BusinessRuleViolationException("Renk #RRGGBB biçiminde olmalıdır.");
+        }
+        return c.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private static String oneOf(String value, Set<String> allowed, String message) {
+        if (value == null || !allowed.contains(value)) {
+            throw new BusinessRuleViolationException(message);
+        }
+        return value;
+    }
+
+    private Storefront load(Long companyId, Long id) {
+        return repository.findByIdAndCompanyIdAndIsDeletedFalse(id, companyId)
+                .orElseThrow(() -> new BusinessRuleViolationException("Vitrin bulunamadı: id=" + id));
+    }
+
+    static StorefrontDto toDto(Storefront s) {
+        StorefrontDto d = new StorefrontDto();
+        d.setId(s.getId());
+        d.setCode(s.getCode());
+        d.setName(s.getName());
+        d.setStorefrontType(s.getStorefrontType());
+        d.setStatus(s.getStatus());
+        d.setDomain(s.getDomain());
+        d.setWarehouseId(s.getWarehouseId());
+        d.setPaymentIntegrationId(s.getPaymentIntegrationId());
+        d.setCustomerGroupId(s.getCustomerGroupId());
+        d.setPriceListId(s.getPriceListId());
+        d.setPaymentTermId(s.getPaymentTermId());
+        d.setDefaultRiskLimit(s.getDefaultRiskLimit());
+        d.setShowPrices(s.getShowPrices());
+        d.setStockDisplay(s.getStockDisplay());
+        d.setOutOfStockAction(s.getOutOfStockAction());
+        d.setPreorderLeadDays(s.getPreorderLeadDays());
+        d.setVatDisplay(s.getVatDisplay());
+        d.setOrderApproval(s.getOrderApproval());
+        d.setCheckoutMode(s.getCheckoutMode());
+        d.setCartRetentionDays(s.getCartRetentionDays());
+        d.setLogoDataUri(s.getLogoDataUri());
+        d.setPrimaryColor(s.getPrimaryColor());
+        d.setSecondaryColor(s.getSecondaryColor());
+        d.setFontKey(s.getFontKey());
+        d.setVersion(s.getRowVersion());
+        d.setCreatedAt(s.getCreatedAt());
+        return d;
+    }
+}

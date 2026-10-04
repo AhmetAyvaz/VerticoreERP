@@ -79,6 +79,9 @@ class CampaignChannelCouponTest {
         assertThatThrownBy(() -> campaign("KARGO", null, "5")).isInstanceOf(BusinessRuleViolationException.class)
                 .hasMessageContaining("kanal");
         assertThat(campaign(" b2c , B2B", null, "5").getValidChannels()).isEqualTo("B2B,B2C");
+        // Türkçe yerelde "i".toUpperCase() = "İ" olurdu; kupon kodu yerelden bağımsız büyütülmeli
+        long n = seq;
+        assertThat(campaign(null, "indirim" + n, "5").getCouponCode()).isEqualTo("INDIRIM" + n);
     }
 
     private BigDecimal price(Product p, String channel, String coupon) {

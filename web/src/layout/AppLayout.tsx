@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  Store,
   BarChart3,
   BookLock,
   BookOpen,
@@ -311,6 +312,7 @@ const MODULE_ICONS: Record<string, LucideIcon> = {
   USERS: UserCog,
   // bkz. PROGRESS madde 141 - WMS (Depo & Lojistik Yönetimi).
   WMS: Forklift,
+  STOREFRONT: Store,
   SYSTEM: Settings,
 }
 
@@ -330,6 +332,7 @@ const MODULE_ICONS: Record<string, LucideIcon> = {
 // menusu hala bunlara yonlendiriyor, yalnizca sidebar menu kaydi kaldirildi
 // (bkz. MenuService.java).
 const IMPLEMENTED_ROUTES = new Set([
+  '/storefront/storefronts',
   '/sales/customers',
   '/sales/customers/form',
   '/inventory/products',

@@ -365,6 +365,8 @@ public class MenuService {
             // operations/..." ve "/hr/reports/..." içerdiğinden AppLayout.tsx'teki categorize()
             // bunları otomatik olarak sırasıyla "İşlemler"/"Raporlar" alt kategorilerine
             // yerleştirir (diğer modüllerdeki AYNI mekanizma).
+            // bkz. Faz S / S2b - E-Ticaret (isteğe bağlı modül; şirkete açılmadıkça menüde görünmez)
+            MenuEntryDefinition.always("/storefront/storefronts", "Vitrinler", "STOREFRONT"),
             MenuEntryDefinition.always("/hr/operations/employees", "Personel Listesi", "HR"),
             MenuEntryDefinition.always("/hr/operations/leave-requests", "İzin Talepleri Listesi", "HR"),
             MenuEntryDefinition.always("/hr/operations/payroll", "Aylık Bordro & Maaş Tahakkuk Listesi", "HR"),

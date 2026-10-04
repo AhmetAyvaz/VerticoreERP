@@ -81,7 +81,7 @@ public class CompanyEntitlementService {
     private static final Map<String, String> MODULE_SIGNATURE_TABLE = Map.of(
             "SALES", "invoices", "PURCHASE", "purchase_invoices", "INVENTORY", "products", "WMS", "warehouses",
             "PRICING", "price_lists", "FINANCE", "cash_bank_accounts", "ACCOUNTING", "journal_entries",
-            "EDEFTER", "edefter_periods", "HR", "employees");
+            "EDEFTER", "edefter_periods", "HR", "employees", "STOREFRONT", "storefronts");
 
     /** Modülde şirketin zaten var olan veri sayısı (0 = veri yok, güvenle kapatılabilir). */
     public long dataCountInModule(Long companyId, String moduleKey) {

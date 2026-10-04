@@ -29,6 +29,7 @@ import { TaxDeclarationsPage } from './pages/accounting/TaxDeclarationsPage'
 import { ProfessionalReceiptsPage } from './pages/accounting/ProfessionalReceiptsPage'
 import { ProfessionalReceiptFormPage } from './pages/accounting/ProfessionalReceiptFormPage'
 import { PaymentTermsPage } from './pages/settings/PaymentTermsPage'
+import { StorefrontsPage } from './pages/storefront/StorefrontsPage'
 import { ExchangeRatesPage } from './pages/settings/ExchangeRatesPage'
 import { DocumentTemplatesPage } from './pages/settings/DocumentTemplatesPage'
 import { PosOperationsConsolePage } from './pages/pos/PosOperationsConsolePage'
@@ -380,6 +381,7 @@ function App() {
           <Route path="accounting/operations/professional-receipts/new" element={<ProfessionalReceiptFormPage />} />
           <Route path="accounting/operations/professional-receipts/edit/:id" element={<ProfessionalReceiptFormPage />} />
           <Route path="settings/payment-terms" element={<PaymentTermsPage />} />
+          <Route path="storefront/storefronts" element={<StorefrontsPage />} />
           <Route path="settings/exchange-rates" element={<ExchangeRatesPage />} />
           <Route path="settings/document-templates" element={<DocumentTemplatesPage />} />
           {/* bkz. PROGRESS madde 157 - RFQ konsolu KALDIRILDI; bağımsız Satınalma Talepleri (İç Talep). */}

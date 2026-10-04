@@ -6,6 +6,7 @@ import com.serp.service.BusinessRuleViolationException;
 import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -50,7 +51,7 @@ final class TradeRules {
             return null;
         }
         Set<String> parsed = Arrays.stream(channelsCsv.split(",")).map(String::trim).filter(x -> !x.isEmpty())
-                .map(String::toUpperCase).collect(Collectors.toCollection(TreeSet::new));
+                .map(c -> c.toUpperCase(Locale.ROOT)).collect(Collectors.toCollection(TreeSet::new));
         if (!CHANNELS.containsAll(parsed)) {
             throw new BusinessRuleViolationException("Geçersiz kanal. İzin verilenler: " + new TreeSet<>(CHANNELS));
         }
@@ -80,6 +81,6 @@ final class TradeRules {
         if (ruleChannels == null || ruleChannels.isBlank()) {
             return true;
         }
-        return channel != null && Arrays.asList(ruleChannels.split(",")).contains(channel.toUpperCase());
+        return channel != null && Arrays.asList(ruleChannels.split(",")).contains(channel.toUpperCase(Locale.ROOT));
     }
 }
