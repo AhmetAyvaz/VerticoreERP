@@ -7713,7 +7713,7 @@ Kurallar: ERP mantığı bozulmaz (fiyat/kampanya/teklif/sipariş/fatura kendi m
 - [ ] **S1 (ERP çekirdek eklentileri)** — alt maddeler, her biri ayrı commit:
   - [x] S1a: ürün Özellikler + varyant grubu + İlişkili Ürünler (ürün kartı) — V310, ProductCommerceService/Controller (`/api/inventory/products/{id}/commerce`), ürün formunda panel; 3 yeni test + RBAC testi geçti; UI tarayıcıda görülemedi (Playwright girişi çalışmıyor), API curl ile doğrulandı
   - [x] S1b: çok satırlı Ödeme Planı (Ödeme Koşulları) — V311 payment_term_lines, PaymentPlanService (doğrulama + taksit takvimi, satırsız koşul = tek vade), `/api/settings/payment-terms/{id}/lines|schedule`, Ödeme Koşulları sayfasında plan editörü; 6 yeni test + RBAC testi geçti; fatura taksitlendirme bağlantısı sonraki fazda (S3+)
-  - [ ] S1c: Cari Anlaşma yeni kural türleri (min adet, adet adımı, min sepet tutarı, görünür/gizli)
+  - [x] S1c: Cari Anlaşma yeni kural türleri (min adet, adet adımı, min sepet tutarı, görünür/gizli) — V312 valid_channels, 5 yeni PricingRuleType (fiyat motorunu ETKİLEMEZ, test edildi), TradeRules doğrulama, TradeRuleService (cari+ürün+kanal için kısıt değerlendirme), anlaşma ekranında yeni türler + kanal seçimi; 8 yeni test + mevcut fiyat testleri geçti; fiyat kurallarında kanal filtresi vitrin fiyat çağrısıyla (S4) eklenecek
   - [ ] S1d: Kampanya "geçerli kanallar" + kupon kodu
   - [ ] S1e: Satış Siparişi yeni alanlar (kaynak, adres, kargo, ödeme durumu, fiyat kilidi)
   - [ ] S1f: numaratör türleri (kanal sipariş no)

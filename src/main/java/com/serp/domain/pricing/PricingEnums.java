@@ -88,7 +88,17 @@ public final class PricingEnums {
          * (liste fiyatını EZER; kademeye özgü fiyat - "100+ adet alana 45 TL"). */
         QUANTITY_TIER_PRICE,
         /** Bedelsiz / FOC - birim fiyat 0, min fiyat/marj by-pass (spec §4.4). */
-        PROMOTIONAL_FREE
+        PROMOTIONAL_FREE,
+        /** bkz. Faz S / S1c - FİYAT DEĞİL, ticari kısıt: kapsamdaki ürün için asgari sipariş adedi (value). */
+        MIN_QUANTITY,
+        /** Faz S / S1c - adet adımı (koli): adet, value'nün katı olmalı. */
+        QUANTITY_STEP,
+        /** Faz S / S1c - asgari sepet tutarı (value, sözleşme/kural para biriminde); yalnız ALL_PRODUCTS kapsamı. */
+        MIN_CART_AMOUNT,
+        /** Faz S / S1c - bayiye özel katalog: kapsam bu cariye GÖRÜNÜR. */
+        CATALOG_VISIBLE,
+        /** Faz S / S1c - bayiye özel katalog: kapsam bu cariye GİZLİ (aynı özgüllükte GİZLİ kazanır). */
+        CATALOG_HIDDEN
     }
 
     /** spec §3.4 commercial_agreement_rules.tier_evaluation_scope */

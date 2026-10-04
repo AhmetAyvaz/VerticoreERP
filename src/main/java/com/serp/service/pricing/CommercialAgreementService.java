@@ -204,6 +204,7 @@ public class CommercialAgreementService {
             nr.setCurrency(r.getCurrency());
             nr.setCalculationOrder(r.getCalculationOrder());
             nr.setIsActive(r.getIsActive());
+            nr.setValidChannels(r.getValidChannels());
             copy.addRule(nr);
         }
         return toDto(agreementRepository.save(copy), true);
@@ -254,6 +255,7 @@ public class CommercialAgreementService {
             nr.setCurrency(r.getCurrency());
             nr.setCalculationOrder(r.getCalculationOrder());
             nr.setIsActive(r.getIsActive());
+            nr.setValidChannels(r.getValidChannels());
             copy.addRule(nr);
         }
         retirePreviousActiveVersions(companyId, copy);
@@ -322,7 +324,8 @@ public class CommercialAgreementService {
                     if (Boolean.TRUE.equals(other.getIsActive())
                             && mine.getScopeType() == other.getScopeType()
                             && Objects.equals(mine.getScopeId(), other.getScopeId())
-                            && mine.getRuleType() == other.getRuleType()) {
+                            && mine.getRuleType() == other.getRuleType()
+                            && TradeRules.channelsOverlap(mine.getValidChannels(), other.getValidChannels())) {
                         throw new PricingResolutionException(Code.CONFLICTING_PRICING_RULE, String.format(
                                 "Çakışan fiyat kuralı: '%s' sözleşmesinde aynı cari + aynı kapsam (%s%s) + aynı kural tipi (%s) + örtüşen tarih aralığı için zaten bir kural var.",
                                 peer.getAgreementNo(), mine.getScopeType(),
@@ -415,6 +418,7 @@ public class CommercialAgreementService {
                 throw new BusinessRuleViolationException(
                         "QUANTITY_TIER_PRICE kuralı için en az bir miktar sınırı (min/max) zorunlu.");
             }
+            String channels = TradeRules.validate(type, scope, d.getValue(), d.getValidChannels());
             CommercialAgreementRule r = new CommercialAgreementRule();
             r.setScopeType(scope);
             r.setScopeId(scope == RuleScopeType.ALL_PRODUCTS ? null : d.getScopeId());
@@ -428,6 +432,7 @@ public class CommercialAgreementService {
             r.setCurrency(d.getCurrency() == null || d.getCurrency().isBlank() ? null : d.getCurrency().trim().toUpperCase());
             r.setCalculationOrder(d.getCalculationOrder() == null ? 1 : d.getCalculationOrder());
             r.setIsActive(d.getIsActive() == null || d.getIsActive());
+            r.setValidChannels(channels);
             a.addRule(r);
         }
     }
@@ -464,6 +469,7 @@ public class CommercialAgreementService {
                 x.setCurrency(r.getCurrency());
                 x.setCalculationOrder(r.getCalculationOrder());
                 x.setIsActive(r.getIsActive());
+                x.setValidChannels(r.getValidChannels());
                 return x;
             }).toList()));
         }

@@ -2874,7 +2874,10 @@ export interface AgreementRule {
   scopeType: 'ALL_PRODUCTS' | 'CATEGORY' | 'PRODUCT_GROUP' | 'PRODUCT'
   scopeId?: number | null
   scopeLabel?: string
-  ruleType: 'FIXED_PRICE' | 'DISCOUNT_PERCENT' | 'DISCOUNT_AMOUNT' | 'QUANTITY_TIER' | 'PROMOTIONAL_FREE'
+  ruleType:
+    | 'FIXED_PRICE' | 'DISCOUNT_PERCENT' | 'DISCOUNT_AMOUNT' | 'QUANTITY_TIER' | 'PROMOTIONAL_FREE'
+    // bkz. Faz S / S1c - fiyat olmayan ticari kısıtlar
+    | 'MIN_QUANTITY' | 'QUANTITY_STEP' | 'MIN_CART_AMOUNT' | 'CATALOG_VISIBLE' | 'CATALOG_HIDDEN'
   minimumQuantity?: number
   maximumQuantity?: number | null
   tierEvaluationScope?: 'LINE_LEVEL' | 'DOCUMENT_LEVEL'
@@ -2882,6 +2885,8 @@ export interface AgreementRule {
   currency?: string | null
   calculationOrder?: number
   isActive?: boolean
+  /** bkz. Faz S / S1c - virgülle ayrık kanallar (yalnız ticari kısıt kuralları); boş = tüm kanallar */
+  validChannels?: string | null
 }
 
 /** bkz. PROGRESS madde 158 — CUSTOMER/SUPPLIER = tek cari anlaşması; *_GROUP = Grup Bazlı Anlaşma (partyId bir party group id'sidir). */

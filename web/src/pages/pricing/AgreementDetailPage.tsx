@@ -36,6 +36,21 @@ const RULE_TYPES: { v: AgreementRule['ruleType']; label: string }[] = [
   { v: 'DISCOUNT_AMOUNT', label: 'Tutar İskonto' },
   { v: 'QUANTITY_TIER', label: 'Miktar Kademesi (%)' },
   { v: 'PROMOTIONAL_FREE', label: 'Bedelsiz (FOC)' },
+  // bkz. Faz S / S1c - fiyat değil, ticari kısıt (vitrin/sipariş kontrolü)
+  { v: 'MIN_QUANTITY', label: 'Asgari Adet' },
+  { v: 'QUANTITY_STEP', label: 'Adet Adımı (Koli)' },
+  { v: 'MIN_CART_AMOUNT', label: 'Asgari Sepet Tutarı' },
+  { v: 'CATALOG_VISIBLE', label: 'Katalogda Görünür' },
+  { v: 'CATALOG_HIDDEN', label: 'Katalogda Gizli' },
+]
+/** bkz. Faz S / S1c - geçerli kanal seçenekleri (kural türü ticari kısıtsa gösterilir). */
+const CONSTRAINT_TYPES: AgreementRule['ruleType'][] = ['MIN_QUANTITY', 'QUANTITY_STEP', 'MIN_CART_AMOUNT', 'CATALOG_VISIBLE', 'CATALOG_HIDDEN']
+const CHANNELS: { v: string; label: string }[] = [
+  { v: 'POS', label: 'POS' },
+  { v: 'SALES_ORDER', label: 'Satış Siparişi' },
+  { v: 'B2B', label: 'B2B' },
+  { v: 'B2C', label: 'B2C' },
+  { v: 'MARKETPLACE', label: 'Pazaryeri' },
 ]
 /** bkz. PROGRESS madde 158 — CATEGORY = seçilen kategoriye TAM eşleşen ürünler; PRODUCT_GROUP =
  * seçilen kategori + TÜM alt kategorilerindeki ürünler (daha geniş, daha yüksek spesiflik). */
@@ -59,6 +74,15 @@ function valueHint(ruleType: AgreementRule['ruleType'], currency: string): { suf
       return { suffix: currency || 'TRY', title: 'Birim başına düşülecek sabit tutar.' }
     case 'PROMOTIONAL_FREE':
       return { suffix: '', title: 'Kapsamdaki satır bedelsiz (numune / promosyon). Değer alınmaz.' }
+    case 'MIN_QUANTITY':
+      return { suffix: 'adet', title: 'Bu cari için kapsamdaki üründen en az bu kadar sipariş edilebilir.' }
+    case 'QUANTITY_STEP':
+      return { suffix: 'adet', title: 'Sipariş adedi bu sayının katı olmalı (koli adedi).' }
+    case 'MIN_CART_AMOUNT':
+      return { suffix: currency || 'TRY', title: 'Sepet/sipariş toplamı en az bu tutar olmalı (yalnız Tüm Ürünler kapsamı).' }
+    case 'CATALOG_VISIBLE':
+    case 'CATALOG_HIDDEN':
+      return { suffix: '', title: 'Kapsamdaki ürünlerin bu cariye vitrinde görünürlüğü. Değer alınmaz; aynı özgüllükte Gizli kazanır.' }
     default:
       return { suffix: '', title: '' }
   }
@@ -204,6 +228,7 @@ export function AgreementDetailPage() {
           currency: r.currency || null,
           calculationOrder: Number(r.calculationOrder) || 1,
           isActive: r.isActive ?? true,
+          validChannels: CONSTRAINT_TYPES.includes(r.ruleType) ? r.validChannels || null : null,
         })),
       }
       const res = id
@@ -430,6 +455,25 @@ export function AgreementDetailPage() {
                               <option key={t.v} value={t.v}>{t.label}</option>
                             ))}
                           </select>
+                          {CONSTRAINT_TYPES.includes(r.ruleType) && (
+                            <div className="form-hint" title="Hiçbiri seçili değilse tüm kanallarda geçerli" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.25rem' }}>
+                              {CHANNELS.map((ch) => {
+                                const selected = (r.validChannels ?? '').split(',').filter(Boolean)
+                                return (
+                                  <label key={ch.v} style={{ whiteSpace: 'nowrap' }}>
+                                    <input
+                                      type="checkbox"
+                                      checked={selected.includes(ch.v)}
+                                      disabled={readOnly}
+                                      onChange={(e) =>
+                                        setRow(r.key, { validChannels: (e.target.checked ? [...selected, ch.v] : selected.filter((x) => x !== ch.v)).join(',') })
+                                      }
+                                    />{' '}{ch.label}
+                                  </label>
+                                )
+                              })}
+                            </div>
+                          )}
                         </td>
                         <td className="num">
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', justifyContent: 'flex-end' }}>
@@ -440,7 +484,7 @@ export function AgreementDetailPage() {
                               max={r.ruleType === 'DISCOUNT_PERCENT' || r.ruleType === 'QUANTITY_TIER' ? 100 : undefined}
                               value={r.value ?? 0}
                               onChange={(e) => setRow(r.key, { value: Number(e.target.value) })}
-                              disabled={readOnly || r.ruleType === 'PROMOTIONAL_FREE'}
+                              disabled={readOnly || r.ruleType === 'PROMOTIONAL_FREE' || r.ruleType === 'CATALOG_VISIBLE' || r.ruleType === 'CATALOG_HIDDEN'}
                               title={valueHint(r.ruleType, currency).title}
                               style={{ width: '92px', textAlign: 'right' }}
                             />

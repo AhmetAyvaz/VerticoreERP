@@ -93,6 +93,7 @@ public final class PricingAdminDtos {
         private String currency;
         private Integer calculationOrder;
         private Boolean isActive;
+        private String validChannels; // bkz. Faz S / S1c - yalnız ticari kısıt kuralları
     }
 
     /** spec §9 - POST /api/v1/pricing/batch-update : fiyat listesinde toplu zam/iskonto/kur. */

@@ -446,7 +446,7 @@ public class PricingEngine {
 
     // ── Resolution ──────────────────────────────────────────────────────────
 
-    private List<CommercialAgreement> activeAgreements(
+    List<CommercialAgreement> activeAgreements(
             Long companyId, PriceType priceType, String partyType, Long partyId, LocalDate docDate) {
         if (partyType == null || partyId == null) {
             return List.of();
@@ -526,7 +526,7 @@ public class PricingEngine {
     }
 
     /** @return spesifiklik puanı (PRODUCT=4 .. ALL_PRODUCTS=1) ya da -1 (eşleşmiyor). */
-    private int scopeMatch(CommercialAgreementRule rule, Product product) {
+    int scopeMatch(CommercialAgreementRule rule, Product product) {
         return switch (rule.getScopeType()) {
             case ALL_PRODUCTS -> 1;
             case CATEGORY -> (rule.getScopeId() != null && rule.getScopeId().equals(product.getCategoryId())) ? 2 : -1;
