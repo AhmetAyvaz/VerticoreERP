@@ -1,0 +1,300 @@
+package com.serp.service;
+
+import com.serp.domain.storefront.Storefront;
+import com.serp.domain.storefront.StorefrontAccount;
+import com.serp.repository.StorefrontAccountRepository;
+import com.serp.repository.StorefrontRepository;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.LocalDateTime;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * bkz. docs/VITRIN_TASARIM_BELGESI.md §5 - Faz S / S3a. Vitrin hesapları: B2C üyelik, e-posta doğrulama, giriş + kilit, oturum, parola sıfırlama.
+ *
+ * <p>Güvenlik: parola BCrypt; doğrulama/sıfırlama jetonları ve oturum anahtarı 256 bit rastgele, veritabanında yalnız SHA-256 özeti;
+ * girişte hesap yoksa da bcrypt karşılaştırması yapılır (zamanlama farkıyla hesap keşfi olmaz) ve hata mesajı hep aynıdır; her şey
+ * {@code storefront_id} (dolayısıyla şirket) ile kapsanır. Jeton/oturum değerleri log'a yazılmaz.
+ */
+@Service
+public class StorefrontAccountService {
+
+    /** Oturum değeri ve (e-posta ile gönderilmek üzere) jeton; yalnız çağıran (Store API / bildirim) görür. */
+    public record Issued(String rawToken, LocalDateTime expiresAt) {}
+
+    public record Registration(Long accountId, String verificationToken) {}
+
+    public record SessionPrincipal(Long sessionId, Long accountId, Long companyId, Long storefrontId, String accountType, String dealerRole,
+            Long customerId, String email, String fullName, Long impersonatedBy) {}
+
+    static final int MAX_FAILED_ATTEMPTS = 5;
+    static final int LOCKOUT_MINUTES = 15;
+    static final int SESSION_DAYS = 14;
+    static final int VERIFY_HOURS = 48;
+    static final int RESET_HOURS = 2;
+    private static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+'-]{1,64}@[A-Za-z0-9.-]{1,190}\\.[A-Za-z]{2,24}");
+    private static final String BAD_LOGIN = "E-posta veya parola hatalı ya da hesap etkin değil.";
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private final StorefrontAccountRepository accounts;
+    private final StorefrontRepository storefronts;
+    private final StorefrontPasswordPolicy policy;
+    private final PasswordEncoder encoder;
+    private final JdbcTemplate jdbc;
+    /** Hesap yokken de aynı maliyette karşılaştırma yapmak için. */
+    private final String dummyHash;
+
+    public StorefrontAccountService(StorefrontAccountRepository accounts, StorefrontRepository storefronts, StorefrontPasswordPolicy policy,
+            PasswordEncoder encoder, JdbcTemplate jdbc) {
+        this.accounts = accounts;
+        this.storefronts = storefronts;
+        this.policy = policy;
+        this.encoder = encoder;
+        this.jdbc = jdbc;
+        this.dummyHash = encoder.encode("dummy-password-for-timing-" + RANDOM.nextLong());
+    }
+
+    // ───────────────────────────── kayıt ve doğrulama ─────────────────────────────
+
+    /** B2C üyelik: hesap PENDING açılır, e-posta doğrulanınca ACTIVE olur. Dönen jeton e-postayla gönderilmek içindir. */
+    @Transactional
+    public Registration registerMember(Long companyId, Long storefrontId, String email, String password, String fullName, String phone) {
+        Storefront sf = publicStorefront(companyId, storefrontId);
+        if (!"B2C".equals(sf.getStorefrontType())) {
+            throw new BusinessRuleViolationException("Bu vitrinde herkese açık üyelik yoktur; bayi başvurusu yapın.");
+        }
+        StorefrontAccount a = create(sf, "B2C_MEMBER", null, email, password, fullName, phone, "PENDING");
+        return new Registration(a.getId(), issueToken(a.getId(), "EMAIL_VERIFY", VERIFY_HOURS).rawToken());
+    }
+
+    /** İç kullanım (bayi onayı, S3b): herkese açık kayıt kurallarını atlamadan hesap oluşturur; e-posta doğrulaması bayi daveti ile yapılır. */
+    @Transactional
+    public StorefrontAccount createAccount(Storefront sf, String accountType, String dealerRole, String email, String password, String fullName,
+            String phone, String status) {
+        return create(sf, accountType, dealerRole, email, password, fullName, phone, status);
+    }
+
+    @Transactional
+    public void verifyEmail(Long storefrontId, String rawToken) {
+        TokenHit hit = findToken(storefrontId, rawToken, "EMAIL_VERIFY");
+        StorefrontAccount a = hit.account();
+        markUsed(hit.tokenId());
+        a.setStatus("ACTIVE");
+        a.setEmailVerifiedAt(LocalDateTime.now());
+        a.setUpdatedAt(LocalDateTime.now());
+        accounts.save(a);
+    }
+
+    // ───────────────────────────── giriş / oturum ─────────────────────────────
+
+    @Transactional(noRollbackFor = BusinessRuleViolationException.class)
+    public Issued login(Long storefrontId, String email, String password) {
+        Storefront sf = storefronts.findById(storefrontId).filter(s -> !Boolean.TRUE.equals(s.getIsDeleted()))
+                .orElseThrow(() -> new BusinessRuleViolationException(BAD_LOGIN));
+        Optional<StorefrontAccount> found = accounts.findLive(storefrontId, normalize(email));
+        String hash = found.map(StorefrontAccount::getPasswordHash).orElse(dummyHash);
+        boolean matches = password != null && hash != null && encoder.matches(password, hash);
+        StorefrontAccount a = found.orElse(null);
+        if (a == null || !"ACTIVE".equals(a.getStatus())) {
+            throw new BusinessRuleViolationException(BAD_LOGIN);
+        }
+        if (a.getLockedUntil() != null && a.getLockedUntil().isAfter(LocalDateTime.now())) {
+            throw new BusinessRuleViolationException("Çok fazla hatalı deneme; hesap geçici olarak kilitlendi. Daha sonra tekrar deneyin.");
+        }
+        if (!matches) {
+            int failed = a.getFailedAttempts() + 1;
+            a.setFailedAttempts(failed);
+            if (failed >= MAX_FAILED_ATTEMPTS) {
+                a.setLockedUntil(LocalDateTime.now().plusMinutes(LOCKOUT_MINUTES));
+                a.setFailedAttempts(0);
+            }
+            accounts.save(a);
+            throw new BusinessRuleViolationException(BAD_LOGIN);
+        }
+        a.setFailedAttempts(0);
+        a.setLockedUntil(null);
+        a.setLastLoginAt(LocalDateTime.now());
+        accounts.save(a);
+        return newSession(sf, a.getId(), null);
+    }
+
+    /** Plasiyer "bayi adına" girişi için (S3e) kullanılır; oturum {@code impersonatedBy} ile işaretlenir. */
+    @Transactional
+    public Issued newSession(Storefront sf, Long accountId, Long impersonatedBy) {
+        String raw = randomToken();
+        LocalDateTime expires = LocalDateTime.now().plusDays(SESSION_DAYS);
+        jdbc.update("INSERT INTO storefront_sessions (company_id, storefront_id, account_id, token_hash, expires_at, impersonated_by) VALUES (?, ?, ?, ?, ?, ?)",
+                sf.getCompanyId(), sf.getId(), accountId, sha256(raw), expires, impersonatedBy);
+        return new Issued(raw, expires);
+    }
+
+    /** Oturum anahtarını doğrular; süresi dolmamışsa kayan süreyle uzatır. Geçersizse boş. */
+    @Transactional
+    public Optional<SessionPrincipal> authenticate(String rawToken) {
+        if (rawToken == null || rawToken.isBlank()) {
+            return Optional.empty();
+        }
+        List<SessionPrincipal> rows = jdbc.query("SELECT s.id, a.id, s.company_id, s.storefront_id, a.account_type, a.dealer_role, a.customer_id, a.email, a.full_name, s.impersonated_by "
+                + "FROM storefront_sessions s JOIN storefront_accounts a ON a.id = s.account_id "
+                + "WHERE s.token_hash = ? AND s.expires_at > ? AND a.status = 'ACTIVE'",
+                (rs, i) -> new SessionPrincipal(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getString(5), rs.getString(6),
+                        rs.getObject(7) == null ? null : rs.getLong(7), rs.getString(8), rs.getString(9), rs.getObject(10) == null ? null : rs.getLong(10)),
+                sha256(rawToken), LocalDateTime.now());
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+        jdbc.update("UPDATE storefront_sessions SET last_seen_at = ?, expires_at = ? WHERE id = ?", LocalDateTime.now(), LocalDateTime.now().plusDays(SESSION_DAYS), rows.get(0).sessionId());
+        return Optional.of(rows.get(0));
+    }
+
+    @Transactional
+    public void logout(String rawToken) {
+        if (rawToken != null) {
+            jdbc.update("DELETE FROM storefront_sessions WHERE token_hash = ?", sha256(rawToken));
+        }
+    }
+
+    // ───────────────────────────── parola ─────────────────────────────
+
+    /** Parola sıfırlama isteği. Hesap varsa jeton döner (e-postayla gönderilir); yoksa boş — çağıran her durumda aynı yanıtı verir. */
+    @Transactional
+    public Optional<Issued> requestPasswordReset(Long storefrontId, String email) {
+        return accounts.findLive(storefrontId, normalize(email)).filter(a -> "ACTIVE".equals(a.getStatus()))
+                .map(a -> issueToken(a.getId(), "PASSWORD_RESET", RESET_HOURS));
+    }
+
+    @Transactional
+    public void resetPassword(Long storefrontId, String rawToken, String newPassword) {
+        TokenHit hit = findToken(storefrontId, rawToken, "PASSWORD_RESET");
+        StorefrontAccount a = hit.account();
+        applyPassword(a, newPassword); // zayıf parola jetonu tüketmez: kullanıcı aynı bağlantıyla tekrar dener
+        markUsed(hit.tokenId());
+        a.setFailedAttempts(0);
+        a.setLockedUntil(null);
+        accounts.save(a);
+        jdbc.update("DELETE FROM storefront_sessions WHERE account_id = ?", a.getId()); // tüm oturumlar kapanır
+    }
+
+    @Transactional
+    public void changePassword(Long companyId, Long accountId, String oldPassword, String newPassword) {
+        StorefrontAccount a = accounts.findByIdAndCompanyId(accountId, companyId).filter(x -> "ACTIVE".equals(x.getStatus()))
+                .orElseThrow(() -> new BusinessRuleViolationException("Hesap bulunamadı."));
+        if (oldPassword == null || a.getPasswordHash() == null || !encoder.matches(oldPassword, a.getPasswordHash())) {
+            throw new BusinessRuleViolationException("Mevcut parola hatalı.");
+        }
+        applyPassword(a, newPassword);
+        accounts.save(a);
+        jdbc.update("DELETE FROM storefront_sessions WHERE account_id = ?", a.getId());
+    }
+
+    // ───────────────────────────── iç ─────────────────────────────
+
+    private StorefrontAccount create(Storefront sf, String type, String dealerRole, String email, String password, String fullName, String phone, String status) {
+        String mail = normalize(email);
+        if (!EMAIL.matcher(mail).matches()) {
+            throw new BusinessRuleViolationException("Geçerli bir e-posta adresi girin.");
+        }
+        if (fullName != null && fullName.length() > 150 || phone != null && phone.length() > 30) {
+            throw new BusinessRuleViolationException("Ad en fazla 150, telefon en fazla 30 karakter olabilir.");
+        }
+        if (accounts.findLive(sf.getId(), mail).isPresent()) {
+            throw new BusinessRuleViolationException("Bu e-posta adresiyle zaten bir hesap var.");
+        }
+        StorefrontAccount a = new StorefrontAccount();
+        a.setCompanyId(sf.getCompanyId());
+        a.setStorefrontId(sf.getId());
+        a.setAccountType(type);
+        a.setDealerRole(dealerRole);
+        a.setEmail(mail);
+        a.setFullName(fullName == null || fullName.isBlank() ? null : fullName.trim());
+        a.setPhone(phone == null || phone.isBlank() ? null : phone.trim());
+        a.setStatus(status);
+        if (password != null) {
+            String violation = policy.violation(password, mail, fullName);
+            if (violation != null) {
+                throw new BusinessRuleViolationException(violation);
+            }
+            a.setPasswordHash(encoder.encode(password));
+        }
+        return accounts.saveAndFlush(a);
+    }
+
+    private void applyPassword(StorefrontAccount a, String newPassword) {
+        String violation = policy.violation(newPassword, a.getEmail(), a.getFullName());
+        if (violation != null) {
+            throw new BusinessRuleViolationException(violation);
+        }
+        a.setPasswordHash(encoder.encode(newPassword));
+        a.setUpdatedAt(LocalDateTime.now());
+    }
+
+    private Issued issueToken(Long accountId, String purpose, int hours) {
+        jdbc.update("DELETE FROM storefront_account_tokens WHERE account_id = ? AND purpose = ? AND used_at IS NULL", accountId, purpose);
+        String raw = randomToken();
+        LocalDateTime expires = LocalDateTime.now().plusHours(hours);
+        jdbc.update("INSERT INTO storefront_account_tokens (account_id, purpose, token_hash, expires_at) VALUES (?, ?, ?, ?)", accountId, purpose, sha256(raw), expires);
+        return new Issued(raw, expires);
+    }
+
+    private record TokenHit(Long tokenId, StorefrontAccount account) {}
+
+    private void markUsed(Long tokenId) {
+        jdbc.update("UPDATE storefront_account_tokens SET used_at = ? WHERE id = ?", LocalDateTime.now(), tokenId);
+    }
+
+    /** Geçerli tek kullanımlık jetonu bulur (tüketmez); yanlış/süresi dolmuş/kullanılmış jeton aynı hatayı verir. */
+    private TokenHit findToken(Long storefrontId, String rawToken, String purpose) {
+        String error = "Bağlantı geçersiz ya da süresi dolmuş.";
+        if (rawToken == null || rawToken.isBlank()) {
+            throw new BusinessRuleViolationException(error);
+        }
+        List<Long> ids = jdbc.queryForList("SELECT t.id FROM storefront_account_tokens t JOIN storefront_accounts a ON a.id = t.account_id "
+                + "WHERE t.token_hash = ? AND t.purpose = ? AND t.used_at IS NULL AND t.expires_at > ? AND a.storefront_id = ? AND a.status <> 'DELETED'",
+                Long.class, sha256(rawToken), purpose, LocalDateTime.now(), storefrontId);
+        if (ids.isEmpty()) {
+            throw new BusinessRuleViolationException(error);
+        }
+        Long accountId = jdbc.queryForObject("SELECT account_id FROM storefront_account_tokens WHERE id = ?", Long.class, ids.get(0));
+        return new TokenHit(ids.get(0), accounts.findById(accountId).orElseThrow(() -> new BusinessRuleViolationException(error)));
+    }
+
+    /** Yalnız yayında/test vitrinde herkese açık işlem yapılabilir; taslak ve silinmiş vitrin yok sayılır. */
+    private Storefront publicStorefront(Long companyId, Long storefrontId) {
+        Storefront sf = storefronts.findByIdAndCompanyIdAndIsDeletedFalse(storefrontId, companyId)
+                .orElseThrow(() -> new BusinessRuleViolationException("Vitrin bulunamadı."));
+        if (!Set.of("TEST", "LIVE").contains(sf.getStatus())) {
+            throw new BusinessRuleViolationException("Vitrin şu anda üyelik almıyor.");
+        }
+        return sf;
+    }
+
+    static String normalize(String email) {
+        return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    static String randomToken() {
+        byte[] b = new byte[32];
+        RANDOM.nextBytes(b);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(b);
+    }
+
+    static String sha256(String s) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 kullanılamıyor", e);
+        }
+    }
+}

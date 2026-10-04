@@ -26,3 +26,8 @@ spring:
     username: ${SERP_RABBITMQ_USER:guest}
     password: ${SERP_RABBITMQ_PASSWORD:guest}
     connection-timeout: 2000ms
+
+serp:
+  storefront:
+    # testlerde dış ağa çıkılmaz (parola sızıntı denetimi kapalı; politikanın kendisi ayrıca birim testlidir)
+    hibp-url: ""
