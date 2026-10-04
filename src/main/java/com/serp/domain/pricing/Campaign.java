@@ -59,6 +59,14 @@ public class Campaign {
     @Column(name = "current_usage_count", nullable = false)
     private Integer currentUsageCount = 0;
 
+    /** bkz. Faz S / S1d - virgülle ayrık geçerli kanallar (POS,SALES_ORDER,B2B,B2C,MARKETPLACE); boş = tüm kanallar. */
+    @Column(name = "valid_channels", length = 100)
+    private String validChannels;
+
+    /** bkz. Faz S / S1d - doluysa kampanya yalnız bu kod girilince uygulanır; boş = otomatik. */
+    @Column(name = "coupon_code", length = 40)
+    private String couponCode;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 

@@ -142,6 +142,8 @@ public final class PricingAdminDtos {
         private Boolean isActive;
         private Integer maxUsageLimit;
         private Integer currentUsageCount; // salt-okunur
+        private String validChannels; // bkz. Faz S / S1d - virgülle ayrık; boş = tüm kanallar
+        private String couponCode;    // bkz. Faz S / S1d - dolu = yalnız kodla uygulanır
         private List<CampaignConditionDto> conditions = new ArrayList<>();
         private List<CampaignRewardDto> rewards = new ArrayList<>();
     }

@@ -2953,6 +2953,10 @@ export interface Campaign {
   isActive?: boolean
   maxUsageLimit?: number | null
   currentUsageCount?: number
+  /** bkz. Faz S / S1d - virgülle ayrık kanallar; boş = tüm kanallar */
+  validChannels?: string | null
+  /** bkz. Faz S / S1d - dolu = kampanya yalnız bu kod girilince uygulanır */
+  couponCode?: string | null
   conditions?: CampaignCondition[]
   rewards?: CampaignReward[]
 }

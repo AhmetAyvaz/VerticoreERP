@@ -118,6 +118,7 @@ public class CampaignEngine {
             BigDecimal qty = in.getQuantity() == null ? BigDecimal.ZERO : in.getQuantity();
 
             List<Campaign> matching = candidates.stream()
+                    .filter(c -> TradeRules.campaignApplies(c.getValidChannels(), c.getCouponCode(), in.getChannel(), in.getCouponCode()))
                     .filter(c -> matches(c, conditionsByCampaign.getOrDefault(c.getId(), List.of()), product, customer, qty))
                     // bkz. test.md CRITICAL-1 - etkin bir ödülü OLMAYAN (negatif/sıfır oran, negatif
                     // tutar, ya da hiç ödülü olmayan - eski bozuk veri) kampanya aday listesinden
@@ -209,7 +210,13 @@ public class CampaignEngine {
 
         // bkz. UI/UX Yeniden Tasarım Paketi madde 8 - "Sepete Başka Ürün Eklenince Tetiklenen"
         // kampanyaları ADDITIVE ikinci geçiş (yukarıdaki satır-yerel döngüye hiç dokunmaz).
-        applyTriggerCampaigns(candidates, conditionsByCampaign, rewardsByCampaign, inputs, results);
+        // sepetteki tüm satırlar aynı kanal/kuponla gelir; tetikleyici geçişi belge geneli olduğundan ilk satırınkini kullanır
+        LineInput first = inputs.isEmpty() ? null : inputs.get(0);
+        List<Campaign> triggerCandidates = candidates.stream()
+                .filter(c -> TradeRules.campaignApplies(c.getValidChannels(), c.getCouponCode(),
+                        first == null ? null : first.getChannel(), first == null ? null : first.getCouponCode()))
+                .toList();
+        applyTriggerCampaigns(triggerCandidates, conditionsByCampaign, rewardsByCampaign, inputs, results);
     }
 
     /** FAZ 4 - hediye ürün için sentetik bedelsiz {@link LineResult}. Net/ham/liste fiyatı 0;
@@ -264,9 +271,15 @@ public class CampaignEngine {
     /** @param netByVatRate KDV oranı → o orandaki kalemlerin toplam net matrahı (dip iskonto
      *        SONRASI, ÖTV HARİÇ). Sıralı (LinkedHashMap) verilmelidir - yuvarlama artığı son gruba
      *        yazılır. */
-    @Transactional(readOnly = true)
     public Optional<BasketDiscountResult> resolveBasketCampaign(
             Long companyId, Long customerId, Map<BigDecimal, BigDecimal> netByVatRate) {
+        return resolveBasketCampaign(companyId, customerId, netByVatRate, null, null);
+    }
+
+    /** bkz. Faz S / S1d - kanal ve kupon kodu verilen sepet için (kanal null = ERP satış siparişi). */
+    @Transactional(readOnly = true)
+    public Optional<BasketDiscountResult> resolveBasketCampaign(
+            Long companyId, Long customerId, Map<BigDecimal, BigDecimal> netByVatRate, String channel, String couponCode) {
         BigDecimal docNet = netByVatRate.values().stream()
                 .filter(v -> v != null).reduce(BigDecimal.ZERO, BigDecimal::add);
         if (docNet.signum() <= 0) {
@@ -280,6 +293,7 @@ public class CampaignEngine {
                         companyId, now, now)
                 .stream()
                 .filter(c -> c.getCampaignType() == CampaignType.BASKET)
+                .filter(c -> TradeRules.campaignApplies(c.getValidChannels(), c.getCouponCode(), channel, couponCode))
                 // bkz. ADIM 3.3 - kullanım limiti dolan kampanya SESSİZCE atlanır (hata fırlatmaz).
                 .filter(c -> c.getMaxUsageLimit() == null || c.getCurrentUsageCount() == null
                         || c.getCurrentUsageCount() < c.getMaxUsageLimit())

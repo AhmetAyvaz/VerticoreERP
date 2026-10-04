@@ -41,6 +41,14 @@ final class TradeRules {
         if (!constraint) {
             throw new BusinessRuleViolationException("Geçerli kanal yalnızca asgari adet, adet adımı, asgari sepet ve katalog görünürlüğü kurallarında kullanılabilir.");
         }
+        return normalizeChannels(channelsCsv);
+    }
+
+    /** Kanal listesini doğrular; normalize edilmiş CSV (sıralı, tekil, büyük harf) ya da null (= tüm kanallar) döner. */
+    static String normalizeChannels(String channelsCsv) {
+        if (channelsCsv == null || channelsCsv.isBlank()) {
+            return null;
+        }
         Set<String> parsed = Arrays.stream(channelsCsv.split(",")).map(String::trim).filter(x -> !x.isEmpty())
                 .map(String::toUpperCase).collect(Collectors.toCollection(TreeSet::new));
         if (!CHANNELS.containsAll(parsed)) {
@@ -56,6 +64,15 @@ final class TradeRules {
         }
         List<String> other = Arrays.asList(b.split(","));
         return Arrays.stream(a.split(",")).anyMatch(other::contains);
+    }
+
+    /** Kampanya bu kanalda ve bu kupon koduyla uygulanır mı? Kanal bilinmiyorsa ERP satış siparişi sayılır; kuponlu kampanya yalnız doğru kodla. */
+    static boolean campaignApplies(String validChannels, String couponCode, String channel, String enteredCoupon) {
+        String effective = channel == null || channel.isBlank() ? "SALES_ORDER" : channel;
+        if (!appliesToChannel(validChannels, effective)) {
+            return false;
+        }
+        return couponCode == null || couponCode.isBlank() || couponCode.equalsIgnoreCase(enteredCoupon == null ? null : enteredCoupon.trim());
     }
 
     /** Kuralın kanalı verilen kanalla eşleşir mi? Kısıtlı kuralda kanal bilinmiyorsa (null) eşleşmez. */

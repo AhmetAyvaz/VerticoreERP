@@ -88,6 +88,8 @@ export function CampaignFormPage() {
   const [isStackable, setIsStackable] = useState(false)
   const [isActive, setIsActive] = useState(true)
   const [maxUsageLimit, setMaxUsageLimit] = useState('')
+  const [validChannels, setValidChannels] = useState<string[]>([]) // bkz. Faz S / S1d
+  const [couponCode, setCouponCode] = useState('')
   const [currentUsageCount, setCurrentUsageCount] = useState(0)
   const [conditions, setConditions] = useState<ConditionRow[]>([])
   const [rewards, setRewards] = useState<RewardRow[]>([])
@@ -122,6 +124,8 @@ export function CampaignFormPage() {
       setIsStackable(!!c.isStackable)
       setIsActive(c.isActive !== false)
       setMaxUsageLimit(c.maxUsageLimit != null ? String(c.maxUsageLimit) : '')
+      setValidChannels((c.validChannels ?? '').split(',').filter(Boolean))
+      setCouponCode(c.couponCode ?? '')
       setCurrentUsageCount(c.currentUsageCount ?? 0)
       setConditions((c.conditions ?? []).map((x) => ({ ...x, key: keyRef.n++ })))
       setRewards((c.rewards ?? []).map((x) => ({ ...x, key: keyRef.n++ })))
@@ -175,6 +179,8 @@ export function CampaignFormPage() {
     isStackable,
     isActive,
     maxUsageLimit: maxUsageLimit === '' ? null : Number(maxUsageLimit),
+    validChannels: validChannels.join(',') || null,
+    couponCode: couponCode.trim() || null,
     // bkz. setTargetKind - henüz seçim yapılmamış hedef tipi 0 PLACEHOLDER olarak tutulur,
     // gerçek bir seçim yoksa null'a çevrilir (giftProductId ile aynı desen).
     conditions: conditions.map(({ key: _key, ...rest }) => ({
@@ -299,6 +305,24 @@ export function CampaignFormPage() {
                 <label>
                   Kullanım Limiti <span className="form-hint">(boş = sınırsız)</span>
                   <input type="number" min={1} value={maxUsageLimit} onChange={(e) => setMaxUsageLimit(e.target.value)} />
+                </label>
+                <label>
+                  Kupon Kodu <span className="form-hint">(boş = otomatik uygulanır; dolu = yalnız kod girilince)</span>
+                  <input value={couponCode} maxLength={40} onChange={(e) => setCouponCode(e.target.value.toUpperCase())} placeholder="örn. YAZ25" />
+                </label>
+                <label>
+                  Geçerli Kanallar <span className="form-hint">(hiçbiri seçili değilse tüm kanallar)</span>
+                  <span style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem' }}>
+                    {[['POS', 'POS'], ['SALES_ORDER', 'Satış Siparişi'], ['B2B', 'B2B'], ['B2C', 'B2C'], ['MARKETPLACE', 'Pazaryeri']].map(([v, label]) => (
+                      <label key={v} style={{ whiteSpace: 'nowrap' }}>
+                        <input
+                          type="checkbox"
+                          checked={validChannels.includes(v)}
+                          onChange={(e) => setValidChannels((p) => (e.target.checked ? [...p, v] : p.filter((x) => x !== v)))}
+                        />{' '}{label}
+                      </label>
+                    ))}
+                  </span>
                 </label>
                 {id && (
                   <label>

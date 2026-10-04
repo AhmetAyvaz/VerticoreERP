@@ -346,6 +346,21 @@ public class CampaignService {
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.SystemParameterService systemParameterService;
 
+    /** bkz. Faz S / S1d - kupon kodu: 3-40 karakter A-Z 0-9 _ -, büyük harfe çevrilir, şirket içinde tekil; boş = kuponsuz. */
+    private String normalizeCoupon(Long companyId, Long campaignId, String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String code = raw.trim().toUpperCase();
+        if (!code.matches("[A-Z0-9_-]{3,40}")) {
+            throw new BusinessRuleViolationException("Kupon kodu 3-40 karakter olmalı; yalnız harf, rakam, - ve _ kullanılabilir.");
+        }
+        if (campaignRepository.existsByCompanyIdAndCouponCodeIgnoreCaseAndIsDeletedFalseAndIdNot(companyId, code, campaignId == null ? -1L : campaignId)) {
+            throw new BusinessRuleViolationException("Bu kupon kodu başka bir kampanyada kullanılıyor: " + code);
+        }
+        return code;
+    }
+
     private void applyHeader(Campaign c, CampaignDto dto, Long companyId) {
         c.setCode(resolveCode(companyId, dto, c.getCode()));
         c.setName(req(dto.getName(), "name"));
@@ -364,6 +379,8 @@ public class CampaignService {
             c.setIsActive(dto.getIsActive());
         }
         c.setMaxUsageLimit(dto.getMaxUsageLimit());
+        c.setValidChannels(TradeRules.normalizeChannels(dto.getValidChannels()));
+        c.setCouponCode(normalizeCoupon(companyId, c.getId(), dto.getCouponCode()));
         if (c.getCampaignType() == CampaignType.BASKET
                 && (dto.getConditions() == null || dto.getConditions().stream().noneMatch(cd -> cd.getMinAmount() != null))) {
             throw new BusinessRuleViolationException("BASKET türü kampanya için en az bir koşulda Min. Sepet Tutarı zorunludur.");
@@ -437,6 +454,8 @@ public class CampaignService {
         d.setIsStackable(c.getIsStackable());
         d.setIsActive(c.getIsActive());
         d.setMaxUsageLimit(c.getMaxUsageLimit());
+        d.setValidChannels(c.getValidChannels());
+        d.setCouponCode(c.getCouponCode());
         d.setCurrentUsageCount(c.getCurrentUsageCount());
         if (withDetails) {
             List<CampaignConditionDto> conds = new ArrayList<>();
