@@ -117,6 +117,7 @@ const MODULE_LABELS: Record<string, string> = {
   // KALDIRILDI; "e-Defter Listesi" artık Muhasebe > İşlemler altında (bkz. MenuService.java).
   // bkz. "İNSAN KAYNAKLARI (HR) MODÜLÜ..." master prompt bölüm 1 - Sidebar Navigasyon Hiyerarşisi.
   HR: 'İnsan Kaynakları',
+  STOREFRONT: 'E-Ticaret',
   // bkz. "MASTER PROMPT: KULLANICI YÖNETİMİ MODÜLÜ VE LOGİN EKRANI YENİLEMESİ" bölüm 1 - "İK
   // modülünün hemen altında, SİSTEM modülünün hemen üstünde" AYRI bir ana modül (bkz.
   // MenuService.java'daki module="USERS" bloğu ve o dosyanın yorumu - önceki turda GEÇİCİ

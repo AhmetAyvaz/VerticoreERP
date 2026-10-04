@@ -20,7 +20,9 @@ import org.springframework.stereotype.Service;
 public class CompanyEntitlementService {
 
     public static final List<String> ALL_MODULES = List.of(
-            "SALES", "PURCHASE", "INVENTORY", "WMS", "PRICING", "FINANCE", "ACCOUNTING", "EDEFTER", "HR");
+            "SALES", "PURCHASE", "INVENTORY", "WMS", "PRICING", "FINANCE", "ACCOUNTING", "EDEFTER", "HR", "STOREFRONT");
+    /** bkz. Faz S - ayrıca satılan modüller: şirkete AÇIKÇA açılmadıkça (enabled=true satırı) kapalı sayılır; satır yokluğu = kapalı. */
+    static final Set<String> OPT_IN_MODULES = Set.of("STOREFRONT");
     private static final long TTL_MS = 30_000;
 
     private record Cached(Set<String> disabled, long at) {}
@@ -35,8 +37,11 @@ public class CompanyEntitlementService {
     private final Map<Long, Cached> cache = new ConcurrentHashMap<>();
     private final Map<Long, Cached> screenCache = new ConcurrentHashMap<>();
 
-    public CompanyEntitlementService(JdbcTemplate jdbc) {
+    private final StorefrontRoleService storefrontRoleService;
+
+    public CompanyEntitlementService(JdbcTemplate jdbc, StorefrontRoleService storefrontRoleService) {
         this.jdbc = jdbc;
+        this.storefrontRoleService = storefrontRoleService;
     }
 
     /** Kapalı modül anahtarları (kısa süreli önbellek). */
@@ -48,10 +53,14 @@ public class CompanyEntitlementService {
         if (c != null && System.currentTimeMillis() - c.at() < TTL_MS) {
             return c.disabled();
         }
-        Set<String> disabled = jdbc.queryForList(
-                        "SELECT module_key FROM company_module_entitlements WHERE company_id = ? AND enabled = FALSE",
-                        String.class, companyId)
-                .stream().collect(Collectors.toUnmodifiableSet());
+        Set<String> disabled = new java.util.HashSet<>(jdbc.queryForList(
+                "SELECT module_key FROM company_module_entitlements WHERE company_id = ? AND enabled = FALSE",
+                String.class, companyId));
+        Set<String> explicitlyOn = new java.util.HashSet<>(jdbc.queryForList(
+                "SELECT module_key FROM company_module_entitlements WHERE company_id = ? AND enabled = TRUE",
+                String.class, companyId));
+        OPT_IN_MODULES.stream().filter(m -> !explicitlyOn.contains(m)).forEach(disabled::add);
+        disabled = Set.copyOf(disabled);
         cache.put(companyId, new Cached(disabled, System.currentTimeMillis()));
         return disabled;
     }
@@ -122,6 +131,9 @@ public class CompanyEntitlementService {
                     companyId, e.getKey(), on);
             if (before.get(e.getKey()) != on) {
                 log(companyId, "MODULE", e.getKey(), before.get(e.getKey()), on, actorId);
+            }
+            if (on && "STOREFRONT".equals(e.getKey())) {
+                storefrontRoleService.ensureRoles(companyId); // bkz. Faz S / S2a - vitrin rol şablonları
             }
         }
         cache.remove(companyId);

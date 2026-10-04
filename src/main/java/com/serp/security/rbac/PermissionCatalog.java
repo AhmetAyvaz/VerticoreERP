@@ -106,6 +106,7 @@ public final class PermissionCatalog {
             new Module("ACCOUNTING", "Muhasebe"),
             new Module("EDEFTER", "e-Defter"),
             new Module("HR", "İnsan Kaynakları"),
+            new Module("STOREFRONT", "E-Ticaret (Vitrin)"),
             new Module("USERS", "Kullanıcı Yönetimi"),
             new Module("SYSTEM", "Sistem"));
 
@@ -357,6 +358,15 @@ public final class PermissionCatalog {
         p.add(page("HR.PAYROLL_PARAMETERS", "Yıl-Bazlı Bordro Parametreleri", r("/hr/setup/payroll-parameters"),
                 a("/api/hr/setup/payroll-parameters"), CRUD));
         p.add(page("HR.DRIVERS", "Şoför ve Araç Listesi", r("/inventory/drivers"), a("/api/inventory/drivers"), CRUD));
+
+        // ── E-TİCARET (VİTRİN) - bkz. docs/VITRIN_TASARIM_BELGESI.md §4 (Faz S) ──────────────────────
+        p.add(page("STOREFRONT.STOREFRONTS", "Vitrinler", r("/storefront/storefronts"), a("/api/storefront/storefronts"),
+                List.of(Action.CREATE, Action.UPDATE, Action.DELETE, Action.EDIT)));
+        p.add(page("STOREFRONT.PRODUCTS", "Vitrin Ürünleri", r("/storefront/products"), a("/api/storefront/products"), CRUD));
+        p.add(page("STOREFRONT.CONTENT", "Vitrin Kategorileri ve İçerik", r("/storefront/content"),
+                a("/api/storefront/categories", "/api/storefront/pages"), CRUD));
+        p.add(page("STOREFRONT.ORDERS", "Kanal Siparişleri", r("/storefront/orders"), a("/api/storefront/orders"),
+                List.of(Action.UPDATE, Action.APPROVE, Action.REJECT, Action.CANCEL, Action.EXPORT)));
 
         // ── KULLANICI YÖNETİMİ ───────────────────────────────────────────────────────────────────
         p.add(page("USERS.LIST", "Kullanıcı Listesi", r("/users"), a("/api/users"),
