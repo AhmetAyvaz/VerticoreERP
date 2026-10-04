@@ -221,4 +221,8 @@ public class Product {
 
     @Column(name = "is_deleted")
     private Boolean isDeleted = false;
+
+    /** bkz. Faz S / S1a - aynı gruptaki stok kartları vitrinde tek ürün sayfasında toplanır (boş = grupsuz). */
+    @Column(name = "variant_group", length = 100)
+    private String variantGroup;
 }

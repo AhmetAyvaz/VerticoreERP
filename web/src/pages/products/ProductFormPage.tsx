@@ -7,6 +7,7 @@ import { FormPageHeader } from '../../components/FormPageHeader'
 import { FormSectionCard } from '../../components/FormSectionCard'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { LookupField } from '../../components/LookupField'
+import { ProductCommercePanel } from '../../components/ProductCommercePanel'
 import { warehouseLookupColumns, warehouseDisplayLabel, warehouseSearchText } from '../../components/lookupColumns'
 import { ProductBarcodeManager, type GenerationStatus } from '../../components/ProductBarcodeManager'
 import { ProductImageGallery, type PendingProductImage } from '../../components/ProductImageGallery'
@@ -505,6 +506,13 @@ export function ProductFormPage() {
               <ProductImageGallery pending={pendingImages} onPendingChange={setPendingImages} />
             )}
           </FormSectionCard>
+
+          {/* bkz. Faz S / S1a - vitrin: özellikler, varyant grubu, ilişkili ürünler (ürün kaydedildikten sonra) */}
+          {id && (
+            <FormSectionCard flat icon={Boxes} title="Özellikler ve İlişkili Ürünler">
+              <ProductCommercePanel productId={id} />
+            </FormSectionCard>
+          )}
 
           {!isService && (
             <FormSectionCard flat icon={Boxes} title="Stok / Depo Bilgileri">
