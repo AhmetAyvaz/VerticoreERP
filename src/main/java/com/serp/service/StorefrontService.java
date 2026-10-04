@@ -30,11 +30,14 @@ public class StorefrontService {
     private final StorefrontRepository repository;
     private final JdbcTemplate jdbc;
     private final StorefrontCatalogService catalogService;
+    private final CompanyEntitlementService entitlements;
 
-    public StorefrontService(StorefrontRepository repository, JdbcTemplate jdbc, StorefrontCatalogService catalogService) {
+    public StorefrontService(StorefrontRepository repository, JdbcTemplate jdbc, StorefrontCatalogService catalogService,
+            CompanyEntitlementService entitlements) {
         this.repository = repository;
         this.jdbc = jdbc;
         this.catalogService = catalogService;
+        this.entitlements = entitlements;
     }
 
     @Transactional(readOnly = true)
@@ -52,6 +55,7 @@ public class StorefrontService {
         Storefront s = new Storefront();
         s.setCompanyId(companyId);
         s.setStorefrontType(oneOf(dto.getStorefrontType(), Set.of("B2B", "B2C"), "Vitrin tipi B2B veya B2C olmalıdır."));
+        requireAllowedType(companyId, s.getStorefrontType());
         apply(s, dto, companyId, null);
         Storefront saved = repository.saveAndFlush(s);
         catalogService.seedRequiredPages(companyId, saved.getId(), saved.getStorefrontType()); // zorunlu hukuki sayfa yuvaları
@@ -70,6 +74,7 @@ public class StorefrontService {
                 throw new BusinessRuleViolationException("Vitrin tipi yalnızca taslak durumunda değiştirilebilir.");
             }
             s.setStorefrontType(oneOf(dto.getStorefrontType(), Set.of("B2B", "B2C"), "Vitrin tipi B2B veya B2C olmalıdır."));
+            requireAllowedType(companyId, s.getStorefrontType());
         }
         apply(s, dto, companyId, id);
         s.setUpdatedAt(LocalDateTime.now());
@@ -95,6 +100,12 @@ public class StorefrontService {
         s.setStatus(oneOf(status, Set.of("DRAFT", "TEST", "LIVE", "SUSPENDED"), "Geçersiz vitrin durumu."));
         s.setUpdatedAt(LocalDateTime.now());
         return toDto(repository.saveAndFlush(s));
+    }
+
+    private void requireAllowedType(Long companyId, String type) {
+        if (!entitlements.allowedStorefrontTypes(companyId).contains(type)) {
+            throw new BusinessRuleViolationException("Bu şirket için " + type + " vitrin tipi tanımlı değil; platform ekibine başvurun.");
+        }
     }
 
     private void apply(Storefront s, StorefrontDto d, Long companyId, Long selfId) {

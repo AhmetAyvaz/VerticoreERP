@@ -15,6 +15,7 @@ import { IntegrationsManager } from '../pages/settings/IntegrationsSettingsPage'
 import { CreditCell, type CreditSummary } from './PlatformDashboardPage'
 import { PlatformControlPanelTab } from './PlatformControlPanelTab'
 import { PlatformEmailSmsTab } from './PlatformEmailSmsTab'
+import { PlatformStorefrontTab } from './PlatformStorefrontTab'
 import { MODULE_LABEL, PRESENCE_LABEL, STATUS_LABEL } from './platformLabels'
 
 interface CompanyInfo {
@@ -56,7 +57,7 @@ interface CreditDetail {
   configured: boolean
 }
 
-type Tab = 'STATUS' | 'OFFBOARD' | 'HEALTH' | 'ACTIVITY' | 'CONFIG' | 'MODULES' | 'USERS' | 'CREDIT' | 'DIFF'
+type Tab = 'STATUS' | 'OFFBOARD' | 'HEALTH' | 'ACTIVITY' | 'CONFIG' | 'MODULES' | 'USERS' | 'CREDIT' | 'DIFF' | 'STOREFRONT'
 const TABS: { key: Tab; label: string }[] = [
   { key: 'STATUS', label: 'Durum & Paket' },
   { key: 'HEALTH', label: 'Sağlık & Abonelik' },
@@ -66,6 +67,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'USERS', label: 'Kullanıcılar' },
   { key: 'CREDIT', label: 'e-Fatura Kontör' },
   { key: 'DIFF', label: 'Standarttan Farklar' },
+  { key: 'STOREFRONT', label: 'Vitrin' },
   { key: 'OFFBOARD', label: 'Kapatma & Silme' },
 ]
 
@@ -177,6 +179,7 @@ export function PlatformCompanyManagePage() {
       {tab === 'USERS' && <UsersTab companyId={company.id} maxUsers={company.maxUsers ?? null} notify={showNotification} onChanged={loadCompany} />}
       {tab === 'CREDIT' && <CreditTab companyId={company.id} notify={showNotification} />}
       {tab === 'DIFF' && <DiffTab companyId={company.id} />}
+      {tab === 'STOREFRONT' && <PlatformStorefrontTab companyId={company.id} />}
       {supportOpen && (
         <Modal title={`Destek oturumu — ${company.name}`} onClose={() => setSupportOpen(false)}>
           <p className="form-hint">

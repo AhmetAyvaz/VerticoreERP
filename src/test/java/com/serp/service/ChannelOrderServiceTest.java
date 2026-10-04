@@ -22,9 +22,15 @@ class ChannelOrderServiceTest {
     private static final Long USER = 42L;
 
     @Autowired ChannelOrderService service;
+    @Autowired CompanyEntitlementService entitlements;
     @Autowired StorefrontService storefronts;
 
     private long seq = System.nanoTime() % 100000;
+
+    @org.junit.jupiter.api.BeforeEach
+    void allowStorefrontTypes() {
+        entitlements.setAllowedStorefrontTypes(COMPANY, true, true);
+    }
 
     @Test
     void create_setsInitialStatusByPaymentMethod_numbersPerChannel_andLogsFirstEvent() {

@@ -65,6 +65,21 @@ public class CompanyEntitlementService {
         return disabled;
     }
 
+    /** bkz. Faz S / S2e - şirkete satılan vitrin tipleri (B2B, B2C); platform ekibi belirler. */
+    public List<String> allowedStorefrontTypes(Long companyId) {
+        return jdbc.queryForList("SELECT storefront_type FROM company_storefront_types WHERE company_id = ? ORDER BY 1", String.class, companyId);
+    }
+
+    public void setAllowedStorefrontTypes(Long companyId, boolean b2b, boolean b2c) {
+        jdbc.update("DELETE FROM company_storefront_types WHERE company_id = ?", companyId);
+        if (b2b) {
+            jdbc.update("INSERT INTO company_storefront_types (company_id, storefront_type) VALUES (?, 'B2B')", companyId);
+        }
+        if (b2c) {
+            jdbc.update("INSERT INTO company_storefront_types (company_id, storefront_type) VALUES (?, 'B2C')", companyId);
+        }
+    }
+
     public boolean isEnabled(Long companyId, String moduleKey) {
         return !disabledModules(companyId).contains(moduleKey);
     }
@@ -227,7 +242,9 @@ public class CompanyEntitlementService {
     public void clearPlan(Long companyId, Long actorId) {
         String old = jdbc.query("SELECT plan_code FROM companies WHERE id = ?", rs -> rs.next() ? rs.getString(1) : null, companyId);
         Map<String, Boolean> target = new java.util.LinkedHashMap<>();
-        ALL_MODULES.forEach(m -> target.put(m, true));
+        Map<String, Boolean> current = modules(companyId);
+        // ayrıca satılan modüller (STOREFRONT) "tüm modüller" seçimiyle kendiliğinden açılmaz; mevcut durumu korunur
+        ALL_MODULES.forEach(m -> target.put(m, OPT_IN_MODULES.contains(m) ? current.get(m) : true));
         setModules(companyId, target, actorId, true);
         jdbc.update("UPDATE companies SET plan_code = NULL WHERE id = ?", companyId);
         log(companyId, "PLAN", "plan_code", old, null, actorId);

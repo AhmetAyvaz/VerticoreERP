@@ -108,6 +108,10 @@ public class Storefront {
     @Column(name = "font_key", length = 30)
     private String fontKey;
 
+    /** Yalnız platform ekibi değiştirir; vitrin bakım sayfası gösterir. */
+    @Column(name = "maintenance_mode", nullable = false)
+    private Boolean maintenanceMode = false;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 

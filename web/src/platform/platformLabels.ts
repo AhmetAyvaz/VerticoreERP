@@ -15,6 +15,7 @@ export const MODULE_LABEL: Record<string, string> = {
   ACCOUNTING: 'Muhasebe',
   EDEFTER: 'e-Defter',
   HR: 'İnsan Kaynakları',
+  STOREFRONT: 'E-Ticaret (Vitrin)',
 }
 
 export const PRESENCE_LABEL: Record<string, string> = {

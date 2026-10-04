@@ -22,11 +22,18 @@ class StorefrontServiceTest {
     private static final Long COMPANY = 1L;
     private static final Long OTHER = 666L;
 
+    @Autowired CompanyEntitlementService entitlements;
     @Autowired StorefrontService service;
     @Autowired WarehouseRepository warehouseRepository;
     @Autowired JdbcTemplate jdbc;
 
     private long seq = System.nanoTime() % 100000;
+
+    @org.junit.jupiter.api.BeforeEach
+    void allowStorefrontTypes() {
+        entitlements.setAllowedStorefrontTypes(COMPANY, true, true);
+        entitlements.setAllowedStorefrontTypes(OTHER, true, true);
+    }
 
     @Test
     void create_appliesTypeSpecificDefaults_andForcesB2cOrderSettings() {

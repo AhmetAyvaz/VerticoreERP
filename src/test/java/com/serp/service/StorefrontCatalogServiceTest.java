@@ -27,10 +27,16 @@ class StorefrontCatalogServiceTest {
     private static final Long OTHER = 666L;
 
     @Autowired StorefrontCatalogService catalog;
+    @Autowired CompanyEntitlementService entitlements;
     @Autowired StorefrontService storefronts;
     @Autowired ProductRepository productRepository;
 
     private long seq = System.nanoTime() % 100000;
+
+    @org.junit.jupiter.api.BeforeEach
+    void allowStorefrontTypes() {
+        entitlements.setAllowedStorefrontTypes(COMPANY, true, true);
+    }
 
     @Test
     void slugify_transliteratesTurkishLettersAndIsLocaleIndependent() {

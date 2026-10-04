@@ -46,6 +46,8 @@ export function PlatformCompanyOnboardingPage() {
   const [planCode, setPlanCode] = useState('')
   const [startAsTrial, setStartAsTrial] = useState(true)
   const [trialDays, setTrialDays] = useState('14')
+  // bkz. Faz S / S2e - E-Ticaret (ayrıca satılan modül): açık mı, hangi vitrin tipleri
+  const [storefront, setStorefront] = useState({ enabled: false, b2b: true, b2c: true })
   const [result, setResult] = useState<ProvisionResult | null>(null)
 
   useEffect(() => {
@@ -60,6 +62,7 @@ export function PlatformCompanyOnboardingPage() {
 
   const stepValid = (s: number) => {
     if (s === 0) return form.name.trim().length > 0 && (form.taxNumber === '' || /^\d{10}(\d)?$/.test(form.taxNumber))
+    if (s === 3) return !storefront.enabled || storefront.b2b || storefront.b2c
     if (s === 4) return form.adminUsername.trim().length > 0
     return true
   }
@@ -104,6 +107,14 @@ export function PlatformCompanyOnboardingPage() {
         planCode: planCode || undefined,
         trialDays: startAsTrial ? Number(trialDays) || 14 : undefined,
       })
+      if (storefront.enabled) {
+        try {
+          await apiClient.put(`/api/platform/companies/${res.data.company.id}/storefront-settings?force=true`,
+            { enabled: true, allowB2b: storefront.b2b, allowB2c: storefront.b2c })
+        } catch (e2) {
+          showNotification({ type: 'error', title: 'E-Ticaret açılamadı', message: errMsg(e2, 'Şirket oluşturuldu ancak E-Ticaret modülü açılamadı; Şirket Yönetimi > Vitrin sekmesinden açın.') })
+        }
+      }
       setResult(res.data)
       showNotification({ type: 'success', title: 'Şirket Oluşturuldu', message: `${res.data.company.name} oluşturuldu.` })
     } catch (err) {
@@ -331,6 +342,16 @@ export function PlatformCompanyOnboardingPage() {
                 </label>
               )}
               {!startAsTrial && <p className="form-hint form-col-span-2" style={{ margin: 0 }}>İşaretlenmezse şirket doğrudan tam erişimli (Aktif) açılır.</p>}
+              <label className="field-checkbox form-col-span-2">
+                <input type="checkbox" checked={storefront.enabled} onChange={(e) => setStorefront({ ...storefront, enabled: e.target.checked })} />
+                E-Ticaret (vitrin) modülünü aç — ayrıca satılan modül
+              </label>
+              {storefront.enabled && (
+                <>
+                  <label className="field-checkbox"><input type="checkbox" checked={storefront.b2b} onChange={(e) => setStorefront({ ...storefront, b2b: e.target.checked })} /> B2B bayi portalı</label>
+                  <label className="field-checkbox"><input type="checkbox" checked={storefront.b2c} onChange={(e) => setStorefront({ ...storefront, b2c: e.target.checked })} /> B2C mağaza</label>
+                </>
+              )}
             </div>
           </FormSectionCard>
         )}
@@ -368,6 +389,7 @@ export function PlatformCompanyOnboardingPage() {
               <dt className="form-hint">Finansal</dt><dd style={{ margin: 0 }}>{form.iban || '—'} ({form.defaultCurrency})</dd>
               <dt className="form-hint">Sektör Ön Ayarı</dt><dd style={{ margin: 0 }}>{templates.find((t) => t.code === templateCode)?.name ?? 'Yok'}</dd>
               <dt className="form-hint">Paket</dt><dd style={{ margin: 0 }}>{plans.find((p) => p.code === planCode)?.name ?? 'Tüm modüller'}</dd>
+              <dt className="form-hint">E-Ticaret</dt><dd style={{ margin: 0 }}>{storefront.enabled ? [storefront.b2b && 'B2B bayi portalı', storefront.b2c && 'B2C mağaza'].filter(Boolean).join(' + ') : 'Kapalı'}</dd>
               <dt className="form-hint">Durum</dt><dd style={{ margin: 0 }}>{startAsTrial ? `Deneme — ${trialDays} gün` : 'Aktif (tam erişim)'}</dd>
               <dt className="form-hint">İlk yönetici</dt><dd style={{ margin: 0 }}>{form.adminUsername}{form.adminFullName ? ` (${form.adminFullName})` : ''}{form.adminEmail ? ` — ${form.adminEmail}` : ''}</dd>
             </dl>
