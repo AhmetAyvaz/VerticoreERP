@@ -70,5 +70,9 @@ public enum NumeratorObjectType {
     STOCK_TRANSFER,
     INTERNAL_TRANSFER,
     COMMERCIAL_AGREEMENT,
-    FIXED_ASSET
+    FIXED_ASSET,
+    /** bkz. Faz S / S1f - vitrin/pazaryeri sipariş numarası serileri (kanal başına; Numaratör Yönetimi'nden değiştirilebilir). */
+    CHANNEL_ORDER_B2B,
+    CHANNEL_ORDER_B2C,
+    CHANNEL_ORDER_MARKETPLACE
 }
