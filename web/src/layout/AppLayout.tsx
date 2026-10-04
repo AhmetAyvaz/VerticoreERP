@@ -336,6 +336,7 @@ const IMPLEMENTED_ROUTES = new Set([
   '/storefront/products',
   '/storefront/content',
   '/storefront/orders',
+  '/storefront/applications',
   '/sales/customers',
   '/sales/customers/form',
   '/inventory/products',

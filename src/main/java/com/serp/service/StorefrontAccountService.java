@@ -44,6 +44,7 @@ public class StorefrontAccountService {
     static final int SESSION_DAYS = 14;
     static final int VERIFY_HOURS = 48;
     static final int RESET_HOURS = 2;
+    static final int INVITE_DAYS = 7;
     private static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+'-]{1,64}@[A-Za-z0-9.-]{1,190}\\.[A-Za-z]{2,24}");
     private static final String BAD_LOGIN = "E-posta veya parola hatalı ya da hesap etkin değil.";
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -94,6 +95,26 @@ public class StorefrontAccountService {
         a.setStatus("ACTIVE");
         a.setEmailVerifiedAt(LocalDateTime.now());
         a.setUpdatedAt(LocalDateTime.now());
+        accounts.save(a);
+    }
+
+    /** Bayi yöneticisi/kullanıcısı daveti: bağlantıyı alan kişi ilk parolasını belirler (e-posta sahipliği de böylece doğrulanır). */
+    @Transactional
+    public Issued issueInvite(Long accountId) {
+        return issueToken(accountId, "INVITE", INVITE_DAYS * 24);
+    }
+
+    @Transactional
+    public void acceptInvite(Long storefrontId, String rawToken, String password) {
+        TokenHit hit = findToken(storefrontId, rawToken, "INVITE");
+        StorefrontAccount a = hit.account();
+        if (!"PENDING".equals(a.getStatus())) {
+            throw new BusinessRuleViolationException("Bağlantı geçersiz ya da süresi dolmuş.");
+        }
+        applyPassword(a, password); // zayıf parola jetonu tüketmez
+        markUsed(hit.tokenId());
+        a.setStatus("ACTIVE");
+        a.setEmailVerifiedAt(LocalDateTime.now());
         accounts.save(a);
     }
 

@@ -365,6 +365,8 @@ public final class PermissionCatalog {
         p.add(page("STOREFRONT.PRODUCTS", "Vitrin Ürünleri", r("/storefront/products"), a("/api/storefront/products"), CRUD));
         p.add(page("STOREFRONT.CONTENT", "Vitrin Kategorileri ve İçerik", r("/storefront/content"),
                 a("/api/storefront/categories", "/api/storefront/pages"), CRUD));
+        p.add(page("STOREFRONT.APPLICATIONS", "Bayi Başvuruları", r("/storefront/applications"), a("/api/storefront/applications"),
+                List.of(Action.APPROVE, Action.REJECT)));
         p.add(page("STOREFRONT.ORDERS", "Kanal Siparişleri", r("/storefront/orders"), a("/api/storefront/orders"),
                 List.of(Action.UPDATE, Action.APPROVE, Action.REJECT, Action.CANCEL, Action.EXPORT)));
 
