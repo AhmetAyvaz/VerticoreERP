@@ -7712,7 +7712,7 @@ Kurallar: ERP mantığı bozulmaz (fiyat/kampanya/teklif/sipariş/fatura kendi m
   - [x] S0c-altyapı: iyzico Entegrasyon Merkezi sağlayıcısı (IyzicoClient IYZWSv2 imza + Test Bağlantı, IyzicoIntegrationHandler; anahtarlar şifreli, koda gömülü değil) — 8+5 test geçti; UI formu Playwright girişi çalışmadığı için tarayıcıda doğrulanmadı.
 - [ ] **S1 (ERP çekirdek eklentileri)** — alt maddeler, her biri ayrı commit:
   - [x] S1a: ürün Özellikler + varyant grubu + İlişkili Ürünler (ürün kartı) — V310, ProductCommerceService/Controller (`/api/inventory/products/{id}/commerce`), ürün formunda panel; 3 yeni test + RBAC testi geçti; UI tarayıcıda görülemedi (Playwright girişi çalışmıyor), API curl ile doğrulandı
-  - [ ] S1b: çok satırlı Ödeme Planı (Ödeme Koşulları)
+  - [x] S1b: çok satırlı Ödeme Planı (Ödeme Koşulları) — V311 payment_term_lines, PaymentPlanService (doğrulama + taksit takvimi, satırsız koşul = tek vade), `/api/settings/payment-terms/{id}/lines|schedule`, Ödeme Koşulları sayfasında plan editörü; 6 yeni test + RBAC testi geçti; fatura taksitlendirme bağlantısı sonraki fazda (S3+)
   - [ ] S1c: Cari Anlaşma yeni kural türleri (min adet, adet adımı, min sepet tutarı, görünür/gizli)
   - [ ] S1d: Kampanya "geçerli kanallar" + kupon kodu
   - [ ] S1e: Satış Siparişi yeni alanlar (kaynak, adres, kargo, ödeme durumu, fiyat kilidi)

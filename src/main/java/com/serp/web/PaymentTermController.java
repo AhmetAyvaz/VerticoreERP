@@ -4,6 +4,7 @@ import com.serp.domain.finance.PaymentTerm;
 import com.serp.repository.PaymentTermRepository;
 import com.serp.security.CurrentUser;
 import com.serp.service.BusinessRuleViolationException;
+import com.serp.service.PaymentPlanService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -20,9 +21,28 @@ import org.springframework.web.bind.annotation.*;
 public class PaymentTermController {
 
     private final PaymentTermRepository repository;
+    private final PaymentPlanService planService;
 
-    public PaymentTermController(PaymentTermRepository repository) {
+    public PaymentTermController(PaymentTermRepository repository, PaymentPlanService planService) {
         this.repository = repository;
+        this.planService = planService;
+    }
+
+    /** bkz. Faz S / S1b - çok satırlı ödeme planı satırları (kaydet = tam liste). */
+    @GetMapping("/{id}/lines")
+    public List<PaymentPlanService.LineDto> lines(@PathVariable Long id) {
+        return planService.lines(CurrentUser.get().companyId(), id);
+    }
+
+    @PutMapping("/{id}/lines")
+    public List<PaymentPlanService.LineDto> saveLines(@PathVariable Long id, @RequestBody List<PaymentPlanService.LineDto> body) {
+        return planService.saveLines(CurrentUser.get().companyId(), id, body);
+    }
+
+    /** Fatura tarihi + tutar için taksit takvimi (satırı olmayan koşul = tek vade). */
+    @GetMapping("/{id}/schedule")
+    public List<PaymentPlanService.InstallmentDto> schedule(@PathVariable Long id, @RequestParam LocalDate invoiceDate, @RequestParam BigDecimal amount) {
+        return planService.schedule(CurrentUser.get().companyId(), id, invoiceDate, amount);
     }
 
     @GetMapping
