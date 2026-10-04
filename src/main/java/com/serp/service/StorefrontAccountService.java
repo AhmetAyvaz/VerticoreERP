@@ -41,7 +41,19 @@ public class StorefrontAccountService {
     public record Registration(Long accountId, String verificationToken) {}
 
     public record SessionPrincipal(Long sessionId, Long accountId, Long companyId, Long storefrontId, String accountType, String dealerRole,
-            Long customerId, String email, String fullName, Long impersonatedBy) {}
+            Long customerId, String email, String fullName, Long impersonatedBy) {
+
+        /** Plasiyer bayi adına işlem yapıyorsa true: parola/2FA/kullanıcı yönetimi/hesap silme gibi hesap sahibine özel işlemler YAPILAMAZ (Store API zorunlu kılar). */
+        public boolean impersonated() {
+            return impersonatedBy != null;
+        }
+
+        public void requireDirect() {
+            if (impersonated()) {
+                throw new BusinessRuleViolationException("Bu işlem bayi adına yapılamaz; yalnızca hesap sahibi yapabilir.");
+            }
+        }
+    }
 
     static final int MAX_FAILED_ATTEMPTS = 5;
     static final int LOCKOUT_MINUTES = 15;
@@ -49,6 +61,8 @@ public class StorefrontAccountService {
     static final int VERIFY_HOURS = 48;
     static final int RESET_HOURS = 2;
     static final int INVITE_DAYS = 7;
+    /** Plasiyerin bayi adına açtığı oturum kısa ömürlüdür ve kayan süreyle uzamaz. */
+    static final int IMPERSONATION_HOURS = 4;
     private static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+'-]{1,64}@[A-Za-z0-9.-]{1,190}\\.[A-Za-z]{2,24}");
     private static final String BAD_LOGIN = "E-posta veya parola hatalı ya da hesap etkin değil.";
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -253,7 +267,7 @@ public class StorefrontAccountService {
     @Transactional
     public Issued newSession(Storefront sf, Long accountId, Long impersonatedBy) {
         String raw = randomToken();
-        LocalDateTime expires = LocalDateTime.now().plusDays(SESSION_DAYS);
+        LocalDateTime expires = impersonatedBy == null ? LocalDateTime.now().plusDays(SESSION_DAYS) : LocalDateTime.now().plusHours(IMPERSONATION_HOURS);
         jdbc.update("INSERT INTO storefront_sessions (company_id, storefront_id, account_id, token_hash, expires_at, impersonated_by) VALUES (?, ?, ?, ?, ?, ?)",
                 sf.getCompanyId(), sf.getId(), accountId, sha256(raw), expires, impersonatedBy);
         return new Issued(raw, expires);
@@ -274,7 +288,9 @@ public class StorefrontAccountService {
         if (rows.isEmpty()) {
             return Optional.empty();
         }
-        jdbc.update("UPDATE storefront_sessions SET last_seen_at = ?, expires_at = ? WHERE id = ?", LocalDateTime.now(), LocalDateTime.now().plusDays(SESSION_DAYS), rows.get(0).sessionId());
+        if (rows.get(0).impersonatedBy() == null) { // bayi adına açılan oturum uzamaz
+            jdbc.update("UPDATE storefront_sessions SET last_seen_at = ?, expires_at = ? WHERE id = ?", LocalDateTime.now(), LocalDateTime.now().plusDays(SESSION_DAYS), rows.get(0).sessionId());
+        }
         return Optional.of(rows.get(0));
     }
 
