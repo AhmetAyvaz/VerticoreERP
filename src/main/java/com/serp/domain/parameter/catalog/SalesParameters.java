@@ -94,6 +94,13 @@ final class SalesParameters {
             .desc("Müşteri risk limiti kontrolünde açık (onaylı, karşılanmamış) siparişlerin tutarı da projeksiyona eklensin mi?")
             .consumedBy("service.SalesRuleValidationService").build(),
 
+        // bkz. Faz S / S1g - çek/senet bayi bildirimi sonrası portföy riski
+        of("SALES_RISK_INCLUDE_PORTFOLIO_CHECKS", SALES, BOOLEAN, "false").title("Risk Kontrolüne Portföydeki Çek/Senetleri Dahil Et")
+            .desc("Müşteriden alınan ve henüz tahsil edilmemiş çek/senetler (portföyde, tahsilde, teminatta) cari risk "
+                + "projeksiyonuna eklensin mi? Çek/senet alındığında cari bakiye düştüğü için, tahsil edilene kadar "
+                + "gerçek risk bakiyeden düşüktür. Dövizli evrakta defter kuruyla TL karşılığı alınır.")
+            .consumedBy("service.SalesRuleValidationService").build(),
+
         of("SALES_VAN_SALES_DOCUMENT_TYPE", SALES, ENUM, "OPEN_DELIVERY_NOTE").enumOpts("OPEN_DELIVERY_NOTE,DIRECT_INVOICE")
             .title("Sıcak Satış Belge Tipi")
             .requires("OPEN_DELIVERY_NOTE", "SALES_OPEN_DELIVERY_NOTE_ENABLED", "true",

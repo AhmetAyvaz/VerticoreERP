@@ -5,6 +5,7 @@ import com.serp.domain.common.Direction;
 import com.serp.domain.deliverynote.DeliveryNoteStatus;
 import com.serp.domain.sales.Customer;
 import com.serp.domain.sales.PaymentType;
+import com.serp.repository.CheckNoteRepository;
 import com.serp.repository.CustomerRepository;
 import com.serp.repository.DeliveryNoteRepository;
 import com.serp.repository.FieldDefinitionRepository;
@@ -29,6 +30,7 @@ public class SalesRuleValidationService {
     private final FieldDefinitionRepository fieldDefinitionRepository;
     private final SalesOrderRepository salesOrderRepository;
     private final WarnAndAllowChannelService warnAndAllowChannelService;
+    private final CheckNoteRepository checkNoteRepository;
 
     public SalesRuleValidationService(
             SystemParameterService systemParameterService,
@@ -37,7 +39,9 @@ public class SalesRuleValidationService {
             DeliveryNoteRepository deliveryNoteRepository,
             FieldDefinitionRepository fieldDefinitionRepository,
             SalesOrderRepository salesOrderRepository,
-            WarnAndAllowChannelService warnAndAllowChannelService) {
+            WarnAndAllowChannelService warnAndAllowChannelService,
+            CheckNoteRepository checkNoteRepository) {
+        this.checkNoteRepository = checkNoteRepository;
         this.systemParameterService = systemParameterService;
         this.customerRepository = customerRepository;
         this.invoiceRepository = invoiceRepository;
@@ -69,15 +73,22 @@ public class SalesRuleValidationService {
         if (systemParameterService.getBoolean(companyId, "SALES_RISK_INCLUDE_OPEN_ORDERS", false)) {
             openOrders = nz(salesOrderRepository.sumOpenOrderTotal(companyId, customerId));
         }
+        // bkz. Faz S / S1g - alınan çek/senet cariyi alacak yazdığı için bakiye düşer; tahsil edilene kadar risk sürer.
+        BigDecimal portfolioChecks = BigDecimal.ZERO;
+        if (systemParameterService.getBoolean(companyId, "SALES_RISK_INCLUDE_PORTFOLIO_CHECKS", false)) {
+            portfolioChecks = nz(checkNoteRepository.sumOpenReceivedByCustomer(companyId, customerId));
+        }
         BigDecimal projectedBalance = customer.getBalance()
                 .add(nz(newInvoiceGrandTotal))
-                .add(openOrders);
+                .add(openOrders)
+                .add(portfolioChecks);
         if (projectedBalance.compareTo(customer.getRiskLimit()) > 0) {
             String detail = "Müşteri risk limiti asiliyor: limit=" + customer.getRiskLimit()
                     + ", tahmini bakiye=" + projectedBalance
                     + " (cari bakiye " + customer.getBalance()
                     + " + yeni belge " + nz(newInvoiceGrandTotal)
-                    + (openOrders.signum() > 0 ? " + açık siparisler " + openOrders : "") + ")";
+                    + (openOrders.signum() > 0 ? " + açık siparisler " + openOrders : "")
+                    + (portfolioChecks.signum() > 0 ? " + portföydeki çek/senet " + portfolioChecks : "") + ")";
             if ("BLOCK".equals(action)) {
                 throw new BusinessRuleViolationException(detail);
             }

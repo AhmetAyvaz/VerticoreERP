@@ -9,6 +9,17 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface CheckNoteRepository extends JpaRepository<CheckNote, Long> {
     java.util.List<com.serp.domain.finance.CheckNote> findByCompanyIdAndIsDeletedFalseOrderByIdDesc(Long companyId);
+
+    /** bkz. Faz S / S1g - müşteriden ALINAN, henüz tahsil edilmemiş çek/senetlerin TL karşılığı
+     * (dövizli evrak defter kuruyla; kuru olmayan dövizli evrak 0 sayılır). */
+    @org.springframework.data.jpa.repository.Query("select coalesce(sum(case when c.currency = 'TRY' then c.amount "
+            + "else c.amount * coalesce(c.exchangeRate, 0) end), 0) from CheckNote c "
+            + "where c.companyId = :companyId and c.partyType = com.serp.domain.common.PartyType.CUSTOMER "
+            + "and c.partyId = :customerId and c.direction = com.serp.domain.finance.CheckDirection.ALINAN "
+            + "and c.isDeleted = false and c.status in (com.serp.domain.finance.CheckStatus.PORTFOYDE, "
+            + "com.serp.domain.finance.CheckStatus.TAHSILDE, com.serp.domain.finance.CheckStatus.TEMINATA_VERILDI)")
+    java.math.BigDecimal sumOpenReceivedByCustomer(@org.springframework.data.repository.query.Param("companyId") Long companyId,
+            @org.springframework.data.repository.query.Param("customerId") Long customerId);
     Optional<CheckNote> findByCompanyIdAndIdempotencyKey(Long companyId, String idempotencyKey);
     boolean existsByCompanyIdAndInstrumentTypeAndDirectionAndBankNameAndInstrumentNumberAndIsDeletedFalseAndStatusNotIn(
             Long companyId, com.serp.domain.finance.InstrumentType type, com.serp.domain.finance.CheckDirection direction,
