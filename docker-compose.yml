@@ -72,6 +72,9 @@ services:
       # Şirketsiz platform yöneticisi (bkz. PlatformBootstrapRunner): yalnızca ikisi de doluysa ve kullanıcı yoksa oluşturulur.
       SERP_SUPERADMIN_USERNAME: ${SERP_SUPERADMIN_USERNAME:-}
       SERP_SUPERADMIN_PASSWORD: ${SERP_SUPERADMIN_PASSWORD:-}
+      # Kurtarma (yalnız deploy iş akışında "reset_superadmin" seçilirse geçici olarak .env'e yazılır; bkz. PlatformBootstrapRunner)
+      SERP_SUPERADMIN_RESET: ${SERP_SUPERADMIN_RESET:-false}
+      SERP_SUPERADMIN_RESET_TOTP: ${SERP_SUPERADMIN_RESET_TOTP:-false}
       serp.uploads.base-path: /app/uploads
       edefter.storage.root: /app/uploads/edefter
     volumes:
