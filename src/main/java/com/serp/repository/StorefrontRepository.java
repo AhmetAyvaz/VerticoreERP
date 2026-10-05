@@ -15,4 +15,7 @@ public interface StorefrontRepository extends JpaRepository<Storefront, Long> {
     boolean existsByCompanyIdAndCodeIgnoreCaseAndIsDeletedFalseAndIdNot(Long companyId, String code, Long id);
 
     boolean existsByDomainIgnoreCaseAndIsDeletedFalseAndIdNot(String domain, Long id);
+
+    /** bkz. Faz S / S4a - Store API Host→vitrin çözümü. */
+    Optional<Storefront> findByDomainIgnoreCaseAndIsDeletedFalse(String domain);
 }

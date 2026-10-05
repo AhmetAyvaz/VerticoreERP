@@ -57,7 +57,7 @@ public final class ApiPermissionResolver {
     }
 
     private static final List<String> PUBLIC_PREFIXES = List.of(
-            "/api/auth/", "/error", "/graphql", "/api/v1/efatura/webhook", "/api/v1/eirsaliye/webhook",
+            "/api/auth/", "/api/store/", "/error", "/graphql", "/api/v1/efatura/webhook", "/api/v1/eirsaliye/webhook",
             "/api/v1/edocument/inbound");
 
     /** Her yöntemde oturum açmış herkese açık (kendi hesabı, sistem geneli okuma/hesaplama, controller içi kontrol). */
