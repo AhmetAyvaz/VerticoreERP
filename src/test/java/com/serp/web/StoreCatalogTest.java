@@ -1,0 +1,224 @@
+package com.serp.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.serp.domain.inventory.Product;
+import com.serp.domain.inventory.ProductImage;
+import com.serp.domain.sales.Customer;
+import com.serp.repository.CustomerRepository;
+import com.serp.repository.ProductImageRepository;
+import com.serp.repository.ProductRepository;
+import com.serp.service.CompanyEntitlementService;
+import com.serp.service.ProductCommerceService;
+import com.serp.service.ProductCommerceService.AttributeDto;
+import com.serp.service.ProductCommerceService.CommerceDto;
+import com.serp.service.ProductCommerceService.RelationDto;
+import com.serp.service.StorefrontAccountService;
+import com.serp.service.StorefrontCatalogService;
+import com.serp.service.StorefrontCatalogService.CategoryDto;
+import com.serp.service.StorefrontCatalogService.ProductEntryDto;
+import com.serp.service.StorefrontService;
+import com.serp.web.dto.StorefrontDto;
+import java.math.BigDecimal;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+/** bkz. Faz S / S4b - Store API katalog: yayın/etkinlik görünürlüğü, KDV dahil fiyat, stok gösterimi/bitince davranışı, süzgeç/arama/facet, detay (varyant, ilişkili, görsel), B2B giriş şartı. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+class StoreCatalogTest {
+
+    private static final Long COMPANY = 1L;
+    private static final String PNG_1PX = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+    @Autowired MockMvc mvc;
+    @Autowired StorefrontService storefronts;
+    @Autowired StorefrontCatalogService content;
+    @Autowired ProductCommerceService commerce;
+    @Autowired ProductRepository productRepository;
+    @Autowired ProductImageRepository imageRepository;
+    @Autowired CustomerRepository customerRepository;
+    @Autowired StorefrontAccountService accounts;
+    @Autowired CompanyEntitlementService entitlements;
+    @Autowired jakarta.persistence.EntityManager em;
+
+    private long seq = System.nanoTime() % 100000;
+
+    private record Shop(StorefrontDto sf, String host) {}
+
+    private Shop shop(String type, String stockDisplay, String outOfStock) {
+        entitlements.setAllowedStorefrontTypes(COMPANY, true, true);
+        StorefrontDto d = new StorefrontDto();
+        d.setCode("S4B-" + (seq++));
+        d.setName("Katalog");
+        d.setStorefrontType(type);
+        d.setDomain("kat" + (seq++) + ".example.com");
+        d.setStockDisplay(stockDisplay);
+        d.setOutOfStockAction(outOfStock);
+        if ("PREORDER".equals(outOfStock)) {
+            d.setPreorderLeadDays(10);
+        }
+        StorefrontDto c = storefronts.create(COMPANY, d);
+        storefronts.setStatusByPlatform(COMPANY, c.getId(), "TEST");
+        return new Shop(c, c.getDomain());
+    }
+
+    private Product product(String name, String price, String stock, boolean active) {
+        Product p = new Product();
+        p.setCompanyId(COMPANY);
+        p.setStockCode("S4B-" + (seq++));
+        p.setProductName(name);
+        p.setUnit("ADET");
+        p.setSalesPrice(new BigDecimal(price));
+        p.setPurchasePrice(new BigDecimal(price));
+        p.setSalesVatRate(new BigDecimal("20"));
+        p.setCurrentStock(new BigDecimal(stock));
+        p.setQtyReserved(BigDecimal.ZERO);
+        p.setIsActive(active);
+        return productRepository.saveAndFlush(p);
+    }
+
+    private ProductEntryDto publish(Shop s, Product p, Long categoryId, boolean published) {
+        return content.createProduct(COMPANY, new ProductEntryDto(null, s.sf().getId(), p.getId(), null, null, categoryId, null, null, "Kısa " + p.getProductName(),
+                "Uzun açıklama", null, null, 0, published, null));
+    }
+
+    @Test
+    void listShowsOnlyPublishedActiveProducts_withVatIncludedPrice_andNoInternalFields() throws Exception {
+        Shop s = shop("B2C", "STATUS", "CLOSE_SALE");
+        publish(s, product("Kırmızı Tişört", "100.00", "50", true), null, true);
+        publish(s, product("Yayında Değil", "10.00", "5", true), null, false);
+        Product passive = product("Pasif Ürün", "10.00", "5", true);
+        publish(s, passive, null, true);
+        passive.setIsActive(false); // yayından sonra ERP'de pasife alınan ürün vitrinden kalkar
+        productRepository.saveAndFlush(passive);
+        em.flush();
+
+        mvc.perform(get("/api/store/products").header("X-Store-Host", s.host())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].name").value("Kırmızı Tişört"))
+                .andExpect(jsonPath("$.items[0].price").value(120.0)).andExpect(jsonPath("$.items[0].vatIncluded").value(true))
+                .andExpect(jsonPath("$.items[0].stock").value("IN_STOCK")).andExpect(jsonPath("$.items[0].purchasable").value(true))
+                .andExpect(jsonPath("$.items[0]._productId").doesNotExist()).andExpect(jsonPath("$.items[0].stockQuantity").doesNotExist());
+    }
+
+    @Test
+    void outOfStockBehaviours_closeSaleHidePreorder_andStockDisplayModes() throws Exception {
+        Shop close = shop("B2C", "QUANTITY", "CLOSE_SALE");
+        publish(close, product("Tükenen", "10.00", "0", true), null, true);
+        publish(close, product("Az Kalan", "10.00", "3", true), null, true);
+        em.flush();
+        mvc.perform(get("/api/store/products").header("X-Store-Host", close.host())).andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.items[0].purchasable").value(false)).andExpect(jsonPath("$.items[0].stockQuantity").value("0"))
+                .andExpect(jsonPath("$.items[1].stockQuantity").value("3"));
+
+        Shop hide = shop("B2C", "STATUS", "HIDE");
+        publish(hide, product("Tükenen", "10.00", "0", true), null, true);
+        publish(hide, product("Az Kalan", "10.00", "3", true), null, true);
+        em.flush();
+        mvc.perform(get("/api/store/products").header("X-Store-Host", hide.host())).andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].stock").value("LOW"));
+
+        Shop pre = shop("B2C", "STATUS", "PREORDER");
+        publish(pre, product("Tükenen", "10.00", "0", true), null, true);
+        em.flush();
+        mvc.perform(get("/api/store/products").header("X-Store-Host", pre.host())).andExpect(jsonPath("$.items[0].purchasable").value(true))
+                .andExpect(jsonPath("$.items[0].preorderLeadDays").value(10)).andExpect(jsonPath("$.items[0].stock").value("OUT_OF_STOCK"));
+    }
+
+    @Test
+    void categoryAttributeAndSearchFilters_withFacets_andPaging() throws Exception {
+        Shop s = shop("B2C", "NONE", "CLOSE_SALE");
+        CategoryDto root = content.createCategory(COMPANY, new CategoryDto(null, s.sf().getId(), null, "Giyim", null, 0, true));
+        CategoryDto child = content.createCategory(COMPANY, new CategoryDto(null, s.sf().getId(), root.id(), "Tişört", null, 0, true));
+        Product a = product("Kırmızı Tişört", "100.00", "9", true);
+        Product b = product("Mavi Tişört", "100.00", "9", true);
+        Product c = product("Çorap", "20.00", "9", true);
+        publish(s, a, child.id(), true);
+        publish(s, b, child.id(), true);
+        publish(s, c, root.id(), true);
+        commerce.save(COMPANY, a.getId(), new CommerceDto(null, List.of(new AttributeDto("Renk", "Kırmızı")), List.of()));
+        commerce.save(COMPANY, b.getId(), new CommerceDto(null, List.of(new AttributeDto("Renk", "Mavi")), List.of()));
+        em.flush();
+
+        mvc.perform(get("/api/store/categories").header("X-Store-Host", s.host())).andExpect(jsonPath("$[0].slug").value("giyim"))
+                .andExpect(jsonPath("$[0].children[0].slug").value("tisort"));
+        mvc.perform(get("/api/store/products").header("X-Store-Host", s.host()).param("category", "giyim")).andExpect(jsonPath("$.total").value(3)); // alt kategoriler dahil
+        mvc.perform(get("/api/store/products").header("X-Store-Host", s.host()).param("category", "tisort")).andExpect(jsonPath("$.total").value(2));
+        mvc.perform(get("/api/store/products").header("X-Store-Host", s.host()).param("category", "yok")).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get("/api/store/products").header("X-Store-Host", s.host()).param("attr", "renk:mavi")).andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].name").value("Mavi Tişört")).andExpect(jsonPath("$.facets.Renk.Mavi").value(1));
+        mvc.perform(get("/api/store/products").header("X-Store-Host", s.host()).param("q", "çorap")).andExpect(jsonPath("$.total").value(1));
+        mvc.perform(get("/api/store/products").header("X-Store-Host", s.host()).param("q", "%")).andExpect(jsonPath("$.total").value(3)); // joker kaçışlanır
+        mvc.perform(get("/api/store/products").header("X-Store-Host", s.host()).param("size", "2").param("page", "2")).andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.total").value(3));
+    }
+
+    @Test
+    void detail_hasAttributesVariantsRelatedAndImage_andUnpublishedIs404() throws Exception {
+        Shop s = shop("B2C", "STATUS", "CLOSE_SALE");
+        Product main = product("Ana Ürün", "50.00", "9", true);
+        Product variant = product("Ana Ürün XL", "55.00", "9", true);
+        Product rel = product("Aksesuar", "5.00", "9", true);
+        Product hidden = product("Gizli İlişkili", "5.00", "9", true);
+        publish(s, main, null, true);
+        publish(s, variant, null, true);
+        publish(s, rel, null, true);
+        publish(s, hidden, null, false);
+        commerce.save(COMPANY, main.getId(), new CommerceDto("AnaGrup", List.of(new AttributeDto("Beden", "M")),
+                List.of(new RelationDto(rel.getId(), "COMPLEMENTARY"), new RelationDto(hidden.getId(), "SIMILAR"))));
+        commerce.save(COMPANY, variant.getId(), new CommerceDto("AnaGrup", List.of(new AttributeDto("Beden", "XL")), List.of()));
+        ProductImage img = new ProductImage();
+        img.setCompanyId(COMPANY);
+        img.setProductId(main.getId());
+        img.setImageDataUri(PNG_1PX);
+        img.setIsPrimary(true);
+        imageRepository.saveAndFlush(img);
+        em.flush();
+
+        mvc.perform(get("/api/store/products/ana-urun").header("X-Store-Host", s.host())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.description").value("Uzun açıklama")).andExpect(jsonPath("$.attributes[0].value").value("M"))
+                .andExpect(jsonPath("$.variants.length()").value(1)).andExpect(jsonPath("$.variants[0].attributes[0].value").value("XL"))
+                .andExpect(jsonPath("$.variants[0].price").value(66.0)).andExpect(jsonPath("$.related.length()").value(1))
+                .andExpect(jsonPath("$.related[0].name").value("Aksesuar")).andExpect(jsonPath("$.imageCount").value(1));
+        mvc.perform(get("/api/store/products/ana-urun/images/0").header("X-Store-Host", s.host())).andExpect(status().isOk())
+                .andExpect(content().contentType("image/png"));
+        mvc.perform(get("/api/store/products/ana-urun/images/1").header("X-Store-Host", s.host())).andExpect(status().isNotFound());
+        mvc.perform(get("/api/store/products/gizli-iliskili").header("X-Store-Host", s.host())).andExpect(status().isNotFound());
+        mvc.perform(get("/api/store/products/yok").header("X-Store-Host", s.host())).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void b2bCatalogRequiresLogin_andPricesAreForTheLoggedInDealer() throws Exception {
+        Shop s = shop("B2B", "QUANTITY", "CLOSE_SALE");
+        publish(s, product("Bayi Ürünü", "100.00", "30", true), null, true);
+        em.flush();
+        mvc.perform(get("/api/store/products").header("X-Store-Host", s.host())).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/store/categories").header("X-Store-Host", s.host())).andExpect(status().isUnauthorized());
+
+        Customer dealer = new Customer();
+        dealer.setCompanyId(COMPANY);
+        dealer.setCustomerCode("S4B-C-" + (seq++));
+        dealer.setCompanyName("Bayi");
+        customerRepository.saveAndFlush(dealer);
+        var sfEntity = em.find(com.serp.domain.storefront.Storefront.class, s.sf().getId());
+        var acc = accounts.createAccount(sfEntity, "B2B_USER", "ORDERER", "bayi" + (seq++) + "@ornek.com", "Mavi-Kedi-Yuruyor-91", "Bayi", null, "ACTIVE");
+        acc.setCustomerId(dealer.getId());
+        em.flush();
+        String token = accounts.login(s.sf().getId(), acc.getEmail(), "Mavi-Kedi-Yuruyor-91").rawToken();
+        em.flush();
+
+        mvc.perform(get("/api/store/products").header("X-Store-Host", s.host()).header("Authorization", "Bearer " + token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].price").value(100.0)) // B2B varsayılan KDV hariç
+                .andExpect(jsonPath("$.items[0].vatIncluded").value(false)).andExpect(jsonPath("$.items[0].stockQuantity").value("30"));
+        assertThat(true).isTrue();
+    }
+}

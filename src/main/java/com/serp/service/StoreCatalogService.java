@@ -1,0 +1,395 @@
+package com.serp.service;
+
+import com.serp.domain.inventory.Product;
+import com.serp.domain.storefront.Storefront;
+import com.serp.repository.ProductImageRepository;
+import com.serp.repository.ProductRepository;
+import com.serp.repository.WarehouseStockRepository;
+import com.serp.service.pricing.PricingEngine;
+import com.serp.service.pricing.TradeRuleService;
+import com.serp.service.pricing.TradeRuleService.ProductConstraints;
+import com.serp.web.dto.pricing.PricingDtos.CalculateRequest;
+import com.serp.web.dto.pricing.PricingDtos.LineInput;
+import com.serp.web.dto.pricing.PricingDtos.LineResult;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * bkz. docs/VITRIN_TASARIM_BELGESI.md §5 - Faz S / S4b. Vitrinin herkese açık katalog okuması: kategori ağacı, ürün listesi/detayı, özellik filtreleri,
+ * arama (PostgreSQL; Typesense sonra), ilişkili ürünler. Fiyat HER ZAMAN sunucuda {@link PricingEngine} ile (müşteriye özel anlaşma/liste/kampanya) hesaplanır;
+ * istemciden fiyat alınmaz. Stok gösterimi ve "stok bitince" davranışı vitrin ayarına, bayi görünürlük/adet kısıtları Cari Anlaşma kurallarına
+ * ({@link TradeRuleService}) uyar. Her sorgu vitrin ve şirkete kapsanır; yalnız YAYINDAKİ vitrin ürünü ve ETKİN ERP ürünü görünür.
+ */
+@Service
+public class StoreCatalogService {
+
+    public record Viewer(Long customerId, boolean b2b) {}
+
+    public record Page(List<Map<String, Object>> items, int page, int size, long total, Map<String, Map<String, Integer>> facets) {}
+
+    private static final int MAX_CANDIDATES = 5000;
+    private static final int MAX_SIZE = 48;
+    private static final int LOW_STOCK = 5;
+    /** Türkçe harfleri ASCII'ye katlayıp küçültür: veritabanı yerel ayarından bağımsız arama (Çorap = çorap = CORAP). */
+    private static final String FOLD_FROM = "ÇĞİIÖŞÜçğıöşü";
+    private static final String FOLD_TO = "cgiiosucgiosu";
+
+    private static String fold(String s) {
+        StringBuilder b = new StringBuilder();
+        for (char c : s.toCharArray()) {
+            int i = FOLD_FROM.indexOf(c);
+            b.append(i >= 0 ? FOLD_TO.charAt(i) : Character.toLowerCase(c));
+        }
+        return b.toString();
+    }
+
+    private static String sqlFold(String column) {
+        return "lower(translate(" + column + ", '" + FOLD_FROM + "', '" + FOLD_TO + "'))";
+    }
+
+    private final JdbcTemplate jdbc;
+    private final ProductRepository products;
+    private final ProductImageRepository images;
+    private final WarehouseStockRepository warehouseStock;
+    private final PricingEngine pricing;
+    private final TradeRuleService tradeRules;
+
+    public StoreCatalogService(JdbcTemplate jdbc, ProductRepository products, ProductImageRepository images, WarehouseStockRepository warehouseStock,
+            PricingEngine pricing, TradeRuleService tradeRules) {
+        this.jdbc = jdbc;
+        this.products = products;
+        this.images = images;
+        this.warehouseStock = warehouseStock;
+        this.pricing = pricing;
+        this.tradeRules = tradeRules;
+    }
+
+    // ───────────────────────────── kategoriler ─────────────────────────────
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> categoryTree(Storefront sf) {
+        List<Map<String, Object>> rows = jdbc.queryForList("SELECT id, parent_id, name, slug FROM storefront_categories WHERE storefront_id = ? AND company_id = ? AND is_active = TRUE "
+                + "ORDER BY sort_order, id", sf.getId(), sf.getCompanyId());
+        Map<Long, Map<String, Object>> byId = new LinkedHashMap<>();
+        for (Map<String, Object> r : rows) {
+            Map<String, Object> n = new LinkedHashMap<>();
+            n.put("name", r.get("name"));
+            n.put("slug", r.get("slug"));
+            n.put("children", new ArrayList<Map<String, Object>>());
+            byId.put(((Number) r.get("id")).longValue(), n);
+        }
+        List<Map<String, Object>> roots = new ArrayList<>();
+        for (Map<String, Object> r : rows) {
+            Map<String, Object> node = byId.get(((Number) r.get("id")).longValue());
+            Object parent = r.get("parent_id");
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> target = parent != null && byId.containsKey(((Number) parent).longValue())
+                    ? (List<Map<String, Object>>) byId.get(((Number) parent).longValue()).get("children") : roots;
+            target.add(node);
+        }
+        return roots;
+    }
+
+    // ───────────────────────────── liste ─────────────────────────────
+
+    /** @param attrs "Ad:Değer" süzgeçleri (hepsi sağlanmalı). */
+    @Transactional(readOnly = true)
+    public Page list(Storefront sf, Viewer v, String categorySlug, String q, List<String> attrs, int page, int size) {
+        int pageSize = Math.max(1, Math.min(size, MAX_SIZE));
+        List<Object> args = new ArrayList<>(List.of(sf.getId(), sf.getCompanyId()));
+        StringBuilder sql = new StringBuilder("SELECT sp.id FROM storefront_products sp JOIN products p ON p.id = sp.product_id AND p.company_id = sp.company_id "
+                + "AND p.is_deleted = FALSE AND p.is_active = TRUE WHERE sp.storefront_id = ? AND sp.company_id = ? AND sp.is_published = TRUE");
+        if (categorySlug != null && !categorySlug.isBlank()) {
+            Set<Long> subtree = subtree(sf, categorySlug);
+            if (subtree.isEmpty()) {
+                return new Page(List.of(), 1, pageSize, 0, Map.of());
+            }
+            sql.append(" AND sp.category_id IN (").append(String.join(",", subtree.stream().map(String::valueOf).toList())).append(")");
+        }
+        if (q != null && !q.isBlank()) {
+            String like = "%" + fold(q.trim()).replace("%", "").replace("_", "") + "%";
+            sql.append(" AND (" + sqlFold("sp.display_name") + " LIKE ? OR " + sqlFold("p.stock_code") + " LIKE ? OR " + sqlFold("coalesce(sp.short_description, '')") + " LIKE ?)");
+            args.add(like);
+            args.add(like);
+            args.add(like);
+        }
+        for (String a : attrs == null ? List.<String>of() : attrs) {
+            int i = a.indexOf(':');
+            if (i <= 0) {
+                continue;
+            }
+            sql.append(" AND EXISTS (SELECT 1 FROM product_attributes pa WHERE pa.product_id = sp.product_id AND pa.company_id = sp.company_id AND " + sqlFold("pa.attr_name") + " = ? AND " + sqlFold("pa.attr_value") + " = ?)");
+            args.add(fold(a.substring(0, i)));
+            args.add(fold(a.substring(i + 1)));
+        }
+        sql.append(" ORDER BY sp.sort_order, sp.id LIMIT ").append(MAX_CANDIDATES);
+        List<Long> ids = jdbc.queryForList(sql.toString(), Long.class, args.toArray());
+
+        List<Map<String, Object>> cards = new ArrayList<>();
+        List<Long> visibleSpIds = new ArrayList<>();
+        for (Map<String, Object> row : load(sf, ids)) {
+            Optional<Map<String, Object>> card = card(sf, v, row, false);
+            if (card.isPresent()) {
+                cards.add(card.get());
+                visibleSpIds.add(((Number) row.get("sp_id")).longValue());
+            }
+        }
+        int from = Math.min((Math.max(page, 1) - 1) * pageSize, cards.size());
+        List<Map<String, Object>> slice = new ArrayList<>(cards.subList(from, Math.min(from + pageSize, cards.size())));
+        priceAll(sf, v, slice);
+        return new Page(slice, Math.max(page, 1), pageSize, cards.size(), facets(sf, visibleSpIds));
+    }
+
+    // ───────────────────────────── detay ─────────────────────────────
+
+    @Transactional(readOnly = true)
+    public Optional<Map<String, Object>> detail(Storefront sf, Viewer v, String slug) {
+        List<Long> ids = jdbc.queryForList("SELECT sp.id FROM storefront_products sp JOIN products p ON p.id = sp.product_id AND p.is_deleted = FALSE AND p.is_active = TRUE "
+                + "WHERE sp.storefront_id = ? AND sp.company_id = ? AND sp.is_published = TRUE AND lower(sp.slug) = lower(?)", Long.class, sf.getId(), sf.getCompanyId(), slug);
+        if (ids.isEmpty()) {
+            return Optional.empty();
+        }
+        Map<String, Object> row = load(sf, ids).get(0);
+        Optional<Map<String, Object>> card = card(sf, v, row, true);
+        if (card.isEmpty()) {
+            return Optional.empty();
+        }
+        Map<String, Object> d = card.get();
+        Long productId = ((Number) row.get("product_id")).longValue();
+        priceAll(sf, v, List.of(d));
+        d.put("description", row.get("description"));
+        d.put("seoTitle", row.get("seo_title"));
+        d.put("seoDescription", row.get("seo_description"));
+        d.put("attributes", jdbc.queryForList("SELECT attr_name AS name, attr_value AS value FROM product_attributes WHERE product_id = ? AND company_id = ? ORDER BY sort_order",
+                productId, sf.getCompanyId()));
+        d.put("imageCount", images.countByCompanyIdAndProductId(sf.getCompanyId(), productId));
+        d.put("variants", variants(sf, v, row));
+        d.put("related", related(sf, v, productId));
+        return Optional.of(d);
+    }
+
+    /** Vitrin ürününün n. görseli (bayt, içerik türü); yalnız yayındaki ürün. */
+    @Transactional(readOnly = true)
+    public Optional<Map.Entry<String, byte[]>> image(Storefront sf, String slug, int index) {
+        List<Long> pid = jdbc.queryForList("SELECT sp.product_id FROM storefront_products sp WHERE sp.storefront_id = ? AND sp.company_id = ? AND sp.is_published = TRUE AND lower(sp.slug) = lower(?)",
+                Long.class, sf.getId(), sf.getCompanyId(), slug);
+        if (pid.isEmpty()) {
+            return Optional.empty();
+        }
+        var list = images.findByCompanyIdAndProductIdOrderBySortOrderAsc(sf.getCompanyId(), pid.get(0));
+        if (index < 0 || index >= list.size()) {
+            return Optional.empty();
+        }
+        String uri = list.get(index).getImageDataUri();
+        int comma = uri.indexOf(',');
+        if (!uri.startsWith("data:image/") || comma < 0 || !uri.substring(0, comma).endsWith(";base64")) {
+            return Optional.empty();
+        }
+        String type = uri.substring(5, uri.indexOf(';'));
+        if (!Set.of("image/jpeg", "image/png", "image/webp", "image/gif").contains(type)) {
+            return Optional.empty();
+        }
+        return Optional.of(Map.entry(type, Base64.getDecoder().decode(uri.substring(comma + 1))));
+    }
+
+    // ───────────────────────────── iç ─────────────────────────────
+
+    private List<Map<String, Object>> load(Storefront sf, List<Long> spIds) {
+        if (spIds.isEmpty()) {
+            return List.of();
+        }
+        String in = String.join(",", spIds.stream().map(String::valueOf).toList());
+        return jdbc.queryForList("SELECT sp.id AS sp_id, sp.product_id, sp.slug, sp.display_name, sp.short_description, sp.description, sp.seo_title, sp.seo_description, "
+                + "sp.category_id, p.stock_code, p.sales_vat_rate FROM storefront_products sp JOIN products p ON p.id = sp.product_id "
+                + "WHERE sp.id IN (" + in + ") AND sp.storefront_id = ? AND sp.company_id = ? ORDER BY sp.sort_order, sp.id", sf.getId(), sf.getCompanyId());
+    }
+
+    /** Ürün kartı; görünmemesi gereken ürün (gizli bayi kuralı, stok bitince gizle) için boş. Fiyat {@link #priceAll}'da eklenir. */
+    private Optional<Map<String, Object>> card(Storefront sf, Viewer v, Map<String, Object> row, boolean full) {
+        Long productId = ((Number) row.get("product_id")).longValue();
+        Product p = products.findByIdAndCompanyIdAndIsDeletedFalse(productId, sf.getCompanyId()).orElse(null);
+        if (p == null) {
+            return Optional.empty();
+        }
+        ProductConstraints k = v.b2b() && v.customerId() != null
+                ? tradeRules.productConstraints(sf.getCompanyId(), v.customerId(), p, "B2B", LocalDate.now()) : null;
+        if (k != null && !k.visible()) {
+            return Optional.empty();
+        }
+        BigDecimal available = available(sf, p);
+        boolean inStock = available.signum() > 0;
+        if (!inStock && "HIDE".equals(sf.getOutOfStockAction())) {
+            return Optional.empty();
+        }
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("slug", row.get("slug"));
+        m.put("name", row.get("display_name"));
+        m.put("shortDescription", row.get("short_description"));
+        m.put("sku", row.get("stock_code"));
+        m.put("hasImage", images.countByCompanyIdAndProductId(sf.getCompanyId(), productId) > 0);
+        boolean purchasable = inStock || "PREORDER".equals(sf.getOutOfStockAction());
+        m.put("purchasable", purchasable);
+        if ("PREORDER".equals(sf.getOutOfStockAction()) && !inStock) {
+            m.put("preorderLeadDays", sf.getPreorderLeadDays());
+        }
+        switch (sf.getStockDisplay()) {
+            case "STATUS" -> m.put("stock", inStock ? (available.compareTo(BigDecimal.valueOf(LOW_STOCK)) <= 0 ? "LOW" : "IN_STOCK") : "OUT_OF_STOCK");
+            case "QUANTITY" -> m.put("stockQuantity", available.stripTrailingZeros().toPlainString());
+            default -> { }
+        }
+        if (k != null) {
+            m.put("minQuantity", k.minQuantity());
+            m.put("quantityStep", k.quantityStep());
+        }
+        m.put("_productId", productId);
+        m.put("_vat", row.get("sales_vat_rate"));
+        return Optional.of(m);
+    }
+
+    /** Fiyatları tek toplu motor çağrısıyla ekler ve iç alanları temizler. */
+    private void priceAll(Storefront sf, Viewer v, List<Map<String, Object>> cards) {
+        if (cards.isEmpty()) {
+            return;
+        }
+        CalculateRequest req = new CalculateRequest();
+        for (int i = 0; i < cards.size(); i++) {
+            LineInput in = new LineInput();
+            in.setLineRef(String.valueOf(i));
+            in.setProductId((Long) cards.get(i).get("_productId"));
+            BigDecimal min = (BigDecimal) cards.get(i).get("minQuantity");
+            in.setQuantity(min != null && min.signum() > 0 ? min : BigDecimal.ONE);
+            in.setPriceType("SALES");
+            if (v.customerId() != null) {
+                in.setPartyType("CUSTOMER");
+                in.setPartyId(v.customerId());
+            }
+            in.setDocumentDate(LocalDate.now());
+            in.setChannel(v.b2b() ? "B2B" : "B2C");
+            req.getLines().add(in);
+        }
+        Map<String, LineResult> results = new HashMap<>();
+        try {
+            pricing.calculateBatch(sf.getCompanyId(), req).getLines().forEach(r -> results.put(r.getLineRef(), r));
+        } catch (RuntimeException e) {
+            // toplu hesap başarısızsa kart bazında tek tek denenir (tek bozuk ürün tüm listeyi düşürmesin)
+            for (LineInput in : req.getLines()) {
+                try {
+                    results.put(in.getLineRef(), pricing.calculate(sf.getCompanyId(), in));
+                } catch (RuntimeException ignored) {
+                    // fiyatı çözülemeyen ürün "fiyat sorunuz" olarak görünür
+                }
+            }
+        }
+        for (int i = 0; i < cards.size(); i++) {
+            Map<String, Object> c = cards.get(i);
+            LineResult r = results.get(String.valueOf(i));
+            if (Boolean.TRUE.equals(sf.getShowPrices()) && r != null && r.getNetUnitPrice() != null) {
+                BigDecimal net = r.getNetUnitPrice();
+                BigDecimal vat = c.get("_vat") == null ? BigDecimal.ZERO : (BigDecimal) c.get("_vat");
+                boolean incl = "INCLUDED".equals(sf.getVatDisplay());
+                c.put("price", (incl ? net.multiply(BigDecimal.ONE.add(vat.movePointLeft(2))) : net).setScale(2, RoundingMode.HALF_UP));
+                c.put("currency", r.getCurrency());
+                c.put("vatIncluded", incl);
+                c.put("vatRate", vat);
+            }
+            c.remove("_productId");
+            c.remove("_vat");
+        }
+    }
+
+    /** Vitrin deposu varsa onun stoğu, yoksa toplam stok; ayrılmış (rezerve) miktar düşülür. */
+    private BigDecimal available(Storefront sf, Product p) {
+        BigDecimal qty = sf.getWarehouseId() == null ? nz(p.getCurrentStock())
+                : warehouseStock.findByCompanyIdAndProductIdAndWarehouseId(sf.getCompanyId(), p.getId(), sf.getWarehouseId()).map(w -> nz(w.getQuantity())).orElse(BigDecimal.ZERO);
+        return qty.subtract(nz(p.getQtyReserved())).max(BigDecimal.ZERO);
+    }
+
+    private Set<Long> subtree(Storefront sf, String slug) {
+        List<Map<String, Object>> rows = jdbc.queryForList("SELECT id, parent_id, lower(slug) AS slug FROM storefront_categories WHERE storefront_id = ? AND company_id = ? AND is_active = TRUE",
+                sf.getId(), sf.getCompanyId());
+        Long root = null;
+        for (Map<String, Object> r : rows) {
+            if (slug.toLowerCase(Locale.ROOT).equals(r.get("slug"))) {
+                root = ((Number) r.get("id")).longValue();
+            }
+        }
+        Set<Long> out = new java.util.LinkedHashSet<>();
+        if (root == null) {
+            return out;
+        }
+        out.add(root);
+        boolean grew = true;
+        while (grew) {
+            grew = false;
+            for (Map<String, Object> r : rows) {
+                Object parent = r.get("parent_id");
+                long id = ((Number) r.get("id")).longValue();
+                if (parent != null && out.contains(((Number) parent).longValue()) && out.add(id)) {
+                    grew = true;
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Görünen ürünlerin özellik değerleri ve adetleri (süzgeç paneli). */
+    private Map<String, Map<String, Integer>> facets(Storefront sf, List<Long> spIds) {
+        Map<String, Map<String, Integer>> out = new TreeMap<>();
+        if (spIds.isEmpty()) {
+            return out;
+        }
+        String in = String.join(",", spIds.stream().map(String::valueOf).toList());
+        jdbc.query("SELECT pa.attr_name, pa.attr_value, COUNT(*) FROM product_attributes pa JOIN storefront_products sp ON sp.product_id = pa.product_id "
+                + "WHERE sp.id IN (" + in + ") AND pa.company_id = ? GROUP BY pa.attr_name, pa.attr_value ORDER BY pa.attr_name, pa.attr_value", rs -> {
+                    out.computeIfAbsent(rs.getString(1), k -> new TreeMap<>()).put(rs.getString(2), rs.getInt(3));
+                }, sf.getCompanyId());
+        return out;
+    }
+
+    private List<Map<String, Object>> variants(Storefront sf, Viewer v, Map<String, Object> row) {
+        Long productId = ((Number) row.get("product_id")).longValue();
+        List<Long> ids = jdbc.queryForList("SELECT sp.id FROM storefront_products sp JOIN products me ON me.id = ? JOIN products p ON p.id = sp.product_id AND p.is_deleted = FALSE AND p.is_active = TRUE "
+                + "WHERE sp.storefront_id = ? AND sp.company_id = ? AND sp.is_published = TRUE AND me.variant_group IS NOT NULL AND p.variant_group = me.variant_group AND p.id <> ? ORDER BY sp.sort_order, sp.id",
+                Long.class, productId, sf.getId(), sf.getCompanyId(), productId);
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> r : load(sf, ids)) {
+            card(sf, v, r, false).ifPresent(c -> {
+                Long pid = (Long) c.get("_productId");
+                c.put("attributes", jdbc.queryForList("SELECT attr_name AS name, attr_value AS value FROM product_attributes WHERE product_id = ? AND company_id = ? ORDER BY sort_order", pid, sf.getCompanyId()));
+                out.add(c);
+            });
+        }
+        priceAll(sf, v, out);
+        return out;
+    }
+
+    private List<Map<String, Object>> related(Storefront sf, Viewer v, Long productId) {
+        List<Long> ids = jdbc.queryForList("SELECT sp.id FROM product_relations r JOIN storefront_products sp ON sp.product_id = r.related_product_id AND sp.storefront_id = ? AND sp.company_id = r.company_id "
+                + "AND sp.is_published = TRUE JOIN products p ON p.id = sp.product_id AND p.is_deleted = FALSE AND p.is_active = TRUE "
+                + "WHERE r.product_id = ? AND r.company_id = ? ORDER BY r.sort_order LIMIT 12", Long.class, sf.getId(), productId, sf.getCompanyId());
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> r : load(sf, ids)) {
+            card(sf, v, r, false).ifPresent(out::add);
+        }
+        priceAll(sf, v, out);
+        return out;
+    }
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+}
