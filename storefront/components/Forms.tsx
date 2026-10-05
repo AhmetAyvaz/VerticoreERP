@@ -1,0 +1,158 @@
+'use client'
+
+import { useState } from 'react'
+
+/** bkz. Faz S / S4c - kimlik formları. Hepsi aynı kaynaktaki /api/... geçidine POST eder; jeton çerezde (httpOnly) kalır, burada görünmez. */
+async function post(path: string, body: unknown): Promise<{ ok: boolean; data: Record<string, unknown> }> {
+  const res = await fetch(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  return { ok: res.ok, data: await res.json().catch(() => ({})) }
+}
+
+function useForm(path: string, onOk?: (data: Record<string, unknown>) => void) {
+  const [error, setError] = useState<string | null>(null)
+  const [info, setInfo] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [code, setCode] = useState<string | null>(null)
+  async function submit(body: unknown, okMessage?: string) {
+    setBusy(true); setError(null); setInfo(null)
+    const r = await post(path, body)
+    setBusy(false)
+    if (!r.ok) {
+      setCode(String(r.data.errorCode ?? ''))
+      setError(String(r.data.message ?? 'İşlem başarısız.'))
+      return
+    }
+    setCode(null)
+    if (okMessage) setInfo(okMessage)
+    onOk?.(r.data)
+  }
+  return { error, info, busy, code, submit }
+}
+
+const val = (fd: FormData, k: string) => String(fd.get(k) ?? '')
+
+export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
+  const f = useForm('auth/login', () => { window.location.href = '/' })
+  const [totp, setTotp] = useState(false)
+  return (
+    <form className="form" onSubmit={async (e) => {
+      e.preventDefault()
+      const fd = new FormData(e.currentTarget)
+      await f.submit({ email: val(fd, 'email'), password: val(fd, 'password'), totpCode: val(fd, 'totpCode') })
+    }}>
+      <label>E-posta<input name="email" type="email" required autoComplete="username" /></label>
+      <label>Parola<input name="password" type="password" required autoComplete="current-password" /></label>
+      {(totp || f.code === 'TOTP_REQUIRED') && <label>Doğrulama kodu<input name="totpCode" inputMode="numeric" pattern="\d{6}" maxLength={6} autoFocus /></label>}
+      {f.error && <p className="error" role="alert">{f.code === 'TOTP_REQUIRED' ? 'İki adımlı doğrulama kodunu girin.' : f.error}</p>}
+      <button type="submit" disabled={f.busy} onClick={() => setTotp(false)}>Giriş yap</button>
+      <a href="/sifre-unuttum">Şifremi unuttum</a>
+      {googleEnabled && <p className="badge">Google ile giriş yakında bu sayfada.</p>}
+    </form>
+  )
+}
+
+export function RegisterForm() {
+  const f = useForm('auth/register')
+  const [devToken, setDevToken] = useState<string | null>(null)
+  return (
+    <form className="form" onSubmit={async (e) => {
+      e.preventDefault()
+      const fd = new FormData(e.currentTarget)
+      const r = await post('auth/register', {
+        email: val(fd, 'email'), password: val(fd, 'password'), fullName: val(fd, 'fullName'), phone: val(fd, 'phone'),
+        membershipTerms: fd.get('membershipTerms') === 'on', kvkkNotice: fd.get('kvkkNotice') === 'on',
+        commercialEmail: fd.get('commercialEmail') === 'on', commercialSms: fd.get('commercialSms') === 'on', commercialCall: fd.get('commercialCall') === 'on',
+      })
+      if (r.ok) setDevToken((r.data.devVerificationToken as string) ?? '')
+      else await f.submit({}) // hata iletisini göstermek için aynı çağrıyı tekrar etmeden ortak durumu doldur
+    }}>
+      {devToken === null ? (
+        <>
+          <label>Ad Soyad<input name="fullName" required autoComplete="name" /></label>
+          <label>E-posta<input name="email" type="email" required autoComplete="email" /></label>
+          <label>Parola (en az 8 karakter)<input name="password" type="password" minLength={8} required autoComplete="new-password" /></label>
+          <label>Cep telefonu (isteğe bağlı)<input name="phone" type="tel" autoComplete="tel" /></label>
+          <label className="check"><input type="checkbox" name="membershipTerms" required /><span><a href="/sayfa/kullanim-kosullari" target="_blank">Üyelik koşullarını</a> okudum, kabul ediyorum.</span></label>
+          <label className="check"><input type="checkbox" name="kvkkNotice" required /><span><a href="/sayfa/gizlilik-ve-kvkk" target="_blank">KVKK aydınlatma metnini</a> okudum.</span></label>
+          <p className="badge">Ticari elektronik ileti izinleri isteğe bağlıdır; üyeliğin koşulu değildir.</p>
+          <label className="check"><input type="checkbox" name="commercialEmail" /><span>Kampanya ve duyuruları e-posta ile almak istiyorum.</span></label>
+          <label className="check"><input type="checkbox" name="commercialSms" /><span>Kampanya ve duyuruları SMS ile almak istiyorum.</span></label>
+          <label className="check"><input type="checkbox" name="commercialCall" /><span>Kampanya ve duyuruları telefonla aranarak almak istiyorum.</span></label>
+          {f.error && <p className="error" role="alert">{f.error}</p>}
+          <button type="submit">Üye ol</button>
+        </>
+      ) : (
+        <>
+          <p className="ok">Üyeliğiniz oluşturuldu. E-posta adresinize doğrulama bağlantısı gönderilecektir.</p>
+          {devToken && <p className="badge">TEST MODU: <a href={`/dogrula?token=${encodeURIComponent(devToken)}`}>doğrulama bağlantısı</a></p>}
+        </>
+      )}
+    </form>
+  )
+}
+
+export function TokenForm({ path, token, label, passwordField }: { path: string; token: string; label: string; passwordField: boolean }) {
+  const f = useForm(path)
+  return (
+    <form className="form" onSubmit={async (e) => {
+      e.preventDefault()
+      const fd = new FormData(e.currentTarget)
+      await f.submit({ token, password: val(fd, 'password') }, 'Tamamlandı. Giriş yapabilirsiniz.')
+    }}>
+      {passwordField && <label>Yeni parola (en az 8 karakter)<input name="password" type="password" minLength={8} required autoComplete="new-password" /></label>}
+      {f.error && <p className="error" role="alert">{f.error}</p>}
+      {f.info && <p className="ok">{f.info} <a href="/giris">Giriş</a></p>}
+      <button type="submit" disabled={f.busy}>{label}</button>
+    </form>
+  )
+}
+
+export function ForgotForm() {
+  const f = useForm('auth/forgot-password')
+  return (
+    <form className="form" onSubmit={async (e) => {
+      e.preventDefault()
+      await f.submit({ email: val(new FormData(e.currentTarget), 'email') }, 'Bu e-posta ile kayıtlı bir hesap varsa şifre sıfırlama bağlantısı gönderildi.')
+    }}>
+      <label>E-posta<input name="email" type="email" required /></label>
+      {f.error && <p className="error" role="alert">{f.error}</p>}
+      {f.info && <p className="ok">{f.info}</p>}
+      <button type="submit" disabled={f.busy}>Bağlantı gönder</button>
+    </form>
+  )
+}
+
+export function ApplicationForm() {
+  const f = useForm('applications')
+  return (
+    <form className="form" style={{ maxWidth: 560 }} onSubmit={async (e) => {
+      e.preventDefault()
+      const fd = new FormData(e.currentTarget)
+      await f.submit({
+        companyName: val(fd, 'companyName'), taxNumber: val(fd, 'taxNumber'), taxOffice: val(fd, 'taxOffice'), address: val(fd, 'address'), city: val(fd, 'city'),
+        district: val(fd, 'district'), phone: val(fd, 'phone'), contactName: val(fd, 'contactName'), contactEmail: val(fd, 'contactEmail'),
+        contactPhone: val(fd, 'contactPhone'), bankReference: val(fd, 'bankReference'), tradeReference: val(fd, 'tradeReference'),
+      }, 'Başvurunuz alındı. Değerlendirildikten sonra yetkili e-posta adresinize davet gönderilecektir.')
+    }}>
+      <label>Unvan<input name="companyName" required /></label>
+      <label>Vergi No / TCKN<input name="taxNumber" required pattern="\d{10,11}" inputMode="numeric" /></label>
+      <label>Vergi Dairesi<input name="taxOffice" /></label>
+      <label>Adres<input name="address" /></label>
+      <label>İl<input name="city" /></label>
+      <label>İlçe<input name="district" /></label>
+      <label>Firma Telefonu<input name="phone" type="tel" /></label>
+      <label>Yetkili Ad Soyad<input name="contactName" required /></label>
+      <label>Yetkili E-posta<input name="contactEmail" type="email" required /></label>
+      <label>Yetkili Telefon<input name="contactPhone" type="tel" /></label>
+      <label>Banka referansı<textarea name="bankReference" rows={2} /></label>
+      <label>Ticari referans<textarea name="tradeReference" rows={2} /></label>
+      {f.error && <p className="error" role="alert">{f.error}</p>}
+      {f.info && <p className="ok">{f.info}</p>}
+      <button type="submit" disabled={f.busy}>Başvur</button>
+    </form>
+  )
+}
+
+export function LogoutButton() {
+  return <button className="secondary" onClick={async () => { await post('auth/logout', {}); window.location.href = '/' }}>Çıkış yap</button>
+}

@@ -1,0 +1,59 @@
+import type { Metadata } from 'next'
+import Link from 'next/link'
+import { notFound, redirect } from 'next/navigation'
+import { ProductCard, StockBadge } from '@/components/ProductGrid'
+import { Product, StoreApiError, imageUrl, money, storeFetch } from '@/lib/api'
+
+async function load(slug: string): Promise<Product> {
+  try {
+    return await storeFetch<Product>(`/products/${encodeURIComponent(slug)}`)
+  } catch (e) {
+    if (e instanceof StoreApiError) {
+      if (e.status === 401) redirect('/giris')
+      if (e.status === 404) notFound()
+    }
+    throw e
+  }
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const p = await load((await params).slug)
+  const raw = p as Product & { seoTitle?: string; seoDescription?: string }
+  return { title: raw.seoTitle || p.name, description: raw.seoDescription || p.shortDescription }
+}
+
+export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
+  const p = await load((await params).slug)
+  return (
+    <>
+      <div className="detail">
+        <div className="card"><div className="img">{p.hasImage ? <img src={imageUrl(p.slug)} alt={p.name} /> : <span>Görsel yok</span>}</div></div>
+        <div>
+          <h1>{p.name}</h1>
+          {p.sku && <p className="badge">Stok kodu: {p.sku}</p>}
+          <p className="price" style={{ fontSize: '1.5rem' }}>{money(p)}</p>
+          <StockBadge p={p} />
+          {p.minQuantity ? <p className="badge">Asgari sipariş: {p.minQuantity}</p> : null}
+          {p.quantityStep ? <p className="badge">Adet adımı: {p.quantityStep}</p> : null}
+          {p.description && <pre className="text">{p.description}</pre>}
+          {p.attributes && p.attributes.length > 0 && (
+            <table className="attrs"><tbody>{p.attributes.map((a) => <tr key={a.name}><td>{a.name}</td><td>{a.value}</td></tr>)}</tbody></table>
+          )}
+          {p.variants && p.variants.length > 0 && (
+            <>
+              <h3>Diğer seçenekler</h3>
+              <ul>{p.variants.map((v) => <li key={v.slug}><Link href={`/urun/${v.slug}`}>{v.name}</Link> — {v.attributes?.map((a) => `${a.name}: ${a.value}`).join(', ')} — {money(v)}</li>)}</ul>
+            </>
+          )}
+          <p className="badge">Sepet ve ödeme bir sonraki aşamada (S5) eklenecek.</p>
+        </div>
+      </div>
+      {p.related && p.related.length > 0 && (
+        <>
+          <h2>İlginizi çekebilecek ürünler</h2>
+          <div className="grid">{p.related.map((r) => <ProductCard key={r.slug} p={r} />)}</div>
+        </>
+      )}
+    </>
+  )
+}

@@ -1,0 +1,48 @@
+import { NextResponse } from 'next/server'
+import { API_URL, SESSION_COOKIE, storeHost } from '@/lib/api'
+
+/**
+ * bkz. Faz S / S4c - tarayıcı formlarının tek POST geçidi. Yalnız izin listesindeki Store API uçlarına iletir; oturum jetonu HİÇBİR ZAMAN tarayıcıya
+ * gitmez: giriş yanıtındaki jeton httpOnly + sameSite=lax (+ https'te secure) çerezine yazılır. Başka kaynaktan gelen istekler reddedilir (CSRF).
+ */
+const ALLOWED = new Set([
+  'auth/register', 'auth/login', 'auth/google', 'auth/forgot-password', 'auth/reset-password', 'auth/accept-invite', 'auth/verify-email',
+  'auth/logout', 'applications',
+])
+
+export async function POST(req: Request, ctx: { params: Promise<{ path: string[] }> }) {
+  const { path } = await ctx.params
+  const target = path.join('/')
+  if (!ALLOWED.has(target)) return NextResponse.json({ message: 'Bulunamadı.' }, { status: 404 })
+
+  const origin = req.headers.get('origin')
+  const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host')
+  if (origin && host && new URL(origin).host !== host) return NextResponse.json({ message: 'Geçersiz istek kaynağı.' }, { status: 403 })
+
+  const token = req.headers.get('cookie')?.match(new RegExp(`${SESSION_COOKIE}=([^;]+)`))?.[1]
+  const res = await fetch(`${API_URL}/api/store/${target}`, {
+    method: 'POST',
+    cache: 'no-store',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Store-Host': await storeHost(),
+      'X-Store-Client-IP': req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? '',
+      ...(token ? { Authorization: `Bearer ${decodeURIComponent(token)}` } : {}),
+    },
+    body: await req.text(),
+  })
+  const body = await res.json().catch(() => ({}))
+  const out = NextResponse.json(target === 'auth/login' || target === 'auth/google' ? { ok: res.ok, ...(res.ok ? {} : body) } : body, { status: res.status })
+
+  if (res.ok && (target === 'auth/login' || target === 'auth/google') && body.token) {
+    out.cookies.set(SESSION_COOKIE, body.token, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: (req.headers.get('x-forwarded-proto') ?? new URL(req.url).protocol.replace(':', '')) === 'https',
+      path: '/',
+      expires: new Date(body.expiresAt),
+    })
+  }
+  if (target === 'auth/logout') out.cookies.delete(SESSION_COOKIE)
+  return out
+}
