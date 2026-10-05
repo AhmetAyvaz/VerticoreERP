@@ -256,6 +256,10 @@ public class StorefrontAccountService {
             accounts.save(a);
             throw new BusinessRuleViolationException(BAD_LOGIN);
         }
+        if (a.getCustomerId() != null && jdbc.queryForObject("SELECT COUNT(*) FROM customers WHERE id = ? AND is_active = TRUE AND is_deleted = FALSE", Integer.class, a.getCustomerId()) == 0) {
+            // parola doğru: hesap sahibine durumu söylemek güvenlidir (cari pasif/bloke; var olup olmadığı sızmaz)
+            throw new BusinessRuleViolationException("Bayi hesabınız şu an kullanıma kapalı; lütfen firma ile iletişime geçin.");
+        }
         a.setFailedAttempts(0);
         a.setLockedUntil(null);
         a.setLastLoginAt(LocalDateTime.now());
@@ -281,7 +285,8 @@ public class StorefrontAccountService {
         }
         List<SessionPrincipal> rows = jdbc.query("SELECT s.id, a.id, s.company_id, s.storefront_id, a.account_type, a.dealer_role, a.customer_id, a.email, a.full_name, s.impersonated_by "
                 + "FROM storefront_sessions s JOIN storefront_accounts a ON a.id = s.account_id "
-                + "WHERE s.token_hash = ? AND s.expires_at > ? AND a.status = 'ACTIVE'",
+                + "WHERE s.token_hash = ? AND s.expires_at > ? AND a.status = 'ACTIVE' "
+                + "AND (a.customer_id IS NULL OR EXISTS (SELECT 1 FROM customers c WHERE c.id = a.customer_id AND c.is_active = TRUE AND c.is_deleted = FALSE))",
                 (rs, i) -> new SessionPrincipal(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getString(5), rs.getString(6),
                         rs.getObject(7) == null ? null : rs.getLong(7), rs.getString(8), rs.getString(9), rs.getObject(10) == null ? null : rs.getLong(10)),
                 sha256(rawToken), LocalDateTime.now());

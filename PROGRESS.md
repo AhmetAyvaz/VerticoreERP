@@ -7753,7 +7753,7 @@ Kurallar: ERP mantığı bozulmaz (fiyat/kampanya/teklif/sipariş/fatura kendi m
   - [ ] S7d: İYS çift yönlü senkron (İYS marka/test erişimi gerekir) + fatura teslimi (B2C e-arşiv Uyumsoft, fatura PDF Hesabım/e-posta)
 - [ ] **S8 (B2B derinlik)** — alt maddeler:
   - [x] S8a: hızlı sipariş (stok kodu+adet, yapıştırma/CSV, satır satır sonuç), geçmiş siparişten tekrar sipariş, favoriler/sipariş listesi (V333)
-  - [ ] S8b: bayi finans ekranları (bakiye, risk limiti, kullanılabilir limit, cari ekstre, açık faturalar + vade) + bloke gösterimi
+  - [x] S8b: bayi finans ekranları (bakiye, risk limiti, kullanılabilir limit, cari ekstre, açık faturalar + vade) + bloke gösterimi
   - [ ] S8c: teklif akışı (sepetten Teklif İste → ERP teklifi → pazarlık döngüsü → kabulde sipariş)
   - [ ] S8d: çek/senet ile vadeli ödeme bayi girişi, yönetici TOTP zorunlu bayrağı, iç onay/limit akışları
 - [ ] **S9 (öneri/SEO/analitik/raporlar):** ilişkili ürün + davranışsal öneri, favoriler, yorum, terk sepet, JSON-LD/sitemap, GA4/GTM çerez onayı, vitrin raporları.

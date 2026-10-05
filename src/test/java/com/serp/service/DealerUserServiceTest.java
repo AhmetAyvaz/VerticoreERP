@@ -54,7 +54,8 @@ class DealerUserServiceTest {
         storefronts.setStatusByPlatform(COMPANY, id, "TEST");
         Storefront sf = storefrontRepository.findById(id).orElseThrow();
         String email = "yonetici" + (seq++) + "@ornek.com";
-        Long customerId = 900_000L + seq;
+        // oturum doğrulaması bağlı carinin AKTİF olmasını ister (S8b): gerçek bir cari açılır
+        Long customerId = jdbc.queryForObject("INSERT INTO customers (company_id, customer_code, company_name, is_active, balance, risk_limit, created_at) VALUES (?, ?, 'Bayi', TRUE, 0, 0, now()) RETURNING id", Long.class, COMPANY, "DU-" + seq);
         var admin = accounts.createAccount(sf, "B2B_USER", "ADMIN", email, PASSWORD, "Bayi Yöneticisi", null, "ACTIVE");
         admin.setCustomerId(customerId);
         return new Dealer(sf, admin.getId(), email, customerId);

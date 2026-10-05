@@ -82,14 +82,16 @@ class StorefrontImpersonationTest {
         try {
             Storefront sf = b2b("LIVE");
             var dealer = accounts.createAccount(sf, "B2B_USER", "ADMIN", "yonetici" + (seq++) + "@ornek.com", PASSWORD, "Yönetici", null, "ACTIVE");
-            dealer.setCustomerId(888L);
+            // oturum doğrulaması bağlı carinin AKTİF olmasını ister (S8b): gerçek bir cari açılır
+            Long customerId = jdbc.queryForObject("INSERT INTO customers (company_id, customer_code, company_name, is_active, balance, risk_limit, created_at) VALUES (?, ?, 'Bayi', TRUE, 0, 0, now()) RETURNING id", Long.class, COMPANY, "IMP-" + (seq++));
+            dealer.setCustomerId(customerId);
             Started s = impersonation.start(COMPANY, ERP_USER, dealer.getId(), "Saha satışı sipariş girişi", null, null);
             em.flush();
 
             SessionPrincipal p = accounts.authenticate(s.session().rawToken()).orElseThrow();
             assertThat(p.impersonatedBy()).isEqualTo(ERP_USER);
             assertThat(p.impersonated()).isTrue();
-            assertThat(p.customerId()).isEqualTo(888L);
+            assertThat(p.customerId()).isEqualTo(customerId);
             assertThatThrownBy(p::requireDirect).hasMessageContaining("yalnızca hesap sahibi");
 
             assertThat(s.session().expiresAt()).isBefore(LocalDateTime.now().plusHours(4).plusMinutes(1)).isAfter(LocalDateTime.now().plusHours(3));
