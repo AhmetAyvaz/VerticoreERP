@@ -9,6 +9,7 @@ type Detail = {
   deliveryMethod: string
   lines: Line[]
   shipTo?: { fullName: string; addressLine: string; district: string; city: string } | null
+  shipment?: { carrier: string; trackingNo?: string | null; trackingUrl?: string | null; status: string } | null
 }
 
 const METHODS: Record<string, string> = { CREDIT_CARD: 'Kredi / banka kartı', BANK_TRANSFER: 'Havale / EFT', COD: 'Kapıda ödeme', ON_ACCOUNT: 'Cari hesap' }
@@ -30,6 +31,12 @@ export default async function OrderPage({ params }: { params: Promise<{ no: stri
       <h1>Sipariş {s.orderNo}</h1>
       <p>Durum: <strong>{s.statusText}</strong> · Ödeme: {METHODS[s.paymentMethod] ?? s.paymentMethod}</p>
       <p>Teslimat: {d.deliveryMethod === 'PICKUP' ? 'Mağazadan teslim' : d.shipTo ? `${d.shipTo.fullName}, ${d.shipTo.addressLine}, ${d.shipTo.district}/${d.shipTo.city}` : 'Kargo'}</p>
+      {d.shipment && (
+        <p>
+          Kargo: {d.shipment.carrier} · {d.shipment.status === 'DELIVERED' ? 'Teslim edildi' : d.shipment.status === 'RETURNED' ? 'İade döndü' : 'Yolda'}
+          {d.shipment.trackingNo && <> · Takip no: {d.shipment.trackingUrl ? <a href={d.shipment.trackingUrl} rel="noopener noreferrer">{d.shipment.trackingNo}</a> : d.shipment.trackingNo}</>}
+        </p>
+      )}
       <table>
         <thead><tr><th>Ürün</th><th>Miktar</th><th>Birim (KDV hariç)</th><th>Tutar (KDV hariç)</th></tr></thead>
         <tbody>{d.lines?.map((l, i) => <tr key={i}><td>{l.name}</td><td>{l.quantity}</td><td>{money(l.unitNet, s.currency)}</td><td>{money(l.lineNet, s.currency)}</td></tr>)}</tbody>

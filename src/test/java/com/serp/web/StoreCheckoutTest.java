@@ -50,6 +50,7 @@ class StoreCheckoutTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired com.serp.service.ChannelOrderService channelOrders;
     @Autowired com.serp.service.StoreOrderProcessor processor;
+    @Autowired com.serp.service.StoreShipmentService shipments;
     @Autowired com.serp.repository.CustomerRepository customerRepository;
     @Autowired jakarta.persistence.EntityManager em;
 
@@ -305,5 +306,45 @@ class StoreCheckoutTest {
                 List.of(new com.serp.service.StoreShippingService.Rate(null, BigDecimal.ZERO, BigDecimal.TEN))));
         org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> com.serp.service.StoreShippingService.validatedJson(
                 List.of(new com.serp.service.StoreShippingService.Rate("Ankara", BigDecimal.ONE, BigDecimal.TEN), new com.serp.service.StoreShippingService.Rate("ankara", BigDecimal.ONE, BigDecimal.ONE))));
+    }
+
+    @Test
+    void shipment_trackingVisibleToCustomer_andCodCollectionReconciliation() throws Exception {
+        shop();
+        Product p = publish("100.00", "10");
+        addToCart(p, 1);
+        long addr = addAddress();
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("sh1", "SHIPMENT", addr, "COD"))).andExpect(status().isOk());
+        Long coId = jdbc.queryForObject("select id from channel_orders where storefront_id = ?", Long.class, sfId);
+        String orderNo = jdbc.queryForObject("select channel_order_no from channel_orders where id = ?", String.class, coId);
+
+        org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> shipments.save(COMPANY, coId, "MNG", "T1", "javascript:alert(1)", null));
+        var sh = shipments.save(COMPANY, coId, "MNG Kargo", "TRK123", "https://takip.example.com/TRK123", null);
+        assertThat(sh.status()).isEqualTo("SHIPPED");
+        assertThat(sh.codAmount()).isEqualByComparingTo("120.00");
+        assertThat(jdbc.queryForObject("select shipping_carrier from sales_orders where company_id = 1 and channel_order_no = ?", String.class, orderNo)).isEqualTo("MNG Kargo");
+
+        mvc.perform(auth(get("/api/store/orders/" + orderNo))).andExpect(jsonPath("$.shipment.carrier").value("MNG Kargo")).andExpect(jsonPath("$.shipment.trackingNo").value("TRK123"));
+
+        // teslim edilmeden tahsilat işaretlenemez; teslim sonrası mutabakat listesine düşer
+        org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> shipments.collectCod(COMPANY, coId, "r"));
+        shipments.setStatus(COMPANY, coId, "DELIVERED");
+        assertThat(shipments.codPending(COMPANY)).anyMatch(c -> c.orderNo().equals(orderNo));
+        shipments.collectCod(COMPANY, coId, "KRG-1");
+        assertThat(shipments.codPending(COMPANY)).noneMatch(c -> c.orderNo().equals(orderNo));
+        assertThat(jdbc.queryForObject("select payment_status from channel_orders where id = ?", String.class, coId)).isEqualTo("PAID");
+        assertThat(jdbc.queryForObject("select payment_status from sales_orders where company_id = 1 and channel_order_no = ?", String.class, orderNo)).isEqualTo("PAID");
+        org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> shipments.collectCod(COMPANY, coId, "tekrar"));
+        org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> shipments.save(COMPANY, coId, "Baska", null, null, null)); // teslim edilmiş değişmez
+    }
+
+    @Test
+    void pickupOrder_cannotGetShipment() throws Exception {
+        shop();
+        Product p = publish("100.00", "10");
+        addToCart(p, 1);
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("sh2", "PICKUP", null, "COD"))).andExpect(status().isOk());
+        Long coId = jdbc.queryForObject("select id from channel_orders where storefront_id = ?", Long.class, sfId);
+        org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> shipments.save(COMPANY, coId, "MNG", null, null, null));
     }
 }

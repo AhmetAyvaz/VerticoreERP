@@ -35,17 +35,46 @@ const STATUS_LABELS: Record<string, string> = {
 const PAYMENT_LABELS: Record<string, string> = { NONE: '—', PENDING: 'Bekliyor', VERIFYING: 'Doğrulanıyor', PAID: 'Ödendi', FAILED: 'Başarısız', REFUNDED: 'İade' }
 const METHOD_LABELS: Record<string, string> = { CREDIT_CARD: 'Kredi Kartı', BANK_TRANSFER: 'Havale/EFT', COD: 'Kapıda Ödeme', ON_ACCOUNT: 'Cari / Vade', CHEQUE_NOTE: 'Çek / Senet' }
 
+interface Shipment { carrier: string; trackingNo?: string | null; trackingUrl?: string | null; status: string; codAmount?: number | null; codCollectedAt?: string | null }
+interface CodPending { channelOrderId: number; orderNo: string; amount: number; carrier: string }
+const SHIP_LABELS: Record<string, string> = { SHIPPED: 'Yolda', DELIVERED: 'Teslim edildi', RETURNED: 'İade döndü' }
+
 export function ChannelOrdersPage() {
   const { showNotification } = useNotification()
   const [rows, setRows] = useState<ChannelOrder[]>([])
   const [status, setStatus] = useState('')
   const [detail, setDetail] = useState<ChannelOrder | null>(null)
   const [reason, setReason] = useState('')
+  const [shipment, setShipment] = useState<Shipment | null>(null)
+  const [ship, setShip] = useState({ carrier: '', trackingNo: '', trackingUrl: '' })
+  const [codRows, setCodRows] = useState<CodPending[]>([])
+  const loadCod = () => apiClient.get<CodPending[]>('/api/storefront/orders/cod-pending').then((r) => setCodRows(r.data))
+  useEffect(() => { loadCod() }, [])
 
   const load = () => apiClient.get<ChannelOrder[]>('/api/storefront/orders', { params: status ? { status } : {} }).then((r) => setRows(r.data))
   useEffect(() => { load() }, [status])
 
-  const open = (id: number) => apiClient.get<ChannelOrder>(`/api/storefront/orders/${id}`).then((r) => { setDetail(r.data); setReason('') })
+  const open = (id: number) => apiClient.get<ChannelOrder>(`/api/storefront/orders/${id}`).then(async (r) => {
+    setDetail(r.data)
+    setReason('')
+    const s = await apiClient.get<Shipment | ''>(`/api/storefront/orders/${id}/shipment`)
+    const sh = s.data === '' ? null : s.data
+    setShipment(sh)
+    setShip({ carrier: sh?.carrier ?? '', trackingNo: sh?.trackingNo ?? '', trackingUrl: sh?.trackingUrl ?? '' })
+  })
+
+  const shipAct = async (path: string, method: 'put' | 'post', body: unknown) => {
+    if (!detail) return
+    try {
+      const r = await apiClient[method]<Shipment>(`/api/storefront/orders/${detail.id}/shipment${path}`, body)
+      setShipment(r.data)
+      loadCod()
+      load()
+    } catch (err) {
+      const e = err as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'İşlem başarısız', message: e.response?.data?.message ?? 'Hata' })
+    }
+  }
 
   const act = async (action: 'approve' | 'reject' | 'cancel' | 'retry') => {
     if (!detail) return
@@ -84,6 +113,12 @@ export function ChannelOrdersPage() {
           </select>
         </label>
       </div>
+      {codRows.length > 0 && (
+        <div className="card">
+          <strong>Kapıda ödeme tahsilat bekleyenler ({codRows.length})</strong>
+          <ul>{codRows.map((c) => <li key={c.channelOrderId}><a href="#" onClick={(e) => { e.preventDefault(); open(c.channelOrderId) }}>{c.orderNo}</a> — {money(c.amount, 'TRY')} · {c.carrier}</li>)}</ul>
+        </div>
+      )}
       <DataTable
         rows={rows}
         columns={columns}
@@ -114,6 +149,25 @@ export function ChannelOrdersPage() {
               </li>
             ))}
           </ul>
+          {detail.status === 'PROCESSED' && (
+            <>
+              <h4>Sevkiyat</h4>
+              {shipment && <p>Durum: <strong>{SHIP_LABELS[shipment.status] ?? shipment.status}</strong>{shipment.codAmount ? ` · Kapıda tahsilat: ${money(shipment.codAmount, detail.currency)} ${shipment.codCollectedAt ? '(tahsil edildi)' : '(bekliyor)'}` : ''}</p>}
+              {(!shipment || shipment.status === 'SHIPPED') && (
+                <div className="form-grid-2">
+                  <label>Kargo firması<input value={ship.carrier} maxLength={60} onChange={(e) => setShip({ ...ship, carrier: e.target.value })} /></label>
+                  <label>Takip no<input value={ship.trackingNo} maxLength={100} onChange={(e) => setShip({ ...ship, trackingNo: e.target.value })} /></label>
+                  <label className="doc-col-2">Takip adresi (https://...)<input value={ship.trackingUrl} maxLength={500} onChange={(e) => setShip({ ...ship, trackingUrl: e.target.value })} /></label>
+                </div>
+              )}
+              <div className="card-actions">
+                {(!shipment || shipment.status === 'SHIPPED') && <button type="button" className="btn btn-primary" disabled={!ship.carrier.trim()} onClick={() => shipAct('', 'put', ship)}>{shipment ? 'Gönderiyi Güncelle' : 'Kargoya Verildi'}</button>}
+                {shipment?.status === 'SHIPPED' && <button type="button" className="btn btn-secondary" onClick={() => shipAct('/status', 'post', { status: 'DELIVERED' })}>Teslim Edildi</button>}
+                {shipment?.status === 'SHIPPED' && <button type="button" className="btn btn-secondary" onClick={() => shipAct('/status', 'post', { status: 'RETURNED' })}>İade Döndü</button>}
+                {shipment?.status === 'DELIVERED' && shipment.codAmount && !shipment.codCollectedAt && <button type="button" className="btn btn-primary" onClick={() => shipAct('/collect-cod', 'post', { reference: '' })}>Kapıda Tahsilatı İşaretle</button>}
+              </div>
+            </>
+          )}
           {(awaitingPayment || cancellable) && (
             <label>Ret / iptal nedeni<input value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} /></label>
           )}

@@ -22,7 +22,9 @@ public class StoreOrderQueryService {
     public record Summary(String orderNo, String status, String statusText, String paymentMethod, String paymentStatus, BigDecimal net, BigDecimal vat, BigDecimal shippingFee,
             BigDecimal total, String currency, LocalDateTime createdAt) {}
 
-    public record Detail(Summary summary, String deliveryMethod, JsonNode lines, JsonNode shipTo) {}
+    public record Tracking(String carrier, String trackingNo, String trackingUrl, String status) {}
+
+    public record Detail(Summary summary, String deliveryMethod, JsonNode lines, JsonNode shipTo, Tracking shipment) {}
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Map<String, String> TEXT = Map.of("RECEIVED", "Siparişiniz alındı", "PAYMENT_PENDING", "Ödeme bekleniyor", "PAYMENT_VERIFYING", "Ödeme doğrulanıyor",
@@ -43,12 +45,17 @@ public class StoreOrderQueryService {
 
     @Transactional(readOnly = true)
     public Detail get(Storefront sf, SessionPrincipal who, String orderNo) {
-        List<Detail> rows = jdbc.query("SELECT " + COLUMNS + ", delivery_method, payload FROM channel_orders WHERE company_id = ? AND storefront_id = ? AND channel_order_no = ? AND " + owner(sf),
+        List<Detail> rows = jdbc.query("SELECT " + COLUMNS + ", id, delivery_method, payload FROM channel_orders WHERE company_id = ? AND storefront_id = ? AND channel_order_no = ? AND " + owner(sf),
                 (rs, i) -> {
                     JsonNode payload = parse(rs.getString("payload"));
-                    return new Detail(summary(rs), rs.getString("delivery_method"), payload == null ? null : payload.get("lines"), payload == null ? null : payload.get("shipTo"));
+                    return new Detail(summary(rs), rs.getString("delivery_method"), payload == null ? null : payload.get("lines"), payload == null ? null : payload.get("shipTo"), tracking(rs.getLong("id")));
                 }, sf.getCompanyId(), sf.getId(), orderNo, ownerId(sf, who));
         return rows.stream().findFirst().orElseThrow(() -> new BusinessRuleViolationException("Sipariş bulunamadı."));
+    }
+
+    private Tracking tracking(long channelOrderId) {
+        return jdbc.query("SELECT carrier, tracking_no, tracking_url, status FROM store_shipments WHERE channel_order_id = ?",
+                (rs, i) -> new Tracking(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)), channelOrderId).stream().findFirst().orElse(null);
     }
 
     private static String owner(Storefront sf) {

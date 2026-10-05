@@ -4,11 +4,15 @@ import com.serp.security.CurrentUser;
 import com.serp.service.ChannelOrderService;
 import com.serp.service.ChannelOrderService.OrderDto;
 import com.serp.service.StoreOrderProcessor;
+import com.serp.service.StoreShipmentService;
+import com.serp.service.StoreShipmentService.CodPending;
+import com.serp.service.StoreShipmentService.Shipment;
 import java.util.List;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -25,8 +29,10 @@ public class ChannelOrderController {
     private final ChannelOrderService service;
 
     private final StoreOrderProcessor processor;
+    private final StoreShipmentService shipments;
 
-    public ChannelOrderController(ChannelOrderService service, StoreOrderProcessor processor) {
+    public ChannelOrderController(ChannelOrderService service, StoreOrderProcessor processor, StoreShipmentService shipments) {
+        this.shipments = shipments;
         this.processor = processor;
         this.service = service;
     }
@@ -65,5 +71,32 @@ public class ChannelOrderController {
         var u = CurrentUser.get();
         service.retry(u.companyId(), id, u.userId());
         return processor.process(u.companyId(), id);
+    }
+
+    /** Kapıda ödeme mutabakatı: teslim edilmiş, tahsili henüz işaretlenmemiş gönderiler. */
+    @GetMapping("/cod-pending")
+    public List<CodPending> codPending() {
+        return shipments.codPending(CurrentUser.get().companyId());
+    }
+
+    @GetMapping("/{id}/shipment")
+    public Shipment shipment(@PathVariable Long id) {
+        return shipments.get(CurrentUser.get().companyId(), id).orElse(null);
+    }
+
+    @PutMapping("/{id}/shipment")
+    public Shipment saveShipment(@PathVariable Long id, @RequestBody Map<String, String> body) {
+        var u = CurrentUser.get();
+        return shipments.save(u.companyId(), id, body.get("carrier"), body.get("trackingNo"), body.get("trackingUrl"), u.userId());
+    }
+
+    @PostMapping("/{id}/shipment/status")
+    public Shipment shipmentStatus(@PathVariable Long id, @RequestBody Map<String, String> body) {
+        return shipments.setStatus(CurrentUser.get().companyId(), id, body.get("status"));
+    }
+
+    @PostMapping("/{id}/shipment/collect-cod")
+    public Shipment collectCod(@PathVariable Long id, @RequestBody Map<String, String> body) {
+        return shipments.collectCod(CurrentUser.get().companyId(), id, body.get("reference"));
     }
 }
