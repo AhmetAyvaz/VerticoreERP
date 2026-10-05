@@ -12,7 +12,8 @@ COPY pom.xml .
 RUN mvn -B dependency:resolve dependency:resolve-plugins
 
 COPY src ./src
-RUN mvn -B clean package -DskipTests
+# testler üretim imajında derlenmez ve çalıştırılmaz (maven.test.skip: test kaynakları derlenmeden atlanır)
+RUN mvn -B clean package -Dmaven.test.skip=true
 
 FROM eclipse-temurin:21-jre-alpine
 # bkz. sağlık kontrolü (docker-compose healthcheck) için curl gerekiyor,
