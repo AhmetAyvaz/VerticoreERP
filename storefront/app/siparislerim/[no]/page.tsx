@@ -1,4 +1,5 @@
 import { notFound, redirect } from 'next/navigation'
+import { CancelOrderButton } from '@/components/Forms'
 import { StoreApiError, storeFetch } from '@/lib/api'
 
 export const metadata = { title: 'Sipariş detayı', robots: { index: false } }
@@ -9,6 +10,7 @@ type Detail = {
   deliveryMethod: string
   lines: Line[]
   shipTo?: { fullName: string; addressLine: string; district: string; city: string } | null
+  cancellable?: boolean
   shipment?: { carrier: string; trackingNo?: string | null; trackingUrl?: string | null; status: string } | null
 }
 
@@ -43,6 +45,7 @@ export default async function OrderPage({ params }: { params: Promise<{ no: stri
       </table>
       <p>Ara toplam: {money(s.net, s.currency)} · KDV: {money(s.vat, s.currency)}{s.shippingFee > 0 ? ` · Kargo: ${money(s.shippingFee, s.currency)}` : ''}</p>
       <p><strong>Genel toplam: {money(s.total, s.currency)}</strong></p>
+      {d.cancellable && <CancelOrderButton orderNo={s.orderNo} />}
     </>
   )
 }

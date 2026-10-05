@@ -264,3 +264,14 @@ export function CheckoutForm({ addresses, methods }: { addresses: SavedAddress[]
     </>
   )
 }
+
+/** bkz. Faz S / S7a - kargoya verilmeden sipariş iptali. */
+export function CancelOrderButton({ orderNo }: { orderNo: string }) {
+  const f = useForm('orders/cancel', () => window.location.reload())
+  return (
+    <>
+      <button type="button" disabled={f.busy} onClick={() => { if (window.confirm('Siparişi iptal etmek istediğinize emin misiniz?')) f.submit({ orderNo, reason: '' }) }}>Siparişi iptal et</button>
+      {f.error && <p className="error" role="alert">{f.error}</p>}
+    </>
+  )
+}

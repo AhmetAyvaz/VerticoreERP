@@ -24,7 +24,7 @@ public class StoreOrderQueryService {
 
     public record Tracking(String carrier, String trackingNo, String trackingUrl, String status) {}
 
-    public record Detail(Summary summary, String deliveryMethod, JsonNode lines, JsonNode shipTo, Tracking shipment) {}
+    public record Detail(Summary summary, String deliveryMethod, JsonNode lines, JsonNode shipTo, Tracking shipment, boolean cancellable) {}
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Map<String, String> TEXT = Map.of("RECEIVED", "Siparişiniz alındı", "PAYMENT_PENDING", "Ödeme bekleniyor", "PAYMENT_VERIFYING", "Ödeme doğrulanıyor",
@@ -48,9 +48,19 @@ public class StoreOrderQueryService {
         List<Detail> rows = jdbc.query("SELECT " + COLUMNS + ", id, delivery_method, payload FROM channel_orders WHERE company_id = ? AND storefront_id = ? AND channel_order_no = ? AND " + owner(sf),
                 (rs, i) -> {
                     JsonNode payload = parse(rs.getString("payload"));
-                    return new Detail(summary(rs), rs.getString("delivery_method"), payload == null ? null : payload.get("lines"), payload == null ? null : payload.get("shipTo"), tracking(rs.getLong("id")));
+                    return new Detail(summary(rs), rs.getString("delivery_method"), payload == null ? null : payload.get("lines"), payload == null ? null : payload.get("shipTo"), tracking(rs.getLong("id")), !"CANCELLED".equals(rs.getString("status")) && !shipped(rs.getLong("id")));
                 }, sf.getCompanyId(), sf.getId(), orderNo, ownerId(sf, who));
         return rows.stream().findFirst().orElseThrow(() -> new BusinessRuleViolationException("Sipariş bulunamadı."));
+    }
+
+    /** Sahibi doğrulanmış sipariş kimliği (başkasının siparişi için 'bulunamadı'). */
+    public Long idOf(Storefront sf, SessionPrincipal who, String orderNo) {
+        return jdbc.queryForList("SELECT id FROM channel_orders WHERE company_id = ? AND storefront_id = ? AND channel_order_no = ? AND " + owner(sf), Long.class, sf.getCompanyId(), sf.getId(), orderNo,
+                ownerId(sf, who)).stream().findFirst().orElseThrow(() -> new BusinessRuleViolationException("Sipariş bulunamadı."));
+    }
+
+    private boolean shipped(long channelOrderId) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM store_shipments WHERE channel_order_id = ?", Integer.class, channelOrderId) > 0;
     }
 
     private Tracking tracking(long channelOrderId) {

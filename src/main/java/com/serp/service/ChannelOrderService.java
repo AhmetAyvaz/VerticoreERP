@@ -41,7 +41,7 @@ public class ChannelOrderService {
             "PAYMENT_VERIFYING", Set.of("RECEIVED", "CANCELLED"),
             "STOCK_WAITING", Set.of("RECEIVED", "PROCESSED", "CANCELLED"),
             "ERROR", Set.of("RECEIVED", "CANCELLED"),
-            "PROCESSED", Set.of(),
+            "PROCESSED", Set.of("CANCELLED"), // yalnız müşteri iptali (cancelByCustomer): ERP siparişi çağıran tarafından iptal edilir
             "CANCELLED", Set.of());
 
     private static final Set<String> CHANNELS = Set.of("B2B", "B2C", "MARKETPLACE");
@@ -187,7 +187,18 @@ public class ChannelOrderService {
     @Transactional
     public OrderDto cancel(Long companyId, Long id, String reason, Long actorUserId) {
         ChannelOrder o = load(companyId, id);
+        if ("PROCESSED".equals(o.getStatus())) {
+            throw new BusinessRuleViolationException("Sipariş PROCESSED durumundan CANCELLED durumuna geçirilemez; işlenmiş sipariş ERP satış siparişinden iptal edilir.");
+        }
         move(o, "CANCELLED", required(reason, "İptal nedeni"), actorUserId);
+        return toDto(repository.saveAndFlush(o), true);
+    }
+
+    /** Müşteri iptali (vitrin): işlenmiş sipariş dahil; ERP siparişi ve ödeme iadesi çağıran tarafından (StoreOrderCancellationService) yapılır. */
+    @Transactional
+    public OrderDto cancelByCustomer(Long companyId, Long id, String reason) {
+        ChannelOrder o = load(companyId, id);
+        move(o, "CANCELLED", required(reason, "İptal nedeni"), null);
         return toDto(repository.saveAndFlush(o), true);
     }
 

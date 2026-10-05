@@ -6,6 +6,7 @@ import com.serp.service.StoreCheckoutService.Address;
 import com.serp.service.StoreCheckoutService.AddressInput;
 import com.serp.service.StoreCheckoutService.CheckoutRequest;
 import com.serp.service.StoreCheckoutService.Totals;
+import com.serp.service.StoreOrderCancellationService;
 import com.serp.service.StoreOrderQueryService;
 import com.serp.service.StoreOrderQueryService.Detail;
 import com.serp.service.StoreOrderQueryService.Summary;
@@ -38,13 +39,15 @@ public class StoreCheckoutController {
     private final StoreCheckoutService checkout;
     private final StorePaymentService payments;
     private final StoreOrderQueryService orders;
+    private final StoreOrderCancellationService cancellations;
 
-    public StoreCheckoutController(StoreContextResolver resolver, StoreRateLimiter limiter, StoreCheckoutService checkout, StorePaymentService payments, StoreOrderQueryService orders) {
+    public StoreCheckoutController(StoreContextResolver resolver, StoreRateLimiter limiter, StoreCheckoutService checkout, StorePaymentService payments, StoreOrderQueryService orders, StoreOrderCancellationService cancellations) {
         this.resolver = resolver;
         this.limiter = limiter;
         this.checkout = checkout;
         this.payments = payments;
         this.orders = orders;
+        this.cancellations = cancellations;
     }
 
     @GetMapping("/addresses")
@@ -98,6 +101,16 @@ public class StoreCheckoutController {
     }
 
     /** Seçime göre kargo/kapıda ödeme ücreti ve genel toplam (hiçbir şey kaydetmez). */
+    public record CancelBody(String reason) {}
+
+    @PostMapping("/orders/{orderNo}/cancel")
+    public OrderView cancel(HttpServletRequest req, @PathVariable String orderNo, @RequestBody(required = false) CancelBody body) {
+        StoreContext c = resolver.resolve(req, true, false);
+        limiter.check(c, "order-cancel", 10);
+        OrderDto o = cancellations.cancel(c.storefront(), c.principal(), orderNo, body == null ? null : body.reason(), c.clientIp());
+        return new OrderView(o.channelOrderNo(), o.status(), o.paymentMethod(), o.paymentStatus(), o.netTotal(), o.vatTotal(), o.shippingFee(), o.grandTotal(), o.currency());
+    }
+
     @PostMapping("/checkout/quote")
     public Totals quote(HttpServletRequest req, @RequestBody CheckoutRequest body) {
         StoreContext c = resolver.resolve(req, true, false);

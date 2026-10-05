@@ -347,4 +347,42 @@ class StoreCheckoutTest {
         Long coId = jdbc.queryForObject("select id from channel_orders where storefront_id = ?", Long.class, sfId);
         org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> shipments.save(COMPANY, coId, "MNG", null, null, null));
     }
+
+    @Test
+    void customerCancel_releasesReservation_blocksAfterShipment_andIsOwnerOnly() throws Exception {
+        shop();
+        Product p = publish("100.00", "10");
+        addToCart(p, 2);
+        long addr = addAddress();
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("c1", "SHIPMENT", addr, "COD"))).andExpect(status().isOk());
+        Long coId = jdbc.queryForObject("select id from channel_orders where storefront_id = ?", Long.class, sfId);
+        String orderNo = jdbc.queryForObject("select channel_order_no from channel_orders where id = ?", String.class, coId);
+        assertThat(jdbc.queryForObject("select qty_reserved from products where id = ?", BigDecimal.class, p.getId())).isEqualByComparingTo("2");
+        mvc.perform(auth(get("/api/store/orders/" + orderNo))).andExpect(jsonPath("$.cancellable").value(true));
+
+        // başka üye iptal edemez
+        var sf = em.find(com.serp.domain.storefront.Storefront.class, sfId);
+        var other = accounts.createAccount(sf, "B2C_MEMBER", null, "iptal" + (seq++) + "@ornek.com", "Mavi-Kedi-Yuruyor-91", "Baska Uye", null, "ACTIVE");
+        em.flush();
+        String otherToken = accounts.login(sfId, other.getEmail(), "Mavi-Kedi-Yuruyor-91").rawToken();
+        em.flush();
+        mvc.perform(post("/api/store/orders/" + orderNo + "/cancel").header("X-Store-Host", host).header("Authorization", "Bearer " + otherToken).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().is4xxClientError());
+
+        mvc.perform(auth(post("/api/store/orders/" + orderNo + "/cancel")).contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Vazgeçtim\"}")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+        assertThat(jdbc.queryForObject("select status from sales_orders where company_id = 1 and channel_order_no = ?", String.class, orderNo)).isEqualTo("CANCELLED");
+        assertThat(jdbc.queryForObject("select qty_reserved from products where id = ?", BigDecimal.class, p.getId())).isEqualByComparingTo("0");
+        mvc.perform(auth(get("/api/store/orders/" + orderNo))).andExpect(jsonPath("$.cancellable").value(false));
+        mvc.perform(auth(post("/api/store/orders/" + orderNo + "/cancel")).contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().is4xxClientError());
+
+        // kargoya verilmiş sipariş iptal edilemez
+        addToCart(p, 1);
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("c2", "SHIPMENT", addr, "COD"))).andExpect(status().isOk());
+        Long coId2 = jdbc.queryForObject("select id from channel_orders where storefront_id = ? and status = 'PROCESSED'", Long.class, sfId);
+        String orderNo2 = jdbc.queryForObject("select channel_order_no from channel_orders where id = ?", String.class, coId2);
+        shipments.save(COMPANY, coId2, "MNG", "T1", null, null);
+        mvc.perform(auth(post("/api/store/orders/" + orderNo2 + "/cancel")).contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().is4xxClientError());
+        mvc.perform(auth(get("/api/store/orders/" + orderNo2))).andExpect(jsonPath("$.cancellable").value(false));
+    }
 }

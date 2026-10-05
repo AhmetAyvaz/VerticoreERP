@@ -141,6 +141,44 @@ public class StorePaymentService {
         return resultOf(id);
     }
 
+    /**
+     * Ödenmiş kartlı siparişin tamamını iade eder: önce iyzico İPTAL (aynı gün, komisyonsuz), olmazsa İADE (v2, ödeme numarasıyla tam tutar). Hiçbiri olmazsa istisna
+     * fırlatır (çağıran işlem geri alınır). Kartlı ödemesi olmayan ya da zaten iade edilmiş sipariş için bir şey yapmaz.
+     */
+    public void refund(Storefront sf, Long channelOrderId, String clientIp) {
+        List<Map<String, Object>> rows = jdbc.queryForList("SELECT id, provider_payment_id, amount, conversation_id, refunded_at FROM store_payments WHERE channel_order_id = ? AND company_id = ? AND status IN ('SUCCESS', 'VERIFYING')",
+                channelOrderId, sf.getCompanyId());
+        if (rows.isEmpty() || rows.get(0).get("refunded_at") != null || rows.get(0).get("provider_payment_id") == null) {
+            return;
+        }
+        Map<String, Object> row = rows.get(0);
+        IntegrationContext ctx = context(sf);
+        String ip = clientIp == null || clientIp.isBlank() ? "127.0.0.1" : clientIp;
+        String paymentId = (String) row.get("provider_payment_id");
+        String method = "CANCEL";
+        JsonNode r = iyzico.call(ctx, "/payment/cancel", refundBody(row, paymentId, ip, null));
+        if (!"success".equalsIgnoreCase(r.path("status").asText())) {
+            method = "REFUND";
+            r = iyzico.call(ctx, "/v2/payment/refund", refundBody(row, paymentId, ip, ((BigDecimal) row.get("amount")).toPlainString()));
+        }
+        if (!"success".equalsIgnoreCase(r.path("status").asText())) {
+            throw new BusinessRuleViolationException("Ödeme iadesi ödeme kuruluşu tarafından reddedildi: " + r.path("errorMessage").asText("bilinmeyen hata"));
+        }
+        jdbc.update("UPDATE store_payments SET refunded_at = now(), refund_method = ?, updated_at = now() WHERE id = ?", method, row.get("id"));
+    }
+
+    private static String refundBody(Map<String, Object> row, String paymentId, String ip, String price) {
+        ObjectNode n = JSON.createObjectNode();
+        n.put("locale", "tr");
+        n.put("conversationId", (String) row.get("conversation_id"));
+        n.put("paymentId", paymentId);
+        if (price != null) {
+            n.put("price", price);
+        }
+        n.put("ip", ip);
+        return n.toString();
+    }
+
     // ───────────────────────────── iç ─────────────────────────────
 
     private void finalizeOrder(Storefront sf, long id, Map<String, Object> row, boolean verifying) {

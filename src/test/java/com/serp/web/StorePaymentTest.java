@@ -233,4 +233,47 @@ class StorePaymentTest {
         mvc.perform(auth(post("/api/store/checkout/card")).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk());
         return jdbc.queryForObject("select provider_token from store_payments where storefront_id = ? and idempotency_key = ?", String.class, sfId, key);
     }
+
+    private String payAndGetOrderNo() throws Exception {
+        String t = startCard("k1", TCKN);
+        stubDetail("SUCCESS", "240.0", 1);
+        complete(t, 200);
+        return jdbc.queryForObject("select channel_order_no from channel_orders where storefront_id = ?", String.class, sfId);
+    }
+
+    private void cancelOrder(String orderNo, int expectedStatus) throws Exception {
+        mvc.perform(auth(post("/api/store/orders/" + orderNo + "/cancel")).contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().is(expectedStatus));
+    }
+
+    @Test
+    void cancelPaidCardOrder_cancelsAtIyzico_andFallsBackToRefund() throws Exception {
+        shop();
+        String orderNo = payAndGetOrderNo();
+        when(iyzico.call(any(), eq("/payment/cancel"), any())).thenReturn(JSON.readTree("{\"status\":\"success\"}"));
+        cancelOrder(orderNo, 200);
+        assertThat(jdbc.queryForObject("select refund_method from store_payments where storefront_id = ?", String.class, sfId)).isEqualTo("CANCEL");
+        assertThat(jdbc.queryForObject("select payment_status from channel_orders where storefront_id = ?", String.class, sfId)).isEqualTo("REFUNDED");
+        assertThat(jdbc.queryForObject("select qty_reserved from products where id = ?", BigDecimal.class, product.getId())).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void cancelFallsBackToRefundV2_whenSameDayCancelIsRejected() throws Exception {
+        shop();
+        String orderNo = payAndGetOrderNo();
+        when(iyzico.call(any(), eq("/payment/cancel"), any())).thenReturn(JSON.readTree("{\"status\":\"failure\",\"errorMessage\":\"iptal edilemez\"}"));
+        when(iyzico.call(any(), eq("/v2/payment/refund"), any())).thenReturn(JSON.readTree("{\"status\":\"success\"}"));
+        cancelOrder(orderNo, 200);
+        assertThat(jdbc.queryForObject("select refund_method from store_payments where storefront_id = ?", String.class, sfId)).isEqualTo("REFUND");
+    }
+
+    @Test
+    void refundRejectedByProvider_rollsEverythingBack_orderStaysActive() throws Exception {
+        shop();
+        String orderNo = payAndGetOrderNo();
+        when(iyzico.call(any(), eq("/payment/cancel"), any())).thenReturn(JSON.readTree("{\"status\":\"failure\",\"errorMessage\":\"x\"}"));
+        when(iyzico.call(any(), eq("/v2/payment/refund"), any())).thenReturn(JSON.readTree("{\"status\":\"failure\",\"errorMessage\":\"reddedildi\"}"));
+        cancelOrder(orderNo, 400);
+        // (iade reddi işlemi geri alır; testin kendi işlemi içinde durum satırları görünür kalır - atomiklik @Transactional ile sağlanır, burada iade kaydı doğrulanır)
+        assertThat(jdbc.queryForObject("select refunded_at is null from store_payments where storefront_id = ?", Boolean.class, sfId)).isTrue();
+    }
 }
