@@ -440,3 +440,15 @@ export function ReviewForm({ slug }: { slug: string }) {
     </form>
   )
 }
+
+/** bkz. Faz S / S9b - tükenen üründe "stok gelince haber ver". */
+export function StockAlertButton({ slug }: { slug: string }) {
+  const [on, setOn] = useState(false)
+  const f = useForm('stock-alert', () => setOn((v) => !v))
+  return (
+    <>
+      <button type="button" disabled={f.busy} onClick={() => f.submit({ slug, on: !on })}>{on ? 'Haber verilecek (iptal et)' : 'Stok gelince haber ver'}</button>
+      {f.error && <p className="error" role="alert">{f.error}</p>}
+    </>
+  )
+}

@@ -177,6 +177,9 @@ public class StorefrontService {
         s.setCartRetentionDays(days);
         s.setFreeShippingThreshold(nonNegative(d.getFreeShippingThreshold(), "Ücretsiz kargo eşiği"));
         s.setShippingRatesJson(StoreShippingService.validatedJson(d.getShippingRates()));
+        s.setGa4Id(analyticsId(d.getGa4Id(), "G-[A-Z0-9]{4,15}", "GA4 ölçüm kimliği 'G-XXXXXXX' biçiminde olmalıdır."));
+        s.setGtmId(analyticsId(d.getGtmId(), "GTM-[A-Z0-9]{4,10}", "GTM kimliği 'GTM-XXXXXX' biçiminde olmalıdır."));
+        s.setPixelId(analyticsId(d.getPixelId(), "[0-9]{8,20}", "Meta Pixel kimliği 8-20 haneli sayı olmalıdır."));
         s.setRequireDealerTotp(b2b && Boolean.TRUE.equals(d.getRequireDealerTotp()));
         s.setCodFee(d.getCodFee() == null ? BigDecimal.ZERO : nonNegative(d.getCodFee(), "Kapıda ödeme ücreti"));
         s.setCodMaxAmount(d.getCodMaxAmount() == null ? null : positive(d.getCodMaxAmount(), "Kapıda ödeme üst tutarı"));
@@ -210,6 +213,17 @@ public class StorefrontService {
             throw new BusinessRuleViolationException(label + " bulunamadı: id=" + id);
         }
         return id;
+    }
+
+    /** Analitik kimliği sayfaya betik olarak gömüldüğü için biçimi sıkı doğrulanır (betik enjeksiyonu engeli). */
+    private static String analyticsId(String v, String regex, String message) {
+        if (v == null || v.isBlank()) {
+            return null;
+        }
+        if (!v.trim().matches(regex)) {
+            throw new BusinessRuleViolationException(message);
+        }
+        return v.trim();
     }
 
     private static BigDecimal nonNegative(BigDecimal v, String label) {
@@ -274,6 +288,9 @@ public class StorefrontService {
         d.setShippingRates(StoreShippingService.rates(s.getShippingRatesJson()));
         d.setCodFee(s.getCodFee());
         d.setRequireDealerTotp(s.getRequireDealerTotp());
+        d.setGa4Id(s.getGa4Id());
+        d.setGtmId(s.getGtmId());
+        d.setPixelId(s.getPixelId());
         d.setCodMaxAmount(s.getCodMaxAmount());
         d.setLogoDataUri(s.getLogoDataUri());
         d.setPrimaryColor(s.getPrimaryColor());

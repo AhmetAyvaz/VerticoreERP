@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import './globals.css'
+import { Analytics } from '@/components/Analytics'
 import { Category, StoreApiError, StoreConfig, sessionToken, storeFetch, storeHost } from '@/lib/api'
 
 const FONTS: Record<string, string> = {
@@ -85,6 +86,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           </div>
         </header>
         <main><div className="wrap">{children}</div></main>
+        {config.analytics && <Analytics ids={config.analytics} />}
         <footer className="site">
           <div className="wrap">
             <span>© {new Date().getFullYear()} {config.name}</span>

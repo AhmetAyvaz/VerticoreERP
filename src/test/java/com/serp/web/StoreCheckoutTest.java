@@ -54,6 +54,7 @@ class StoreCheckoutTest {
     @Autowired com.serp.service.StoreReturnService returns;
     @Autowired com.serp.service.StoreNotificationService notifications;
     @Autowired com.serp.service.StoreReviewService reviewService;
+    @Autowired com.serp.service.StoreStockAlertService stockAlerts;
     @org.springframework.boot.test.mock.mockito.MockBean com.serp.service.EmailService emailService;
     @org.springframework.boot.test.mock.mockito.MockBean com.serp.service.SmsGateway smsGateway;
     @Autowired com.serp.repository.CustomerRepository customerRepository;
@@ -532,5 +533,41 @@ class StoreCheckoutTest {
         mvc.perform(auth(post("/api/store/products/" + boughtSlug + "/reviews")).contentType(MediaType.APPLICATION_JSON).content(json(Map.of("rating", 3, "body", "Fikrim değişti")))).andExpect(status().isOk());
         mvc.perform(auth(get("/api/store/products/" + boughtSlug))).andExpect(jsonPath("$.reviews.count").value(0));
         assertThat(jdbc.queryForObject("select count(*) from store_reviews where company_id = 1 and account_id in (select id from storefront_accounts where storefront_id = ?)", Integer.class, sfId)).isEqualTo(1);
+    }
+
+    @Test
+    void stockAlert_subscribeThenNotifiedOnceWhenBackInStock() throws Exception {
+        shop();
+        Product p = publish("100.00", "0"); // tükenmiş
+        String slug = (String) em.createNativeQuery("select slug from storefront_products where product_id = :p").setParameter("p", p.getId()).getSingleResult();
+        mvc.perform(auth(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/store/products/" + slug + "/stock-alert"))).andExpect(status().isOk());
+        mvc.perform(auth(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/store/products/" + slug + "/stock-alert"))).andExpect(status().isOk()); // tekrar: çift kayıt yok
+        assertThat(jdbc.queryForObject("select count(*) from store_stock_alerts where storefront_product_id in (select id from storefront_products where storefront_id = ?)", Integer.class, sfId)).isEqualTo(1);
+
+        assertThat(stockAlerts.process()).isZero(); // hâlâ stokta yok
+        jdbc.update("update warehouse_stock set quantity = 5 where product_id = ? and warehouse_id = ?", p.getId(), warehouseId);
+        em.clear();
+        assertThat(stockAlerts.process()).isEqualTo(1);
+        org.mockito.Mockito.verify(emailService).send(org.mockito.ArgumentMatchers.eq(COMPANY), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.contains("tekrar stokta"), org.mockito.ArgumentMatchers.anyString());
+        assertThat(stockAlerts.process()).isZero(); // abonelik silindi, ikinci mail yok
+    }
+
+    @Test
+    void analyticsIds_areValidatedStrictly_andExposedInConfig() throws Exception {
+        shop();
+        var dto = storefronts.get(COMPANY, sfId);
+        dto.setGa4Id("G-ABCD1234");
+        dto.setGtmId("GTM-AB12CD");
+        dto.setPixelId("1234567890");
+        storefronts.update(COMPANY, sfId, dto);
+        em.flush();
+        em.clear();
+        mvc.perform(get("/api/store/config").header("X-Store-Host", host)).andExpect(jsonPath("$.analytics.ga4").value("G-ABCD1234")).andExpect(jsonPath("$.analytics.gtm").value("GTM-AB12CD"))
+                .andExpect(jsonPath("$.analytics.pixel").value("1234567890"));
+        for (String bad : List.of("G-</script>", "'; alert(1);//", "GTM-ab12")) {
+            var d2 = storefronts.get(COMPANY, sfId);
+            d2.setGa4Id(bad);
+            org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> storefronts.update(COMPANY, sfId, d2));
+        }
     }
 }

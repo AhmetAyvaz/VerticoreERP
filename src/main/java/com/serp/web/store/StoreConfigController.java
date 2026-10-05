@@ -49,6 +49,11 @@ public class StoreConfigController {
         theme.put("secondaryColor", sf.getSecondaryColor());
         theme.put("font", sf.getFontKey());
         m.put("theme", theme);
+        Map<String, Object> analytics = new LinkedHashMap<>();
+        analytics.put("ga4", sf.getGa4Id());
+        analytics.put("gtm", sf.getGtmId());
+        analytics.put("pixel", sf.getPixelId());
+        m.put("analytics", analytics);
         m.put("pages", Boolean.TRUE.equals(sf.getMaintenanceMode()) ? List.of() : publishedPages(sf).stream()
                 .map(p -> Map.of("type", p.getPageType(), "slug", p.getSlug(), "title", p.getTitle(), "footer", p.getShowInFooter())).toList());
         return m;

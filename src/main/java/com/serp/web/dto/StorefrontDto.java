@@ -35,6 +35,9 @@ public class StorefrontDto {
     private java.util.List<com.serp.service.StoreShippingService.Rate> shippingRates;
     private BigDecimal codFee;
     private Boolean requireDealerTotp;
+    private String ga4Id;
+    private String gtmId;
+    private String pixelId;
     private BigDecimal codMaxAmount;
     private String logoDataUri;
     private String primaryColor;

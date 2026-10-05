@@ -7759,7 +7759,7 @@ Kurallar: ERP mantığı bozulmaz (fiyat/kampanya/teklif/sipariş/fatura kendi m
   - [ ] S8e: çek/senet ile vadeli ödeme bayi girişi (ERP çek/senet kaydı + kurum onayı), bayi alt kullanıcı bütçe/iç onay akışı
 - [ ] **S9 (öneri/SEO/analitik/raporlar)** — alt maddeler:
   - [x] S9a: ürün yorumu + puan (yalnız satın alan, kurum onayıyla yayın, ürün detayında özet + JSON-LD aggregateRating) — V336
-  - [ ] S9b: analitik kimlikleri (GA4/GTM/Pixel) + çerez onay bandı (ödeme sayfasında 3. taraf script yok), stok gelince haber ver
+  - [x] S9b: analitik kimlikleri (GA4/GTM/Pixel) + çerez onay bandı (ödeme sayfasında 3. taraf script yok), stok gelince haber ver
   - [ ] S9c: davranışsal öneri (birlikte alınanlar), vitrin raporları (ciro, sipariş, en çok satan, terk edilen sepet)
 - [ ] **S10 (pazaryeri çerçevesi):** `MarketplaceProvider`, kuyruk/oran sınırlayıcı, eşleme tabloları, fiyat/stok/sipariş akışları, komisyon=tahsilat hesabı; Trendyol stage ile ilk doğrulama.
 - [ ] **S11 (ölçek, güvenlik, yayına alma):** yük testi, Redis/oran sınırı/kota, Turnstile, kill switch, yayına alma kontrol listesi, güvenlik taraması, canlı altyapı.

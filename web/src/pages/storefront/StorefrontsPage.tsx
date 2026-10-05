@@ -32,6 +32,9 @@ interface Storefront {
   shippingRates?: { city?: string | null; maxDesi: number; fee: number }[]
   codFee?: number
   requireDealerTotp?: boolean
+  ga4Id?: string | null
+  gtmId?: string | null
+  pixelId?: string | null
   codMaxAmount?: number | null
   logoDataUri?: string | null
   primaryColor?: string | null
@@ -203,6 +206,9 @@ export function StorefrontsPage() {
               </select>
             </label>
             <label>Sepet Saklama Süresi (gün)<input type="number" min={1} max={365} value={form.cartRetentionDays ?? 30} onChange={(e) => set('cartRetentionDays', Number(e.target.value))} /></label>
+            <label>GA4 Ölçüm Kimliği (G-XXXXXXX; çerez onayından sonra yüklenir)<input value={form.ga4Id ?? ''} maxLength={20} onChange={(e) => set('ga4Id', e.target.value || null)} /></label>
+            <label>GTM Kimliği (GTM-XXXXXX)<input value={form.gtmId ?? ''} maxLength={20} onChange={(e) => set('gtmId', e.target.value || null)} /></label>
+            <label>Meta Pixel Kimliği<input value={form.pixelId ?? ''} maxLength={20} onChange={(e) => set('pixelId', e.target.value || null)} /></label>
             <label>Ücretsiz Kargo Eşiği (KDV dahil sepet tutarı, boş = yok)<input type="number" min={0} step="0.01" value={form.freeShippingThreshold ?? ''} onChange={(e) => set('freeShippingThreshold', e.target.value === '' ? null : Number(e.target.value))} /></label>
             <label>Kapıda Ödeme Ek Ücreti<input type="number" min={0} step="0.01" value={form.codFee ?? 0} onChange={(e) => set('codFee', Number(e.target.value))} /></label>
             <label>Kapıda Ödeme Üst Tutarı (boş = sınırsız)<input type="number" min={0} step="0.01" value={form.codMaxAmount ?? ''} onChange={(e) => set('codMaxAmount', e.target.value === '' ? null : Number(e.target.value))} /></label>

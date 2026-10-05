@@ -108,6 +108,16 @@ public class Storefront {
     @Column(name = "require_dealer_totp", nullable = false)
     private Boolean requireDealerTotp = false;
 
+    /** Analitik kimlikleri (sır değildir; biçimleri StorefrontService'te doğrulanır). */
+    @Column(name = "ga4_id", length = 30)
+    private String ga4Id;
+
+    @Column(name = "gtm_id", length = 30)
+    private String gtmId;
+
+    @Column(name = "pixel_id", length = 30)
+    private String pixelId;
+
     @Column(name = "cod_fee", nullable = false, precision = 18, scale = 2)
     private java.math.BigDecimal codFee = java.math.BigDecimal.ZERO;
 
