@@ -1,0 +1,65 @@
+package com.serp.web.store;
+
+import com.serp.service.ChannelOrderService.OrderDto;
+import com.serp.service.StoreCheckoutService;
+import com.serp.service.StoreCheckoutService.Address;
+import com.serp.service.StoreCheckoutService.AddressInput;
+import com.serp.service.StoreCheckoutService.CheckoutRequest;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.List;
+import java.util.Map;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** bkz. Faz S / S5b - adres defteri ve sipariş verme. Tutar istemciden alınmaz; sipariş yalnız sunucudaki güncel sepetten oluşur. */
+@RestController
+@RequestMapping("/api/store")
+public class StoreCheckoutController {
+
+    /** Müşteriye dönen sipariş özeti: iç alanlar (payload, hata ayrıntısı, ERP no) sızdırılmaz. */
+    public record OrderView(String orderNo, String status, String paymentMethod, String paymentStatus, java.math.BigDecimal net, java.math.BigDecimal vat,
+            java.math.BigDecimal shippingFee, java.math.BigDecimal total, String currency) {}
+
+    private final StoreContextResolver resolver;
+    private final StoreRateLimiter limiter;
+    private final StoreCheckoutService checkout;
+
+    public StoreCheckoutController(StoreContextResolver resolver, StoreRateLimiter limiter, StoreCheckoutService checkout) {
+        this.resolver = resolver;
+        this.limiter = limiter;
+        this.checkout = checkout;
+    }
+
+    @GetMapping("/addresses")
+    public List<Address> addresses(HttpServletRequest req) {
+        StoreContext c = resolver.resolve(req, true, false);
+        return checkout.addresses(c.storefront(), c.principal());
+    }
+
+    @PostMapping("/addresses")
+    public Address addAddress(HttpServletRequest req, @RequestBody AddressInput in) {
+        StoreContext c = resolver.resolve(req, true, false);
+        limiter.check(c, "address", 30);
+        return checkout.addAddress(c.storefront(), c.principal(), in);
+    }
+
+    @DeleteMapping("/addresses/{id}")
+    public Map<String, Object> deleteAddress(HttpServletRequest req, @PathVariable Long id) {
+        StoreContext c = resolver.resolve(req, true, false);
+        checkout.deleteAddress(c.storefront(), c.principal(), id);
+        return Map.of("ok", true);
+    }
+
+    @PostMapping("/checkout")
+    public OrderView place(HttpServletRequest req, @RequestBody CheckoutRequest body) {
+        StoreContext c = resolver.resolve(req, true, false);
+        limiter.check(c, "checkout", 10);
+        OrderDto o = checkout.place(c.storefront(), c.principal(), body);
+        return new OrderView(o.channelOrderNo(), o.status(), o.paymentMethod(), o.paymentStatus(), o.netTotal(), o.vatTotal(), o.shippingFee(), o.grandTotal(), o.currency());
+    }
+}

@@ -180,3 +180,69 @@ export function CartLineControls({ slug, quantity, step = 1 }: { slug: string; q
     </span>
   )
 }
+
+/** bkz. Faz S / S5b - ödeme adımı. Tutar gönderilmez; sunucu güncel sepeti fiyatlar. İşlem anahtarı aynı istek tekrarında çift sipariş oluşmasını önler. */
+export type SavedAddress = { id: number; title: string; fullName: string; city: string; district: string; addressLine: string }
+
+export function CheckoutForm({ addresses, methods }: { addresses: SavedAddress[]; methods: { value: string; label: string }[] }) {
+  const [key] = useState(() => crypto.randomUUID())
+  const [delivery, setDelivery] = useState('SHIPMENT')
+  const [done, setDone] = useState<{ orderNo: string; status: string } | null>(null)
+  const addr = useForm('addresses')
+  const f = useForm('checkout', (d) => setDone({ orderNo: String(d.orderNo), status: String(d.status) }))
+  if (done) {
+    return (
+      <p role="status">
+        Siparişiniz alındı. Sipariş no: <strong>{done.orderNo}</strong>{done.status === 'PAYMENT_PENDING' ? ' — havale/EFT ödemeniz onaylandığında siparişiniz işleme alınacaktır.' : ''}
+      </p>
+    )
+  }
+  return (
+    <>
+      <form className="form" onSubmit={async (e) => {
+        e.preventDefault()
+        const fd = new FormData(e.currentTarget)
+        await f.submit({ idempotencyKey: key, deliveryMethod: delivery, addressId: delivery === 'SHIPMENT' ? Number(val(fd, 'addressId')) || null : null, paymentMethod: val(fd, 'paymentMethod') })
+      }}>
+        <fieldset>
+          <legend>Teslimat</legend>
+          <label><input type="radio" name="d" checked={delivery === 'SHIPMENT'} onChange={() => setDelivery('SHIPMENT')} /> Kargo</label>
+          <label><input type="radio" name="d" checked={delivery === 'PICKUP'} onChange={() => setDelivery('PICKUP')} /> Mağazadan teslim</label>
+          {delivery === 'SHIPMENT' && (
+            <label>Adres
+              <select name="addressId" required defaultValue={addresses[0]?.id}>
+                {addresses.map((a) => <option key={a.id} value={a.id}>{a.title} — {a.addressLine}, {a.district}/{a.city}</option>)}
+              </select>
+            </label>
+          )}
+        </fieldset>
+        <fieldset>
+          <legend>Ödeme</legend>
+          {methods.map((m, i) => <label key={m.value}><input type="radio" name="paymentMethod" value={m.value} defaultChecked={i === 0} /> {m.label}</label>)}
+        </fieldset>
+        {f.error && <p className="error" role="alert">{f.error}</p>}
+        <button type="submit" disabled={f.busy}>Siparişi onayla</button>
+      </form>
+      {delivery === 'SHIPMENT' && (
+        <form className="form" onSubmit={async (e) => {
+          e.preventDefault()
+          const fd = new FormData(e.currentTarget)
+          await addr.submit({ title: val(fd, 'title'), fullName: val(fd, 'fullName'), phone: val(fd, 'phone'), city: val(fd, 'city'), district: val(fd, 'district'), neighborhood: val(fd, 'neighborhood'), addressLine: val(fd, 'addressLine'), postalCode: val(fd, 'postalCode') })
+          window.location.reload()
+        }}>
+          <h2>Yeni adres</h2>
+          <label>Başlık<input name="title" required /></label>
+          <label>Ad soyad<input name="fullName" required /></label>
+          <label>Telefon (kargo firması alıcıya ulaşmak için ister)<input name="phone" type="tel" required /></label>
+          <label>İl<input name="city" required /></label>
+          <label>İlçe<input name="district" required /></label>
+          <label>Mahalle<input name="neighborhood" /></label>
+          <label>Açık adres<input name="addressLine" required /></label>
+          <label>Posta kodu<input name="postalCode" /></label>
+          {addr.error && <p className="error" role="alert">{addr.error}</p>}
+          <button type="submit" disabled={addr.busy}>Adresi kaydet</button>
+        </form>
+      )}
+    </>
+  )
+}

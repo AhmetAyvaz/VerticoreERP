@@ -1,0 +1,261 @@
+package com.serp.service;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.serp.domain.order.SalesOrder;
+import com.serp.domain.order.SalesOrderItem;
+import com.serp.domain.storefront.Storefront;
+import com.serp.repository.CustomerRepository;
+import com.serp.service.ChannelOrderService.CreateRequest;
+import com.serp.service.ChannelOrderService.OrderDto;
+import com.serp.service.StoreCartService.Cart;
+import com.serp.service.StoreCartService.Line;
+import com.serp.service.StorefrontAccountService.SessionPrincipal;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * bkz. docs/VITRIN_TASARIM_BELGESI.md §5.1/§5.2 - Faz S / S5b. Sepetten sipariş: tutarlar yalnız sunucudaki güncel sepetten alınır (istemci tutar
+ * göndermez), fiyat KİLİTLENİR (kanal siparişi payload'ı + ERP siparişinde {@code priceLockedAt}), kanal siparişi kaydı açılır ve ödeme yöntemine göre:
+ * <ul>
+ * <li>COD / ON_ACCOUNT → ERP satış siparişi hemen üretilir ve (vitrin ayarı AUTO ise) onaylanıp stok rezerve edilir; MANUAL ise TASLAK kalır.</li>
+ * <li>BANK_TRANSFER → kanal siparişi "Ödeme Bekliyor" kalır; ERP siparişi havale onayında üretilir (S5d). Rezerv ödeme onayına kadar yapılmaz.</li>
+ * <li>CREDIT_CARD → iyzico akışı (S5c).</li>
+ * </ul>
+ * Tek işlem: ERP siparişi üretilemezse (risk limiti, depo, stok...) sipariş de, sepet temizliği de geri alınır; müşteri nedenini görür.
+ */
+@Service
+public class StoreCheckoutService {
+
+    public record Address(Long id, String title, String fullName, String phone, String city, String district, String neighborhood, String addressLine, String postalCode) {}
+
+    public record AddressInput(String title, String fullName, String phone, String city, String district, String neighborhood, String addressLine, String postalCode) {}
+
+    public record Invoice(String type, String title, String taxNumber, String taxOffice) {}
+
+    public record CheckoutRequest(String idempotencyKey, String deliveryMethod, Long addressId, String paymentMethod, Invoice invoice) {}
+
+    private static final Set<String> B2C_METHODS = Set.of("BANK_TRANSFER", "COD");
+    private static final Set<String> B2B_METHODS = Set.of("ON_ACCOUNT", "BANK_TRANSFER");
+    private static final int MAX_ADDRESSES = 20;
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    private final JdbcTemplate jdbc;
+    private final StoreCartService carts;
+    private final ChannelOrderService channelOrders;
+    private final SalesOrderService salesOrders;
+    private final CustomerRepository customers;
+    private final StoreSystemActor systemActor;
+
+    public StoreCheckoutService(JdbcTemplate jdbc, StoreCartService carts, ChannelOrderService channelOrders, SalesOrderService salesOrders,
+            CustomerRepository customers, StoreSystemActor systemActor) {
+        this.jdbc = jdbc;
+        this.carts = carts;
+        this.channelOrders = channelOrders;
+        this.salesOrders = salesOrders;
+        this.customers = customers;
+        this.systemActor = systemActor;
+    }
+
+    // ───────────────────────────── adres defteri ─────────────────────────────
+
+    @Transactional(readOnly = true)
+    public List<Address> addresses(Storefront sf, SessionPrincipal who) {
+        return jdbc.query("SELECT * FROM storefront_account_addresses WHERE account_id = ? AND company_id = ? ORDER BY id",
+                (rs, i) -> new Address(rs.getLong("id"), rs.getString("title"), rs.getString("full_name"), rs.getString("phone"), rs.getString("city"),
+                        rs.getString("district"), rs.getString("neighborhood"), rs.getString("address_line"), rs.getString("postal_code")),
+                who.accountId(), sf.getCompanyId());
+    }
+
+    @Transactional
+    public Address addAddress(Storefront sf, SessionPrincipal who, AddressInput in) {
+        // telefon teslimat/kargo için zorunludur (gerekçe: kargo firması alıcıya ulaşmak için ister)
+        String title = required(in.title(), "Adres başlığı", 60);
+        String name = required(in.fullName(), "Ad soyad", 150);
+        String phone = required(in.phone(), "Telefon", 30);
+        if (!phone.matches("[0-9+()\\-\\s]{7,30}")) {
+            throw new BusinessRuleViolationException("Telefon numarası geçersiz.");
+        }
+        String city = required(in.city(), "İl", 100);
+        String district = required(in.district(), "İlçe", 100);
+        String line = required(in.addressLine(), "Açık adres", 500);
+        if (addresses(sf, who).size() >= MAX_ADDRESSES) {
+            throw new BusinessRuleViolationException("En fazla " + MAX_ADDRESSES + " adres kaydedilebilir.");
+        }
+        Long id = jdbc.queryForObject("INSERT INTO storefront_account_addresses (company_id, account_id, title, full_name, phone, city, district, neighborhood, address_line, postal_code) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id", Long.class, sf.getCompanyId(), who.accountId(), title, name, phone, city, district,
+                optional(in.neighborhood(), 100), line, optional(in.postalCode(), 20));
+        return addresses(sf, who).stream().filter(a -> a.id().equals(id)).findFirst().orElseThrow();
+    }
+
+    @Transactional
+    public void deleteAddress(Storefront sf, SessionPrincipal who, Long id) {
+        jdbc.update("DELETE FROM storefront_account_addresses WHERE id = ? AND account_id = ? AND company_id = ?", id, who.accountId(), sf.getCompanyId());
+    }
+
+    // ───────────────────────────── sipariş ─────────────────────────────
+
+    @Transactional
+    public OrderDto place(Storefront sf, SessionPrincipal who, CheckoutRequest r) {
+        return systemActor.run(sf.getCompanyId(), () -> placeAsSystem(sf, who, r));
+    }
+
+    private OrderDto placeAsSystem(Storefront sf, SessionPrincipal who, CheckoutRequest r) {
+        boolean b2b = "B2B".equals(sf.getStorefrontType());
+        String key = required(r.idempotencyKey(), "İşlem anahtarı", 64);
+        String externalRef = who.accountId() + ":" + key; // aynı istek tekrar gelirse aynı sipariş döner (çift tıklama/yeniden deneme)
+        var existing = jdbc.queryForList("SELECT id FROM channel_orders WHERE company_id = ? AND source_channel = ? AND external_ref = ?", Long.class, sf.getCompanyId(),
+                b2b ? "B2B" : "B2C", externalRef);
+        if (!existing.isEmpty()) {
+            return channelOrders.get(sf.getCompanyId(), existing.get(0));
+        }
+        String method = r.paymentMethod();
+        if (method == null || !(b2b ? B2B_METHODS : B2C_METHODS).contains(method)) {
+            throw new BusinessRuleViolationException("Bu ödeme yöntemi şu an kullanılamıyor.");
+        }
+        if (b2b && who.customerId() == null) {
+            throw new BusinessRuleViolationException("Hesabınız bir cariye bağlı değil.");
+        }
+        Cart cart = carts.priced(sf, who);
+        if (!cart.checkoutAllowed()) {
+            throw new BusinessRuleViolationException(cart.lines().isEmpty() ? "Sepetiniz boş." : "Sepetinizdeki sorunları giderin: " + String.join(" ", cart.warnings()));
+        }
+        String delivery = r.deliveryMethod();
+        if (!"SHIPMENT".equals(delivery) && !"PICKUP".equals(delivery)) {
+            throw new BusinessRuleViolationException("Teslimat yöntemi seçin.");
+        }
+        Address ship = null;
+        if ("SHIPMENT".equals(delivery)) {
+            ship = addresses(sf, who).stream().filter(a -> a.id().equals(r.addressId())).findFirst()
+                    .orElseThrow(() -> new BusinessRuleViolationException("Teslimat adresi seçin."));
+        }
+        Long customerId = b2b ? who.customerId() : retailCustomerId(sf);
+        LocalDateTime lockedAt = LocalDateTime.now();
+        // kargo ücreti kuralları S6'da gelir; o zamana kadar 0 (tutar kanal siparişine yazıldığı için sonradan hesaplanan ücret de kilit anında sabitlenir)
+        BigDecimal shipping = BigDecimal.ZERO;
+        OrderDto co = channelOrders.create(sf.getCompanyId(), new CreateRequest(sf.getId(), b2b ? "B2B" : "B2C", externalRef, customerId, cart.currency(), cart.net(),
+                cart.vat(), shipping, cart.net().add(cart.vat()).add(shipping), method, null, snapshot(cart, ship, delivery, r.invoice(), lockedAt)));
+        jdbc.update("UPDATE channel_orders SET account_id = ?, delivery_method = ?, price_locked_at = ? WHERE id = ?", who.accountId(), delivery, lockedAt, co.id());
+        carts.clear(sf, who);
+        if ("RECEIVED".equals(co.status())) { // kapıda ödeme / cari: ERP siparişi şimdi
+            Long salesOrderId = createErpOrder(sf, co, customerId, cart, ship, delivery, method, lockedAt);
+            return channelOrders.markProcessed(sf.getCompanyId(), co.id(), salesOrderId);
+        }
+        return channelOrders.get(sf.getCompanyId(), co.id());
+    }
+
+    /** B2C üyeleri ERP'de "Nihai Tüketici" carisine yazılır (TCKN/VKN üyelikte alınmaz); sipariş sahibi kanal siparişindeki hesap kimliğidir. */
+    private Long retailCustomerId(Storefront sf) {
+        return customers.findFirstByCompanyIdAndRetailDefaultTrueAndIsDeletedFalse(sf.getCompanyId()).map(c -> c.getId())
+                .orElseThrow(() -> new BusinessRuleViolationException("Mağaza siparişi için ERP'de 'Nihai Tüketici' carisi tanımlı değil."));
+    }
+
+    /** Kilitli fiyatlarla ERP satış siparişi; sepet satırı fiyatı olduğu gibi yazılır (motor yeniden hesaplamaz), toplamlar sepetle birebir doğrulanır. */
+    private Long createErpOrder(Storefront sf, OrderDto co, Long customerId, Cart cart, Address ship, String delivery, String method, LocalDateTime lockedAt) {
+        if (sf.getWarehouseId() == null) {
+            throw new BusinessRuleViolationException("Vitrin için sevk deposu tanımlı değil; sipariş oluşturulamadı.");
+        }
+        SalesOrder o = new SalesOrder();
+        o.setCustomerId(customerId);
+        o.setWarehouseId(sf.getWarehouseId());
+        o.setOrderDate(LocalDate.now());
+        o.setCurrency(cart.currency());
+        o.setSourceChannel(co.sourceChannel());
+        o.setChannelOrderNo(co.channelOrderNo());
+        o.setDeliveryMethod(delivery);
+        o.setPaymentMethod(method);
+        o.setPaymentStatus("COD".equals(method) || "ON_ACCOUNT".equals(method) ? "PENDING" : "NONE");
+        o.setPaymentReference(co.channelOrderNo());
+        o.setPriceLockedAt(lockedAt);
+        o.setPriceLockSnapshot(co.channelOrderNo());
+        if ("ON_ACCOUNT".equals(method)) {
+            o.setPaymentTermId(sf.getPaymentTermId());
+        }
+        if (ship != null) {
+            o.setShipToName(ship.fullName());
+            o.setShipToPhone(ship.phone());
+            o.setShipToAddress(ship.addressLine());
+            o.setShipToCity(ship.city());
+            o.setShipToDistrict(ship.district());
+            o.setShipToPostalCode(ship.postalCode());
+        }
+        for (Line l : cart.lines()) {
+            SalesOrderItem it = new SalesOrderItem();
+            it.setProductId(l.productId());
+            it.setQuantity(l.quantity());
+            it.setUnit(unitOf(l.productId()));
+            it.setUnitPrice(l.unitNet());
+            it.setVatRate(l.vatRate());
+            it.setDiscountRate(BigDecimal.ZERO);
+            it.setPriceSource("STOREFRONT");
+            o.getItems().add(it);
+        }
+        SalesOrder saved = salesOrders.create(sf.getCompanyId(), systemActor.userId(sf.getCompanyId()), o);
+        if (saved.getNetTotal().compareTo(cart.net()) != 0 || saved.getVatTotal().compareTo(cart.vat()) != 0) {
+            throw new BusinessRuleViolationException("Sipariş tutarı sepet tutarıyla uyuşmadı; işlem iptal edildi.");
+        }
+        if ("AUTO".equals(sf.getOrderApproval())) {
+            salesOrders.approveFromAnyState(sf.getCompanyId(), saved.getId());
+        }
+        return saved.getId();
+    }
+
+    private String unitOf(Long productId) {
+        return jdbc.queryForObject("SELECT unit FROM products WHERE id = ?", String.class, productId);
+    }
+
+    /** Kilit anı görüntüsü: satırlar, adres, teslimat, fatura bilgisi. TCKN burada ASLA bulunmaz (yalnız kart ödemesi adımında istenir, saklanmaz). */
+    private String snapshot(Cart cart, Address ship, String delivery, Invoice invoice, LocalDateTime lockedAt) {
+        List<Map<String, Object>> lines = new ArrayList<>();
+        for (Line l : cart.lines()) {
+            lines.add(Map.of("productId", l.productId(), "slug", l.slug(), "name", l.name(), "quantity", l.quantity(), "unitNet", l.unitNet(), "vatRate", l.vatRate(),
+                    "lineNet", l.lineNet(), "lineVat", l.lineVat()));
+        }
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("lockedAt", lockedAt.toString());
+        m.put("lines", lines);
+        m.put("delivery", delivery);
+        m.put("shipTo", ship);
+        m.put("invoice", invoice == null ? null : validInvoice(invoice));
+        try {
+            return JSON.writeValueAsString(m);
+        } catch (JsonProcessingException e) {
+            throw new BusinessRuleViolationException("Sipariş görüntüsü oluşturulamadı.");
+        }
+    }
+
+    private Invoice validInvoice(Invoice i) {
+        if (!"INDIVIDUAL".equals(i.type()) && !"CORPORATE".equals(i.type())) {
+            throw new BusinessRuleViolationException("Fatura türü bireysel ya da kurumsal olmalıdır.");
+        }
+        if ("CORPORATE".equals(i.type())) {
+            required(i.title(), "Fatura unvanı", 200);
+            if (i.taxNumber() == null || !i.taxNumber().matches("\\d{10}")) {
+                throw new BusinessRuleViolationException("Vergi numarası 10 haneli olmalıdır.");
+            }
+        }
+        return new Invoice(i.type(), optional(i.title(), 200), optional(i.taxNumber(), 10), optional(i.taxOffice(), 100));
+    }
+
+    private static String required(String v, String label, int max) {
+        if (v == null || v.isBlank()) {
+            throw new BusinessRuleViolationException(label + " zorunludur.");
+        }
+        if (v.trim().length() > max) {
+            throw new BusinessRuleViolationException(label + " en fazla " + max + " karakter olabilir.");
+        }
+        return v.trim();
+    }
+
+    private static String optional(String v, int max) {
+        return v == null || v.isBlank() ? null : required(v, "Alan", max);
+    }
+}

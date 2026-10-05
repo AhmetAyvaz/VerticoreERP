@@ -37,6 +37,7 @@ export default async function CartPage() {
       </table>
       <p>Ara toplam: {money(cart.net, cart.currency)} · KDV: {money(cart.vat, cart.currency)}</p>
       <p><strong>Genel toplam: {money(cart.gross, cart.currency)}</strong></p>
+      {cart.checkoutAllowed && <p><a href="/odeme">Ödemeye geç</a></p>}
     </>
   )
 }

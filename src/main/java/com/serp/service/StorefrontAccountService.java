@@ -336,6 +336,8 @@ public class StorefrontAccountService {
         accounts.saveAndFlush(a);
         jdbc.update("DELETE FROM storefront_sessions WHERE account_id = ?", a.getId());
         jdbc.update("DELETE FROM storefront_account_tokens WHERE account_id = ?", a.getId());
+        jdbc.update("DELETE FROM storefront_account_addresses WHERE account_id = ?", a.getId()); // adres defteri kişisel veridir
+        jdbc.update("DELETE FROM store_carts WHERE account_id = ?", a.getId());
         consents.scrubClientData(a.getId());
     }
 

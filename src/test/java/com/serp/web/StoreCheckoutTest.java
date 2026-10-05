@@ -1,0 +1,207 @@
+package com.serp.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.serp.domain.inventory.Product;
+import com.serp.domain.inventory.Warehouse;
+import com.serp.domain.inventory.WarehouseType;
+import com.serp.repository.ProductRepository;
+import com.serp.repository.WarehouseRepository;
+import com.serp.service.CompanyEntitlementService;
+import com.serp.service.StorefrontAccountService;
+import com.serp.service.StorefrontCatalogService;
+import com.serp.service.StorefrontCatalogService.ProductEntryDto;
+import com.serp.service.StorefrontService;
+import com.serp.web.dto.StorefrontDto;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.annotation.Transactional;
+
+/** bkz. Faz S / S5b - adres defteri + sipariş: kapıda ödemede ERP siparişi/fiyat kilidi/rezerv, havalede bekleme, idempotency, geçersiz istekler. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+class StoreCheckoutTest {
+
+    private static final Long COMPANY = 1L;
+    private static final String SALES_BY_CHANNEL = "select count(*) from sales_orders where source_channel = 'B2C' and channel_order_no in (select channel_order_no from channel_orders where storefront_id = ?)";
+
+    @Autowired MockMvc mvc;
+    @Autowired StorefrontService storefronts;
+    @Autowired StorefrontCatalogService content;
+    @Autowired ProductRepository productRepository;
+    @Autowired WarehouseRepository warehouses;
+    @Autowired StorefrontAccountService accounts;
+    @Autowired CompanyEntitlementService entitlements;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired com.serp.repository.CustomerRepository customerRepository;
+    @Autowired jakarta.persistence.EntityManager em;
+
+    private long seq = System.nanoTime() % 100000;
+    private String host;
+    private String token;
+    private Long sfId;
+    private Long warehouseId;
+
+    private void shop() {
+        entitlements.setAllowedStorefrontTypes(COMPANY, true, true);
+        if (customerRepository.findFirstByCompanyIdAndRetailDefaultTrueAndIsDeletedFalse(COMPANY).isEmpty()) {
+            var retail = new com.serp.domain.sales.Customer();
+            retail.setCompanyId(COMPANY);
+            retail.setCustomerCode("S5B-NT-" + (seq++));
+            retail.setCompanyName("Nihai Tüketici");
+            retail.setRetailDefault(true);
+            customerRepository.saveAndFlush(retail);
+        }
+        Warehouse w = new Warehouse();
+        w.setCompanyId(COMPANY);
+        w.setWarehouseName("Vitrin Depo " + (seq++));
+        w.setWarehouseType(WarehouseType.FIXED);
+        w = warehouses.saveAndFlush(w);
+        StorefrontDto d = new StorefrontDto();
+        d.setCode("S5B-" + (seq++));
+        d.setName("Checkout");
+        d.setStorefrontType("B2C");
+        d.setDomain("co" + (seq++) + ".example.com");
+        d.setStockDisplay("NONE");
+        d.setOutOfStockAction("CLOSE_SALE");
+        d.setWarehouseId(w.getId());
+        StorefrontDto c = storefronts.create(COMPANY, d);
+        storefronts.setStatusByPlatform(COMPANY, c.getId(), "TEST");
+        sfId = c.getId();
+        warehouseId = w.getId();
+        host = c.getDomain();
+        var sf = em.find(com.serp.domain.storefront.Storefront.class, sfId);
+        var acc = accounts.createAccount(sf, "B2C_MEMBER", null, "co" + (seq++) + "@ornek.com", "Mavi-Kedi-Yuruyor-91", "Ayşe Yılmaz", "05321234567", "ACTIVE");
+        em.flush();
+        token = accounts.login(sfId, acc.getEmail(), "Mavi-Kedi-Yuruyor-91").rawToken();
+        em.flush();
+    }
+
+    private Product publish(String price, String stock) {
+        Product p = new Product();
+        p.setCompanyId(COMPANY);
+        p.setStockCode("S5B-" + (seq++));
+        p.setProductName("Ürün " + seq);
+        p.setUnit("ADET");
+        p.setSalesPrice(new BigDecimal(price));
+        p.setPurchasePrice(new BigDecimal(price));
+        p.setSalesVatRate(new BigDecimal("20"));
+        p.setCurrentStock(new BigDecimal(stock));
+        p.setQtyReserved(BigDecimal.ZERO);
+        p.setIsActive(true);
+        p = productRepository.saveAndFlush(p);
+        jdbc.update("insert into warehouse_stock (company_id, product_id, warehouse_id, quantity) values (?, ?, ?, ?)", COMPANY, p.getId(), warehouseId, new BigDecimal(stock));
+        content.createProduct(COMPANY, new ProductEntryDto(null, sfId, p.getId(), null, null, null, null, null, "Kısa", "Uzun", null, null, 0, true, null));
+        em.flush();
+        return p;
+    }
+
+    private MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder b) {
+        return b.header("X-Store-Host", host).header("Authorization", "Bearer " + token);
+    }
+
+    private String json(Object o) throws Exception {
+        return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(o);
+    }
+
+    private void addToCart(Product p, int qty) throws Exception {
+        String slug = (String) em.createNativeQuery("select slug from storefront_products where product_id = :p").setParameter("p", p.getId()).getSingleResult();
+        mvc.perform(auth(post("/api/store/cart/items")).contentType(MediaType.APPLICATION_JSON).content(json(Map.of("slug", slug, "quantity", qty)))).andExpect(status().isOk());
+    }
+
+    private long addAddress() throws Exception {
+        String body = mvc.perform(auth(post("/api/store/addresses")).contentType(MediaType.APPLICATION_JSON).content(json(Map.of("title", "Ev", "fullName", "Ayşe Yılmaz",
+                "phone", "0532 123 45 67", "city", "Ankara", "district", "Çankaya", "addressLine", "Atatürk Bulvarı No:1")))).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return new com.fasterxml.jackson.databind.ObjectMapper().readTree(body).get("id").asLong();
+    }
+
+    private String checkoutBody(String key, String delivery, Long addressId, String method) throws Exception {
+        Map<String, Object> m = new java.util.HashMap<>();
+        m.put("idempotencyKey", key);
+        m.put("deliveryMethod", delivery);
+        m.put("addressId", addressId);
+        m.put("paymentMethod", method);
+        return json(m);
+    }
+
+    @Test
+    void addressBook_validatesAndIsPrivateToAccount() throws Exception {
+        shop();
+        long id = addAddress();
+        mvc.perform(auth(get("/api/store/addresses"))).andExpect(jsonPath("$[0].city").value("Ankara"));
+        mvc.perform(auth(post("/api/store/addresses")).contentType(MediaType.APPLICATION_JSON).content(json(Map.of("title", "Eksik", "fullName", "A", "phone", "abc",
+                "city", "X", "district", "Y", "addressLine", "Z")))).andExpect(status().is4xxClientError());
+        mvc.perform(auth(delete("/api/store/addresses/" + id))).andExpect(status().isOk());
+        mvc.perform(auth(get("/api/store/addresses"))).andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    void cashOnDelivery_createsLockedErpOrder_reservesStock_clearsCart_andIsIdempotent() throws Exception {
+        shop();
+        Product p = publish("100.00", "10");
+        addToCart(p, 2);
+        long addr = addAddress();
+        String body = checkoutBody("key-1", "SHIPMENT", addr, "COD");
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PROCESSED")).andExpect(jsonPath("$.net").value(200.0)).andExpect(jsonPath("$.total").value(240.0))
+                .andExpect(jsonPath("$.orderNo").exists()).andExpect(jsonPath("$.payload").doesNotExist());
+        mvc.perform(auth(get("/api/store/cart"))).andExpect(jsonPath("$.lines").isEmpty());
+
+        // aynı anahtarla tekrar: yeni sipariş yok
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("select count(*) from channel_orders where storefront_id = ?", Integer.class, sfId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject(SALES_BY_CHANNEL, Integer.class, sfId)).isEqualTo(1);
+
+        Map<String, Object> so = jdbc.queryForMap("select * from sales_orders where channel_order_no in (select channel_order_no from channel_orders where storefront_id = ?)", sfId);
+        assertThat(so.get("price_locked_at")).isNotNull();
+        assertThat(so.get("status")).isEqualTo("APPROVED");
+        assertThat(so.get("ship_to_city")).isEqualTo("Ankara");
+        assertThat(so.get("payment_method")).isEqualTo("COD");
+        assertThat((BigDecimal) so.get("grand_total")).isEqualByComparingTo("240.00");
+        assertThat(jdbc.queryForObject("select qty_reserved from products where id = ?", BigDecimal.class, p.getId())).isEqualByComparingTo("2");
+        assertThat(jdbc.queryForObject("select account_id from channel_orders where storefront_id = ?", Long.class, sfId)).isNotNull();
+    }
+
+    @Test
+    void bankTransfer_waitsForPayment_withoutErpOrderOrReservation() throws Exception {
+        shop();
+        Product p = publish("50.00", "10");
+        addToCart(p, 1);
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("k2", "PICKUP", null, "BANK_TRANSFER")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PAYMENT_PENDING")).andExpect(jsonPath("$.paymentStatus").value("PENDING"));
+        assertThat(jdbc.queryForObject(SALES_BY_CHANNEL, Integer.class, sfId)).isZero();
+        assertThat(jdbc.queryForObject("select qty_reserved from products where id = ?", BigDecimal.class, p.getId())).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void invalidRequests_areRejected_andNothingIsCreated() throws Exception {
+        shop();
+        Product p = publish("50.00", "10");
+        // boş sepet
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("a", "PICKUP", null, "COD"))).andExpect(status().is4xxClientError());
+        addToCart(p, 1);
+        // kart henüz yok (S5c), tanımsız yöntem, adressiz kargo, olmayan adres, geçersiz teslimat
+        for (String body : List.of(checkoutBody("b", "PICKUP", null, "CREDIT_CARD"), checkoutBody("c", "PICKUP", null, "ON_ACCOUNT"), checkoutBody("d", "SHIPMENT", null, "COD"),
+                checkoutBody("e", "SHIPMENT", 999999L, "COD"), checkoutBody("f", "TELEPORT", null, "COD"))) {
+            mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().is4xxClientError());
+        }
+        assertThat(jdbc.queryForObject("select count(*) from channel_orders where storefront_id = ?", Integer.class, sfId)).isZero();
+        mvc.perform(auth(get("/api/store/cart"))).andExpect(jsonPath("$.lines[0].quantity").value(1));
+    }
+}

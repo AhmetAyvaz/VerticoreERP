@@ -1,0 +1,28 @@
+import { redirect } from 'next/navigation'
+import { CheckoutForm, SavedAddress } from '@/components/Forms'
+import { StoreApiError, storeFetch } from '@/lib/api'
+
+export const metadata = { title: 'Ödeme', robots: { index: false } }
+
+type Cart = { lines: unknown[]; net: number; vat: number; gross: number; currency: string; warnings: string[]; checkoutAllowed: boolean }
+type Config = { type: 'B2B' | 'B2C' }
+
+const B2C = [{ value: 'BANK_TRANSFER', label: 'Havale / EFT' }, { value: 'COD', label: 'Kapıda ödeme' }]
+const B2B = [{ value: 'ON_ACCOUNT', label: 'Cari hesaba (vadeli)' }, { value: 'BANK_TRANSFER', label: 'Havale / EFT' }]
+
+export default async function CheckoutPage() {
+  try {
+    const [cart, cfg, addresses] = await Promise.all([storeFetch<Cart>('/cart'), storeFetch<Config>('/config'), storeFetch<SavedAddress[]>('/addresses')])
+    if (cart.lines.length === 0 || !cart.checkoutAllowed) redirect('/sepet')
+    return (
+      <>
+        <h1>Ödeme</h1>
+        <p><strong>Genel toplam: {cart.gross.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} {cart.currency}</strong></p>
+        <CheckoutForm addresses={addresses} methods={cfg.type === 'B2B' ? B2B : B2C} />
+      </>
+    )
+  } catch (e) {
+    if (e instanceof StoreApiError && e.status === 401) redirect('/giris')
+    throw e
+  }
+}
