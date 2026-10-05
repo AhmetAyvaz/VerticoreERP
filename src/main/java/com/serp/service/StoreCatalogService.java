@@ -44,6 +44,7 @@ public class StoreCatalogService {
 
     public record Page(List<Map<String, Object>> items, int page, int size, long total, Map<String, Map<String, Integer>> facets) {}
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(StoreCatalogService.class);
     private static final int MAX_CANDIDATES = 5000;
     private static final int MAX_SIZE = 48;
     private static final int LOW_STOCK = 5;
@@ -51,7 +52,7 @@ public class StoreCatalogService {
     private static final String FOLD_FROM = "ÇĞİIÖŞÜçğıöşü";
     private static final String FOLD_TO = "cgiiosucgiosu";
 
-    private static String fold(String s) {
+    public static String fold(String s) {
         StringBuilder b = new StringBuilder();
         for (char c : s.toCharArray()) {
             int i = FOLD_FROM.indexOf(c);
@@ -80,11 +81,14 @@ public class StoreCatalogService {
     private final ProductImageRepository images;
     private final WarehouseStockRepository warehouseStock;
     private final StoreReviewService reviews;
+    private final org.springframework.beans.factory.ObjectProvider<com.serp.service.search.StoreSearchEngine> searchEngine;
     private final PricingEngine pricing;
     private final TradeRuleService tradeRules;
 
     public StoreCatalogService(JdbcTemplate jdbc, ProductRepository products, ProductImageRepository images, WarehouseStockRepository warehouseStock,
-            PricingEngine pricing, TradeRuleService tradeRules, StoreReviewService reviews) {
+            PricingEngine pricing, TradeRuleService tradeRules, StoreReviewService reviews,
+            org.springframework.beans.factory.ObjectProvider<com.serp.service.search.StoreSearchEngine> searchEngine) {
+        this.searchEngine = searchEngine;
         this.jdbc = jdbc;
         this.products = products;
         this.images = images;
@@ -148,14 +152,40 @@ public class StoreCatalogService {
     @Transactional(readOnly = true)
     public Page list(Storefront sf, Viewer v, String categorySlug, String q, List<String> attrs, int page, int size) {
         int pageSize = Math.max(1, Math.min(size, MAX_SIZE));
-        List<Long> ids = searchIds(sf, categorySlug, q, attrs, false);
-        if (ids.isEmpty() && q != null && q.trim().length() >= 3 && trigram()) {
-            ids = searchIds(sf, categorySlug, q, attrs, true); // tam eşleşme yok: yazım hatasına dayanıklı yedek (benzerliğe göre sıralı)
+        List<Long> ids = externalSearch(sf, categorySlug, q, attrs);
+        if (ids == null) {
+            ids = searchIds(sf, categorySlug, q, attrs, false, null);
+        }
+        if (ids.isEmpty() && q != null && q.trim().length() >= 3 && trigram() && searchEngine.getIfAvailable() == null) {
+            ids = searchIds(sf, categorySlug, q, attrs, true, null); // tam eşleşme yok: yazım hatasına dayanıklı yedek (benzerliğe göre sıralı)
         }
         return pageOf(sf, v, ids, pageSize, page);
     }
 
-    private List<Long> searchIds(Storefront sf, String categorySlug, String q, List<String> attrs, boolean fuzzy) {
+    /**
+     * Harici arama motoru (Typesense) etkinse aday kimlikleri ondan alır; ardından kategori/özellik süzgeci, yayın ve görünürlük kuralları ERP'den (SQL) uygulanır ve motorun alaka sırası korunur.
+     * Motor kapalıysa, sorgu boşsa ya da motor hata verirse null döner (çağıran PostgreSQL aramasına düşer - mağaza durmaz).
+     */
+    private List<Long> externalSearch(Storefront sf, String categorySlug, String q, List<String> attrs) {
+        var engine = searchEngine.getIfAvailable();
+        if (engine == null || q == null || q.isBlank()) {
+            return null;
+        }
+        try {
+            List<Long> hits = engine.search(sf.getId(), q.trim(), MAX_CANDIDATES > 250 ? 250 : MAX_CANDIDATES);
+            if (hits.isEmpty()) {
+                return List.of();
+            }
+            List<Long> allowed = searchIds(sf, categorySlug, null, attrs, false, hits);
+            java.util.Set<Long> ok = new java.util.HashSet<>(allowed);
+            return hits.stream().filter(ok::contains).toList();
+        } catch (RuntimeException e) {
+            log.warn("Harici arama başarısız, PostgreSQL aramasına düşüldü: {}", e.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    private List<Long> searchIds(Storefront sf, String categorySlug, String q, List<String> attrs, boolean fuzzy, List<Long> restrictTo) {
         List<Object> args = new ArrayList<>(List.of(sf.getId(), sf.getCompanyId()));
         StringBuilder sql = new StringBuilder("SELECT sp.id FROM storefront_products sp JOIN products p ON p.id = sp.product_id AND p.company_id = sp.company_id "
                 + "AND p.is_deleted = FALSE AND p.is_active = TRUE WHERE sp.storefront_id = ? AND sp.company_id = ? AND sp.is_published = TRUE");
@@ -165,6 +195,9 @@ public class StoreCatalogService {
                 return List.of();
             }
             sql.append(" AND sp.category_id IN (").append(String.join(",", subtree.stream().map(String::valueOf).toList())).append(")");
+        }
+        if (restrictTo != null) {
+            sql.append(" AND sp.id IN (").append(String.join(",", restrictTo.stream().map(String::valueOf).toList())).append(")");
         }
         if (q != null && !q.isBlank()) {
             String folded = fold(q.trim()).replace("%", "").replace("_", "");

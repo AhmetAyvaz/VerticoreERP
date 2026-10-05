@@ -19,9 +19,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class StorefrontController {
 
     private final StorefrontService service;
+    private final com.serp.service.search.StoreSearchIndexer indexer;
 
-    public StorefrontController(StorefrontService service) {
+    public StorefrontController(StorefrontService service, com.serp.service.search.StoreSearchIndexer indexer) {
         this.service = service;
+        this.indexer = indexer;
     }
 
     @GetMapping
@@ -47,5 +49,12 @@ public class StorefrontController {
     @DeleteMapping("/{id}")
     public void delete(@PathVariable Long id) {
         service.delete(CurrentUser.get().companyId(), id);
+    }
+
+    /** Harici arama motoru (Typesense) etkinse vitrin dizinini baştan kurar ve tüm yayındaki ürünleri yeniden gönderir. @return gönderilen belge sayısı */
+    @org.springframework.web.bind.annotation.PostMapping("/{id}/reindex")
+    public java.util.Map<String, Object> reindex(@PathVariable Long id) {
+        service.get(CurrentUser.get().companyId(), id); // vitrin şirkete ait olmalı
+        return java.util.Map.of("indexed", indexer.reindex(id));
     }
 }

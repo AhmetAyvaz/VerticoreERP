@@ -61,8 +61,12 @@ Anahtar girilmezse SİMÜLASYON çalışır (dış sisteme çağrı yapılmaz); 
 
 Fatura: vitrin ayarı "Fatura zamanı" varsayılan KAPALI. "Kargoya verilince taslak fatura" açılırsa yalnız TASLAK fatura üretilir (stok/cari/muhasebe/GİB etkisi yok); onay ve gönderim çalışanda kalır.
 
-Arama: Typesense yerine PostgreSQL `pg_trgm` ile yazım hatasına dayanıklı bulanık arama eklendi (tam eşleşme yoksa devreye girer; ayrı sunucu gerekmez).
-Çok büyük katalog (100 000+ ürün) veya gelişmiş sıralama gerekirse Meilisearch (Windows'ta yerel çalışır, sanallaştırma istemez) sonraki adım olabilir.
+Arama motoru (yerelde PostgreSQL, canlıda Typesense olabilir): varsayılan PostgreSQL + `pg_trgm` bulanık arama (ayar gerekmez).
+Canlıda Typesense için ortam değişkenleri: `SERP_SEARCH_ENGINE=typesense`, `SERP_SEARCH_TYPESENSE_URL`, `SERP_SEARCH_TYPESENSE_API_KEY`.
+- Motor yalnız ürün kimliklerini verir; fiyat, stok, yayın durumu, bayi görünürlüğü ve kategori/özellik süzgeçleri her zaman ERP'den uygulanır.
+- Dizin otomatik uzlaştırılır (5 dakikada bir; içerik özetine göre yalnız değişen gönderilir, yayından kalkan silinir). Elle tam yeniden indeksleme: `POST /api/storefront/storefronts/{id}/reindex`.
+- Typesense erişilemezse mağaza durmaz, arama PostgreSQL'e düşer.
+- **Gerçek Typesense sunucusuyla denenmedi** (sahte sunucuyla test edildi): canlıya almadan önce bir deneme ortamında aynı aramaları deneyin; iki motor sıralamayı farklı yapabilir.
 
 ## 5. Bilinen açık işler (bilerek yapılmadı / dış bağımlılık)
 | Konu | Durum |
