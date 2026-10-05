@@ -37,8 +37,10 @@ public class ChannelOrderController {
     private final StoreQuoteService quotes;
     private final StoreReportService reports;
     private final com.serp.service.StoreChequeService cheques;
+    private final com.serp.service.marketplace.MarketplaceSyncService marketplace;
 
-    public ChannelOrderController(ChannelOrderService service, StoreOrderProcessor processor, StoreShipmentService shipments, StoreReturnService returns, StoreQuoteService quotes, StoreReportService reports, com.serp.service.StoreChequeService cheques) {
+    public ChannelOrderController(ChannelOrderService service, StoreOrderProcessor processor, StoreShipmentService shipments, StoreReturnService returns, StoreQuoteService quotes, StoreReportService reports, com.serp.service.StoreChequeService cheques, com.serp.service.marketplace.MarketplaceSyncService marketplace) {
+        this.marketplace = marketplace;
         this.cheques = cheques;
         this.reports = reports;
         this.quotes = quotes;
@@ -150,5 +152,18 @@ public class ChannelOrderController {
     @GetMapping("/report")
     public StoreReportService.Report report(@RequestParam Long storefrontId, @RequestParam(defaultValue = "30") int days) {
         return reports.report(CurrentUser.get().companyId(), storefrontId, days, 24);
+    }
+
+    /** Pazaryeri siparişleri için ERP cari + depo kararı. */
+    @PostMapping("/marketplace/settings")
+    public Map<String, Object> marketplaceSettings(@RequestBody Map<String, Object> body) {
+        marketplace.saveSettings(CurrentUser.get().companyId(), String.valueOf(body.get("providerCode")), ((Number) body.get("customerId")).longValue(), ((Number) body.get("warehouseId")).longValue());
+        return Map.of("ok", true);
+    }
+
+    /** ERP ürünü ↔ pazaryeri ilan kimliği eşlemesi. */
+    @PostMapping("/marketplace/listings")
+    public Map<String, Object> marketplaceListing(@RequestBody Map<String, Object> body) {
+        return Map.of("id", marketplace.mapListing(CurrentUser.get().companyId(), String.valueOf(body.get("providerCode")), ((Number) body.get("productId")).longValue(), String.valueOf(body.get("externalId"))));
     }
 }

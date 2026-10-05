@@ -63,6 +63,10 @@ class MarketplaceSyncTest {
     @Autowired FakeProvider provider;
     @Autowired ProductRepository productRepository;
     @Autowired JdbcTemplate jdbc;
+    @Autowired com.serp.service.ChannelOrderService channelOrders;
+    @Autowired com.serp.service.StoreOrderProcessor storeProcessor;
+    @Autowired com.serp.repository.WarehouseRepository warehouses;
+    @Autowired com.serp.repository.CustomerRepository customers;
     @MockBean IntegrationConfigService integrations;
 
     private Product product(String stock, String price) {
@@ -152,5 +156,49 @@ class MarketplaceSyncTest {
         assertThat((BigDecimal) o.get("grand_total")).isEqualByComparingTo("130.00");
         assertThat((String) o.get("payload")).contains("\"commission\":15.50");
         assertThat(String.valueOf(o.get("channel_order_no"))).startsWith("PZ");
+    }
+
+    @Test
+    void importedOrder_becomesErpOrder_unmappedProductErrorsThenRetrySucceeds() {
+        configured();
+        Product p = product("10", "100.00");
+        var w = new com.serp.domain.inventory.Warehouse();
+        w.setCompanyId(COMPANY);
+        w.setWarehouseName("Pazaryeri Depo " + System.nanoTime() % 100000);
+        w.setWarehouseType(com.serp.domain.inventory.WarehouseType.FIXED);
+        w = warehouses.saveAndFlush(w);
+        jdbc.update("insert into warehouse_stock (company_id, product_id, warehouse_id, quantity) values (?, ?, ?, 10)", COMPANY, p.getId(), w.getId());
+        var c = new com.serp.domain.sales.Customer();
+        c.setCompanyId(COMPANY);
+        c.setCustomerCode("MP-C-" + System.nanoTime() % 100000);
+        c.setCompanyName("Pazaryeri Carisi");
+        c = customers.saveAndFlush(c);
+
+        provider.orders = List.of(new MarketplaceProvider.IncomingOrder("SIP-77", "TRY", new BigDecimal("200.00"), new BigDecimal("40.00"), BigDecimal.ZERO, new BigDecimal("25.00"),
+                List.of(new MarketplaceProvider.IncomingLine("EXT-77", new BigDecimal("2"), new BigDecimal("100.00"), new BigDecimal("20")))));
+        // ayar ve eşleme yok → sipariş kaydedilir ama "Hata"
+        assertThat(sync.importOrders(COMPANY, "FAKE", LocalDateTime.now().minusDays(1))).isEqualTo(1);
+        Map<String, Object> o = jdbc.queryForMap("select id, status, error_message from channel_orders where company_id = 1 and external_ref = 'FAKE:SIP-77'");
+        assertThat(o.get("status")).isEqualTo("ERROR");
+        assertThat((String) o.get("error_message")).contains("Pazaryeri ayarı");
+
+        // kurum ayarı ve eşlemeyi yapar, "Yeniden dene" (retry → RECEIVED → işle)
+        sync.saveSettings(COMPANY, "FAKE", c.getId(), w.getId());
+        Long coId = ((Number) o.get("id")).longValue();
+        channelOrders.retry(COMPANY, coId, null);
+        assertThat(storeProcessor.process(COMPANY, coId).status()).isEqualTo("ERROR"); // ürün hâlâ eşlenmemiş
+        assertThat(jdbc.queryForObject("select error_message from channel_orders where id = ?", String.class, coId)).contains("Eşlenmemiş");
+
+        sync.mapListing(COMPANY, "FAKE", p.getId(), "EXT-77");
+        channelOrders.retry(COMPANY, coId, null);
+        assertThat(storeProcessor.process(COMPANY, coId).status()).isEqualTo("PROCESSED");
+        Map<String, Object> so = jdbc.queryForMap("select * from sales_orders where company_id = 1 and channel_order_no = (select channel_order_no from channel_orders where id = ?)", coId);
+        assertThat(so.get("source_channel")).isEqualTo("MARKETPLACE");
+        assertThat(so.get("payment_status")).isEqualTo("PAID");
+        assertThat(so.get("status")).isEqualTo("APPROVED");
+        assertThat((BigDecimal) so.get("grand_total")).isEqualByComparingTo("240.00");
+        assertThat(jdbc.queryForObject("select qty_reserved from products where id = ?", BigDecimal.class, p.getId())).isEqualByComparingTo("2");
+        // ayar doğrulaması
+        org.junit.jupiter.api.Assertions.assertThrows(BusinessRuleViolationException.class, () -> sync.saveSettings(COMPANY, "FAKE", 999_999_999L, 999_999_999L));
     }
 }

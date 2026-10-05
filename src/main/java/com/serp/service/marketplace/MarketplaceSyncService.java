@@ -36,12 +36,15 @@ public class MarketplaceSyncService {
     private final JdbcTemplate jdbc;
     private final IntegrationConfigService integrations;
     private final ChannelOrderService channelOrders;
+    private final MarketplaceOrderProcessor orderProcessor;
     private final Map<String, MarketplaceProvider> providers;
     /** Sağlayıcı başına son dakikadaki çağrı sayacı (basit sabit pencere oran sınırı). */
     private final Map<String, long[]> windows = new HashMap<>();
 
-    public MarketplaceSyncService(JdbcTemplate jdbc, IntegrationConfigService integrations, ChannelOrderService channelOrders, List<MarketplaceProvider> providers) {
+    public MarketplaceSyncService(JdbcTemplate jdbc, IntegrationConfigService integrations, ChannelOrderService channelOrders, MarketplaceOrderProcessor orderProcessor,
+            List<MarketplaceProvider> providers) {
         this.channelOrders = channelOrders;
+        this.orderProcessor = orderProcessor;
         this.jdbc = jdbc;
         this.integrations = integrations;
         this.providers = providers.stream().collect(Collectors.toMap(MarketplaceProvider::code, Function.identity()));
@@ -61,6 +64,20 @@ public class MarketplaceSyncService {
         }
         return jdbc.queryForObject("INSERT INTO marketplace_listings (company_id, provider_code, product_id, external_id) VALUES (?, ?, ?, ?) "
                 + "ON CONFLICT (company_id, provider_code, product_id) DO UPDATE SET external_id = EXCLUDED.external_id, is_active = TRUE RETURNING id", Long.class, companyId, providerCode, productId, externalId.trim());
+    }
+
+    /** Pazaryeri siparişlerinin ERP'ye yazılacağı cari ve depo (kurum kararı). Cari ve depo şirkete ait olmalı. */
+    public void saveSettings(Long companyId, String providerCode, Long customerId, Long warehouseId) {
+        if (!providers.containsKey(providerCode)) {
+            throw new BusinessRuleViolationException("Bilinmeyen pazaryeri sağlayıcısı: " + providerCode);
+        }
+        Integer c = jdbc.queryForObject("SELECT COUNT(*) FROM customers WHERE id = ? AND company_id = ? AND is_deleted = FALSE", Integer.class, customerId, companyId);
+        Integer w = jdbc.queryForObject("SELECT COUNT(*) FROM warehouses WHERE id = ? AND company_id = ? AND is_deleted = FALSE", Integer.class, warehouseId, companyId);
+        if (c == null || c == 0 || w == null || w == 0) {
+            throw new BusinessRuleViolationException("Cari ve depo şirkete ait olmalıdır.");
+        }
+        jdbc.update("INSERT INTO marketplace_settings (company_id, provider_code, customer_id, warehouse_id) VALUES (?, ?, ?, ?) ON CONFLICT (company_id, provider_code) DO UPDATE SET customer_id = EXCLUDED.customer_id, warehouse_id = EXCLUDED.warehouse_id",
+                companyId, providerCode, customerId, warehouseId);
     }
 
     /** Eşlenmiş ilanlarda ERP ile son gönderilen arasındaki farkı kuyruğa yazar; yazılan iş sayısını döndürür. */
@@ -146,10 +163,11 @@ public class MarketplaceSyncService {
             BigDecimal vat = nz(o.vat());
             BigDecimal shipping = nz(o.shipping());
             boolean exists = jdbc.queryForObject("SELECT COUNT(*) FROM channel_orders WHERE company_id = ? AND source_channel = 'MARKETPLACE' AND external_ref = ?", Integer.class, companyId, providerCode + ":" + o.externalRef()) > 0;
-            channelOrders.create(companyId, new ChannelOrderService.CreateRequest(null, "MARKETPLACE", providerCode + ":" + o.externalRef(), null, o.currency(), net, vat, shipping, net.add(vat).add(shipping),
+            var co = channelOrders.create(companyId, new ChannelOrderService.CreateRequest(null, "MARKETPLACE", providerCode + ":" + o.externalRef(), null, o.currency(), net, vat, shipping, net.add(vat).add(shipping),
                     null, null, payload(providerCode, o)));
             if (!exists) {
                 created++;
+                orderProcessor.process(companyId, co.id()); // ERP siparişi; hata kanal siparişini "Hata" yapar, içe aktarmayı durdurmaz
             }
         }
         return created;

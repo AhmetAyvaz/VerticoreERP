@@ -7764,7 +7764,8 @@ Kurallar: ERP mantığı bozulmaz (fiyat/kampanya/teklif/sipariş/fatura kendi m
   - [x] S9c: davranışsal öneri (birlikte alınanlar), vitrin raporları (ciro, sipariş, en çok satan, terk edilen sepet)
 - [ ] **S10 (pazaryeri çerçevesi)** — alt maddeler:
   - [x] S10a: çerçeve — MarketplaceProvider sözleşmesi, ürün eşleme, fiyat/stok senkron kuyruğu (uzlaştırma, oran sınırı, geri çekilmeli yeniden deneme, FAILED), sipariş içe aktarma (kanal siparişi, komisyon, idempotent) — V338; SAHTE sağlayıcıyla test (gerçek pazaryeri yok)
-  - [ ] S10b: Trendyol sağlayıcısı (STAGE anahtarı gerekir) + pazaryeri siparişinin ERP satış siparişine çevrilmesi (cari/depo eşleme kararı) + komisyon=tahsilat hesabı + eşleme/kuyruk ERP ekranı
+  - [x] S10b: pazaryeri siparişinin ERP satış siparişine çevrilmesi (sağlayıcı başına cari+depo ayarı, ilan eşlemesiyle ürün, pazaryeri fiyatı kilitli, ödeme PAID, komisyon kayıtta; hata→'Hata'+yeniden dene) — V340
+  - [ ] S10c: Trendyol sağlayıcısı (STAGE anahtarı gerekir) + komisyon=tahsilat hesabı + eşleme/ayar/kuyruk ERP ekranı (sağlayıcı olmadan boş kalacağı için bekliyor)
 - [x] **S11 (ölçek, güvenlik, yayına alma)** — alt maddeler:
   - [x] S11a: yayına alma kontrol listesi gerçek duruma getirildi (Nihai Tüketici carisi engelleyici; kargo kuralı/SMTP/SMS bilgi satırı) + Cloudflare Turnstile bot koruması (kayıt/giriş/şifre sıfırlama; ortam anahtarı, kapalıyken devre dışı, GERÇEK Cloudflare test anahtarlarıyla doğrulandı)
   - [x] S11b: yük testi (katalog/sepet), bağımlılık güvenlik taraması (npm audit), kill switch + kota notları, canlı altyapı notları (Redis oran sınırı, çok örnekli) — rapor `docs/VITRIN_YAYINA_ALMA.md`; ölçüm: 1 364 istek/sn, p95 28 ms, 0 hata (yerel, küçük katalog); npm audit 0 zafiyet

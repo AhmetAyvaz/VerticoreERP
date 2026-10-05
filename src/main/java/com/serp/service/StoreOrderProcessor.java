@@ -31,8 +31,11 @@ public class StoreOrderProcessor {
     private final ChannelOrderService channelOrders;
     private final StoreCheckoutService checkout;
     private final StorefrontRepository storefronts;
+    private final com.serp.service.marketplace.MarketplaceOrderProcessor marketplace;
 
-    public StoreOrderProcessor(JdbcTemplate jdbc, ChannelOrderService channelOrders, StoreCheckoutService checkout, StorefrontRepository storefronts) {
+    public StoreOrderProcessor(JdbcTemplate jdbc, ChannelOrderService channelOrders, StoreCheckoutService checkout, StorefrontRepository storefronts,
+            com.serp.service.marketplace.MarketplaceOrderProcessor marketplace) {
+        this.marketplace = marketplace;
         this.jdbc = jdbc;
         this.channelOrders = channelOrders;
         this.checkout = checkout;
@@ -42,6 +45,9 @@ public class StoreOrderProcessor {
     /** RECEIVED durumundaki vitrin siparişini işler; başka sipariş (pazaryeri, zaten işlenmiş) olduğu gibi döner. */
     public OrderDto process(Long companyId, Long id) {
         OrderDto co = channelOrders.get(companyId, id);
+        if ("RECEIVED".equals(co.status()) && "MARKETPLACE".equals(co.sourceChannel())) {
+            return marketplace.process(companyId, id); // 'Yeniden dene' pazaryeri siparişi için de çalışır
+        }
         if (!"RECEIVED".equals(co.status()) || co.storefrontId() == null) {
             return co;
         }
