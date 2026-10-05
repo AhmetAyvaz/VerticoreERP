@@ -7,7 +7,7 @@ import { API_URL, SESSION_COOKIE, storeHost } from '@/lib/api'
  */
 const ALLOWED = new Set([
   'auth/register', 'auth/login', 'auth/google', 'auth/forgot-password', 'auth/reset-password', 'auth/accept-invite', 'auth/verify-email',
-  'auth/logout', 'applications',
+  'auth/logout', 'applications', 'cart/add', 'cart/update', 'cart/remove',
 ])
 
 export async function POST(req: Request, ctx: { params: Promise<{ path: string[] }> }) {
@@ -20,8 +20,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ path: string[]
   if (origin && host && new URL(origin).host !== host) return NextResponse.json({ message: 'Geçersiz istek kaynağı.' }, { status: 403 })
 
   const token = req.headers.get('cookie')?.match(new RegExp(`${SESSION_COOKIE}=([^;]+)`))?.[1]
-  const res = await fetch(`${API_URL}/api/store/${target}`, {
-    method: 'POST',
+  // sepet işlemleri tek POST geçidinden ilgili REST uçlarına çevrilir
+  const raw = target.startsWith('cart/') ? await req.text() : null
+  const cartBody = raw ? JSON.parse(raw) : {}
+  const slug = encodeURIComponent(String(cartBody.slug ?? ''))
+  const [url, method] = target === 'cart/add' ? ['cart/items', 'POST'] : target === 'cart/update' ? [`cart/items/${slug}`, 'PUT'] : target === 'cart/remove' ? [`cart/items/${slug}`, 'DELETE'] : [target, 'POST']
+  const res = await fetch(`${API_URL}/api/store/${url}`, {
+    method,
     cache: 'no-store',
     headers: {
       'Content-Type': 'application/json',
@@ -29,7 +34,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ path: string[]
       'X-Store-Client-IP': req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? '',
       ...(token ? { Authorization: `Bearer ${decodeURIComponent(token)}` } : {}),
     },
-    body: await req.text(),
+    body: method === 'DELETE' ? undefined : raw ?? (await req.text()),
   })
   const body = await res.json().catch(() => ({}))
   const out = NextResponse.json(target === 'auth/login' || target === 'auth/google' ? { ok: res.ok, ...(res.ok ? {} : body) } : body, { status: res.status })

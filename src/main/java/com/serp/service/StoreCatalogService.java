@@ -39,6 +39,9 @@ public class StoreCatalogService {
 
     public record Viewer(Long customerId, boolean b2b) {}
 
+    /** Sepet/sipariş için motor fiyatı: birim NET fiyat (KDV hariç), para birimi, KDV oranı. */
+    public record Quote(Long productId, BigDecimal unitNet, String currency, BigDecimal vatRate) {}
+
     public record Page(List<Map<String, Object>> items, int page, int size, long total, Map<String, Map<String, Integer>> facets) {}
 
     private static final int MAX_CANDIDATES = 5000;
@@ -333,8 +336,42 @@ public class StoreCatalogService {
         }
     }
 
+    /** Verilen miktarlar için müşteriye özel birim fiyatı PricingEngine ile hesaplar (fiyatı çözülemeyen ürün sonuçta yoktur). */
+    @Transactional(readOnly = true)
+    public Map<Long, Quote> quote(Storefront sf, Viewer v, Map<Long, BigDecimal> productQuantities) {
+        CalculateRequest req = new CalculateRequest();
+        List<Long> ids = new ArrayList<>(productQuantities.keySet());
+        for (int i = 0; i < ids.size(); i++) {
+            LineInput in = new LineInput();
+            in.setLineRef(String.valueOf(i));
+            in.setProductId(ids.get(i));
+            in.setQuantity(productQuantities.get(ids.get(i)));
+            in.setPriceType("SALES");
+            if (v.customerId() != null) {
+                in.setPartyType("CUSTOMER");
+                in.setPartyId(v.customerId());
+            }
+            in.setDocumentDate(LocalDate.now());
+            in.setChannel(v.b2b() ? "B2B" : "B2C");
+            req.getLines().add(in);
+        }
+        Map<Long, Quote> out = new HashMap<>();
+        for (int i = 0; i < ids.size(); i++) {
+            try {
+                LineResult r = pricing.calculate(sf.getCompanyId(), req.getLines().get(i));
+                Product p = products.findByIdAndCompanyIdAndIsDeletedFalse(ids.get(i), sf.getCompanyId()).orElse(null);
+                if (r.getNetUnitPrice() != null && p != null) {
+                    out.put(ids.get(i), new Quote(ids.get(i), r.getNetUnitPrice(), r.getCurrency(), nz(p.getSalesVatRate())));
+                }
+            } catch (RuntimeException ignored) {
+                // fiyatı çözülemeyen ürün satın alınamaz (çağıran uyarı üretir)
+            }
+        }
+        return out;
+    }
+
     /** Vitrin deposu varsa onun stoğu, yoksa toplam stok; ayrılmış (rezerve) miktar düşülür. */
-    private BigDecimal available(Storefront sf, Product p) {
+    public BigDecimal available(Storefront sf, Product p) {
         BigDecimal qty = sf.getWarehouseId() == null ? nz(p.getCurrentStock())
                 : warehouseStock.findByCompanyIdAndProductIdAndWarehouseId(sf.getCompanyId(), p.getId(), sf.getWarehouseId()).map(w -> nz(w.getQuantity())).orElse(BigDecimal.ZERO);
         return qty.subtract(nz(p.getQtyReserved())).max(BigDecimal.ZERO);

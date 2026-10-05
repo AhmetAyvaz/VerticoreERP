@@ -156,3 +156,27 @@ export function ApplicationForm() {
 export function LogoutButton() {
   return <button className="secondary" onClick={async () => { await post('auth/logout', {}); window.location.href = '/' }}>Çıkış yap</button>
 }
+
+/** bkz. Faz S / S5a - sepet satırı işlemleri ve "Sepete ekle". Tutarlar sunucuda hesaplanır; burada yalnız ürün + miktar gönderilir. */
+export function AddToCartButton({ slug, step = 1, min = 1 }: { slug: string; step?: number; min?: number }) {
+  const f = useForm('cart/add', () => { window.location.href = '/sepet' })
+  return (
+    <>
+      <button type="button" disabled={f.busy} onClick={() => f.submit({ slug, quantity: Math.max(step, min) })}>Sepete ekle</button>
+      {f.error && <p className="error" role="alert">{f.error}</p>}
+    </>
+  )
+}
+
+export function CartLineControls({ slug, quantity, step = 1 }: { slug: string; quantity: number; step?: number }) {
+  const upd = useForm('cart/update', () => window.location.reload())
+  const rem = useForm('cart/remove', () => window.location.reload())
+  return (
+    <span>
+      <input type="number" aria-label="Miktar" defaultValue={quantity} min={0} step={step} style={{ width: 80 }}
+        onBlur={(e) => Number(e.target.value) !== quantity && upd.submit({ slug, quantity: Number(e.target.value) })} />
+      <button type="button" disabled={rem.busy} onClick={() => rem.submit({ slug })}>Sil</button>
+      {(upd.error || rem.error) && <span className="error" role="alert"> {upd.error ?? rem.error}</span>}
+    </span>
+  )
+}

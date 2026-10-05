@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
+import { AddToCartButton } from '@/components/Forms'
 import { ProductCard, StockBadge } from '@/components/ProductGrid'
 import { Product, StoreApiError, imageUrl, money, storeFetch } from '@/lib/api'
 
@@ -46,6 +47,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         <div>
           <h1>{p.name}</h1>
           {p.sku && <p className="badge">Stok kodu: {p.sku}</p>}
+          {p.purchasable && <AddToCartButton slug={p.slug} step={p.quantityStep ?? 1} min={p.minQuantity ?? 1} />}
           <p className="price" style={{ fontSize: '1.5rem' }}>{money(p)}</p>
           <StockBadge p={p} />
           {p.minQuantity ? <p className="badge">Asgari sipariş: {p.minQuantity}</p> : null}
