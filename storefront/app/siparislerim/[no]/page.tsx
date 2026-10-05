@@ -11,6 +11,7 @@ type Detail = {
   lines: Line[]
   shipTo?: { fullName: string; addressLine: string; district: string; city: string } | null
   cancellable?: boolean
+  transferAccounts?: { bankName?: string; accountName?: string; iban: string; currency?: string; reference: string }[]
   returnStatus?: string | null
   returnable?: boolean
   shipment?: { carrier: string; trackingNo?: string | null; trackingUrl?: string | null; status: string } | null
@@ -42,6 +43,13 @@ export default async function OrderPage({ params }: { params: Promise<{ no: stri
           Kargo: {d.shipment.carrier} · {d.shipment.status === 'DELIVERED' ? 'Teslim edildi' : d.shipment.status === 'RETURNED' ? 'İade döndü' : 'Yolda'}
           {d.shipment.trackingNo && <> · Takip no: {d.shipment.trackingUrl ? <a href={d.shipment.trackingUrl} rel="noopener noreferrer">{d.shipment.trackingNo}</a> : d.shipment.trackingNo}</>}
         </p>
+      )}
+      {d.transferAccounts && d.transferAccounts.length > 0 && (
+        <section>
+          <h2>Havale / EFT bilgileri</h2>
+          <p>Ödemenizi aşağıdaki hesaplardan birine yapın; <strong>açıklama kısmına sipariş numaranızı ({s.orderNo}) yazın</strong>. Ödemeniz onaylandığında siparişiniz işleme alınır.</p>
+          <ul>{d.transferAccounts.map((a) => <li key={a.iban}>{a.bankName} — {a.accountName} — <code>{a.iban}</code> ({a.currency})</li>)}</ul>
+        </section>
       )}
       <table>
         <thead><tr><th>Ürün</th><th>Miktar</th><th>Birim (KDV hariç)</th><th>Tutar (KDV hariç)</th></tr></thead>

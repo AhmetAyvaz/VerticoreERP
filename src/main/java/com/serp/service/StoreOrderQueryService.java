@@ -22,9 +22,11 @@ public class StoreOrderQueryService {
     public record Summary(String orderNo, String status, String statusText, String paymentMethod, String paymentStatus, BigDecimal net, BigDecimal vat, BigDecimal shippingFee,
             BigDecimal total, String currency, LocalDateTime createdAt) {}
 
+    public record TransferAccount(String bankName, String accountName, String iban, String currency, String reference) {}
+
     public record Tracking(String carrier, String trackingNo, String trackingUrl, String status) {}
 
-    public record Detail(Summary summary, String deliveryMethod, JsonNode lines, JsonNode shipTo, Tracking shipment, boolean cancellable, String returnStatus, boolean returnable) {}
+    public record Detail(Summary summary, String deliveryMethod, JsonNode lines, JsonNode shipTo, Tracking shipment, boolean cancellable, String returnStatus, boolean returnable, List<TransferAccount> transferAccounts) {}
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Map<String, String> TEXT = Map.of("RECEIVED", "Siparişiniz alındı", "PAYMENT_PENDING", "Ödeme bekleniyor", "PAYMENT_VERIFYING", "Ödeme doğrulanıyor",
@@ -48,7 +50,7 @@ public class StoreOrderQueryService {
         List<Detail> rows = jdbc.query("SELECT " + COLUMNS + ", id, delivery_method, payload FROM channel_orders WHERE company_id = ? AND storefront_id = ? AND channel_order_no = ? AND " + owner(sf),
                 (rs, i) -> {
                     JsonNode payload = parse(rs.getString("payload"));
-                    return new Detail(summary(rs), rs.getString("delivery_method"), payload == null ? null : payload.get("lines"), payload == null ? null : payload.get("shipTo"), tracking(rs.getLong("id")), !"CANCELLED".equals(rs.getString("status")) && !shipped(rs.getLong("id")), returnStatus(rs.getLong("id")), returnable(rs.getLong("id")));
+                    return new Detail(summary(rs), rs.getString("delivery_method"), payload == null ? null : payload.get("lines"), payload == null ? null : payload.get("shipTo"), tracking(rs.getLong("id")), !"CANCELLED".equals(rs.getString("status")) && !shipped(rs.getLong("id")), returnStatus(rs.getLong("id")), returnable(rs.getLong("id")), transferAccounts(sf, rs.getLong("id"), rs.getString("channel_order_no")));
                 }, sf.getCompanyId(), sf.getId(), orderNo, ownerId(sf, who));
         return rows.stream().findFirst().orElseThrow(() -> new BusinessRuleViolationException("Sipariş bulunamadı."));
     }
@@ -57,6 +59,20 @@ public class StoreOrderQueryService {
     public Long idOf(Storefront sf, SessionPrincipal who, String orderNo) {
         return jdbc.queryForList("SELECT id FROM channel_orders WHERE company_id = ? AND storefront_id = ? AND channel_order_no = ? AND " + owner(sf), Long.class, sf.getCompanyId(), sf.getId(), orderNo,
                 ownerId(sf, who)).stream().findFirst().orElseThrow(() -> new BusinessRuleViolationException("Sipariş bulunamadı."));
+    }
+
+    /** Havale ile ödeme bekleyen siparişte, vitrinde seçili kurum banka hesapları; açıklamaya sipariş no yazılması istenir. */
+    private List<TransferAccount> transferAccounts(Storefront sf, long orderId, String orderNo) {
+        Integer pending = jdbc.queryForObject("SELECT COUNT(*) FROM channel_orders WHERE id = ? AND payment_method = 'BANK_TRANSFER' AND status = 'PAYMENT_PENDING'", Integer.class, orderId);
+        if (pending == null || pending == 0 || sf.getTransferAccountIds() == null || sf.getTransferAccountIds().isBlank()) {
+            return List.of();
+        }
+        List<TransferAccount> out = new java.util.ArrayList<>();
+        for (String id : sf.getTransferAccountIds().split(",")) {
+            jdbc.query("SELECT bank_name, account_name, iban, currency FROM cash_bank_accounts WHERE id = ? AND company_id = ? AND is_deleted = FALSE",
+                    rs -> { out.add(new TransferAccount(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), orderNo)); }, Long.valueOf(id), sf.getCompanyId());
+        }
+        return out;
     }
 
     private String returnStatus(long id) {

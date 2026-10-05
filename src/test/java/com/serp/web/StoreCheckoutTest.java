@@ -607,4 +607,32 @@ class StoreCheckoutTest {
         jdbc.update("update store_carts set updated_at = now() - interval '2 days' where storefront_id = ?", sfId);
         assertThat(reportService.report(COMPANY, sfId, 30, 24).abandonedCarts()).isEqualTo(1);
     }
+
+    @Test
+    void bankTransferShowsConfiguredBankAccounts_onlyWhileAwaitingPayment_andValidatesAccounts() throws Exception {
+        shop();
+        Long bankId = jdbc.queryForObject("INSERT INTO cash_bank_accounts (company_id, account_name, account_type, currency, bank_name, iban, account_code, current_balance, is_deleted, version) "
+                + "VALUES (1, 'Vitrin Hesabı', 'BANKA', 'TRY', 'Test Bankası', 'TR330006100519786457841326', '102.TST' || ?, 0, FALSE, 0) RETURNING id", Long.class, seq++);
+        Long cashId = jdbc.queryForObject("INSERT INTO cash_bank_accounts (company_id, account_name, account_type, currency, account_code, current_balance, is_deleted, version) "
+                + "VALUES (1, 'Kasa', 'KASA', 'TRY', '100.TST' || ?, 0, FALSE, 0) RETURNING id", Long.class, seq++);
+        var dto = storefronts.get(COMPANY, sfId);
+        dto.setTransferAccountIds(List.of(cashId)); // kasa ve IBAN'sız: reddedilir
+        org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> storefronts.update(COMPANY, sfId, dto));
+        dto.setTransferAccountIds(List.of(bankId));
+        storefronts.update(COMPANY, sfId, dto);
+        em.flush();
+        em.clear();
+
+        Product p = publish("100.00", "10");
+        addToCart(p, 1);
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("tr1", "PICKUP", null, "BANK_TRANSFER"))).andExpect(status().isOk());
+        String orderNo = jdbc.queryForObject("select channel_order_no from channel_orders where storefront_id = ?", String.class, sfId);
+        mvc.perform(auth(get("/api/store/orders/" + orderNo))).andExpect(jsonPath("$.transferAccounts.length()").value(1)).andExpect(jsonPath("$.transferAccounts[0].iban").value("TR330006100519786457841326"))
+                .andExpect(jsonPath("$.transferAccounts[0].reference").value(orderNo));
+
+        // ödeme onaylanınca hesap bilgisi gösterilmez
+        Long coId = jdbc.queryForObject("select id from channel_orders where storefront_id = ?", Long.class, sfId);
+        channelOrders.approvePayment(COMPANY, coId, null);
+        mvc.perform(auth(get("/api/store/orders/" + orderNo))).andExpect(jsonPath("$.transferAccounts").isEmpty());
+    }
 }

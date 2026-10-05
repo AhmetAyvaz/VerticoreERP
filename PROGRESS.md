@@ -7767,3 +7767,4 @@ Kurallar: ERP mantığı bozulmaz (fiyat/kampanya/teklif/sipariş/fatura kendi m
 - [x] **S11 (ölçek, güvenlik, yayına alma)** — alt maddeler:
   - [x] S11a: yayına alma kontrol listesi gerçek duruma getirildi (Nihai Tüketici carisi engelleyici; kargo kuralı/SMTP/SMS bilgi satırı) + Cloudflare Turnstile bot koruması (kayıt/giriş/şifre sıfırlama; ortam anahtarı, kapalıyken devre dışı, GERÇEK Cloudflare test anahtarlarıyla doğrulandı)
   - [x] S11b: yük testi (katalog/sepet), bağımlılık güvenlik taraması (npm audit), kill switch + kota notları, canlı altyapı notları (Redis oran sınırı, çok örnekli) — rapor `docs/VITRIN_YAYINA_ALMA.md`; ölçüm: 1 364 istek/sn, p95 28 ms, 0 hata (yerel, küçük katalog); npm audit 0 zafiyet
+- [x] **S12 (havale hesap bilgisi):** havale/EFT ile ödemede vitrin ayarındaki ERP banka hesapları (IBAN) sipariş detayında gösterilir, açıklamaya sipariş no istenir; ödeme onaylanınca gizlenir; ERP vitrin ayarında hesap seçimi (V339)

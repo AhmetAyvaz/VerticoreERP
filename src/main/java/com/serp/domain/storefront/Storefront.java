@@ -118,6 +118,10 @@ public class Storefront {
     @Column(name = "pixel_id", length = 30)
     private String pixelId;
 
+    /** Havale/EFT için müşteriye gösterilecek ERP banka hesabı kimlikleri (virgülle ayrık). */
+    @Column(name = "transfer_account_ids", length = 200)
+    private String transferAccountIds;
+
     @Column(name = "cod_fee", nullable = false, precision = 18, scale = 2)
     private java.math.BigDecimal codFee = java.math.BigDecimal.ZERO;
 

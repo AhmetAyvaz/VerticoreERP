@@ -221,7 +221,8 @@ export function CheckoutForm({ addresses, methods }: { addresses: SavedAddress[]
   if (done) {
     return (
       <p role="status">
-        Siparişiniz alındı. Sipariş no: <strong>{done.orderNo}</strong>{done.status === 'PAYMENT_PENDING' ? ' — havale/EFT ödemeniz onaylandığında siparişiniz işleme alınacaktır.' : ''}
+        Siparişiniz alındı. Sipariş no: <strong>{done.orderNo}</strong>{done.status === 'PAYMENT_PENDING' ? ' — havale/EFT ödemeniz onaylandığında siparişiniz işleme alınacaktır.' : ''}{' '}
+        <a href={`/siparislerim/${done.orderNo}`}>{done.status === 'PAYMENT_PENDING' ? 'Havale bilgilerini görün' : 'Siparişi görüntüle'}</a>
       </p>
     )
   }

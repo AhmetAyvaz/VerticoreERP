@@ -32,6 +32,7 @@ interface Storefront {
   shippingRates?: { city?: string | null; maxDesi: number; fee: number }[]
   codFee?: number
   requireDealerTotp?: boolean
+  transferAccountIds?: number[]
   ga4Id?: string | null
   gtmId?: string | null
   pixelId?: string | null
@@ -71,6 +72,7 @@ export function StorefrontsPage() {
   const [terms, setTerms] = useState<Option[]>([])
   const [groups, setGroups] = useState<Option[]>([])
   const [gateways, setGateways] = useState<Option[]>([])
+  const [bankAccounts, setBankAccounts] = useState<Option[]>([])
 
   const load = () => apiClient.get<Storefront[]>('/api/storefront/storefronts').then((r) => setRows(r.data))
   useEffect(() => {
@@ -81,6 +83,7 @@ export function StorefrontsPage() {
     opt<{ id: number; name: string }>('/api/v1/pricing/price-lists', (x) => ({ id: x.id, label: x.name }), setPriceLists)
     opt<{ id: number; name: string }>('/api/settings/payment-terms', (x) => ({ id: x.id, label: x.name }), setTerms)
     opt<{ id: number; name: string }>('/api/customer-groups', (x) => ({ id: x.id, label: x.name }), setGroups)
+    opt<{ id: number; accountName: string; iban?: string; accountType: string }>('/api/finance/accounts', (x) => ({ id: x.id, label: `${x.accountName} (${x.iban})` }), setBankAccounts, (x) => x.accountType === 'BANKA' && !!x.iban)
     opt<{ id: number; name: string; category: string }>('/api/settings/integrations', (x) => ({ id: x.id, label: x.name }), setGateways, (x) => x.category === 'PAYMENT_GATEWAY')
   }, [])
 
@@ -206,6 +209,11 @@ export function StorefrontsPage() {
               </select>
             </label>
             <label>Sepet Saklama Süresi (gün)<input type="number" min={1} max={365} value={form.cartRetentionDays ?? 30} onChange={(e) => set('cartRetentionDays', Number(e.target.value))} /></label>
+            <label>Havale/EFT banka hesapları (müşteriye gösterilir)
+              <select multiple value={(form.transferAccountIds ?? []).map(String)} onChange={(e) => set('transferAccountIds', Array.from(e.target.selectedOptions).map((o) => Number(o.value)))}>
+                {bankAccounts.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+              </select>
+            </label>
             <label>GA4 Ölçüm Kimliği (G-XXXXXXX; çerez onayından sonra yüklenir)<input value={form.ga4Id ?? ''} maxLength={20} onChange={(e) => set('ga4Id', e.target.value || null)} /></label>
             <label>GTM Kimliği (GTM-XXXXXX)<input value={form.gtmId ?? ''} maxLength={20} onChange={(e) => set('gtmId', e.target.value || null)} /></label>
             <label>Meta Pixel Kimliği<input value={form.pixelId ?? ''} maxLength={20} onChange={(e) => set('pixelId', e.target.value || null)} /></label>

@@ -180,6 +180,7 @@ public class StorefrontService {
         s.setGa4Id(analyticsId(d.getGa4Id(), "G-[A-Z0-9]{4,15}", "GA4 ölçüm kimliği 'G-XXXXXXX' biçiminde olmalıdır."));
         s.setGtmId(analyticsId(d.getGtmId(), "GTM-[A-Z0-9]{4,10}", "GTM kimliği 'GTM-XXXXXX' biçiminde olmalıdır."));
         s.setPixelId(analyticsId(d.getPixelId(), "[0-9]{8,20}", "Meta Pixel kimliği 8-20 haneli sayı olmalıdır."));
+        s.setTransferAccountIds(transferAccounts(d.getTransferAccountIds(), companyId));
         s.setRequireDealerTotp(b2b && Boolean.TRUE.equals(d.getRequireDealerTotp()));
         s.setCodFee(d.getCodFee() == null ? BigDecimal.ZERO : nonNegative(d.getCodFee(), "Kapıda ödeme ücreti"));
         s.setCodMaxAmount(d.getCodMaxAmount() == null ? null : positive(d.getCodMaxAmount(), "Kapıda ödeme üst tutarı"));
@@ -213,6 +214,23 @@ public class StorefrontService {
             throw new BusinessRuleViolationException(label + " bulunamadı: id=" + id);
         }
         return id;
+    }
+
+    /** Havale hesapları: şirkete ait, silinmemiş BANKA hesabı ve IBAN'ı dolu olmalı (müşteriye gösterilir). */
+    private String transferAccounts(List<Long> ids, Long companyId) {
+        if (ids == null || ids.isEmpty()) {
+            return null;
+        }
+        if (ids.size() > 5) {
+            throw new BusinessRuleViolationException("En fazla 5 havale hesabı seçilebilir.");
+        }
+        for (Long id : ids) {
+            Integer ok = jdbc.queryForObject("SELECT COUNT(*) FROM cash_bank_accounts WHERE id = ? AND company_id = ? AND is_deleted = FALSE AND account_type = 'BANKA' AND iban IS NOT NULL AND iban <> ''", Integer.class, id, companyId);
+            if (ok == null || ok == 0) {
+                throw new BusinessRuleViolationException("Havale hesabı geçersiz (IBAN'lı, şirkete ait banka hesabı olmalı): id=" + id);
+            }
+        }
+        return String.join(",", ids.stream().map(String::valueOf).toList());
     }
 
     /** Analitik kimliği sayfaya betik olarak gömüldüğü için biçimi sıkı doğrulanır (betik enjeksiyonu engeli). */
@@ -288,6 +306,8 @@ public class StorefrontService {
         d.setShippingRates(StoreShippingService.rates(s.getShippingRatesJson()));
         d.setCodFee(s.getCodFee());
         d.setRequireDealerTotp(s.getRequireDealerTotp());
+        d.setTransferAccountIds(s.getTransferAccountIds() == null || s.getTransferAccountIds().isBlank() ? List.of()
+                : java.util.Arrays.stream(s.getTransferAccountIds().split(",")).map(Long::valueOf).toList());
         d.setGa4Id(s.getGa4Id());
         d.setGtmId(s.getGtmId());
         d.setPixelId(s.getPixelId());
