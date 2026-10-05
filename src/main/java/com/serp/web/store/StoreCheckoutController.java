@@ -5,6 +5,7 @@ import com.serp.service.StoreCheckoutService;
 import com.serp.service.StoreCheckoutService.Address;
 import com.serp.service.StoreCheckoutService.AddressInput;
 import com.serp.service.StoreCheckoutService.CheckoutRequest;
+import com.serp.service.StoreCheckoutService.Totals;
 import com.serp.service.StoreOrderQueryService;
 import com.serp.service.StoreOrderQueryService.Detail;
 import com.serp.service.StoreOrderQueryService.Summary;
@@ -94,6 +95,14 @@ public class StoreCheckoutController {
     public Detail order(HttpServletRequest req, @PathVariable String orderNo) {
         StoreContext c = resolver.resolve(req, true, false);
         return orders.get(c.storefront(), c.principal(), orderNo);
+    }
+
+    /** Seçime göre kargo/kapıda ödeme ücreti ve genel toplam (hiçbir şey kaydetmez). */
+    @PostMapping("/checkout/quote")
+    public Totals quote(HttpServletRequest req, @RequestBody CheckoutRequest body) {
+        StoreContext c = resolver.resolve(req, true, false);
+        limiter.check(c, "quote", 60);
+        return checkout.quote(c.storefront(), c.principal(), body);
     }
 
     @PostMapping("/checkout")

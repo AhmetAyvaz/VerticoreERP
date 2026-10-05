@@ -24,7 +24,11 @@ public class ProductCommerceService {
 
     public record RelationDto(Long relatedProductId, String relationType) {}
 
-    public record CommerceDto(String variantGroup, List<AttributeDto> attributes, List<RelationDto> relations) {}
+    public record CommerceDto(String variantGroup, List<AttributeDto> attributes, List<RelationDto> relations, java.math.BigDecimal desi) {
+        public CommerceDto(String variantGroup, List<AttributeDto> attributes, List<RelationDto> relations) {
+            this(variantGroup, attributes, relations, null);
+        }
+    }
 
     private final ProductRepository productRepository;
     private final ProductAttributeRepository attributeRepository;
@@ -44,7 +48,8 @@ public class ProductCommerceService {
                 attributeRepository.findByCompanyIdAndProductIdOrderBySortOrderAsc(companyId, productId).stream()
                         .map(a -> new AttributeDto(a.getName(), a.getValue())).toList(),
                 relationRepository.findByCompanyIdAndProductIdOrderBySortOrderAsc(companyId, productId).stream()
-                        .map(r -> new RelationDto(r.getRelatedProductId(), r.getRelationType())).toList());
+                        .map(r -> new RelationDto(r.getRelatedProductId(), r.getRelationType())).toList(),
+                p.getDesi());
     }
 
     @Transactional
@@ -61,6 +66,10 @@ public class ProductCommerceService {
             throw new BusinessRuleViolationException("Varyant grubu en fazla 100 karakter olabilir.");
         }
         p.setVariantGroup(group.isEmpty() ? null : group);
+        if (req.desi() != null && (req.desi().signum() < 0 || req.desi().compareTo(new java.math.BigDecimal("100000")) > 0)) {
+            throw new BusinessRuleViolationException("Desi 0 ile 100000 arasında olmalıdır.");
+        }
+        p.setDesi(req.desi());
         productRepository.save(p);
 
         // bkz. Strix: silme sonrası aynı anahtarla yeniden kayıtta flush (tekil kısıt)

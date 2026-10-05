@@ -54,15 +54,17 @@ public class StoreCheckoutService {
     private final SalesOrderService salesOrders;
     private final CustomerRepository customers;
     private final StoreSystemActor systemActor;
+    private final StoreShippingService shipping;
 
     public StoreCheckoutService(JdbcTemplate jdbc, StoreCartService carts, ChannelOrderService channelOrders, SalesOrderService salesOrders,
-            CustomerRepository customers, StoreSystemActor systemActor) {
+            CustomerRepository customers, StoreSystemActor systemActor, StoreShippingService shipping) {
         this.jdbc = jdbc;
         this.carts = carts;
         this.channelOrders = channelOrders;
         this.salesOrders = salesOrders;
         this.customers = customers;
         this.systemActor = systemActor;
+        this.shipping = shipping;
     }
 
     // ───────────────────────────── adres defteri ─────────────────────────────
@@ -104,7 +106,9 @@ public class StoreCheckoutService {
     // ───────────────────────────── sipariş ─────────────────────────────
 
     /** Doğrulanmış, kilitlenmiş sipariş bağlamı: sepet (fiyatlar bu andaki), teslimat, fatura. Kart akışında JSON olarak saklanıp ödeme sonrası aynen kullanılır. */
-    public record Prepared(boolean b2b, String method, String delivery, Cart cart, Address ship, Long customerId, String lockedAt, Invoice invoice) {}
+    public record Prepared(boolean b2b, String method, String delivery, Cart cart, Address ship, Long customerId, String lockedAt, Invoice invoice, BigDecimal shippingFee) {}
+
+    public record Totals(BigDecimal shippingFee, BigDecimal total) {}
 
     @Transactional
     public OrderDto place(Storefront sf, SessionPrincipal who, CheckoutRequest r) {
@@ -156,17 +160,21 @@ public class StoreCheckoutService {
             ship = addresses(sf, who).stream().filter(a -> a.id().equals(r.addressId())).findFirst()
                     .orElseThrow(() -> new BusinessRuleViolationException("Teslimat adresi seçin."));
         }
+        BigDecimal fee = shipping.quote(sf, cart, delivery, ship, method).total();
         return new Prepared(b2b, method, delivery, cart, ship, b2b ? who.customerId() : retailCustomerId(sf), LocalDateTime.now().toString(),
-                r.invoice() == null ? null : validInvoice(r.invoice()));
+                r.invoice() == null ? null : validInvoice(r.invoice()), fee);
     }
 
-    /**
-     * Kanal siparişi kaydını açar (fiyat/teslimat görüntüsü kilitli). Kargo ücreti kuralları S6'da gelir; o zamana kadar 0 (tutar kanal siparişine yazıldığı için
-     * sonradan hesaplanan ücret de kilit anında sabitlenir).
-     */
+    /** Ödeme adımında müşteriye gösterilecek kargo/kapıda ödeme ücreti ve genel toplam (sunucu hesabı). */
+    public Totals quote(Storefront sf, SessionPrincipal who, CheckoutRequest r) {
+        Prepared p = prepare(sf, who, r, true);
+        return new Totals(p.shippingFee(), p.cart().gross().add(p.shippingFee()));
+    }
+
+    /** Kanal siparişi kaydını açar (fiyat, teslimat ve kargo ücreti görüntüsü kilitli). Ücret KDV dahildir. */
     @Transactional
     public OrderDto createOrder(Storefront sf, Long accountId, Prepared p, String externalRef, String paymentReference) {
-        BigDecimal shipping = BigDecimal.ZERO;
+        BigDecimal shipping = p.shippingFee() == null ? BigDecimal.ZERO : p.shippingFee();
         Cart cart = p.cart();
         OrderDto co = channelOrders.create(sf.getCompanyId(), new CreateRequest(sf.getId(), p.b2b() ? "B2B" : "B2C", externalRef, p.customerId(), cart.currency(), cart.net(),
                 cart.vat(), shipping, cart.net().add(cart.vat()).add(shipping), p.method(), paymentReference, snapshot(p)));
@@ -210,6 +218,7 @@ public class StoreCheckoutService {
         o.setSourceChannel(co.sourceChannel());
         o.setChannelOrderNo(co.channelOrderNo());
         o.setDeliveryMethod(p.delivery());
+        o.setShippingFee(p.shippingFee() == null ? BigDecimal.ZERO : p.shippingFee());
         o.setPaymentMethod(method);
         o.setPaymentStatus("CREDIT_CARD".equals(method) ? "PAID" : "COD".equals(method) || "ON_ACCOUNT".equals(method) ? "PENDING" : "NONE");
         o.setPaymentReference(co.channelOrderNo());
@@ -265,6 +274,7 @@ public class StoreCheckoutService {
         m.put("delivery", p.delivery());
         m.put("shipTo", p.ship());
         m.put("invoice", p.invoice());
+        m.put("shippingFee", p.shippingFee());
         try {
             return JSON.writeValueAsString(m);
         } catch (JsonProcessingException e) {

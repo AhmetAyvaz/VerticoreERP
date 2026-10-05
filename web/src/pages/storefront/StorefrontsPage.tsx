@@ -28,6 +28,10 @@ interface Storefront {
   orderApproval?: 'AUTO' | 'MANUAL'
   checkoutMode?: 'ORDER' | 'QUOTE'
   cartRetentionDays?: number
+  freeShippingThreshold?: number | null
+  shippingRates?: { city?: string | null; maxDesi: number; fee: number }[]
+  codFee?: number
+  codMaxAmount?: number | null
   logoDataUri?: string | null
   primaryColor?: string | null
   secondaryColor?: string | null
@@ -198,6 +202,21 @@ export function StorefrontsPage() {
               </select>
             </label>
             <label>Sepet Saklama Süresi (gün)<input type="number" min={1} max={365} value={form.cartRetentionDays ?? 30} onChange={(e) => set('cartRetentionDays', Number(e.target.value))} /></label>
+            <label>Ücretsiz Kargo Eşiği (KDV dahil sepet tutarı, boş = yok)<input type="number" min={0} step="0.01" value={form.freeShippingThreshold ?? ''} onChange={(e) => set('freeShippingThreshold', e.target.value === '' ? null : Number(e.target.value))} /></label>
+            <label>Kapıda Ödeme Ek Ücreti<input type="number" min={0} step="0.01" value={form.codFee ?? 0} onChange={(e) => set('codFee', Number(e.target.value))} /></label>
+            <label>Kapıda Ödeme Üst Tutarı (boş = sınırsız)<input type="number" min={0} step="0.01" value={form.codMaxAmount ?? ''} onChange={(e) => set('codMaxAmount', e.target.value === '' ? null : Number(e.target.value))} /></label>
+            <div>
+              <strong>Kargo Ücret Tablosu</strong> <small>(KDV dahil ücret; il boşsa tüm iller; basamak yoksa kargo ücretsizdir)</small>
+              {(form.shippingRates ?? []).map((r, i) => (
+                <div key={i} style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+                  <input placeholder="İl (boş = tümü)" value={r.city ?? ''} onChange={(e) => set('shippingRates', (form.shippingRates ?? []).map((x, j) => (j === i ? { ...x, city: e.target.value } : x)))} />
+                  <input type="number" min={0} step="0.01" placeholder="Desi üst sınırı" value={r.maxDesi} onChange={(e) => set('shippingRates', (form.shippingRates ?? []).map((x, j) => (j === i ? { ...x, maxDesi: Number(e.target.value) } : x)))} />
+                  <input type="number" min={0} step="0.01" placeholder="Ücret" value={r.fee} onChange={(e) => set('shippingRates', (form.shippingRates ?? []).map((x, j) => (j === i ? { ...x, fee: Number(e.target.value) } : x)))} />
+                  <button type="button" onClick={() => set('shippingRates', (form.shippingRates ?? []).filter((_, j) => j !== i))}>Sil</button>
+                </div>
+              ))}
+              <button type="button" style={{ marginTop: 6 }} onClick={() => set('shippingRates', [...(form.shippingRates ?? []), { city: '', maxDesi: 10, fee: 0 }])}>Basamak Ekle</button>
+            </div>
             {isB2B && (
               <>
                 <label>Sipariş Onayı

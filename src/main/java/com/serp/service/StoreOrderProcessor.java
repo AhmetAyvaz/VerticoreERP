@@ -70,7 +70,7 @@ public class StoreOrderProcessor {
             Cart cart = new Cart(lines, co.netTotal(), co.vatTotal(), co.netTotal().add(co.vatTotal()), co.currency(), List.of(), true);
             Address ship = n.hasNonNull("shipTo") ? JSON.treeToValue(n.get("shipTo"), Address.class) : null;
             Invoice invoice = n.hasNonNull("invoice") ? JSON.treeToValue(n.get("invoice"), Invoice.class) : null;
-            return new Prepared("B2B".equals(co.sourceChannel()), co.paymentMethod(), delivery, cart, ship, co.customerId(), n.get("lockedAt").asText(), invoice);
+            return new Prepared("B2B".equals(co.sourceChannel()), co.paymentMethod(), delivery, cart, ship, co.customerId(), n.get("lockedAt").asText(), invoice, co.shippingFee());
         } catch (Exception e) {
             throw new BusinessRuleViolationException("Sipariş görüntüsü okunamadı: " + e.getMessage());
         }

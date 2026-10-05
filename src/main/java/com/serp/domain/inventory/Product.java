@@ -225,4 +225,8 @@ public class Product {
     /** bkz. Faz S / S1a - aynı gruptaki stok kartları vitrinde tek ürün sayfasında toplanır (boş = grupsuz). */
     @Column(name = "variant_group", length = 100)
     private String variantGroup;
+
+    /** bkz. Faz S / S6a - kargo ücreti hesabında kullanılan desi (hacimsel ağırlık); boş = 0 sayılır. */
+    @Column(name = "desi", precision = 10, scale = 2)
+    private BigDecimal desi;
 }

@@ -7742,7 +7742,9 @@ Kurallar: ERP mantığı bozulmaz (fiyat/kampanya/teklif/sipariş/fatura kendi m
   - [x] S5b: sipariş oluşturma — adres/teslimat/ödeme yöntemi, fiyat KİLİDİ anlık görüntüsü, Kanal Siparişi kaydı, havale/kapıda/cari akışları, ERP Satış Siparişi üretimi (rezerv)
   - [x] S5c: iyzico Checkout Form — başlat/doğrula (imza), ödeme işlem defteri (idempotent), TCKN yalnız ödeme adımında ve saklanmaz, 3DS/fraud, Test Modu; GERÇEK sandbox testi
   - [x] S5d: kayıtlı kart (iyzico kart anahtarı), havale onayı→ERP siparişi, sipariş sonrası ekranlar (sipariş geçmişi/detay)
-- [ ] **S6 (kargo ve sevkiyat):** KARGO kategorisi + MNG/Geliver handler'ları, ücret kuralları, gönderi/etiket/takip, gel-al, kapıda tahsilat mutabakatı.
+- [ ] **S6 (kargo ve sevkiyat)** — alt maddeler:
+  - [x] S6a: kargo ücret kuralları — ürün desisi, ücretsiz kargo eşiği, il+desi basamaklı ücret tablosu, gel-al (ücretsiz), kapıda ödeme ek ücreti/üst tutarı; sunucuda hesap, ödeme adımında ücret gösterimi, iyzico'ya kargo kalemi (V329); ücretler KDV dahil
+  - [ ] S6b: KARGO kategorisi + MNG/Geliver sağlayıcıları (SANDBOX ANAHTARI GEREKİR), gönderi/etiket/takip, kapıda tahsilat mutabakatı
 - [ ] **S7 (iade/iptal/düzenleme, bildirim, İYS):** cayma/iade akışı, müşteri iptali/adres düzenleme, e-posta/SMS bildirimleri (İleti Merkezi), İYS API çift yönlü senkron, fatura teslimi.
 - [ ] **S8 (B2B derinlik):** teklif pazarlığı (tam döngü), hızlı sipariş/listeler, bayi finans ekranları, çek/senet bayi girişi, limit/onay akışları, bloke gösterimi.
 - [ ] **S9 (öneri/SEO/analitik/raporlar):** ilişkili ürün + davranışsal öneri, favoriler, yorum, terk sepet, JSON-LD/sitemap, GA4/GTM çerez onayı, vitrin raporları.

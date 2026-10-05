@@ -8,7 +8,7 @@ import { productDisplayLabel, productLookupColumns, productSearchText } from './
 
 type Attribute = { name: string; value: string }
 type Relation = { relatedProductId: number | ''; relationType: string }
-type Commerce = { variantGroup: string | null; attributes: Attribute[]; relations: Relation[] }
+type Commerce = { variantGroup: string | null; attributes: Attribute[]; relations: Relation[]; desi: number | null }
 
 const RELATION_TYPES: Record<string, string> = {
   SIMILAR: 'Benzer / İkame',
@@ -21,6 +21,7 @@ const RELATION_TYPES: Record<string, string> = {
 export function ProductCommercePanel({ productId }: { productId: number }) {
   const { showNotification } = useNotification()
   const [variantGroup, setVariantGroup] = useState('')
+  const [desi, setDesi] = useState('')
   const [attributes, setAttributes] = useState<Attribute[]>([])
   const [relations, setRelations] = useState<Relation[]>([])
   const [products, setProducts] = useState<Product[]>([])
@@ -28,6 +29,7 @@ export function ProductCommercePanel({ productId }: { productId: number }) {
 
   const apply = (c: Commerce) => {
     setVariantGroup(c.variantGroup ?? '')
+    setDesi(c.desi == null ? '' : String(c.desi))
     setAttributes(c.attributes)
     setRelations(c.relations)
   }
@@ -42,6 +44,7 @@ export function ProductCommercePanel({ productId }: { productId: number }) {
     try {
       const res = await apiClient.put<Commerce>(`/api/inventory/products/${productId}/commerce`, {
         variantGroup,
+        desi: desi === '' ? null : Number(desi),
         attributes,
         relations: relations.filter((r) => r.relatedProductId !== ''),
       })
@@ -65,6 +68,11 @@ export function ProductCommercePanel({ productId }: { productId: number }) {
         Varyant Grubu
         <input value={variantGroup} maxLength={100} placeholder="Aynı gruptaki ürünler vitrinde tek sayfada toplanır"
           onChange={(e) => setVariantGroup(e.target.value)} />
+      </label>
+
+      <label>
+        Desi (kargo ücreti hesabı)
+        <input type="number" min={0} step="0.01" value={desi} placeholder="Boş = 0 sayılır" onChange={(e) => setDesi(e.target.value)} />
       </label>
 
       <h4>Özellikler</h4>

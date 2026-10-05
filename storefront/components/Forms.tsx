@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 /** bkz. Faz S / S4c - kimlik formları. Hepsi aynı kaynaktaki /api/... geçidine POST eder; jeton çerezde (httpOnly) kalır, burada görünmez. */
 async function post(path: string, body: unknown): Promise<{ ok: boolean; data: Record<string, unknown> }> {
@@ -192,6 +192,14 @@ export function CheckoutForm({ addresses, methods }: { addresses: SavedAddress[]
   const f = useForm('checkout', (d) => setDone({ orderNo: String(d.orderNo), status: String(d.status) }))
   const card = useForm('checkout/card', (d) => { window.location.href = String(d.paymentPageUrl) })
   const [method, setMethod] = useState(methods[0]?.value ?? '')
+  const [addressId, setAddressId] = useState<number | null>(addresses[0]?.id ?? null)
+  const [totals, setTotals] = useState<{ shippingFee: number; total: number } | null>(null)
+  // kargo/kapıda ödeme ücreti sunucuda hesaplanır; seçim değişince yeniden sorulur
+  useEffect(() => {
+    if (delivery === 'SHIPMENT' && !addressId) { setTotals(null); return }
+    post('checkout/quote', { deliveryMethod: delivery, addressId: delivery === 'SHIPMENT' ? addressId : null, paymentMethod: method })
+      .then((r) => setTotals(r.ok ? (r.data as { shippingFee: number; total: number }) : null))
+  }, [delivery, addressId, method])
   if (done) {
     return (
       <p role="status">
@@ -214,7 +222,7 @@ export function CheckoutForm({ addresses, methods }: { addresses: SavedAddress[]
           <label><input type="radio" name="d" checked={delivery === 'PICKUP'} onChange={() => setDelivery('PICKUP')} /> Mağazadan teslim</label>
           {delivery === 'SHIPMENT' && (
             <label>Adres
-              <select name="addressId" required defaultValue={addresses[0]?.id}>
+              <select name="addressId" required value={addressId ?? ''} onChange={(e) => setAddressId(Number(e.target.value))}>
                 {addresses.map((a) => <option key={a.id} value={a.id}>{a.title} — {a.addressLine}, {a.district}/{a.city}</option>)}
               </select>
             </label>
@@ -229,6 +237,7 @@ export function CheckoutForm({ addresses, methods }: { addresses: SavedAddress[]
             </label>
           )}
         </fieldset>
+        {totals && <p>Kargo / hizmet bedeli: {totals.shippingFee.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} · <strong>Ödenecek toplam: {totals.total.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}</strong></p>}
         {(f.error || card.error) && <p className="error" role="alert">{f.error ?? card.error}</p>}
         <button type="submit" disabled={f.busy || card.busy}>{method === 'CREDIT_CARD' ? 'Ödemeye geç' : 'Siparişi onayla'}</button>
       </form>

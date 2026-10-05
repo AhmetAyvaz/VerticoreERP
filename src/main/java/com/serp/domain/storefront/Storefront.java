@@ -96,6 +96,20 @@ public class Storefront {
     @Column(name = "cart_retention_days", nullable = false)
     private Integer cartRetentionDays = 30;
 
+    /** KDV dahil sepet tutarı bu eşiğe ulaşınca kargo ücretsiz (boş = eşik yok). */
+    @Column(name = "free_shipping_threshold", precision = 18, scale = 2)
+    private java.math.BigDecimal freeShippingThreshold;
+
+    /** [{city, maxDesi, fee}] - bkz. StoreShippingService; boş = kargo ücretsiz. */
+    @Column(name = "shipping_rates_json", columnDefinition = "TEXT")
+    private String shippingRatesJson;
+
+    @Column(name = "cod_fee", nullable = false, precision = 18, scale = 2)
+    private java.math.BigDecimal codFee = java.math.BigDecimal.ZERO;
+
+    @Column(name = "cod_max_amount", precision = 18, scale = 2)
+    private java.math.BigDecimal codMaxAmount;
+
     @Column(name = "logo_data_uri", columnDefinition = "TEXT")
     private String logoDataUri;
 

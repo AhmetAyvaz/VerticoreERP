@@ -82,7 +82,7 @@ public class StorePaymentService {
             throw new BusinessRuleViolationException("T.C. kimlik numarası geçersiz (kartlı ödemede yasal olarak gereklidir; saklanmaz).");
         }
         Prepared p = checkout.prepare(sf, who, new CheckoutRequest(key, c.deliveryMethod(), c.addressId(), "CREDIT_CARD", c.invoice()), true);
-        BigDecimal amount = p.cart().gross();
+        BigDecimal amount = p.cart().gross().add(p.shippingFee());
         String conversationId = UUID.randomUUID().toString();
         Long paymentId = jdbc.queryForObject("INSERT INTO store_payments (company_id, storefront_id, account_id, idempotency_key, conversation_id, amount, currency, request_json) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id", Long.class, sf.getCompanyId(), sf.getId(), who.accountId(), key, conversationId, amount, p.cart().currency(), json(p));
@@ -215,8 +215,9 @@ public class StorePaymentService {
         ObjectNode root = JSON.createObjectNode();
         root.put("locale", "tr");
         root.put("conversationId", conversationId);
-        root.put("price", p.cart().gross().toPlainString());
-        root.put("paidPrice", p.cart().gross().toPlainString());
+        String total = p.cart().gross().add(p.shippingFee()).toPlainString();
+        root.put("price", total);
+        root.put("paidPrice", total);
         root.put("currency", p.cart().currency());
         root.put("basketId", "SP" + paymentId);
         root.put("paymentGroup", "PRODUCT");
@@ -251,6 +252,14 @@ public class StorePaymentService {
             it.put("category1", "Ürün");
             it.put("itemType", "PHYSICAL");
             it.put("price", l.lineGross().toPlainString());
+        }
+        if (p.shippingFee().signum() > 0) { // iyzico: sepet kalemleri toplamı = price olmalı
+            ObjectNode it = items.addObject();
+            it.put("id", "KARGO");
+            it.put("name", "Kargo ve hizmet bedeli");
+            it.put("category1", "Hizmet");
+            it.put("itemType", "VIRTUAL");
+            it.put("price", p.shippingFee().toPlainString());
         }
         return root.toString();
     }

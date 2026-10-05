@@ -31,6 +31,10 @@ public class StorefrontDto {
     private String orderApproval;      // AUTO | MANUAL (yalnız B2B)
     private String checkoutMode;       // ORDER | QUOTE (yalnız B2B)
     private Integer cartRetentionDays;
+    private BigDecimal freeShippingThreshold;
+    private java.util.List<com.serp.service.StoreShippingService.Rate> shippingRates;
+    private BigDecimal codFee;
+    private BigDecimal codMaxAmount;
     private String logoDataUri;
     private String primaryColor;
     private String secondaryColor;

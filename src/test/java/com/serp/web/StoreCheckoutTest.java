@@ -236,4 +236,74 @@ class StoreCheckoutTest {
         mvc.perform(get("/api/store/orders/" + orderNo).header("X-Store-Host", host).header("Authorization", "Bearer " + otherToken)).andExpect(status().is4xxClientError());
         mvc.perform(get("/api/store/orders").header("X-Store-Host", host).header("Authorization", "Bearer " + otherToken)).andExpect(jsonPath("$").isEmpty());
     }
+
+    private void rules(String ratesJson, String freeThreshold, String codFee, String codMax) {
+        em.flush();
+        jdbc.update("update storefronts set shipping_rates_json = ?, free_shipping_threshold = ?::numeric, cod_fee = ?::numeric, cod_max_amount = ?::numeric where id = ?", ratesJson, freeThreshold,
+                codFee, codMax, sfId);
+        em.clear();
+    }
+
+    private String quoteBody(String delivery, Long addressId, String method) throws Exception {
+        Map<String, Object> m = new java.util.HashMap<>();
+        m.put("deliveryMethod", delivery);
+        m.put("addressId", addressId);
+        m.put("paymentMethod", method);
+        return json(m);
+    }
+
+    @Test
+    void shippingFee_cityOverridesAllCities_freeThresholdAndPickupAreFree_andTotalsMatchOrder() throws Exception {
+        shop();
+        Product p = publish("10.00", "50");
+        jdbc.update("update products set desi = 2 where id = ?", p.getId());
+        rules("[{\"city\":null,\"maxDesi\":5,\"fee\":30},{\"city\":null,\"maxDesi\":50,\"fee\":90},{\"city\":\"ankara\",\"maxDesi\":5,\"fee\":20},{\"city\":\"Ankara\",\"maxDesi\":10,\"fee\":40}]",
+                "500", "7.50", "100");
+        long addr = addAddress(); // Ankara
+        addToCart(p, 2); // desi 4, KDV dahil 24
+        mvc.perform(auth(post("/api/store/checkout/quote")).contentType(MediaType.APPLICATION_JSON).content(quoteBody("SHIPMENT", addr, "BANK_TRANSFER")))
+                .andExpect(jsonPath("$.shippingFee").value(20.0)).andExpect(jsonPath("$.total").value(44.0));
+        mvc.perform(auth(post("/api/store/checkout/quote")).contentType(MediaType.APPLICATION_JSON).content(quoteBody("PICKUP", null, "BANK_TRANSFER")))
+                .andExpect(jsonPath("$.shippingFee").value(0.0)).andExpect(jsonPath("$.total").value(24.0));
+        mvc.perform(auth(post("/api/store/checkout/quote")).contentType(MediaType.APPLICATION_JSON).content(quoteBody("SHIPMENT", addr, "COD")))
+                .andExpect(jsonPath("$.shippingFee").value(27.5)); // 20 kargo + 7,50 kapıda ödeme
+
+        addToCart(p, 1); // desi 6 → Ankara'da 10'luk basamak
+        mvc.perform(auth(post("/api/store/checkout/quote")).contentType(MediaType.APPLICATION_JSON).content(quoteBody("SHIPMENT", addr, "BANK_TRANSFER")))
+                .andExpect(jsonPath("$.shippingFee").value(40.0));
+
+        // sipariş: kanal siparişi ve ERP siparişi aynı ücreti taşır, genel toplam = sepet + ücret
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("s1", "SHIPMENT", addr, "COD"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.shippingFee").value(47.5)).andExpect(jsonPath("$.total").value(36.0 + 47.5));
+        assertThat(jdbc.queryForObject("select shipping_fee from sales_orders where company_id = 1 and channel_order_no in (select channel_order_no from channel_orders where storefront_id = ?)",
+                BigDecimal.class, sfId)).isEqualByComparingTo("47.50");
+    }
+
+    @Test
+    void shippingRules_freeThresholdUnshippableAndCodLimit() throws Exception {
+        shop();
+        Product p = publish("100.00", "50");
+        jdbc.update("update products set desi = 30 where id = ?", p.getId());
+        rules("[{\"city\":null,\"maxDesi\":10,\"fee\":30}]", "100", "0", "50");
+        long addr = addAddress();
+        addToCart(p, 1); // KDV dahil 120 ≥ eşik 100 → kargo ücretsiz (desi 30 basamağı aşsa da)
+        mvc.perform(auth(post("/api/store/checkout/quote")).contentType(MediaType.APPLICATION_JSON).content(quoteBody("SHIPMENT", addr, "BANK_TRANSFER")))
+                .andExpect(jsonPath("$.shippingFee").value(0.0));
+        // kapıda ödeme üst tutarı (50) aşıldı
+        mvc.perform(auth(post("/api/store/checkout/quote")).contentType(MediaType.APPLICATION_JSON).content(quoteBody("SHIPMENT", addr, "COD"))).andExpect(status().is4xxClientError());
+        // eşik kalkınca desiyi karşılayan basamak yok → gönderim reddedilir
+        rules("[{\"city\":null,\"maxDesi\":10,\"fee\":30}]", null, "0", null);
+        mvc.perform(auth(post("/api/store/checkout/quote")).contentType(MediaType.APPLICATION_JSON).content(quoteBody("SHIPMENT", addr, "BANK_TRANSFER"))).andExpect(status().is4xxClientError());
+        mvc.perform(auth(post("/api/store/checkout/quote")).contentType(MediaType.APPLICATION_JSON).content(quoteBody("PICKUP", null, "BANK_TRANSFER"))).andExpect(status().isOk());
+    }
+
+    @Test
+    void rateTableValidation_andTurkishCityFolding() {
+        assertThat(com.serp.service.StoreShippingService.fold("İstanbul")).isEqualTo(com.serp.service.StoreShippingService.fold("istanbul"));
+        assertThat(com.serp.service.StoreShippingService.fold("Şanlıurfa")).isEqualTo("sanliurfa");
+        org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> com.serp.service.StoreShippingService.validatedJson(
+                List.of(new com.serp.service.StoreShippingService.Rate(null, BigDecimal.ZERO, BigDecimal.TEN))));
+        org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> com.serp.service.StoreShippingService.validatedJson(
+                List.of(new com.serp.service.StoreShippingService.Rate("Ankara", BigDecimal.ONE, BigDecimal.TEN), new com.serp.service.StoreShippingService.Rate("ankara", BigDecimal.ONE, BigDecimal.ONE))));
+    }
 }
