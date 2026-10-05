@@ -47,16 +47,32 @@ Yayına alma kontrol listesi (platform paneli, vitrin başına): alan adı, depo
 
 Kill switch: platform paneli → vitrin **bakım modu** (503 bakım sayfası) ya da **askıya al** (SUSPENDED). Kurum bunları yapamaz.
 
-## 4. Bilinen açık işler (bilerek yapılmadı / dış bağımlılık)
+## 4. Simülasyondaki / anahtar bekleyen entegrasyonlar
 
+Aşağıdakilerde altyapı hazırdır: **Sistem > Entegrasyonlar'da ilgili kayda anahtarları girmek yeterlidir; elle bir ayar gerekmez.**
+Anahtar girilmezse SİMÜLASYON çalışır (dış sisteme çağrı yapılmaz); anahtar girildiği an GERÇEK moda geçilir.
+**Gerçek modlar canlı/test hesabıyla henüz denenmedi** (yol ve alanlar sağlayıcı dokümanlarına göre yazıldı; farklı çıkarsa yollar Entegrasyonlar'daki alanlardan düzeltilebilir).
+
+| Entegrasyon | Nerede | Simülasyonda ne olur | Gerçek moda geçiş |
+|---|---|---|---|
+| MNG Kargo | Entegrasyonlar > Kargo > MNG | Takip no + etiket üretilir, 2 dk sonra "teslim edildi" olur | Müşteri no + şifre (+ Apizone client id/secret); Test Modu açık = testapi.mngkargo.com.tr |
+| Trendyol | Entegrasyonlar > Pazaryerleri > Trendyol | Eşlenmiş ilan başına günde 1 örnek sipariş; fiyat/stok "gönderildi" sayılır | Satıcı ID + API Key/Secret; Test Modu açık = stage |
+| İleti Merkezi SMS | Ayarlar > SMS: sağlayıcı ILETIMERKEZI | SMS_PROVIDER=SIMULATED seçilirse mesaj `simulated_sms` tablosuna yazılır | SMS_PROVIDER=ILETIMERKEZI + API Key + Hash (Secret) + başlık |
+
+Fatura: vitrin ayarı "Fatura zamanı" varsayılan KAPALI. "Kargoya verilince taslak fatura" açılırsa yalnız TASLAK fatura üretilir (stok/cari/muhasebe/GİB etkisi yok); onay ve gönderim çalışanda kalır.
+
+Arama: Typesense yerine PostgreSQL `pg_trgm` ile yazım hatasına dayanıklı bulanık arama eklendi (tam eşleşme yoksa devreye girer; ayrı sunucu gerekmez).
+Çok büyük katalog (100 000+ ürün) veya gelişmiş sıralama gerekirse Meilisearch (Windows'ta yerel çalışır, sanallaştırma istemez) sonraki adım olabilir.
+
+## 5. Bilinen açık işler (bilerek yapılmadı / dış bağımlılık)
 | Konu | Durum |
 |---|---|
-| Typesense arama | Ertelendi (bu makinede sanallaştırma kapalı) |
-| MNG / Geliver kargo entegrasyonu | **Sandbox anahtarı gerekir** (elle gönderi + takip + kapıda tahsilat mutabakatı hazır) |
-| Trendyol (pazaryeri) bağlantısı | **Stage anahtarı gerekir** (çerçeve + kuyruk + sipariş içe aktarma hazır, sahte sağlayıcıyla test edildi); pazaryeri siparişinin ERP satış siparişine çevrilmesi + komisyon=tahsilat henüz yok |
+| Typesense arama | Vazgeçildi: pg_trgm bulanık arama kullanılıyor (bkz. §4) |
+| MNG kargo gerçek bağlantı | Altyapı + simülasyon hazır; **hesap/anahtar gelince doğrulanmalı** (§4). Geliver eklenmedi |
+| Trendyol gerçek bağlantı | Altyapı + simülasyon + ERP siparişi hazır; **stage anahtarıyla doğrulanmalı**; komisyon=tahsilat muhasebe hesabı yok |
 | İYS çift yönlü senkron | İYS erişimi/marka bilgisi gerekir |
-| Fatura teslimi (B2C e-arşiv, PDF Hesabım/e-posta) | Fatura zamanı politikası kararı gerekir |
-| İleti Merkezi'ne özel SMS adaptörü | Anahtar gelince `SmsGateway` arkasına eklenir (şu an mevcut SMS ayarı) |
+| Fatura onayı/GİB gönderimi/teslimi | Taslak fatura sevkte üretilebilir (ayarla); onay + e-arşiv gönderimi + müşteriye PDF henüz otomatik değil |
+| İleti Merkezi gerçek SMS | Adaptör + simülasyon hazır; anahtarla doğrulanmalı (§4) |
 | Redis tabanlı oran sınırı / çok örnekli çalışma | Oran sınırlayıcı bellek içi (tek örnek); yatay ölçekte Redis'e taşınmalı |
 | Platform güvenlik ayarları ekranı, kota (ürün/hesap sayısı) | Yapılmadı |
 | Çek/senet ile bayi ödemesi, alt kullanıcı iç onay/bütçe akışı | Yapıldı (S8e, S8f) |

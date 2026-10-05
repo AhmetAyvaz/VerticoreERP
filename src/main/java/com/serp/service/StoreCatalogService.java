@@ -60,6 +60,17 @@ public class StoreCatalogService {
         return b.toString();
     }
 
+    /** pg_trgm yüklü mü (bulanık arama için); ilk kullanımda bir kez sorgulanır. */
+    private volatile Boolean trigramAvailable;
+
+    private boolean trigram() {
+        if (trigramAvailable == null) {
+            Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM pg_extension WHERE extname = 'pg_trgm'", Integer.class);
+            trigramAvailable = n != null && n > 0;
+        }
+        return trigramAvailable;
+    }
+
     private static String sqlFold(String column) {
         return "lower(translate(" + column + ", '" + FOLD_FROM + "', '" + FOLD_TO + "'))";
     }
@@ -137,22 +148,38 @@ public class StoreCatalogService {
     @Transactional(readOnly = true)
     public Page list(Storefront sf, Viewer v, String categorySlug, String q, List<String> attrs, int page, int size) {
         int pageSize = Math.max(1, Math.min(size, MAX_SIZE));
+        List<Long> ids = searchIds(sf, categorySlug, q, attrs, false);
+        if (ids.isEmpty() && q != null && q.trim().length() >= 3 && trigram()) {
+            ids = searchIds(sf, categorySlug, q, attrs, true); // tam eşleşme yok: yazım hatasına dayanıklı yedek (benzerliğe göre sıralı)
+        }
+        return pageOf(sf, v, ids, pageSize, page);
+    }
+
+    private List<Long> searchIds(Storefront sf, String categorySlug, String q, List<String> attrs, boolean fuzzy) {
         List<Object> args = new ArrayList<>(List.of(sf.getId(), sf.getCompanyId()));
         StringBuilder sql = new StringBuilder("SELECT sp.id FROM storefront_products sp JOIN products p ON p.id = sp.product_id AND p.company_id = sp.company_id "
                 + "AND p.is_deleted = FALSE AND p.is_active = TRUE WHERE sp.storefront_id = ? AND sp.company_id = ? AND sp.is_published = TRUE");
         if (categorySlug != null && !categorySlug.isBlank()) {
             Set<Long> subtree = subtree(sf, categorySlug);
             if (subtree.isEmpty()) {
-                return new Page(List.of(), 1, pageSize, 0, Map.of());
+                return List.of();
             }
             sql.append(" AND sp.category_id IN (").append(String.join(",", subtree.stream().map(String::valueOf).toList())).append(")");
         }
         if (q != null && !q.isBlank()) {
-            String like = "%" + fold(q.trim()).replace("%", "").replace("_", "") + "%";
-            sql.append(" AND (" + sqlFold("sp.display_name") + " LIKE ? OR " + sqlFold("p.stock_code") + " LIKE ? OR " + sqlFold("coalesce(sp.short_description, '')") + " LIKE ?)");
-            args.add(like);
-            args.add(like);
-            args.add(like);
+            String folded = fold(q.trim()).replace("%", "").replace("_", "");
+            if (fuzzy) {
+                // kelime benzerliği (trigram): 'demr' → 'demir'; eşik sabit ve düşük tutulur, sıralama benzerliğe göredir
+                sql.append(" AND (word_similarity(?, " + sqlFold("sp.display_name") + ") > 0.4 OR similarity(" + sqlFold("p.stock_code") + ", ?) > 0.5)");
+                args.add(folded);
+                args.add(folded);
+            } else {
+                String like = "%" + folded + "%";
+                sql.append(" AND (" + sqlFold("sp.display_name") + " LIKE ? OR " + sqlFold("p.stock_code") + " LIKE ? OR " + sqlFold("coalesce(sp.short_description, '')") + " LIKE ?)");
+                args.add(like);
+                args.add(like);
+                args.add(like);
+            }
         }
         for (String a : attrs == null ? List.<String>of() : attrs) {
             int i = a.indexOf(':');
@@ -163,12 +190,28 @@ public class StoreCatalogService {
             args.add(fold(a.substring(0, i)));
             args.add(fold(a.substring(i + 1)));
         }
-        sql.append(" ORDER BY sp.sort_order, sp.id LIMIT ").append(MAX_CANDIDATES);
-        List<Long> ids = jdbc.queryForList(sql.toString(), Long.class, args.toArray());
+        if (fuzzy) {
+            sql.append(" ORDER BY word_similarity(?, " + sqlFold("sp.display_name") + ") DESC, sp.id");
+            args.add(fold(q.trim()).replace("%", "").replace("_", ""));
+        } else {
+            sql.append(" ORDER BY sp.sort_order, sp.id");
+        }
+        sql.append(" LIMIT ").append(MAX_CANDIDATES);
+        return jdbc.queryForList(sql.toString(), Long.class, args.toArray());
+    }
 
+    private Page pageOf(Storefront sf, Viewer v, List<Long> ids, int pageSize, int page) {
         List<Map<String, Object>> cards = new ArrayList<>();
         List<Long> visibleSpIds = new ArrayList<>();
-        for (Map<String, Object> row : load(sf, ids)) {
+        Map<Long, Map<String, Object>> bySp = new java.util.LinkedHashMap<>();
+        for (Map<String, Object> r : load(sf, ids)) {
+            bySp.put(((Number) r.get("sp_id")).longValue(), r);
+        }
+        for (Long spId : ids) { // arama sıralaması (bulanıkta benzerlik) korunur
+            Map<String, Object> row = bySp.get(spId);
+            if (row == null) {
+                continue;
+            }
             Optional<Map<String, Object>> card = card(sf, v, row, false);
             if (card.isPresent()) {
                 cards.add(card.get());

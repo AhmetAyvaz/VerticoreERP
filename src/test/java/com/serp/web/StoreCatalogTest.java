@@ -241,4 +241,22 @@ class StoreCatalogTest {
                 .andExpect(jsonPath("$.items[0].vatIncluded").value(false)).andExpect(jsonPath("$.items[0].stockQuantity").value("30"));
         assertThat(true).isTrue();
     }
+
+    @Test
+    void search_exactFirst_thenTypoTolerantFallback_rankedBySimilarity() throws Exception {
+        Shop s = shop("B2C", "NONE", "CLOSE_SALE");
+        publish(s, product("Çelik Hasır", "100.00", "9", true), null, true);
+        publish(s, product("Demir Boru", "50.00", "9", true), null, true);
+        publish(s, product("Alüminyum Profil", "70.00", "9", true), null, true);
+        em.flush();
+
+        // tam eşleşme (Türkçe katlamalı) önce gelir
+        mvc.perform(get("/api/store/products?q=celik").header("X-Store-Host", s.host())).andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].name").value("Çelik Hasır"));
+        // yazım hatası: tam eşleşme yok → bulanık yedek
+        mvc.perform(get("/api/store/products?q=demr boru").header("X-Store-Host", s.host())).andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.items[0].name").value("Demir Boru"));
+        mvc.perform(get("/api/store/products?q=alumnyum").header("X-Store-Host", s.host())).andExpect(jsonPath("$.items[0].name").value("Alüminyum Profil"));
+        // alakasız sorgu sonuç vermez; çok kısa sorguda bulanık arama devreye girmez
+        mvc.perform(get("/api/store/products?q=xyzqwk").header("X-Store-Host", s.host())).andExpect(jsonPath("$.total").value(0));
+        mvc.perform(get("/api/store/products?q=zz").header("X-Store-Host", s.host())).andExpect(jsonPath("$.total").value(0));
+    }
 }
