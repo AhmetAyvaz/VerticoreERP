@@ -39,6 +39,7 @@ export type Product = {
   imageCount?: number
 }
 
+export type Sitemap = { indexable: boolean; products: string[]; categories: string[]; pages: string[] }
 export type Category = { name: string; slug: string; children: Category[] }
 export type ProductPage = { items: Product[]; page: number; size: number; total: number; facets: Record<string, Record<string, number>> }
 

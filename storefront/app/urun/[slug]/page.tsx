@@ -19,13 +19,28 @@ async function load(slug: string): Promise<Product> {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const p = await load((await params).slug)
   const raw = p as Product & { seoTitle?: string; seoDescription?: string }
-  return { title: raw.seoTitle || p.name, description: raw.seoDescription || p.shortDescription }
+  return { title: raw.seoTitle || p.name, description: raw.seoDescription || p.shortDescription, alternates: { canonical: `/urun/${p.slug}` } }
+}
+
+/** schema.org Product (JSON-LD). '<' kaçışlanır: içerikteki '</script>' etiketi sayfayı bozamaz. */
+function jsonLd(p: Product): string {
+  const data: Record<string, unknown> = { '@context': 'https://schema.org', '@type': 'Product', name: p.name, sku: p.sku, description: p.shortDescription }
+  if (p.price != null) {
+    data.offers = {
+      '@type': 'Offer',
+      price: p.price.toFixed(2),
+      priceCurrency: p.currency ?? 'TRY',
+      availability: p.stock === 'OUT_OF_STOCK' ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock',
+    }
+  }
+  return JSON.stringify(data).replace(/</g, '\\u003c')
 }
 
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
   const p = await load((await params).slug)
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(p) }} />
       <div className="detail">
         <div className="card"><div className="img">{p.hasImage ? <img src={imageUrl(p.slug)} alt={p.name} /> : <span>Görsel yok</span>}</div></div>
         <div>

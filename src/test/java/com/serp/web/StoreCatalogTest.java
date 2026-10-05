@@ -197,6 +197,26 @@ class StoreCatalogTest {
     }
 
     @Test
+    void sitemap_isOnlyForLiveB2cStores_andListsPublishedUrlsOnly() throws Exception {
+        Shop s = shop("B2C", "NONE", "CLOSE_SALE");
+        publish(s, product("Yayında", "10.00", "5", true), null, true);
+        publish(s, product("Taslak", "10.00", "5", true), null, false);
+        em.flush();
+        mvc.perform(get("/api/store/sitemap").header("X-Store-Host", s.host())).andExpect(status().isOk()).andExpect(jsonPath("$.indexable").value(false))
+                .andExpect(jsonPath("$.products.length()").value(0)); // test modunda indekslenmez
+
+        storefronts.setStatusByPlatform(COMPANY, s.sf().getId(), "LIVE");
+        em.flush();
+        mvc.perform(get("/api/store/sitemap").header("X-Store-Host", s.host())).andExpect(jsonPath("$.indexable").value(true))
+                .andExpect(jsonPath("$.products.length()").value(1)).andExpect(jsonPath("$.products[0]").value("yayinda"));
+
+        Shop b2b = shop("B2B", "NONE", "CLOSE_SALE");
+        storefronts.setStatusByPlatform(COMPANY, b2b.sf().getId(), "LIVE");
+        em.flush();
+        mvc.perform(get("/api/store/sitemap").header("X-Store-Host", b2b.host())).andExpect(jsonPath("$.indexable").value(false));
+    }
+
+    @Test
     void b2bCatalogRequiresLogin_andPricesAreForTheLoggedInDealer() throws Exception {
         Shop s = shop("B2B", "QUANTITY", "CLOSE_SALE");
         publish(s, product("Bayi Ürünü", "100.00", "30", true), null, true);

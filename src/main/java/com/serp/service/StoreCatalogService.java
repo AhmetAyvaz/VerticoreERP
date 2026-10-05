@@ -104,6 +104,28 @@ public class StoreCatalogService {
         return roots;
     }
 
+    /**
+     * Site haritası verisi. Yalnız CANLI (LIVE) B2C vitrin indekslenebilir; test, askıda, bakımda ve B2B (girişli) vitrinlerde liste boş döner ve
+     * {@code indexable=false}'tur. Yalnız yayındaki ürün/kategori/sayfa adresleri girer.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> sitemap(Storefront sf) {
+        boolean indexable = "LIVE".equals(sf.getStatus()) && "B2C".equals(sf.getStorefrontType()) && !Boolean.TRUE.equals(sf.getMaintenanceMode());
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("indexable", indexable);
+        if (!indexable) {
+            m.put("products", List.of());
+            m.put("categories", List.of());
+            m.put("pages", List.of());
+            return m;
+        }
+        m.put("products", jdbc.queryForList("SELECT sp.slug FROM storefront_products sp JOIN products p ON p.id = sp.product_id AND p.is_deleted = FALSE AND p.is_active = TRUE "
+                + "WHERE sp.storefront_id = ? AND sp.company_id = ? AND sp.is_published = TRUE ORDER BY sp.id LIMIT 50000", String.class, sf.getId(), sf.getCompanyId()));
+        m.put("categories", jdbc.queryForList("SELECT slug FROM storefront_categories WHERE storefront_id = ? AND company_id = ? AND is_active = TRUE ORDER BY id", String.class, sf.getId(), sf.getCompanyId()));
+        m.put("pages", jdbc.queryForList("SELECT slug FROM storefront_pages WHERE storefront_id = ? AND company_id = ? AND is_published = TRUE ORDER BY id", String.class, sf.getId(), sf.getCompanyId()));
+        return m;
+    }
+
     // ───────────────────────────── liste ─────────────────────────────
 
     /** @param attrs "Ad:Değer" süzgeçleri (hepsi sağlanmalı). */

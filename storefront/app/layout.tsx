@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import './globals.css'
-import { Category, StoreApiError, StoreConfig, sessionToken, storeFetch } from '@/lib/api'
+import { Category, StoreApiError, StoreConfig, sessionToken, storeFetch, storeHost } from '@/lib/api'
 
 const FONTS: Record<string, string> = {
   INTER: 'Inter, system-ui, sans-serif',
@@ -27,7 +27,12 @@ async function loadConfig(): Promise<{ config?: StoreConfig; error?: StoreApiErr
 
 export async function generateMetadata(): Promise<Metadata> {
   const { config } = await loadConfig()
-  return { title: { default: config?.name ?? 'Mağaza', template: `%s | ${config?.name ?? 'Mağaza'}` }, robots: config?.test ? { index: false, follow: false } : undefined }
+  const host = await storeHost()
+  return {
+    metadataBase: /^[a-z0-9.-]+$/i.test(host) ? new URL(`https://${host}`) : undefined,
+    title: { default: config?.name ?? 'Mağaza', template: `%s | ${config?.name ?? 'Mağaza'}` },
+    robots: config?.test || config?.loginRequired ? { index: false, follow: false } : undefined,
+  }
 }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {

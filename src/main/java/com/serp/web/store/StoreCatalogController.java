@@ -43,6 +43,12 @@ public class StoreCatalogController {
         return new Viewer(p == null ? null : p.customerId(), "B2B".equals(c.storefront().getStorefrontType()));
     }
 
+    /** Herkese açık (B2B'de de): indekslenebilir değilse boş liste. */
+    @GetMapping("/sitemap")
+    public Map<String, Object> sitemap(HttpServletRequest req) {
+        return catalog.sitemap(resolver.resolve(req, false, true).storefront());
+    }
+
     @GetMapping("/categories")
     public List<Map<String, Object>> categories(HttpServletRequest req) {
         return catalog.categoryTree(ctx(req).storefront());
