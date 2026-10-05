@@ -36,8 +36,10 @@ public class ChannelOrderController {
     private final StoreReturnService returns;
     private final StoreQuoteService quotes;
     private final StoreReportService reports;
+    private final com.serp.service.StoreChequeService cheques;
 
-    public ChannelOrderController(ChannelOrderService service, StoreOrderProcessor processor, StoreShipmentService shipments, StoreReturnService returns, StoreQuoteService quotes, StoreReportService reports) {
+    public ChannelOrderController(ChannelOrderService service, StoreOrderProcessor processor, StoreShipmentService shipments, StoreReturnService returns, StoreQuoteService quotes, StoreReportService reports, com.serp.service.StoreChequeService cheques) {
+        this.cheques = cheques;
         this.reports = reports;
         this.quotes = quotes;
         this.shipments = shipments;
@@ -59,6 +61,7 @@ public class ChannelOrderController {
     @PostMapping("/{id}/approve")
     public OrderDto approve(@PathVariable Long id) {
         var u = CurrentUser.get();
+        cheques.registerIfCheque(u.companyId(), id); // çek/senetli sipariş: evrak ERP'ye alınmadan onay olmaz
         service.approvePayment(u.companyId(), id, u.userId());
         return processor.process(u.companyId(), id); // vitrin siparişi: ERP siparişi şimdi üretilir
     }

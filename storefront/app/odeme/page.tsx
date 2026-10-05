@@ -9,7 +9,7 @@ type Config = { type: 'B2B' | 'B2C' }
 
 const CARD = { value: 'CREDIT_CARD', label: 'Kredi / banka kartı (iyzico güvencesiyle)' }
 const B2C = [CARD, { value: 'BANK_TRANSFER', label: 'Havale / EFT' }, { value: 'COD', label: 'Kapıda ödeme' }]
-const B2B = [{ value: 'ON_ACCOUNT', label: 'Cari hesaba (vadeli)' }, CARD, { value: 'BANK_TRANSFER', label: 'Havale / EFT' }]
+const B2B = [{ value: 'ON_ACCOUNT', label: 'Cari hesaba (vadeli)' }, { value: 'CHEQUE_NOTE', label: 'Çek / senet (vadeli)' }, CARD, { value: 'BANK_TRANSFER', label: 'Havale / EFT' }]
 
 export default async function CheckoutPage() {
   try {

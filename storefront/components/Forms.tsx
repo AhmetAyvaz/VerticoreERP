@@ -233,7 +233,7 @@ export function CheckoutForm({ addresses, methods }: { addresses: SavedAddress[]
         const fd = new FormData(e.currentTarget)
         const addressId = delivery === 'SHIPMENT' ? Number(val(fd, 'addressId')) || null : null
         if (method === 'CREDIT_CARD') await card.submit({ idempotencyKey: key, deliveryMethod: delivery, addressId, identityNumber: val(fd, 'identityNumber') })
-        else await f.submit({ idempotencyKey: key, deliveryMethod: delivery, addressId, paymentMethod: method })
+        else await f.submit({ idempotencyKey: key, deliveryMethod: delivery, addressId, paymentMethod: method, cheque: method === 'CHEQUE_NOTE' ? { type: val(fd, 'chequeType'), number: val(fd, 'chequeNumber'), bankName: val(fd, 'chequeBank'), dueDate: val(fd, 'chequeDue') } : null })
       }}>
         <fieldset>
           <legend>Teslimat</legend>
@@ -250,6 +250,15 @@ export function CheckoutForm({ addresses, methods }: { addresses: SavedAddress[]
         <fieldset>
           <legend>Ödeme</legend>
           {methods.map((m) => <label key={m.value}><input type="radio" name="paymentMethod" value={m.value} checked={method === m.value} onChange={() => setMethod(m.value)} /> {m.label}</label>)}
+          {method === 'CHEQUE_NOTE' && (
+            <>
+              <label>Tür<select name="chequeType"><option value="CEK">Çek</option><option value="SENET">Senet</option></select></label>
+              <label>Çek/senet no<input name="chequeNumber" required maxLength={50} /></label>
+              <label>Banka (çek için)<input name="chequeBank" maxLength={100} /></label>
+              <label>Vade tarihi<input name="chequeDue" type="date" required /></label>
+              <p><small>Evrakı firmaya ulaştırdığınızda ödemeniz onaylanır ve siparişiniz işleme alınır.</small></p>
+            </>
+          )}
           {method === 'CREDIT_CARD' && (
             <label>T.C. kimlik no (kartlı ödemede yasal olarak istenir; yalnızca ödeme kuruluşuna iletilir, saklanmaz)
               <input name="identityNumber" inputMode="numeric" pattern="d{11}" maxLength={11} required autoComplete="off" />

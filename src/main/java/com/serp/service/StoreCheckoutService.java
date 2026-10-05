@@ -41,12 +41,19 @@ public class StoreCheckoutService {
 
     public record Invoice(String type, String title, String taxNumber, String taxOffice) {}
 
-    public record CheckoutRequest(String idempotencyKey, String deliveryMethod, Long addressId, String paymentMethod, Invoice invoice) {}
+    /** Bayinin çek/senet bildirimi (CHEQUE_NOTE ödemesi): tutar sipariş toplamıdır, burada alınmaz. */
+    public record Cheque(String type, String number, String bankName, java.time.LocalDate dueDate) {}
+
+    public record CheckoutRequest(String idempotencyKey, String deliveryMethod, Long addressId, String paymentMethod, Invoice invoice, Cheque cheque) {
+        public CheckoutRequest(String idempotencyKey, String deliveryMethod, Long addressId, String paymentMethod, Invoice invoice) {
+            this(idempotencyKey, deliveryMethod, addressId, paymentMethod, invoice, null);
+        }
+    }
 
     private static final Set<String> B2C_METHODS = Set.of("BANK_TRANSFER", "COD");
-    private static final Set<String> B2B_METHODS = Set.of("ON_ACCOUNT", "BANK_TRANSFER");
+    private static final Set<String> B2B_METHODS = Set.of("ON_ACCOUNT", "BANK_TRANSFER", "CHEQUE_NOTE");
     private static final int MAX_ADDRESSES = 20;
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules().disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
     private final JdbcTemplate jdbc;
     private final StoreCartService carts;
@@ -108,7 +115,7 @@ public class StoreCheckoutService {
     // ───────────────────────────── sipariş ─────────────────────────────
 
     /** Doğrulanmış, kilitlenmiş sipariş bağlamı: sepet (fiyatlar bu andaki), teslimat, fatura. Kart akışında JSON olarak saklanıp ödeme sonrası aynen kullanılır. */
-    public record Prepared(boolean b2b, String method, String delivery, Cart cart, Address ship, Long customerId, String lockedAt, Invoice invoice, BigDecimal shippingFee) {}
+    public record Prepared(boolean b2b, String method, String delivery, Cart cart, Address ship, Long customerId, String lockedAt, Invoice invoice, BigDecimal shippingFee, Cheque cheque) {}
 
     public record Totals(BigDecimal shippingFee, BigDecimal total) {}
 
@@ -165,7 +172,7 @@ public class StoreCheckoutService {
         }
         BigDecimal fee = shipping.quote(sf, cart, delivery, ship, method).total();
         return new Prepared(b2b, method, delivery, cart, ship, b2b ? who.customerId() : retailCustomerId(sf), LocalDateTime.now().toString(),
-                r.invoice() == null ? null : validInvoice(r.invoice()), fee);
+                r.invoice() == null ? null : validInvoice(r.invoice()), fee, "CHEQUE_NOTE".equals(method) ? validCheque(r.cheque()) : null);
     }
 
     /** Ödeme adımında müşteriye gösterilecek kargo/kapıda ödeme ücreti ve genel toplam (sunucu hesabı). */
@@ -279,11 +286,24 @@ public class StoreCheckoutService {
         m.put("shipTo", p.ship());
         m.put("invoice", p.invoice());
         m.put("shippingFee", p.shippingFee());
+        m.put("cheque", p.cheque());
         try {
             return JSON.writeValueAsString(m);
         } catch (JsonProcessingException e) {
             throw new BusinessRuleViolationException("Sipariş görüntüsü oluşturulamadı.");
         }
+    }
+
+    private static Cheque validCheque(Cheque c) {
+        if (c == null || !("CEK".equals(c.type()) || "SENET".equals(c.type()))) {
+            throw new BusinessRuleViolationException("Çek ya da senet türünü seçin.");
+        }
+        String number = required(c.number(), "Çek/senet numarası", 50);
+        String bank = "CEK".equals(c.type()) ? required(c.bankName(), "Banka", 100) : optional(c.bankName(), 100);
+        if (c.dueDate() == null || c.dueDate().isBefore(java.time.LocalDate.now()) || c.dueDate().isAfter(java.time.LocalDate.now().plusYears(1))) {
+            throw new BusinessRuleViolationException("Vade tarihi bugünden itibaren en fazla 1 yıl olmalıdır.");
+        }
+        return new Cheque(c.type(), number, bank, c.dueDate());
     }
 
     private Invoice validInvoice(Invoice i) {

@@ -111,7 +111,7 @@ public class ChannelOrderService {
         o.setPayload(payload);
         o.setChannelOrderNo(nextNumber(companyId, r.sourceChannel()));
         // havale → ödeme bekliyor; diğerleri ERP'ye işlenmeye hazır (kart ödemesi başarıyla alınmış, kapıda/cari/çek-senet kurum riskinde)
-        if ("BANK_TRANSFER".equals(r.paymentMethod())) {
+        if ("BANK_TRANSFER".equals(r.paymentMethod()) || "CHEQUE_NOTE".equals(r.paymentMethod())) {
             o.setStatus("PAYMENT_PENDING");
             o.setPaymentStatus("PENDING");
         } else if ("CREDIT_CARD".equals(r.paymentMethod())) {

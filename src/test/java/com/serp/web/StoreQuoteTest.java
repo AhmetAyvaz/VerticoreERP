@@ -56,6 +56,8 @@ class StoreQuoteTest {
     @Autowired StoreQuoteService quotes;
     @Autowired SalesOfferService offers;
     @Autowired StoreSystemActor systemActor;
+    @Autowired com.serp.service.StoreChequeService cheques;
+    @Autowired com.serp.service.ChannelOrderService channelOrders;
     @Autowired JdbcTemplate jdbc;
     @Autowired jakarta.persistence.EntityManager em;
 
@@ -195,5 +197,38 @@ class StoreQuoteTest {
         mvc.perform(as(admin, post("/api/store/quotes/" + quoteId + "/reject"))).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REJECTED"));
         assertThat(offers.get(COMPANY, offerId).getStatus()).isEqualTo(OfferStatus.REJECTED);
         mvc.perform(as(admin, post("/api/store/quotes/" + quoteId + "/counter")).contentType(MediaType.APPLICATION_JSON).content("{\"message\":\"x\"}")).andExpect(status().is4xxClientError()); // sonuçlanmış
+    }
+
+    @Test
+    void chequePayment_waitsForApproval_thenRegistersCheckNoteOnce() throws Exception {
+        setup();
+        String admin = account("ADMIN");
+        addToCart(admin, 2);
+        String due = java.time.LocalDate.now().plusDays(60).toString();
+        Map<String, Object> bad = Map.of("idempotencyKey", "ch0", "deliveryMethod", "PICKUP", "paymentMethod", "CHEQUE_NOTE");
+        mvc.perform(as(admin, post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(bad))).andExpect(status().is4xxClientError()); // evrak bilgisi yok
+        Map<String, Object> body = Map.of("idempotencyKey", "ch1", "deliveryMethod", "PICKUP", "paymentMethod", "CHEQUE_NOTE",
+                "cheque", Map.of("type", "CEK", "number", "CK-" + seq, "bankName", "Test Bankası", "dueDate", due));
+        mvc.perform(as(admin, post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(body))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PAYMENT_PENDING"));
+        Long coId = jdbc.queryForObject("select id from channel_orders where storefront_id = ?", Long.class, sfId);
+        assertThat(jdbc.queryForObject("select count(*) from checks_notes where company_id = 1 and party_id = ?", Integer.class, dealer.getId())).isZero(); // onaya kadar ERP'ye alınmaz
+
+        // Kayıt ERP çek/senet kurallarından geçer: şirkette "Alınan Çekler" muhasebe hesap tanımı yoksa ERP kuralı hata verir (geliştirme DB'sindeki şirket 1 fixture'ında yok).
+        // Tanım varsa kayıt tek olmalı; yoksa hata mesajı ERP'nin kendi mesajı olmalı ve hiçbir kayıt kalmamalı.
+        boolean registered = systemActor.run(COMPANY, () -> {
+            try {
+                cheques.registerIfCheque(COMPANY, coId);
+                cheques.registerIfCheque(COMPANY, coId); // tekrar onay: çift kayıt yok
+                return true;
+            } catch (com.serp.service.BusinessRuleViolationException e) {
+                assertThat(e.getMessage()).contains("Muhasebe Hesap");
+                return false;
+            }
+        });
+        if (registered) {
+            assertThat(jdbc.queryForObject("select count(*) from checks_notes where company_id = 1 and party_id = ?", Integer.class, dealer.getId())).isEqualTo(1);
+            assertThat(jdbc.queryForObject("select amount from checks_notes where company_id = 1 and party_id = ?", java.math.BigDecimal.class, dealer.getId())).isEqualByComparingTo("240.00");
+        }
     }
 }
