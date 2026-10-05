@@ -51,6 +51,7 @@ class StoreCheckoutTest {
     @Autowired com.serp.service.ChannelOrderService channelOrders;
     @Autowired com.serp.service.StoreOrderProcessor processor;
     @Autowired com.serp.service.StoreShipmentService shipments;
+    @Autowired com.serp.service.StoreReturnService returns;
     @Autowired com.serp.repository.CustomerRepository customerRepository;
     @Autowired jakarta.persistence.EntityManager em;
 
@@ -384,5 +385,66 @@ class StoreCheckoutTest {
         shipments.save(COMPANY, coId2, "MNG", "T1", null, null);
         mvc.perform(auth(post("/api/store/orders/" + orderNo2 + "/cancel")).contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().is4xxClientError());
         mvc.perform(auth(get("/api/store/orders/" + orderNo2))).andExpect(jsonPath("$.cancellable").value(false));
+    }
+
+    private long addAddressIn(String city) throws Exception {
+        String body = mvc.perform(auth(post("/api/store/addresses")).contentType(MediaType.APPLICATION_JSON).content(json(Map.of("title", "Yeni", "fullName", "Ayşe Yılmaz",
+                "phone", "0532 123 45 67", "city", city, "district", "Merkez", "addressLine", "Cadde 5")))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return new com.fasterxml.jackson.databind.ObjectMapper().readTree(body).get("id").asLong();
+    }
+
+    @Test
+    void addressChange_sameCityOnly_andNotAfterShipment() throws Exception {
+        shop();
+        Product p = publish("100.00", "10");
+        addToCart(p, 1);
+        long addr = addAddress(); // Ankara
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("a1", "SHIPMENT", addr, "COD"))).andExpect(status().isOk());
+        Long coId = jdbc.queryForObject("select id from channel_orders where storefront_id = ?", Long.class, sfId);
+        String orderNo = jdbc.queryForObject("select channel_order_no from channel_orders where id = ?", String.class, coId);
+
+        long ankara2 = addAddressIn("ankara");
+        long izmir = addAddressIn("İzmir");
+        mvc.perform(auth(post("/api/store/orders/" + orderNo + "/address")).contentType(MediaType.APPLICATION_JSON).content(json(Map.of("addressId", ankara2)))).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("select ship_to_address from sales_orders where company_id = 1 and channel_order_no = ?", String.class, orderNo)).isEqualTo("Cadde 5");
+        mvc.perform(auth(get("/api/store/orders/" + orderNo))).andExpect(jsonPath("$.shipTo.addressLine").value("Cadde 5"));
+        mvc.perform(auth(post("/api/store/orders/" + orderNo + "/address")).contentType(MediaType.APPLICATION_JSON).content(json(Map.of("addressId", izmir)))).andExpect(status().is4xxClientError());
+
+        shipments.save(COMPANY, coId, "MNG", null, null, null);
+        mvc.perform(auth(post("/api/store/orders/" + orderNo + "/address")).contentType(MediaType.APPLICATION_JSON).content(json(Map.of("addressId", ankara2)))).andExpect(status().is4xxClientError());
+    }
+
+    @Test
+    void returnRequest_withinWithdrawalWindow_decisionAndRefund() throws Exception {
+        shop();
+        Product p = publish("100.00", "10");
+        addToCart(p, 1);
+        long addr = addAddress();
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("r1", "SHIPMENT", addr, "COD"))).andExpect(status().isOk());
+        Long coId = jdbc.queryForObject("select id from channel_orders where storefront_id = ?", Long.class, sfId);
+        String orderNo = jdbc.queryForObject("select channel_order_no from channel_orders where id = ?", String.class, coId);
+        String reasonBody = json(Map.of("reason", "Beğenmedim"));
+
+        mvc.perform(auth(post("/api/store/orders/" + orderNo + "/return")).contentType(MediaType.APPLICATION_JSON).content(reasonBody)).andExpect(status().is4xxClientError()); // teslim edilmedi
+        shipments.save(COMPANY, coId, "MNG", null, null, null);
+        shipments.setStatus(COMPANY, coId, "DELIVERED");
+        mvc.perform(auth(get("/api/store/orders/" + orderNo))).andExpect(jsonPath("$.returnable").value(true));
+
+        // süre dolmuş
+        jdbc.update("update store_shipments set delivered_at = now() - interval '20 days' where channel_order_id = ?", coId);
+        mvc.perform(auth(post("/api/store/orders/" + orderNo + "/return")).contentType(MediaType.APPLICATION_JSON).content(reasonBody)).andExpect(status().is4xxClientError());
+        jdbc.update("update store_shipments set delivered_at = now() - interval '3 days' where channel_order_id = ?", coId);
+
+        mvc.perform(auth(post("/api/store/orders/" + orderNo + "/return")).contentType(MediaType.APPLICATION_JSON).content(reasonBody)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REQUESTED"));
+        mvc.perform(auth(post("/api/store/orders/" + orderNo + "/return")).contentType(MediaType.APPLICATION_JSON).content(reasonBody)).andExpect(status().is4xxClientError()); // tek aktif talep
+        mvc.perform(auth(get("/api/store/orders/" + orderNo))).andExpect(jsonPath("$.returnable").value(false)).andExpect(jsonPath("$.returnStatus").value("REQUESTED"));
+
+        Long reqId = returns.list(COMPANY, "REQUESTED").stream().filter(r -> r.orderNo().equals(orderNo)).findFirst().orElseThrow().id();
+        org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> returns.refund(COMPANY, reqId)); // onaysız geri ödeme yok
+        org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> returns.decide(COMPANY, reqId, false, " ", null)); // ret nedeni zorunlu
+        returns.decide(COMPANY, reqId, true, null, null);
+        var done = returns.refund(COMPANY, reqId);
+        assertThat(done.status()).isEqualTo("REFUNDED");
+        assertThat(jdbc.queryForObject("select payment_status from channel_orders where id = ?", String.class, coId)).isEqualTo("REFUNDED");
     }
 }

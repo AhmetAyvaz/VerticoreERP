@@ -1,5 +1,5 @@
 import { notFound, redirect } from 'next/navigation'
-import { CancelOrderButton } from '@/components/Forms'
+import { CancelOrderButton, ChangeAddressForm, ReturnRequestForm, SavedAddress } from '@/components/Forms'
 import { StoreApiError, storeFetch } from '@/lib/api'
 
 export const metadata = { title: 'Sipariş detayı', robots: { index: false } }
@@ -11,6 +11,8 @@ type Detail = {
   lines: Line[]
   shipTo?: { fullName: string; addressLine: string; district: string; city: string } | null
   cancellable?: boolean
+  returnStatus?: string | null
+  returnable?: boolean
   shipment?: { carrier: string; trackingNo?: string | null; trackingUrl?: string | null; status: string } | null
 }
 
@@ -20,8 +22,10 @@ const money = (n: number, c: string) => `${n.toLocaleString('tr-TR', { minimumFr
 export default async function OrderPage({ params }: { params: Promise<{ no: string }> }) {
   const { no } = await params
   let d: Detail
+  let addresses: SavedAddress[] = []
   try {
     d = await storeFetch<Detail>(`/orders/${encodeURIComponent(no)}`)
+    if (d.cancellable && d.deliveryMethod === 'SHIPMENT') addresses = await storeFetch<SavedAddress[]>('/addresses')
   } catch (e) {
     if (e instanceof StoreApiError && e.status === 401) redirect('/giris')
     if (e instanceof StoreApiError) notFound()
@@ -46,6 +50,9 @@ export default async function OrderPage({ params }: { params: Promise<{ no: stri
       <p>Ara toplam: {money(s.net, s.currency)} · KDV: {money(s.vat, s.currency)}{s.shippingFee > 0 ? ` · Kargo: ${money(s.shippingFee, s.currency)}` : ''}</p>
       <p><strong>Genel toplam: {money(s.total, s.currency)}</strong></p>
       {d.cancellable && <CancelOrderButton orderNo={s.orderNo} />}
+      {d.cancellable && addresses.length > 0 && <ChangeAddressForm orderNo={s.orderNo} addresses={addresses} />}
+      {d.returnable && <ReturnRequestForm orderNo={s.orderNo} />}
+      {d.returnStatus && <p>İade talebi durumu: <strong>{({ REQUESTED: 'İnceleniyor', APPROVED: 'Onaylandı — ürünü gönderin', REJECTED: 'Reddedildi', REFUNDED: 'Geri ödeme yapıldı' } as Record<string, string>)[d.returnStatus] ?? d.returnStatus}</strong></p>}
     </>
   )
 }

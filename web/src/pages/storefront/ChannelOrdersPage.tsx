@@ -39,6 +39,9 @@ interface Shipment { carrier: string; trackingNo?: string | null; trackingUrl?: 
 interface CodPending { channelOrderId: number; orderNo: string; amount: number; carrier: string }
 const SHIP_LABELS: Record<string, string> = { SHIPPED: 'Yolda', DELIVERED: 'Teslim edildi', RETURNED: 'İade döndü' }
 
+interface ReturnReq { id: number; orderNo: string; status: string; reason: string; decisionNote?: string | null }
+const RETURN_LABELS: Record<string, string> = { REQUESTED: 'Bekliyor', APPROVED: 'Onaylandı', REJECTED: 'Reddedildi', REFUNDED: 'Geri ödendi' }
+
 export function ChannelOrdersPage() {
   const { showNotification } = useNotification()
   const [rows, setRows] = useState<ChannelOrder[]>([])
@@ -50,6 +53,18 @@ export function ChannelOrdersPage() {
   const [codRows, setCodRows] = useState<CodPending[]>([])
   const loadCod = () => apiClient.get<CodPending[]>('/api/storefront/orders/cod-pending').then((r) => setCodRows(r.data))
   useEffect(() => { loadCod() }, [])
+  const [returns, setReturns] = useState<ReturnReq[]>([])
+  const loadReturns = () => apiClient.get<ReturnReq[]>('/api/storefront/orders/returns').then((r) => setReturns(r.data.filter((x) => ['REQUESTED', 'APPROVED'].includes(x.status))))
+  useEffect(() => { loadReturns() }, [])
+  const returnAct = async (id: number, path: string, body?: unknown) => {
+    try {
+      await apiClient.post(`/api/storefront/orders/returns/${id}/${path}`, body)
+      loadReturns()
+    } catch (err) {
+      const e = err as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'İşlem başarısız', message: e.response?.data?.message ?? 'Hata' })
+    }
+  }
 
   const load = () => apiClient.get<ChannelOrder[]>('/api/storefront/orders', { params: status ? { status } : {} }).then((r) => setRows(r.data))
   useEffect(() => { load() }, [status])
@@ -117,6 +132,20 @@ export function ChannelOrdersPage() {
         <div className="card">
           <strong>Kapıda ödeme tahsilat bekleyenler ({codRows.length})</strong>
           <ul>{codRows.map((c) => <li key={c.channelOrderId}><a href="#" onClick={(e) => { e.preventDefault(); open(c.channelOrderId) }}>{c.orderNo}</a> — {money(c.amount, 'TRY')} · {c.carrier}</li>)}</ul>
+        </div>
+      )}
+      {returns.length > 0 && (
+        <div className="card">
+          <strong>İade talepleri ({returns.length})</strong>
+          <ul>
+            {returns.map((r) => (
+              <li key={r.id}>
+                {r.orderNo} — {RETURN_LABELS[r.status]} — {r.reason}{' '}
+                {r.status === 'REQUESTED' && <><button type="button" className="btn btn-primary btn-sm" onClick={() => returnAct(r.id, 'decide', { decision: 'APPROVE' })}>Onayla</button>{' '}<button type="button" className="btn btn-danger btn-sm" onClick={() => { const note = window.prompt('Ret nedeni?'); if (note) returnAct(r.id, 'decide', { decision: 'REJECT', note }) }}>Reddet</button></>}
+                {r.status === 'APPROVED' && <button type="button" className="btn btn-primary btn-sm" onClick={() => returnAct(r.id, 'refund')}>Ürün teslim alındı — geri ödeme yap</button>}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
       <DataTable

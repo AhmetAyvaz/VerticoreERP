@@ -7,7 +7,9 @@ import com.serp.service.StoreCheckoutService.AddressInput;
 import com.serp.service.StoreCheckoutService.CheckoutRequest;
 import com.serp.service.StoreCheckoutService.Totals;
 import com.serp.service.StoreOrderCancellationService;
+import com.serp.service.StoreOrderEditService;
 import com.serp.service.StoreOrderQueryService;
+import com.serp.service.StoreReturnService;
 import com.serp.service.StoreOrderQueryService.Detail;
 import com.serp.service.StoreOrderQueryService.Summary;
 import com.serp.service.StorePaymentService;
@@ -40,8 +42,12 @@ public class StoreCheckoutController {
     private final StorePaymentService payments;
     private final StoreOrderQueryService orders;
     private final StoreOrderCancellationService cancellations;
+    private final StoreOrderEditService edits;
+    private final StoreReturnService returns;
 
-    public StoreCheckoutController(StoreContextResolver resolver, StoreRateLimiter limiter, StoreCheckoutService checkout, StorePaymentService payments, StoreOrderQueryService orders, StoreOrderCancellationService cancellations) {
+    public StoreCheckoutController(StoreContextResolver resolver, StoreRateLimiter limiter, StoreCheckoutService checkout, StorePaymentService payments, StoreOrderQueryService orders, StoreOrderCancellationService cancellations, StoreOrderEditService edits, StoreReturnService returns) {
+        this.edits = edits;
+        this.returns = returns;
         this.resolver = resolver;
         this.limiter = limiter;
         this.checkout = checkout;
@@ -102,6 +108,23 @@ public class StoreCheckoutController {
 
     /** Seçime göre kargo/kapıda ödeme ücreti ve genel toplam (hiçbir şey kaydetmez). */
     public record CancelBody(String reason) {}
+
+    public record AddressBody(Long addressId) {}
+
+    @PostMapping("/orders/{orderNo}/address")
+    public Map<String, Object> changeAddress(HttpServletRequest req, @PathVariable String orderNo, @RequestBody AddressBody body) {
+        StoreContext c = resolver.resolve(req, true, false);
+        limiter.check(c, "order-edit", 20);
+        edits.changeAddress(c.storefront(), c.principal(), orderNo, body.addressId());
+        return Map.of("ok", true);
+    }
+
+    @PostMapping("/orders/{orderNo}/return")
+    public StoreReturnService.Request requestReturn(HttpServletRequest req, @PathVariable String orderNo, @RequestBody CancelBody body) {
+        StoreContext c = resolver.resolve(req, true, false);
+        limiter.check(c, "order-return", 10);
+        return returns.request(c.storefront(), c.principal(), orderNo, body.reason());
+    }
 
     @PostMapping("/orders/{orderNo}/cancel")
     public OrderView cancel(HttpServletRequest req, @PathVariable String orderNo, @RequestBody(required = false) CancelBody body) {

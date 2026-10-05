@@ -24,7 +24,7 @@ public class StoreOrderQueryService {
 
     public record Tracking(String carrier, String trackingNo, String trackingUrl, String status) {}
 
-    public record Detail(Summary summary, String deliveryMethod, JsonNode lines, JsonNode shipTo, Tracking shipment, boolean cancellable) {}
+    public record Detail(Summary summary, String deliveryMethod, JsonNode lines, JsonNode shipTo, Tracking shipment, boolean cancellable, String returnStatus, boolean returnable) {}
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Map<String, String> TEXT = Map.of("RECEIVED", "Siparişiniz alındı", "PAYMENT_PENDING", "Ödeme bekleniyor", "PAYMENT_VERIFYING", "Ödeme doğrulanıyor",
@@ -48,7 +48,7 @@ public class StoreOrderQueryService {
         List<Detail> rows = jdbc.query("SELECT " + COLUMNS + ", id, delivery_method, payload FROM channel_orders WHERE company_id = ? AND storefront_id = ? AND channel_order_no = ? AND " + owner(sf),
                 (rs, i) -> {
                     JsonNode payload = parse(rs.getString("payload"));
-                    return new Detail(summary(rs), rs.getString("delivery_method"), payload == null ? null : payload.get("lines"), payload == null ? null : payload.get("shipTo"), tracking(rs.getLong("id")), !"CANCELLED".equals(rs.getString("status")) && !shipped(rs.getLong("id")));
+                    return new Detail(summary(rs), rs.getString("delivery_method"), payload == null ? null : payload.get("lines"), payload == null ? null : payload.get("shipTo"), tracking(rs.getLong("id")), !"CANCELLED".equals(rs.getString("status")) && !shipped(rs.getLong("id")), returnStatus(rs.getLong("id")), returnable(rs.getLong("id")));
                 }, sf.getCompanyId(), sf.getId(), orderNo, ownerId(sf, who));
         return rows.stream().findFirst().orElseThrow(() -> new BusinessRuleViolationException("Sipariş bulunamadı."));
     }
@@ -57,6 +57,17 @@ public class StoreOrderQueryService {
     public Long idOf(Storefront sf, SessionPrincipal who, String orderNo) {
         return jdbc.queryForList("SELECT id FROM channel_orders WHERE company_id = ? AND storefront_id = ? AND channel_order_no = ? AND " + owner(sf), Long.class, sf.getCompanyId(), sf.getId(), orderNo,
                 ownerId(sf, who)).stream().findFirst().orElseThrow(() -> new BusinessRuleViolationException("Sipariş bulunamadı."));
+    }
+
+    private String returnStatus(long id) {
+        return jdbc.queryForList("SELECT status FROM store_return_requests WHERE channel_order_id = ? ORDER BY id DESC", String.class, id).stream().findFirst().orElse(null);
+    }
+
+    /** Teslim edilmiş, cayma süresi içinde ve aktif talebi olmayan sipariş. */
+    private boolean returnable(long id) {
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM store_shipments s WHERE s.channel_order_id = ? AND s.status = 'DELIVERED' AND s.delivered_at > now() - make_interval(days => ?) "
+                + "AND NOT EXISTS (SELECT 1 FROM store_return_requests r WHERE r.channel_order_id = s.channel_order_id AND r.status IN ('REQUESTED', 'APPROVED', 'REFUNDED'))", Integer.class, id, StoreReturnService.WITHDRAWAL_DAYS);
+        return n != null && n > 0;
     }
 
     private boolean shipped(long channelOrderId) {

@@ -275,3 +275,34 @@ export function CancelOrderButton({ orderNo }: { orderNo: string }) {
     </>
   )
 }
+
+/** bkz. Faz S / S7b - kargoya verilmeden adres seçimi (il değişemez) ve teslim sonrası cayma/iade talebi. */
+export function ChangeAddressForm({ orderNo, addresses }: { orderNo: string; addresses: SavedAddress[] }) {
+  const f = useForm('orders/address', () => window.location.reload())
+  return (
+    <form className="form" onSubmit={async (e) => {
+      e.preventDefault()
+      await f.submit({ orderNo, addressId: Number(val(new FormData(e.currentTarget), 'addressId')) })
+    }}>
+      <label>Teslimat adresini değiştir (il aynı kalmalı)
+        <select name="addressId">{addresses.map((a) => <option key={a.id} value={a.id}>{a.title} — {a.addressLine}, {a.district}/{a.city}</option>)}</select>
+      </label>
+      {f.error && <p className="error" role="alert">{f.error}</p>}
+      <button type="submit" disabled={f.busy}>Adresi güncelle</button>
+    </form>
+  )
+}
+
+export function ReturnRequestForm({ orderNo }: { orderNo: string }) {
+  const f = useForm('orders/return', () => window.location.reload())
+  return (
+    <form className="form" onSubmit={async (e) => {
+      e.preventDefault()
+      await f.submit({ orderNo, reason: val(new FormData(e.currentTarget), 'reason') })
+    }}>
+      <label>İade / cayma nedeni<input name="reason" required maxLength={500} /></label>
+      {f.error && <p className="error" role="alert">{f.error}</p>}
+      <button type="submit" disabled={f.busy}>İade talebi oluştur</button>
+    </form>
+  )
+}

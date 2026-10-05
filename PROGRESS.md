@@ -7748,7 +7748,7 @@ Kurallar: ERP mantığı bozulmaz (fiyat/kampanya/teklif/sipariş/fatura kendi m
   - [ ] S6c: KARGO entegrasyon kategorisi + MNG/Geliver sağlayıcıları (gönderi oluşturma, etiket, otomatik takip) — SANDBOX ANAHTARI GEREKİR (kullanıcıdan bekleniyor); kapıda tahsilatın kasa/cari fişi mevcut tahsilat ekranından
 - [ ] **S7 (iade/iptal/düzenleme, bildirim, İYS)** — alt maddeler:
   - [x] S7a: müşteri iptali (kargoya verilmeden; ERP siparişi iptal+rezerv çözülür, kartlı ödeme iyzico iptal/iade ile geri alınır — V331; GERÇEK sandbox iptali doğrulandı)
-  - [ ] S7b: adres/telefon düzenleme (kargoya verilmeden) + cayma/iade talebi (14 gün) ve kurum işleme ekranı
+  - [x] S7b: adres/telefon düzenleme (kargoya verilmeden) + cayma/iade talebi (14 gün) ve kurum işleme ekranı
   - [ ] S7c: e-posta/SMS bildirimleri (İleti Merkezi), İYS senkronu, fatura teslimi
 - [ ] **S8 (B2B derinlik):** teklif pazarlığı (tam döngü), hızlı sipariş/listeler, bayi finans ekranları, çek/senet bayi girişi, limit/onay akışları, bloke gösterimi.
 - [ ] **S9 (öneri/SEO/analitik/raporlar):** ilişkili ürün + davranışsal öneri, favoriler, yorum, terk sepet, JSON-LD/sitemap, GA4/GTM çerez onayı, vitrin raporları.

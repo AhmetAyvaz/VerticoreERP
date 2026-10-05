@@ -4,6 +4,7 @@ import com.serp.security.CurrentUser;
 import com.serp.service.ChannelOrderService;
 import com.serp.service.ChannelOrderService.OrderDto;
 import com.serp.service.StoreOrderProcessor;
+import com.serp.service.StoreReturnService;
 import com.serp.service.StoreShipmentService;
 import com.serp.service.StoreShipmentService.CodPending;
 import com.serp.service.StoreShipmentService.Shipment;
@@ -30,9 +31,11 @@ public class ChannelOrderController {
 
     private final StoreOrderProcessor processor;
     private final StoreShipmentService shipments;
+    private final StoreReturnService returns;
 
-    public ChannelOrderController(ChannelOrderService service, StoreOrderProcessor processor, StoreShipmentService shipments) {
+    public ChannelOrderController(ChannelOrderService service, StoreOrderProcessor processor, StoreShipmentService shipments, StoreReturnService returns) {
         this.shipments = shipments;
+        this.returns = returns;
         this.processor = processor;
         this.service = service;
     }
@@ -98,5 +101,21 @@ public class ChannelOrderController {
     @PostMapping("/{id}/shipment/collect-cod")
     public Shipment collectCod(@PathVariable Long id, @RequestBody Map<String, String> body) {
         return shipments.collectCod(CurrentUser.get().companyId(), id, body.get("reference"));
+    }
+
+    @GetMapping("/returns")
+    public List<StoreReturnService.Request> returns(@RequestParam(required = false) String status) {
+        return returns.list(CurrentUser.get().companyId(), status);
+    }
+
+    @PostMapping("/returns/{requestId}/decide")
+    public StoreReturnService.Request decideReturn(@PathVariable Long requestId, @RequestBody Map<String, String> body) {
+        var u = CurrentUser.get();
+        return returns.decide(u.companyId(), requestId, "APPROVE".equals(body.get("decision")), body.get("note"), u.userId());
+    }
+
+    @PostMapping("/returns/{requestId}/refund")
+    public StoreReturnService.Request refundReturn(@PathVariable Long requestId) {
+        return returns.refund(CurrentUser.get().companyId(), requestId);
     }
 }
