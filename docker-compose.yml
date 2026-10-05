@@ -27,6 +27,23 @@ services:
       retries: 10
     networks: [serp]
 
+  # Demo veri (bir kez): deploy/demo-data/demo.dump varsa ve işaret tablosu yoksa veritabanını yükler (bkz. deploy/demo-data/restore.sh). Backend bunun bitmesini bekler.
+  demo-restore:
+    image: postgres:16-alpine
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: ${SERP_DB_USER:-serp}
+      PGPASSWORD: ${SERP_DB_PASSWORD:-serp}
+      PGDATABASE: ${SERP_DB_NAME:-serp}
+    volumes:
+      - ./deploy/demo-data:/seed:ro
+    entrypoint: ["/bin/sh", "/seed/restore.sh"]
+    networks: [serp]
+
   rabbitmq:
     image: rabbitmq:3.13-management-alpine
     restart: unless-stopped
@@ -53,6 +70,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      demo-restore:
+        condition: service_completed_successfully
       rabbitmq:
         condition: service_healthy
     environment:
