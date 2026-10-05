@@ -1,5 +1,6 @@
 'use client'
 
+import Script from 'next/script'
 import { useEffect, useState } from 'react'
 
 /** bkz. Faz S / S4c - kimlik formları. Hepsi aynı kaynaktaki /api/... geçidine POST eder; jeton çerezde (httpOnly) kalır, burada görünmez. */
@@ -26,10 +27,23 @@ function useForm(path: string, onOk?: (data: Record<string, unknown>) => void) {
     if (okMessage) setInfo(okMessage)
     onOk?.(r.data)
   }
-  return { error, info, busy, code, submit }
+  return { error, info, busy, code, submit, fail: (m: string) => setError(m) }
 }
 
 const val = (fd: FormData, k: string) => String(fd.get(k) ?? '')
+
+/** bkz. Faz S / S11 - Turnstile bot koruması: site anahtarı yoksa (koruma kapalı) hiçbir şey çizilmez; widget formun içine `cf-turnstile-response` alanını kendisi ekler. */
+function TurnstileField() {
+  const [key, setKey] = useState('')
+  useEffect(() => { setKey(document.getElementById('ts-config')?.getAttribute('data-key') ?? '') }, [])
+  if (!/^[0-9A-Za-z_-]{10,60}$/.test(key)) return null
+  return (
+    <>
+      <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" strategy="afterInteractive" />
+      <div className="cf-turnstile" data-sitekey={key} />
+    </>
+  )
+}
 
 export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
   const f = useForm('auth/login', () => { window.location.href = '/' })
@@ -38,12 +52,13 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
     <form className="form" onSubmit={async (e) => {
       e.preventDefault()
       const fd = new FormData(e.currentTarget)
-      await f.submit({ email: val(fd, 'email'), password: val(fd, 'password'), totpCode: val(fd, 'totpCode') })
+      await f.submit({ email: val(fd, 'email'), password: val(fd, 'password'), totpCode: val(fd, 'totpCode'), captcha: val(fd, 'cf-turnstile-response') })
     }}>
       <label>E-posta<input name="email" type="email" required autoComplete="username" /></label>
       <label>Parola<input name="password" type="password" required autoComplete="current-password" /></label>
       {(totp || f.code === 'TOTP_REQUIRED') && <label>Doğrulama kodu<input name="totpCode" inputMode="numeric" pattern="\d{6}" maxLength={6} autoFocus /></label>}
       {f.error && <p className="error" role="alert">{f.code === 'TOTP_REQUIRED' ? 'İki adımlı doğrulama kodunu girin.' : f.error}</p>}
+      <TurnstileField />
       <button type="submit" disabled={f.busy} onClick={() => setTotp(false)}>Giriş yap</button>
       <a href="/sifre-unuttum">Şifremi unuttum</a>
       {googleEnabled && <p className="badge">Google ile giriş yakında bu sayfada.</p>}
@@ -61,10 +76,10 @@ export function RegisterForm() {
       const r = await post('auth/register', {
         email: val(fd, 'email'), password: val(fd, 'password'), fullName: val(fd, 'fullName'), phone: val(fd, 'phone'),
         membershipTerms: fd.get('membershipTerms') === 'on', kvkkNotice: fd.get('kvkkNotice') === 'on',
-        commercialEmail: fd.get('commercialEmail') === 'on', commercialSms: fd.get('commercialSms') === 'on', commercialCall: fd.get('commercialCall') === 'on',
+        commercialEmail: fd.get('commercialEmail') === 'on', commercialSms: fd.get('commercialSms') === 'on', commercialCall: fd.get('commercialCall') === 'on', captcha: val(fd, 'cf-turnstile-response'),
       })
       if (r.ok) setDevToken((r.data.devVerificationToken as string) ?? '')
-      else await f.submit({}) // hata iletisini göstermek için aynı çağrıyı tekrar etmeden ortak durumu doldur
+      else f.fail(String(r.data.message ?? 'İşlem başarısız.'))
     }}>
       {devToken === null ? (
         <>
@@ -79,6 +94,7 @@ export function RegisterForm() {
           <label className="check"><input type="checkbox" name="commercialSms" /><span>Kampanya ve duyuruları SMS ile almak istiyorum.</span></label>
           <label className="check"><input type="checkbox" name="commercialCall" /><span>Kampanya ve duyuruları telefonla aranarak almak istiyorum.</span></label>
           {f.error && <p className="error" role="alert">{f.error}</p>}
+          <TurnstileField />
           <button type="submit">Üye ol</button>
         </>
       ) : (
@@ -112,11 +128,13 @@ export function ForgotForm() {
   return (
     <form className="form" onSubmit={async (e) => {
       e.preventDefault()
-      await f.submit({ email: val(new FormData(e.currentTarget), 'email') }, 'Bu e-posta ile kayıtlı bir hesap varsa şifre sıfırlama bağlantısı gönderildi.')
+      const fd = new FormData(e.currentTarget)
+      await f.submit({ email: val(fd, 'email'), captcha: val(fd, 'cf-turnstile-response') }, 'Bu e-posta ile kayıtlı bir hesap varsa şifre sıfırlama bağlantısı gönderildi.')
     }}>
       <label>E-posta<input name="email" type="email" required /></label>
       {f.error && <p className="error" role="alert">{f.error}</p>}
       {f.info && <p className="ok">{f.info}</p>}
+      <TurnstileField />
       <button type="submit" disabled={f.busy}>Bağlantı gönder</button>
     </form>
   )

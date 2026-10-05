@@ -14,8 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
  * bkz. docs/VITRIN_TASARIM_BELGESI.md §4 - Faz S / S2e. Platform ekibinin vitrin kontrolleri: modül ve vitrin tipi açma, yayına alma
  * kontrol listesi, yayına alma / askıya alma, bakım modu. Kurum bu işlemleri yapamaz.
  *
- * <p>Yayına alma kontrol listesinin bugün ölçülebilen maddeleri {@code blocking=true} engelleyicidir; henüz kodlanmamış maddeler
- * (kargo kuralı, SMTP/SMS testi, İYS, SSL) {@code blocking=false} bilgi satırı olarak görünür ve ilgili faz bitince engelleyici olur.
+ * <p>Yayına alma kontrol listesinin ölçülebilen maddeleri {@code blocking=true} engelleyicidir (B2C için ERP'de "Nihai Tüketici" carisi dahil); kargo kuralı, SMTP/SMS ve
+ * henüz kodlanmamış maddeler (İYS, SSL) {@code blocking=false} bilgi satırıdır.
  */
 @Service
 public class StorefrontPlatformService {
@@ -30,9 +30,13 @@ public class StorefrontPlatformService {
     private final StorefrontRepository repository;
     private final StorefrontService storefrontService;
     private final JdbcTemplate jdbc;
+    private final EmailService email;
+    private final SmsService sms;
 
     public StorefrontPlatformService(CompanyEntitlementService entitlements, StorefrontRepository repository,
-            StorefrontService storefrontService, JdbcTemplate jdbc) {
+            StorefrontService storefrontService, JdbcTemplate jdbc, EmailService email, SmsService sms) {
+        this.email = email;
+        this.sms = sms;
         this.entitlements = entitlements;
         this.repository = repository;
         this.storefrontService = storefrontService;
@@ -105,8 +109,17 @@ public class StorefrontPlatformService {
         checks.add(new Check("LEGAL_PAGES", "Zorunlu hukuki sayfalar yayında", unpublishedLegal != null && unpublishedLegal == 0, true,
                 unpublishedLegal + " sayfa yayında değil"));
         checks.add(paymentCheck(s, b2c));
-        checks.add(new Check("SHIPPING", "Kargo kuralı / gel-al", false, false, "Kargo modülü sonraki fazda"));
-        checks.add(new Check("NOTIFICATIONS", "SMTP/SMS yapılandırıldı ve test edildi", false, false, "Bildirim kontrolü sonraki fazda"));
+        if (b2c) {
+            boolean retail = jdbc.queryForObject("SELECT COUNT(*) FROM customers WHERE company_id = ? AND retail_default = TRUE AND is_deleted = FALSE", Integer.class, companyId) > 0;
+            checks.add(new Check("RETAIL_CUSTOMER", "ERP'de 'Nihai Tüketici' carisi tanımlı (üye siparişleri bu cariye yazılır)", retail, true, retail ? "Tanımlı" : "Cari kartında 'Nihai Tüketici' işaretli bir cari açın"));
+        }
+        int rateCount = StoreShippingService.rates(s.getShippingRatesJson()).size();
+        boolean shippingRule = rateCount > 0 || s.getFreeShippingThreshold() != null;
+        checks.add(new Check("SHIPPING", "Kargo ücret kuralı tanımlı (yoksa kargo ücretsizdir)", shippingRule, false, shippingRule ? rateCount + " basamak" : "Tablo yok: kargo ücretsiz sayılır"));
+        boolean smtp = email.readConfig(companyId).isConfigured();
+        checks.add(new Check("NOTIFICATIONS", "E-posta (SMTP) yapılandırıldı - doğrulama ve sipariş e-postaları için", smtp, false, smtp ? "Yapılandırıldı" : "Ayarlar > E-Posta"));
+        boolean smsOk = sms.readConfig(companyId).isConfigured();
+        checks.add(new Check("SMS", "SMS yapılandırıldı (telefon doğrulama/bildirim)", smsOk, false, smsOk ? "Yapılandırıldı" : "Ayarlar > SMS"));
         checks.add(new Check("IYS", "İYS bağlantısı", false, false, "İYS entegrasyonu sonraki fazda"));
         checks.add(new Check("SSL", "Alan adı doğrulandı ve SSL aktif", false, false, "Alan adı/SSL otomasyonu sonraki fazda"));
         return checks;

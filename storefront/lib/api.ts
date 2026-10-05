@@ -13,6 +13,7 @@ export type StoreConfig = {
   showPrices: boolean
   vatDisplay: 'INCLUDED' | 'EXCLUDED'
   googleClientId?: string | null
+  turnstileSiteKey?: string
   analytics?: { ga4?: string | null; gtm?: string | null; pixel?: string | null }
   theme: { logo?: string | null; primaryColor?: string | null; secondaryColor?: string | null; font?: string | null }
   pages: { type: string; slug: string; title: string; footer: boolean }[]

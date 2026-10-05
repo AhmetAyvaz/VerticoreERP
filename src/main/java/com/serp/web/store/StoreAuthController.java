@@ -50,8 +50,10 @@ public class StoreAuthController {
     private final StoreRateLimiter limiter;
     private final StorefrontAccountService accounts;
     private final DealerApplicationService applications;
+    private final StoreTurnstile turnstile;
 
-    public StoreAuthController(StoreContextResolver resolver, StoreRateLimiter limiter, StorefrontAccountService accounts, DealerApplicationService applications) {
+    public StoreAuthController(StoreContextResolver resolver, StoreRateLimiter limiter, StorefrontAccountService accounts, DealerApplicationService applications, StoreTurnstile turnstile) {
+        this.turnstile = turnstile;
         this.resolver = resolver;
         this.limiter = limiter;
         this.accounts = accounts;
@@ -62,6 +64,7 @@ public class StoreAuthController {
     public Map<String, Object> register(HttpServletRequest req, @RequestBody RegisterBody b) {
         StoreContext ctx = resolver.resolve(req, false, false);
         limiter.check(ctx, "register", 10);
+        turnstile.require(req, ctx.clientIp());
         var reg = accounts.register(ctx.companyId(), ctx.storefrontId(), b.email(), b.password(), b.fullName(), b.phone(), b.consents(), client(ctx));
         return withDevToken(ctx, "devVerificationToken", reg.verificationToken());
     }
@@ -78,6 +81,7 @@ public class StoreAuthController {
     public Map<String, Object> login(HttpServletRequest req, @RequestBody LoginBody b) {
         StoreContext ctx = resolver.resolve(req, false, false);
         limiter.check(ctx, "login", 20);
+        turnstile.require(req, ctx.clientIp());
         return session(accounts.login(ctx.storefrontId(), b.email(), b.password(), b.totpCode()));
     }
 
@@ -94,6 +98,7 @@ public class StoreAuthController {
     public Map<String, Object> forgot(HttpServletRequest req, @RequestBody EmailBody b) {
         StoreContext ctx = resolver.resolve(req, false, false);
         limiter.check(ctx, "forgot", 5);
+        turnstile.require(req, ctx.clientIp());
         var issued = accounts.requestPasswordReset(ctx.storefrontId(), b.email());
         return withDevToken(ctx, "devResetToken", issued.map(Issued::rawToken).orElse(null));
     }

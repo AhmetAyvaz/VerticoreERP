@@ -22,8 +22,10 @@ public class StoreConfigController {
 
     private final StoreContextResolver resolver;
     private final StorefrontPageRepository pages;
+    private final StoreTurnstile turnstile;
 
-    public StoreConfigController(StoreContextResolver resolver, StorefrontPageRepository pages) {
+    public StoreConfigController(StoreContextResolver resolver, StorefrontPageRepository pages, StoreTurnstile turnstile) {
+        this.turnstile = turnstile;
         this.resolver = resolver;
         this.pages = pages;
     }
@@ -54,6 +56,7 @@ public class StoreConfigController {
         analytics.put("gtm", sf.getGtmId());
         analytics.put("pixel", sf.getPixelId());
         m.put("analytics", analytics);
+        m.put("turnstileSiteKey", turnstile.siteKey());
         m.put("pages", Boolean.TRUE.equals(sf.getMaintenanceMode()) ? List.of() : publishedPages(sf).stream()
                 .map(p -> Map.of("type", p.getPageType(), "slug", p.getSlug(), "title", p.getTitle(), "footer", p.getShowInFooter())).toList());
         return m;

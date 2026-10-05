@@ -87,6 +87,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         </header>
         <main><div className="wrap">{children}</div></main>
         {config.analytics && <Analytics ids={config.analytics} />}
+        {config.turnstileSiteKey && <div id="ts-config" data-key={config.turnstileSiteKey} hidden />}
         <footer className="site">
           <div className="wrap">
             <span>© {new Date().getFullYear()} {config.name}</span>

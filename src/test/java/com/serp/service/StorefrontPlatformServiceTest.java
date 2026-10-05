@@ -66,8 +66,9 @@ class StorefrontPlatformServiceTest {
         StorefrontDto b2c = storefronts.create(COMPANY, dto("B2C"));
 
         List<Check> checks = platform.list(COMPANY).stream().filter(p -> p.storefront().getId().equals(b2c.getId())).findFirst().orElseThrow().readiness();
-        assertThat(checks).filteredOn(c -> c.blocking()).extracting(Check::key).contains("DOMAIN", "WAREHOUSE", "PRODUCTS", "LEGAL_PAGES", "PAYMENT");
-        assertThat(checks).filteredOn(c -> !c.blocking()).allSatisfy(c -> assertThat(c.ok()).isFalse());
+        assertThat(checks).filteredOn(c -> c.blocking()).extracting(Check::key).contains("DOMAIN", "WAREHOUSE", "PRODUCTS", "LEGAL_PAGES", "PAYMENT", "RETAIL_CUSTOMER");
+        assertThat(checks).filteredOn(c -> !c.blocking()).extracting(Check::key).contains("SHIPPING", "NOTIFICATIONS", "SMS", "IYS", "SSL");
+        assertThat(checks).filteredOn(c -> c.key().equals("IYS") || c.key().equals("SSL")).allSatisfy(c -> assertThat(c.ok()).isFalse());
         assertThatThrownBy(() -> platform.setStatus(COMPANY, b2c.getId(), "LIVE")).hasMessageContaining("kontrol listesi tamamlanmadı");
 
         // adım adım tamamla
@@ -95,6 +96,11 @@ class StorefrontPlatformServiceTest {
         catalog.bulkPublish(COMPANY, new BulkPublishRequest(b2c.getId(), p.getProductType(), null, null));
         assertThatThrownBy(() -> platform.setStatus(COMPANY, b2c.getId(), "LIVE")).hasMessageContaining("hukuki");
 
+        boolean hasRetail = jdbc.queryForObject("SELECT COUNT(*) FROM customers WHERE company_id = ? AND retail_default = TRUE AND is_deleted = FALSE", Integer.class, COMPANY) > 0;
+        if (!hasRetail) {
+            assertThatThrownBy(() -> platform.setStatus(COMPANY, b2c.getId(), "LIVE")).hasMessageContaining("Nihai"); // hukuki sayfalar tamam olsa da cari yok
+            jdbc.update("INSERT INTO customers (company_id, customer_code, company_name, retail_default, is_active, balance, risk_limit, created_at) VALUES (?, ?, 'Nihai Tüketici', TRUE, TRUE, 0, 0, now())", COMPANY, "S11-" + (seq++));
+        }
         for (PageDto page : catalog.listPages(COMPANY, b2c.getId())) {
             catalog.updatePage(COMPANY, page.id(), new PageDto(page.id(), page.storefrontId(), page.pageType(), page.slug(), page.title(),
                     "Metin", true, true, page.sortOrder(), page.isRequired()));
