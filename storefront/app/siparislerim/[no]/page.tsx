@@ -1,5 +1,5 @@
 import { notFound, redirect } from 'next/navigation'
-import { CancelOrderButton, ChangeAddressForm, ReturnRequestForm, SavedAddress } from '@/components/Forms'
+import { CancelOrderButton, ChangeAddressForm, ReorderButton, ReturnRequestForm, SavedAddress } from '@/components/Forms'
 import { StoreApiError, storeFetch } from '@/lib/api'
 
 export const metadata = { title: 'Sipariş detayı', robots: { index: false } }
@@ -49,6 +49,7 @@ export default async function OrderPage({ params }: { params: Promise<{ no: stri
       </table>
       <p>Ara toplam: {money(s.net, s.currency)} · KDV: {money(s.vat, s.currency)}{s.shippingFee > 0 ? ` · Kargo: ${money(s.shippingFee, s.currency)}` : ''}</p>
       <p><strong>Genel toplam: {money(s.total, s.currency)}</strong></p>
+      <ReorderButton orderNo={s.orderNo} />
       {d.cancellable && <CancelOrderButton orderNo={s.orderNo} />}
       {d.cancellable && addresses.length > 0 && <ChangeAddressForm orderNo={s.orderNo} addresses={addresses} />}
       {d.returnable && <ReturnRequestForm orderNo={s.orderNo} />}

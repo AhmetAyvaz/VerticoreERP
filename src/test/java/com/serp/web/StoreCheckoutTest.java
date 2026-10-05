@@ -473,4 +473,31 @@ class StoreCheckoutTest {
         assertThat(com.serp.service.StoreNotificationService.digits("0532 123 45 67")).isEqualTo("905321234567");
         assertThat(com.serp.service.StoreNotificationService.digits("123")).isNull();
     }
+
+    @Test
+    void quickOrder_partialSuccess_reorder_andFavorites() throws Exception {
+        shop();
+        Product a = publish("100.00", "10");
+        Product b = publish("50.00", "1"); // stoğu 1
+        String codeA = a.getStockCode();
+        String codeB = b.getStockCode();
+        String body = json(Map.of("lines", List.of(Map.of("sku", codeA, "quantity", 2), Map.of("sku", codeB, "quantity", 5), Map.of("sku", "YOK-KOD", "quantity", 1))));
+        mvc.perform(auth(post("/api/store/cart/bulk")).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].ok").value(true)).andExpect(jsonPath("$[1].ok").value(false)).andExpect(jsonPath("$[1].message").exists()).andExpect(jsonPath("$[2].ok").value(false));
+        mvc.perform(auth(get("/api/store/cart"))).andExpect(jsonPath("$.lines.length()").value(1)).andExpect(jsonPath("$.lines[0].quantity").value(2));
+
+        // sipariş ver, sonra tekrar sipariş: aynı satırlar sepete gelir
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("q1", "PICKUP", null, "COD"))).andExpect(status().isOk());
+        String orderNo = jdbc.queryForObject("select channel_order_no from channel_orders where storefront_id = ?", String.class, sfId);
+        mvc.perform(auth(post("/api/store/cart/reorder/" + orderNo))).andExpect(status().isOk()).andExpect(jsonPath("$[0].ok").value(true));
+        mvc.perform(auth(get("/api/store/cart"))).andExpect(jsonPath("$.lines[0].quantity").value(2));
+
+        String slug = (String) em.createNativeQuery("select slug from storefront_products where product_id = :p").setParameter("p", a.getId()).getSingleResult();
+        mvc.perform(auth(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/store/cart/favorites/" + slug))).andExpect(status().isOk());
+        mvc.perform(auth(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/store/cart/favorites/" + slug))).andExpect(status().isOk()); // tekrar: çift kayıt yok
+        mvc.perform(auth(get("/api/store/cart/favorites"))).andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].slug").value(slug));
+        mvc.perform(auth(delete("/api/store/cart/favorites/" + slug))).andExpect(status().isOk());
+        mvc.perform(auth(get("/api/store/cart/favorites"))).andExpect(jsonPath("$").isEmpty());
+        mvc.perform(auth(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/store/cart/favorites/yok-boyle-urun"))).andExpect(status().is4xxClientError());
+    }
 }

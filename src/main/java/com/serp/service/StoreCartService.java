@@ -54,8 +54,8 @@ public class StoreCartService {
         return priced(sf, who);
     }
 
-    /** Sepete ekler (aynı ürün varsa miktar toplanır). Kural ihlali ya da stok yetersizliği hata verir. */
-    @Transactional
+    /** Sepete ekler (aynı ürün varsa miktar toplanır). Kural ihlali ya da stok yetersizliği hata verir; hızlı sipariş satır satır çağırdığı için kural hatası işlemi bozmaz (yazmadan önce fırlatılır). */
+    @Transactional(noRollbackFor = BusinessRuleViolationException.class)
     public Cart add(Storefront sf, SessionPrincipal who, String slug, BigDecimal quantity) {
         return setQuantity(sf, who, slug, quantity, true);
     }

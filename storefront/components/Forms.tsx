@@ -306,3 +306,58 @@ export function ReturnRequestForm({ orderNo }: { orderNo: string }) {
     </form>
   )
 }
+
+/** bkz. Faz S / S8a - hızlı sipariş (her satır: stok kodu + adet), tekrar sipariş, favori. Satır satır sonuç gösterilir; fiyat/stok kuralları sepetle aynıdır. */
+type LineResult = { sku: string; ok: boolean; message?: string | null }
+
+function Results({ rows }: { rows: LineResult[] }) {
+  const ok = rows.filter((r) => r.ok).length
+  return (
+    <div role="status">
+      <p>{ok} satır sepete eklendi{rows.length - ok > 0 ? `, ${rows.length - ok} satır eklenemedi` : ''}. <a href="/sepet">Sepete git</a></p>
+      <ul>{rows.filter((r) => !r.ok).map((r, i) => <li key={i} className="error">{r.sku}: {r.message}</li>)}</ul>
+    </div>
+  )
+}
+
+export function QuickOrderForm() {
+  const [rows, setRows] = useState<LineResult[] | null>(null)
+  const f = useForm('cart/bulk', (d) => setRows(d as unknown as LineResult[]))
+  return (
+    <>
+      <form className="form" onSubmit={async (e) => {
+        e.preventDefault()
+        const lines = val(new FormData(e.currentTarget), 'lines').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+          const parts = l.split(/[;,\t ]+/)
+          return { sku: parts[0], quantity: Number((parts[1] ?? '1').replace(',', '.')) }
+        })
+        await f.submit({ lines })
+      }}>
+        <label>Her satıra bir ürün: stok kodu ve adet (örn. <code>ABC-100;24</code>); Excel/CSV'den yapıştırabilirsiniz
+          <textarea name="lines" rows={10} required />
+        </label>
+        {f.error && <p className="error" role="alert">{f.error}</p>}
+        <button type="submit" disabled={f.busy}>Sepete ekle</button>
+      </form>
+      {rows && <Results rows={rows} />}
+    </>
+  )
+}
+
+export function ReorderButton({ orderNo }: { orderNo: string }) {
+  const [rows, setRows] = useState<LineResult[] | null>(null)
+  const f = useForm('cart/reorder', (d) => setRows(d as unknown as LineResult[]))
+  return (
+    <>
+      <button type="button" disabled={f.busy} onClick={() => f.submit({ orderNo })}>Tekrar sipariş ver</button>
+      {f.error && <p className="error" role="alert">{f.error}</p>}
+      {rows && <Results rows={rows} />}
+    </>
+  )
+}
+
+export function FavoriteButton({ slug, initial }: { slug: string; initial: boolean }) {
+  const [on, setOn] = useState(initial)
+  const f = useForm('cart/favorite', () => setOn((v) => !v))
+  return <button type="button" disabled={f.busy} aria-pressed={on} onClick={() => f.submit({ slug, on: !on })}>{on ? '★ Favorilerde' : '☆ Favorilere ekle'}</button>
+}

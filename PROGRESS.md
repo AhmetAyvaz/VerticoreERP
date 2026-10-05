@@ -7751,7 +7751,11 @@ Kurallar: ERP mantığı bozulmaz (fiyat/kampanya/teklif/sipariş/fatura kendi m
   - [x] S7b: adres/telefon düzenleme (kargoya verilmeden) + cayma/iade talebi (14 gün) ve kurum işleme ekranı
   - [x] S7c: sipariş bildirimleri (alındı/kargoya verildi/teslim/iptal/iade kararı) — e-posta + doğrulanmış telefona SMS, işlemsel ileti (rıza gerekmez), işlem kaydedildikten sonra gönderim, hata siparişi bozmaz; İleti Merkezi'ne özel adaptör SmsGateway arkasına anahtar gelince
   - [ ] S7d: İYS çift yönlü senkron (İYS marka/test erişimi gerekir) + fatura teslimi (B2C e-arşiv Uyumsoft, fatura PDF Hesabım/e-posta)
-- [ ] **S8 (B2B derinlik):** teklif pazarlığı (tam döngü), hızlı sipariş/listeler, bayi finans ekranları, çek/senet bayi girişi, limit/onay akışları, bloke gösterimi.
+- [ ] **S8 (B2B derinlik)** — alt maddeler:
+  - [x] S8a: hızlı sipariş (stok kodu+adet, yapıştırma/CSV, satır satır sonuç), geçmiş siparişten tekrar sipariş, favoriler/sipariş listesi (V333)
+  - [ ] S8b: bayi finans ekranları (bakiye, risk limiti, kullanılabilir limit, cari ekstre, açık faturalar + vade) + bloke gösterimi
+  - [ ] S8c: teklif akışı (sepetten Teklif İste → ERP teklifi → pazarlık döngüsü → kabulde sipariş)
+  - [ ] S8d: çek/senet ile vadeli ödeme bayi girişi, yönetici TOTP zorunlu bayrağı, iç onay/limit akışları
 - [ ] **S9 (öneri/SEO/analitik/raporlar):** ilişkili ürün + davranışsal öneri, favoriler, yorum, terk sepet, JSON-LD/sitemap, GA4/GTM çerez onayı, vitrin raporları.
 - [ ] **S10 (pazaryeri çerçevesi):** `MarketplaceProvider`, kuyruk/oran sınırlayıcı, eşleme tabloları, fiyat/stok/sipariş akışları, komisyon=tahsilat hesabı; Trendyol stage ile ilk doğrulama.
 - [ ] **S11 (ölçek, güvenlik, yayına alma):** yük testi, Redis/oran sınırı/kota, Turnstile, kill switch, yayına alma kontrol listesi, güvenlik taraması, canlı altyapı.

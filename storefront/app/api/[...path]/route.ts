@@ -7,7 +7,7 @@ import { API_URL, SESSION_COOKIE, storeHost } from '@/lib/api'
  */
 const ALLOWED = new Set([
   'auth/register', 'auth/login', 'auth/google', 'auth/forgot-password', 'auth/reset-password', 'auth/accept-invite', 'auth/verify-email',
-  'auth/logout', 'applications', 'cart/add', 'cart/update', 'cart/remove', 'addresses', 'checkout', 'checkout/card', 'checkout/quote', 'orders/cancel', 'orders/address', 'orders/return',
+  'auth/logout', 'applications', 'cart/add', 'cart/update', 'cart/remove', 'addresses', 'checkout', 'checkout/card', 'checkout/quote', 'cart/bulk', 'cart/reorder', 'cart/favorite', 'orders/cancel', 'orders/address', 'orders/return',
 ])
 
 export async function POST(req: Request, ctx: { params: Promise<{ path: string[] }> }) {
@@ -24,7 +24,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ path: string[]
   const raw = target.startsWith('cart/') || target.startsWith('orders/') ? await req.text() : null
   const cartBody = raw ? JSON.parse(raw) : {}
   const slug = encodeURIComponent(String(cartBody.slug ?? ''))
-  const [url, method] = target === 'cart/add' ? ['cart/items', 'POST'] : target === 'cart/update' ? [`cart/items/${slug}`, 'PUT'] : target === 'cart/remove' ? [`cart/items/${slug}`, 'DELETE'] : target.startsWith('orders/') ? [`orders/${encodeURIComponent(String(cartBody.orderNo ?? ''))}/${target.slice(7)}`, 'POST'] : [target, 'POST']
+  const [url, method] = target === 'cart/add' ? ['cart/items', 'POST'] : target === 'cart/update' ? [`cart/items/${slug}`, 'PUT'] : target === 'cart/remove' ? [`cart/items/${slug}`, 'DELETE'] : target === 'cart/reorder' ? [`cart/reorder/${encodeURIComponent(String(cartBody.orderNo ?? ''))}`, 'POST'] : target === 'cart/favorite' ? [`cart/favorites/${slug}`, cartBody.on === false ? 'DELETE' : 'PUT'] : target.startsWith('orders/') ? [`orders/${encodeURIComponent(String(cartBody.orderNo ?? ''))}/${target.slice(7)}`, 'POST'] : [target, 'POST']
   const res = await fetch(`${API_URL}/api/store/${url}`, {
     method,
     cache: 'no-store',
