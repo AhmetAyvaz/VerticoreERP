@@ -5,6 +5,7 @@ import com.serp.service.ChannelOrderService;
 import com.serp.service.ChannelOrderService.OrderDto;
 import com.serp.service.StoreOrderProcessor;
 import com.serp.service.StoreQuoteService;
+import com.serp.service.StoreReportService;
 import com.serp.service.StoreReturnService;
 import com.serp.service.StoreShipmentService;
 import com.serp.service.StoreShipmentService.CodPending;
@@ -34,8 +35,10 @@ public class ChannelOrderController {
     private final StoreShipmentService shipments;
     private final StoreReturnService returns;
     private final StoreQuoteService quotes;
+    private final StoreReportService reports;
 
-    public ChannelOrderController(ChannelOrderService service, StoreOrderProcessor processor, StoreShipmentService shipments, StoreReturnService returns, StoreQuoteService quotes) {
+    public ChannelOrderController(ChannelOrderService service, StoreOrderProcessor processor, StoreShipmentService shipments, StoreReturnService returns, StoreQuoteService quotes, StoreReportService reports) {
+        this.reports = reports;
         this.quotes = quotes;
         this.shipments = shipments;
         this.returns = returns;
@@ -138,5 +141,11 @@ public class ChannelOrderController {
     public Map<String, Object> replyQuote(@PathVariable Long quoteId, @RequestBody Map<String, String> body) {
         quotes.reply(CurrentUser.get().companyId(), quoteId, body.get("message"));
         return Map.of("ok", true);
+    }
+
+    /** Vitrin özet raporu (ciro, sipariş, en çok satan, terk edilen sepet). Test siparişleri hariçtir. */
+    @GetMapping("/report")
+    public StoreReportService.Report report(@RequestParam Long storefrontId, @RequestParam(defaultValue = "30") int days) {
+        return reports.report(CurrentUser.get().companyId(), storefrontId, days, 24);
     }
 }

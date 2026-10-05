@@ -55,6 +55,7 @@ class StoreCheckoutTest {
     @Autowired com.serp.service.StoreNotificationService notifications;
     @Autowired com.serp.service.StoreReviewService reviewService;
     @Autowired com.serp.service.StoreStockAlertService stockAlerts;
+    @Autowired com.serp.service.StoreReportService reportService;
     @org.springframework.boot.test.mock.mockito.MockBean com.serp.service.EmailService emailService;
     @org.springframework.boot.test.mock.mockito.MockBean com.serp.service.SmsGateway smsGateway;
     @Autowired com.serp.repository.CustomerRepository customerRepository;
@@ -569,5 +570,41 @@ class StoreCheckoutTest {
             d2.setGa4Id(bad);
             org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> storefronts.update(COMPANY, sfId, d2));
         }
+    }
+
+    @Test
+    void alsoBoughtRecommendation_andStoreReport() throws Exception {
+        shop();
+        Product a = publish("100.00", "50");
+        Product b = publish("50.00", "50");
+        Product c = publish("10.00", "50");
+        // iki siparişte a+b birlikte, birinde a+c: a için öneri b (2) sonra c (1)
+        for (String key : List.of("ab1", "ab2")) {
+            addToCart(a, 1);
+            addToCart(b, 1);
+            mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody(key, "PICKUP", null, "COD"))).andExpect(status().isOk());
+        }
+        addToCart(a, 1);
+        addToCart(c, 1);
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("ac1", "PICKUP", null, "COD"))).andExpect(status().isOk());
+        String slugA = (String) em.createNativeQuery("select slug from storefront_products where product_id = :p").setParameter("p", a.getId()).getSingleResult();
+        String slugB = (String) em.createNativeQuery("select slug from storefront_products where product_id = :p").setParameter("p", b.getId()).getSingleResult();
+        mvc.perform(auth(get("/api/store/products/" + slugA))).andExpect(jsonPath("$.alsoBought.length()").value(2)).andExpect(jsonPath("$.alsoBought[0].slug").value(slugB));
+
+        // rapor: TEST vitrini siparişleri hariç tutulur (vitrin TEST durumunda)
+        var testReport = reportService.report(COMPANY, sfId, 30, 24);
+        assertThat(testReport.orders()).isZero();
+        jdbc.update("update channel_orders set is_test = false where storefront_id = ?", sfId);
+        var r = reportService.report(COMPANY, sfId, 30, 24);
+        assertThat(r.orders()).isEqualTo(3);
+        assertThat(r.revenue()).isEqualByComparingTo("492.00"); // (100+50)*1.2*2 + (100+10)*1.2
+        assertThat(r.averageOrder()).isEqualByComparingTo("164.00");
+        assertThat(r.byPaymentMethod().get("COD")).isEqualTo(3L);
+        assertThat(r.topProducts().get(0).revenueNet()).isEqualByComparingTo("300.00"); // en çok satan: a (3 adet x 100)
+        org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> reportService.report(COMPANY, sfId, 0, 24));
+        // terk edilmiş sepet: içinde ürün olan ve 24 saattir güncellenmeyen
+        addToCart(a, 1);
+        jdbc.update("update store_carts set updated_at = now() - interval '2 days' where storefront_id = ?", sfId);
+        assertThat(reportService.report(COMPANY, sfId, 30, 24).abandonedCarts()).isEqualTo(1);
     }
 }

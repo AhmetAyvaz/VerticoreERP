@@ -76,6 +76,12 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           )}
         </div>
       </div>
+      {p.alsoBought && p.alsoBought.length > 0 && (
+        <>
+          <h2>Birlikte alınanlar</h2>
+          <div className="grid">{p.alsoBought.map((r) => <ProductCard key={r.slug} p={r} />)}</div>
+        </>
+      )}
       {p.related && p.related.length > 0 && (
         <>
           <h2>İlginizi çekebilecek ürünler</h2>

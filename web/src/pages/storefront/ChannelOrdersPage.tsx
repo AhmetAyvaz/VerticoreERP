@@ -45,6 +45,9 @@ const RETURN_LABELS: Record<string, string> = { REQUESTED: 'Bekliyor', APPROVED:
 interface QuoteReq { id: number; customerId: number; status: string; note?: string | null; salesOfferId?: number | null }
 const QUOTE_LABELS: Record<string, string> = { REQUESTED: 'Yeni talep', OFFERED: 'Teklif gönderildi', COUNTERED: 'Karşı teklif geldi' }
 
+interface StoreReport { days: number; orders: number; revenue: number; averageOrder: number; abandonedCarts: number; topProducts: { name: string; quantity: number; revenueNet: number }[] }
+interface StorefrontOpt { id: number; name: string }
+
 export function ChannelOrdersPage() {
   const { showNotification } = useNotification()
   const [rows, setRows] = useState<ChannelOrder[]>([])
@@ -56,6 +59,10 @@ export function ChannelOrdersPage() {
   const [codRows, setCodRows] = useState<CodPending[]>([])
   const loadCod = () => apiClient.get<CodPending[]>('/api/storefront/orders/cod-pending').then((r) => setCodRows(r.data))
   useEffect(() => { loadCod() }, [])
+  const [report, setReport] = useState<StoreReport | null>(null)
+  useEffect(() => {
+    apiClient.get<StorefrontOpt[]>('/api/storefront/storefronts').then((r) => (r.data[0] ? apiClient.get<StoreReport>('/api/storefront/orders/report', { params: { storefrontId: r.data[0].id } }).then((x) => setReport(x.data)) : null)).catch(() => undefined)
+  }, [])
   const [quotes, setQuotes] = useState<QuoteReq[]>([])
   const loadQuotes = () => apiClient.get<QuoteReq[]>('/api/storefront/orders/quotes').then((r) => setQuotes(r.data.filter((x) => ['REQUESTED', 'OFFERED', 'COUNTERED'].includes(x.status))))
   useEffect(() => { loadQuotes() }, [])
@@ -148,6 +155,13 @@ export function ChannelOrdersPage() {
         <div className="card">
           <strong>Kapıda ödeme tahsilat bekleyenler ({codRows.length})</strong>
           <ul>{codRows.map((c) => <li key={c.channelOrderId}><a href="#" onClick={(e) => { e.preventDefault(); open(c.channelOrderId) }}>{c.orderNo}</a> — {money(c.amount, 'TRY')} · {c.carrier}</li>)}</ul>
+        </div>
+      )}
+      {report && (
+        <div className="card">
+          <strong>Son {report.days} gün (ilk vitrin, test siparişleri hariç)</strong>
+          <p>Sipariş: {report.orders} · Ciro: {money(report.revenue, 'TRY')} · Ortalama sepet: {money(report.averageOrder, 'TRY')} · Terk edilen sepet: {report.abandonedCarts}</p>
+          {report.topProducts.length > 0 && <p>En çok satan: {report.topProducts.slice(0, 5).map((t) => `${t.name} (${t.quantity})`).join(', ')}</p>}
         </div>
       )}
       {quotes.length > 0 && (

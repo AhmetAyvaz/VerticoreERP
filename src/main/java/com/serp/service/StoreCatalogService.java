@@ -206,6 +206,7 @@ public class StoreCatalogService {
         d.put("imageCount", images.countByCompanyIdAndProductId(sf.getCompanyId(), productId));
         d.put("variants", variants(sf, v, row));
         d.put("related", related(sf, v, productId));
+        d.put("alsoBought", alsoBought(sf, v, productId));
         d.put("reviews", reviews.summary(sf, ((Number) row.get("sp_id")).longValue()));
         return Optional.of(d);
     }
@@ -443,6 +444,23 @@ public class StoreCatalogService {
         List<Long> ids = jdbc.queryForList("SELECT sp.id FROM product_relations r JOIN storefront_products sp ON sp.product_id = r.related_product_id AND sp.storefront_id = ? AND sp.company_id = r.company_id "
                 + "AND sp.is_published = TRUE JOIN products p ON p.id = sp.product_id AND p.is_deleted = FALSE AND p.is_active = TRUE "
                 + "WHERE r.product_id = ? AND r.company_id = ? ORDER BY r.sort_order LIMIT 12", Long.class, sf.getId(), productId, sf.getCompanyId());
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> r : load(sf, ids)) {
+            card(sf, v, r, false).ifPresent(out::add);
+        }
+        priceAll(sf, v, out);
+        return out;
+    }
+
+    /**
+     * Davranışsal öneri "birlikte alınanlar": son siparişlerde bu ürünle AYNI siparişte geçen diğer yayındaki ürünler (iptal edilenler sayılmaz), sipariş sıklığına göre en çok 4.
+     * Kişisel veri kullanılmaz (yalnız ürün çiftleri sayılır); sipariş azsa liste boş döner.
+     */
+    private List<Map<String, Object>> alsoBought(Storefront sf, Viewer v, Long productId) {
+        List<Long> ids = jdbc.queryForList("SELECT sp.id FROM (SELECT (l2->>'productId')::bigint AS pid, COUNT(*) AS c FROM (SELECT payload::jsonb AS pj FROM channel_orders WHERE storefront_id = ? AND company_id = ? "
+                + "AND status <> 'CANCELLED' AND payload IS NOT NULL ORDER BY id DESC LIMIT 2000) o, jsonb_array_elements(o.pj->'lines') l1, jsonb_array_elements(o.pj->'lines') l2 "
+                + "WHERE (l1->>'productId')::bigint = ? AND (l2->>'productId')::bigint <> ? GROUP BY 1) t JOIN storefront_products sp ON sp.product_id = t.pid AND sp.storefront_id = ? AND sp.company_id = ? "
+                + "AND sp.is_published = TRUE ORDER BY t.c DESC LIMIT 4", Long.class, sf.getId(), sf.getCompanyId(), productId, productId, sf.getId(), sf.getCompanyId());
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> r : load(sf, ids)) {
             card(sf, v, r, false).ifPresent(out::add);
