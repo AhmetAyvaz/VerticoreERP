@@ -26,6 +26,7 @@ interface Entry {
   version?: number
 }
 interface Cat { id: number; name: string }
+interface PendingReview { id: number; productName: string; rating: number; title?: string | null; body: string; status: string }
 interface ErpProduct { id: number; stockCode?: string; productName: string }
 interface ProductTypeOpt { code: string; name: string }
 
@@ -81,6 +82,11 @@ export function StorefrontProductsPage() {
     { key: 'isPublished', header: 'Yayın', accessor: (r) => (r.isPublished ? 'Yayında' : 'Taslak'), filterType: 'text' },
   ]
 
+  const [reviews, setReviews] = useState<PendingReview[]>([])
+  const loadReviews = () => apiClient.get<PendingReview[]>('/api/storefront/products/reviews', { params: { status: 'PENDING' } }).then((r) => setReviews(r.data))
+  useEffect(() => { loadReviews() }, [])
+  const moderate = (id: number, decision: string) => apiClient.post(`/api/storefront/products/reviews/${id}/moderate`, { decision }).then(loadReviews)
+
   return (
     <div>
       <PageHeader
@@ -89,6 +95,20 @@ export function StorefrontProductsPage() {
         badge={{ icon: PackageCheck, text: 'Ürün × Vitrin' }}
         actions={storefrontId != null && <button type="button" className="btn btn-primary" onClick={() => setForm({ storefrontId, productId: null, isPublished: false })}>+ Ürün Ekle</button>}
       />
+      {reviews.length > 0 && (
+        <div className="card">
+          <strong>Onay bekleyen yorumlar ({reviews.length})</strong>
+          <ul>
+            {reviews.map((r) => (
+              <li key={r.id}>
+                {r.productName} — {'★'.repeat(r.rating)} {r.title} — {r.body}{' '}
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => moderate(r.id, 'APPROVE')}>Yayınla</button>{' '}
+                <button type="button" className="btn btn-danger btn-sm" onClick={() => moderate(r.id, 'REJECT')}>Reddet</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="form-grid-2">
         <StorefrontPicker value={storefrontId} onChange={setStorefrontId} />
         {storefrontId != null && (

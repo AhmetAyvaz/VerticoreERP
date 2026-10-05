@@ -419,3 +419,24 @@ export function TotpSetup() {
     </>
   )
 }
+
+/** bkz. Faz S / S9a - ürün yorumu (yalnız satın alan; onaydan sonra yayınlanır). */
+export function ReviewForm({ slug }: { slug: string }) {
+  const f = useForm('reviews', () => undefined)
+  return (
+    <form className="form" onSubmit={async (e) => {
+      e.preventDefault()
+      const fd = new FormData(e.currentTarget)
+      await f.submit({ slug, rating: Number(val(fd, 'rating')), title: val(fd, 'title'), body: val(fd, 'body') }, 'Yorumunuz alındı; onaylandıktan sonra yayınlanacaktır.')
+    }}>
+      <label>Puan
+        <select name="rating" defaultValue="5">{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} yıldız</option>)}</select>
+      </label>
+      <label>Başlık<input name="title" maxLength={100} /></label>
+      <label>Yorumunuz<textarea name="body" required maxLength={2000} rows={4} /></label>
+      {f.error && <p className="error" role="alert">{f.error}</p>}
+      {f.info && <p role="status">{f.info}</p>}
+      <button type="submit" disabled={f.busy}>Yorum gönder</button>
+    </form>
+  )
+}

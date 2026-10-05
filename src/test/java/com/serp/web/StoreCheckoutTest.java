@@ -53,6 +53,7 @@ class StoreCheckoutTest {
     @Autowired com.serp.service.StoreShipmentService shipments;
     @Autowired com.serp.service.StoreReturnService returns;
     @Autowired com.serp.service.StoreNotificationService notifications;
+    @Autowired com.serp.service.StoreReviewService reviewService;
     @org.springframework.boot.test.mock.mockito.MockBean com.serp.service.EmailService emailService;
     @org.springframework.boot.test.mock.mockito.MockBean com.serp.service.SmsGateway smsGateway;
     @Autowired com.serp.repository.CustomerRepository customerRepository;
@@ -499,5 +500,37 @@ class StoreCheckoutTest {
         mvc.perform(auth(delete("/api/store/cart/favorites/" + slug))).andExpect(status().isOk());
         mvc.perform(auth(get("/api/store/cart/favorites"))).andExpect(jsonPath("$").isEmpty());
         mvc.perform(auth(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/store/cart/favorites/yok-boyle-urun"))).andExpect(status().is4xxClientError());
+    }
+
+    @Test
+    void reviews_onlyBuyers_moderated_andSummarisedOnProductDetail() throws Exception {
+        shop();
+        Product bought = publish("100.00", "10");
+        Product other = publish("50.00", "10");
+        String boughtSlug = (String) em.createNativeQuery("select slug from storefront_products where product_id = :p").setParameter("p", bought.getId()).getSingleResult();
+        String otherSlug = (String) em.createNativeQuery("select slug from storefront_products where product_id = :p").setParameter("p", other.getId()).getSingleResult();
+        String review = json(Map.of("rating", 5, "title", "Harika", "body", "Çok memnun kaldım"));
+
+        // satın almadan yorum yazılamaz
+        mvc.perform(auth(post("/api/store/products/" + boughtSlug + "/reviews")).contentType(MediaType.APPLICATION_JSON).content(review)).andExpect(status().is4xxClientError());
+
+        addToCart(bought, 1);
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("rv1", "PICKUP", null, "COD"))).andExpect(status().isOk());
+        mvc.perform(auth(post("/api/store/products/" + otherSlug + "/reviews")).contentType(MediaType.APPLICATION_JSON).content(review)).andExpect(status().is4xxClientError()); // başka ürün
+        mvc.perform(auth(post("/api/store/products/" + boughtSlug + "/reviews")).contentType(MediaType.APPLICATION_JSON)
+                .content(json(Map.of("rating", 9, "body", "x")))).andExpect(status().is4xxClientError()); // geçersiz puan
+        mvc.perform(auth(post("/api/store/products/" + boughtSlug + "/reviews")).contentType(MediaType.APPLICATION_JSON).content(review)).andExpect(status().isOk());
+
+        // onaya kadar yayınlanmaz
+        mvc.perform(auth(get("/api/store/products/" + boughtSlug))).andExpect(jsonPath("$.reviews.count").value(0));
+        Long id = reviewService.list(COMPANY, "PENDING").stream().filter(r -> r.productName() != null).findFirst().orElseThrow().id();
+        reviewService.moderate(COMPANY, id, true);
+        mvc.perform(auth(get("/api/store/products/" + boughtSlug))).andExpect(jsonPath("$.reviews.count").value(1)).andExpect(jsonPath("$.reviews.average").value(5.0))
+                .andExpect(jsonPath("$.reviews.items[0].author").value("Ayşe Y.")).andExpect(jsonPath("$.reviews.items[0].body").value("Çok memnun kaldım"));
+
+        // düzenleme tekrar onaya düşer, ikinci satır oluşmaz
+        mvc.perform(auth(post("/api/store/products/" + boughtSlug + "/reviews")).contentType(MediaType.APPLICATION_JSON).content(json(Map.of("rating", 3, "body", "Fikrim değişti")))).andExpect(status().isOk());
+        mvc.perform(auth(get("/api/store/products/" + boughtSlug))).andExpect(jsonPath("$.reviews.count").value(0));
+        assertThat(jdbc.queryForObject("select count(*) from store_reviews where company_id = 1 and account_id in (select id from storefront_accounts where storefront_id = ?)", Integer.class, sfId)).isEqualTo(1);
     }
 }

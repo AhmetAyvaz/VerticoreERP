@@ -24,13 +24,27 @@ import org.springframework.web.bind.annotation.RestController;
 public class StorefrontCatalogController {
 
     private final StorefrontCatalogService service;
+    private final com.serp.service.StoreReviewService reviews;
 
-    public StorefrontCatalogController(StorefrontCatalogService service) {
+    public StorefrontCatalogController(StorefrontCatalogService service, com.serp.service.StoreReviewService reviews) {
         this.service = service;
+        this.reviews = reviews;
     }
 
     private static Long company() {
         return CurrentUser.get().companyId();
+    }
+
+    /** Yorum moderasyonu: bekleyen/yayınlanan yorumlar. */
+    @GetMapping("/products/reviews")
+    public List<com.serp.service.StoreReviewService.Pending> reviews(@RequestParam(required = false) String status) {
+        return reviews.list(company(), status);
+    }
+
+    @PostMapping("/products/reviews/{id}/moderate")
+    public java.util.Map<String, Object> moderate(@org.springframework.web.bind.annotation.PathVariable Long id, @org.springframework.web.bind.annotation.RequestBody java.util.Map<String, String> body) {
+        reviews.moderate(company(), id, "APPROVE".equals(body.get("decision")));
+        return java.util.Map.of("ok", true);
     }
 
     @GetMapping("/products")

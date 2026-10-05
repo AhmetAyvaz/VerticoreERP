@@ -37,6 +37,7 @@ export type Product = {
   variants?: Product[]
   related?: Product[]
   imageCount?: number
+  reviews?: { count: number; average: number; items: { rating: number; title?: string | null; body: string; author: string; createdAt: string }[] }
 }
 
 export type Sitemap = { indexable: boolean; products: string[]; categories: string[]; pages: string[] }

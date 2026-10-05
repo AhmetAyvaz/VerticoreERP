@@ -68,15 +68,17 @@ public class StoreCatalogService {
     private final ProductRepository products;
     private final ProductImageRepository images;
     private final WarehouseStockRepository warehouseStock;
+    private final StoreReviewService reviews;
     private final PricingEngine pricing;
     private final TradeRuleService tradeRules;
 
     public StoreCatalogService(JdbcTemplate jdbc, ProductRepository products, ProductImageRepository images, WarehouseStockRepository warehouseStock,
-            PricingEngine pricing, TradeRuleService tradeRules) {
+            PricingEngine pricing, TradeRuleService tradeRules, StoreReviewService reviews) {
         this.jdbc = jdbc;
         this.products = products;
         this.images = images;
         this.warehouseStock = warehouseStock;
+        this.reviews = reviews;
         this.pricing = pricing;
         this.tradeRules = tradeRules;
     }
@@ -204,6 +206,7 @@ public class StoreCatalogService {
         d.put("imageCount", images.countByCompanyIdAndProductId(sf.getCompanyId(), productId));
         d.put("variants", variants(sf, v, row));
         d.put("related", related(sf, v, productId));
+        d.put("reviews", reviews.summary(sf, ((Number) row.get("sp_id")).longValue()));
         return Optional.of(d);
     }
 

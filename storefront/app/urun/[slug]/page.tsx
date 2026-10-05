@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
-import { AddToCartButton, FavoriteButton } from '@/components/Forms'
+import { AddToCartButton, FavoriteButton, ReviewForm } from '@/components/Forms'
 import { ProductCard, StockBadge } from '@/components/ProductGrid'
 import { Product, StoreApiError, imageUrl, money, sessionToken, storeFetch } from '@/lib/api'
 
@@ -26,6 +26,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 /** schema.org Product (JSON-LD). '<' kaçışlanır: içerikteki '</script>' etiketi sayfayı bozamaz. */
 function jsonLd(p: Product): string {
   const data: Record<string, unknown> = { '@context': 'https://schema.org', '@type': 'Product', name: p.name, sku: p.sku, description: p.shortDescription }
+  if (p.reviews && p.reviews.count > 0) data.aggregateRating = { '@type': 'AggregateRating', ratingValue: p.reviews.average, reviewCount: p.reviews.count }
   if (p.price != null) {
     data.offers = {
       '@type': 'Offer',
@@ -65,7 +66,13 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               <ul>{p.variants.map((v) => <li key={v.slug}><Link href={`/urun/${v.slug}`}>{v.name}</Link> — {v.attributes?.map((a) => `${a.name}: ${a.value}`).join(', ')} — {money(v)}</li>)}</ul>
             </>
           )}
-          <p className="badge">Sepet ve ödeme bir sonraki aşamada (S5) eklenecek.</p>
+          {p.reviews && (
+            <section>
+              <h3>Yorumlar{p.reviews.count > 0 ? ` (${p.reviews.average} / 5 · ${p.reviews.count} yorum)` : ''}</h3>
+              {p.reviews.items.map((r, i) => <article key={i}><strong>{'★'.repeat(r.rating)}</strong> {r.title} <small>— {r.author}</small><p>{r.body}</p></article>)}
+              {favorite !== null && <ReviewForm slug={p.slug} />}
+            </section>
+          )}
         </div>
       </div>
       {p.related && p.related.length > 0 && (
