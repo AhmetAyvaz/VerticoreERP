@@ -37,6 +37,12 @@ public class SmsService {
 
     public record SmsConfig(String provider, String apiKey, String apiSecret, String originator, String baseUrl) {
         public boolean isConfigured() {
+            if ("SIMULATED".equals(provider)) {
+                return true; // anahtarsız deneme: mesaj gönderilmez, simulated_sms tablosuna yazılır
+            }
+            if ("ILETIMERKEZI".equals(provider)) {
+                return apiKey != null && !apiKey.isBlank() && apiSecret != null && !apiSecret.isBlank();
+            }
             return baseUrl != null && !baseUrl.isBlank();
         }
     }
@@ -48,9 +54,11 @@ public class SmsService {
     }
 
     private final SystemParameterService systemParameterService;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
-    public SmsService(SystemParameterService systemParameterService) {
+    public SmsService(SystemParameterService systemParameterService, org.springframework.jdbc.core.JdbcTemplate jdbc) {
         this.systemParameterService = systemParameterService;
+        this.jdbc = jdbc;
     }
 
     public SmsConfig readConfig(Long companyId) {
@@ -66,6 +74,13 @@ public class SmsService {
         SmsConfig config = readConfig(companyId);
         if (!config.isConfigured()) {
             return SendResult.notConfigured();
+        }
+        if ("SIMULATED".equals(config.provider())) {
+            jdbc.update("INSERT INTO simulated_sms (company_id, phone, message) VALUES (?, ?, ?)", companyId, phoneNumber, message.substring(0, Math.min(message.length(), 1000)));
+            return new SendResult(true, 200, null);
+        }
+        if ("ILETIMERKEZI".equals(config.provider())) {
+            return sendIletiMerkezi(config, phoneNumber, message);
         }
         String payload = "{"
                 + "\"apiKey\":\"" + escape(config.apiKey()) + "\","
@@ -95,6 +110,43 @@ public class SmsService {
             }
             log.warn("SMS sağlayıcısına erişilemedi: provider={} hata={}", config.provider(), e.toString());
             return new SendResult(false, null, "SMS sağlayıcısına erişilemedi: " + detail(e));
+        }
+    }
+
+    /**
+     * İleti Merkezi JSON API: {@code POST /v1/send-sms/json} (kimlik: key + hash). Alıcı numarası ülke kodlu rakam dizisidir (905xxxxxxxxx). Başarı: yanıttaki
+     * {@code response.status.code == 200}. Taban adres boşsa {@code https://api.iletimerkezi.com}. NOT: gerçek hesapla henüz doğrulanmadı (anahtar bekleniyor);
+     * anahtar girilip SMS_PROVIDER=ILETIMERKEZI seçilince canlıya geçer. Anahtar/hash loglanmaz.
+     */
+    private SendResult sendIletiMerkezi(SmsConfig config, String phone, String message) {
+        String base = config.baseUrl() == null || config.baseUrl().isBlank() ? "https://api.iletimerkezi.com" : config.baseUrl().replaceAll("/+$", "");
+        var om = new com.fasterxml.jackson.databind.ObjectMapper();
+        var root = om.createObjectNode();
+        var req = root.putObject("request");
+        var auth = req.putObject("authentication");
+        auth.put("key", config.apiKey());
+        auth.put("hash", config.apiSecret());
+        var order = req.putObject("order");
+        order.put("sender", config.originator());
+        var msg = order.putObject("message");
+        msg.put("text", message);
+        msg.putObject("receipents").putArray("number").add(phone);
+        try {
+            HttpResponse<String> r = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build().send(HttpRequest.newBuilder().uri(URI.create(base + "/v1/send-sms/json"))
+                    .timeout(Duration.ofSeconds(10)).header("Content-Type", "application/json; charset=UTF-8").POST(HttpRequest.BodyPublishers.ofString(om.writeValueAsString(root), StandardCharsets.UTF_8)).build(),
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            int code = om.readTree(r.body()).path("response").path("status").path("code").asInt(0);
+            boolean ok = r.statusCode() == 200 && code == 200;
+            if (!ok) {
+                log.warn("İleti Merkezi SMS reddetti: http={} kod={}", r.statusCode(), code);
+            }
+            return new SendResult(ok, r.statusCode(), ok ? null : "İleti Merkezi hata döndü (kod " + code + ").");
+        } catch (IOException | InterruptedException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            log.warn("İleti Merkezi'ne erişilemedi: {}", e.getClass().getSimpleName());
+            return new SendResult(false, null, "İleti Merkezi'ne erişilemedi.");
         }
     }
 

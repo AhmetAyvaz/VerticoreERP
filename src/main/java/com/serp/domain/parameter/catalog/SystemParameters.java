@@ -84,7 +84,7 @@ final class SystemParameters {
             .consumedBy("service.SmsService").build(),
         of("SMS_ORIGINATOR", SYSTEM, STRING, "").title("SMS Başlık / Originator").desc("SMS başlığı / gönderen adı.")
             .consumedBy("service.SmsService").build(),
-        of("SMS_PROVIDER", SYSTEM, ENUM, "NETGSM").enumOpts("NETGSM,IYS,HEADER_APIVENDOR,DIGER").title("SMS Sağlayıcı")
+        of("SMS_PROVIDER", SYSTEM, ENUM, "NETGSM").enumOpts("NETGSM,ILETIMERKEZI,SIMULATED,IYS,HEADER_APIVENDOR,DIGER").title("SMS Sağlayıcı")
             .desc("Kullanılacak SMS sağlayıcısı.").consumedBy("service.SmsService").build(),
 
         of("SMTP_FROM_EMAIL", SYSTEM, STRING, "").title("Gönderen E-Posta (From Email)").desc("Giden e-postalarda görünecek gönderen adresi.")
