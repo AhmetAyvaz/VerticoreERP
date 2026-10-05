@@ -104,6 +104,10 @@ public class Storefront {
     @Column(name = "shipping_rates_json", columnDefinition = "TEXT")
     private String shippingRatesJson;
 
+    /** B2B: bayi yöneticileri iki adımlı doğrulamayı (TOTP) kurmadan yalnız hesap güvenliği uçlarını kullanabilir. */
+    @Column(name = "require_dealer_totp", nullable = false)
+    private Boolean requireDealerTotp = false;
+
     @Column(name = "cod_fee", nullable = false, precision = 18, scale = 2)
     private java.math.BigDecimal codFee = java.math.BigDecimal.ZERO;
 

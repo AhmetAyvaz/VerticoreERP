@@ -7,7 +7,7 @@ import { API_URL, SESSION_COOKIE, storeHost } from '@/lib/api'
  */
 const ALLOWED = new Set([
   'auth/register', 'auth/login', 'auth/google', 'auth/forgot-password', 'auth/reset-password', 'auth/accept-invite', 'auth/verify-email',
-  'auth/logout', 'applications', 'cart/add', 'cart/update', 'cart/remove', 'addresses', 'checkout', 'checkout/card', 'checkout/quote', 'cart/bulk', 'cart/reorder', 'cart/favorite', 'quotes', 'quotes/accept', 'quotes/reject', 'quotes/counter', 'orders/cancel', 'orders/address', 'orders/return',
+  'auth/logout', 'applications', 'cart/add', 'cart/update', 'cart/remove', 'addresses', 'checkout', 'checkout/card', 'checkout/quote', 'cart/bulk', 'cart/reorder', 'cart/favorite', 'account/totp/begin', 'account/totp/confirm', 'quotes', 'quotes/accept', 'quotes/reject', 'quotes/counter', 'orders/cancel', 'orders/address', 'orders/return',
 ])
 
 export async function POST(req: Request, ctx: { params: Promise<{ path: string[] }> }) {

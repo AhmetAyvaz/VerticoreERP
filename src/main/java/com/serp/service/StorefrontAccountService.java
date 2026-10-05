@@ -299,6 +299,11 @@ public class StorefrontAccountService {
         return Optional.of(rows.get(0));
     }
 
+    /** İki adımlı doğrulama etkin mi (zorunluluk denetimi için hafif sorgu). */
+    public boolean totpEnabled(Long accountId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT totp_enabled FROM storefront_accounts WHERE id = ?", Boolean.class, accountId));
+    }
+
     @Transactional
     public void logout(String rawToken) {
         if (rawToken != null) {

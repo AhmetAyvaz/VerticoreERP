@@ -395,3 +395,27 @@ export function QuoteActions({ id, canAnswer }: { id: number; canAnswer: boolean
     </div>
   )
 }
+
+/** bkz. Faz S / S8d - iki adımlı doğrulama kurulumu (anahtar elle girilir; QR kütüphanesi eklenmedi). */
+export function TotpSetup() {
+  const [secret, setSecret] = useState<string | null>(null)
+  const begin = useForm('account/totp/begin', (d) => setSecret(String(d.secret)))
+  const confirm = useForm('account/totp/confirm', () => { window.location.href = '/hesap' })
+  return (
+    <>
+      {!secret ? (
+        <>
+          <button type="button" disabled={begin.busy} onClick={() => begin.submit({})}>Kurulumu başlat</button>
+          {begin.error && <p className="error" role="alert">{begin.error}</p>}
+        </>
+      ) : (
+        <form className="form" onSubmit={async (e) => { e.preventDefault(); await confirm.submit({ code: val(new FormData(e.currentTarget), 'code') }) }}>
+          <p>Doğrulayıcı uygulamanıza (Google Authenticator, Microsoft Authenticator vb.) şu anahtarı elle ekleyin: <code>{secret}</code></p>
+          <label>Uygulamadaki 6 haneli kod<input name="code" inputMode="numeric" pattern="\d{6}" maxLength={6} required autoComplete="one-time-code" /></label>
+          {confirm.error && <p className="error" role="alert">{confirm.error}</p>}
+          <button type="submit" disabled={confirm.busy}>Doğrula ve etkinleştir</button>
+        </form>
+      )}
+    </>
+  )
+}

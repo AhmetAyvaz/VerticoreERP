@@ -177,6 +177,7 @@ public class StorefrontService {
         s.setCartRetentionDays(days);
         s.setFreeShippingThreshold(nonNegative(d.getFreeShippingThreshold(), "Ücretsiz kargo eşiği"));
         s.setShippingRatesJson(StoreShippingService.validatedJson(d.getShippingRates()));
+        s.setRequireDealerTotp(b2b && Boolean.TRUE.equals(d.getRequireDealerTotp()));
         s.setCodFee(d.getCodFee() == null ? BigDecimal.ZERO : nonNegative(d.getCodFee(), "Kapıda ödeme ücreti"));
         s.setCodMaxAmount(d.getCodMaxAmount() == null ? null : positive(d.getCodMaxAmount(), "Kapıda ödeme üst tutarı"));
 
@@ -272,6 +273,7 @@ public class StorefrontService {
         d.setFreeShippingThreshold(s.getFreeShippingThreshold());
         d.setShippingRates(StoreShippingService.rates(s.getShippingRatesJson()));
         d.setCodFee(s.getCodFee());
+        d.setRequireDealerTotp(s.getRequireDealerTotp());
         d.setCodMaxAmount(s.getCodMaxAmount());
         d.setLogoDataUri(s.getLogoDataUri());
         d.setPrimaryColor(s.getPrimaryColor());

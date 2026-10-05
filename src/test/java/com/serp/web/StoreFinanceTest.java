@@ -40,6 +40,7 @@ class StoreFinanceTest {
     @Autowired CustomerRepository customerRepository;
     @Autowired CariMovementRepository movementRepository;
     @Autowired jakarta.persistence.EntityManager em;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private long seq = System.nanoTime() % 100000;
     private String host;
@@ -121,5 +122,22 @@ class StoreFinanceTest {
         var email = em.createQuery("select a.email from StorefrontAccount a where a.storefrontId = :s", String.class).setParameter("s", sfId).getResultList().get(0);
         org.junit.jupiter.api.Assertions.assertThrows(BusinessRuleViolationException.class, () -> accounts.login(sfId, email, PASSWORD));
         assertThat(true).isTrue();
+    }
+
+    @Test
+    void requiredTotp_blocksAdminUntilSetup_butNotOrderers() throws Exception {
+        String admin = shopAndAccount("ADMIN");
+        String orderer = shopAndAccount("ORDERER");
+        em.flush();
+        jdbc.update("update storefronts set require_dealer_totp = true where id = ?", sfId);
+        em.clear();
+        mvc.perform(get("/api/store/finance").header("X-Store-Host", host).header("Authorization", "Bearer " + admin)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("TOTP_SETUP_REQUIRED"));
+        mvc.perform(get("/api/store/account/me").header("X-Store-Host", host).header("Authorization", "Bearer " + admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totpSetupRequired").value(true));
+        mvc.perform(get("/api/store/account/me").header("X-Store-Host", host).header("Authorization", "Bearer " + orderer)).andExpect(jsonPath("$.totpSetupRequired").value(false));
+
+        jdbc.update("update storefront_accounts set totp_enabled = true where storefront_id = ? and dealer_role = 'ADMIN'", sfId);
+        mvc.perform(get("/api/store/finance").header("X-Store-Host", host).header("Authorization", "Bearer " + admin)).andExpect(status().isOk());
     }
 }

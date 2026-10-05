@@ -34,6 +34,7 @@ public class StorefrontDto {
     private BigDecimal freeShippingThreshold;
     private java.util.List<com.serp.service.StoreShippingService.Rate> shippingRates;
     private BigDecimal codFee;
+    private Boolean requireDealerTotp;
     private BigDecimal codMaxAmount;
     private String logoDataUri;
     private String primaryColor;

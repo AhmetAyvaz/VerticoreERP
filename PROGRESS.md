@@ -7755,7 +7755,8 @@ Kurallar: ERP mantığı bozulmaz (fiyat/kampanya/teklif/sipariş/fatura kendi m
   - [x] S8a: hızlı sipariş (stok kodu+adet, yapıştırma/CSV, satır satır sonuç), geçmiş siparişten tekrar sipariş, favoriler/sipariş listesi (V333)
   - [x] S8b: bayi finans ekranları (bakiye, risk limiti, kullanılabilir limit, cari ekstre, açık faturalar + vade) + bloke gösterimi
   - [x] S8c: teklif akışı (sepetten Teklif İste → ERP teklifi → pazarlık döngüsü → kabulde sipariş)
-  - [ ] S8d: çek/senet ile vadeli ödeme bayi girişi, yönetici TOTP zorunlu bayrağı, iç onay/limit akışları
+  - [x] S8d: bayi yöneticisi için TOTP zorunluluğu (vitrin ayarı; kurulana kadar yalnız hesap güvenliği uçları açık) + vitrinde 2FA kurulum sayfası (V335)
+  - [ ] S8e: çek/senet ile vadeli ödeme bayi girişi (ERP çek/senet kaydı + kurum onayı), bayi alt kullanıcı bütçe/iç onay akışı
 - [ ] **S9 (öneri/SEO/analitik/raporlar):** ilişkili ürün + davranışsal öneri, favoriler, yorum, terk sepet, JSON-LD/sitemap, GA4/GTM çerez onayı, vitrin raporları.
 - [ ] **S10 (pazaryeri çerçevesi):** `MarketplaceProvider`, kuyruk/oran sınırlayıcı, eşleme tabloları, fiyat/stok/sipariş akışları, komisyon=tahsilat hesabı; Trendyol stage ile ilk doğrulama.
 - [ ] **S11 (ölçek, güvenlik, yayına alma):** yük testi, Redis/oran sınırı/kota, Turnstile, kill switch, yayına alma kontrol listesi, güvenlik taraması, canlı altyapı.

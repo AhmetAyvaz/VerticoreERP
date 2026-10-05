@@ -47,7 +47,15 @@ public class StoreContextResolver {
         if (authRequired && principal == null) {
             throw new StoreException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Oturum açmanız gerekiyor.");
         }
+        if (principal != null && totpSetupRequired(sf, principal) && !req.getRequestURI().matches("/api/store/account/(me|totp/.*)")) {
+            throw new StoreException(HttpStatus.FORBIDDEN, "TOTP_SETUP_REQUIRED", "Firmanız iki adımlı doğrulamayı zorunlu kıldı; devam etmek için önce Hesabım > Güvenlik'ten kurun.");
+        }
         return new StoreContext(sf, principal, clientIp(req), userAgent(req));
+    }
+
+    /** Kurum bayi yöneticileri için TOTP'yi zorunlu kıldıysa ve yönetici henüz kurmadıysa true. */
+    public boolean totpSetupRequired(Storefront sf, SessionPrincipal p) {
+        return Boolean.TRUE.equals(sf.getRequireDealerTotp()) && "ADMIN".equals(p.dealerRole()) && p.impersonatedBy() == null && !accounts.totpEnabled(p.accountId());
     }
 
     private Storefront storefront(HttpServletRequest req) {

@@ -31,6 +31,7 @@ interface Storefront {
   freeShippingThreshold?: number | null
   shippingRates?: { city?: string | null; maxDesi: number; fee: number }[]
   codFee?: number
+  requireDealerTotp?: boolean
   codMaxAmount?: number | null
   logoDataUri?: string | null
   primaryColor?: string | null
@@ -225,6 +226,7 @@ export function StorefrontsPage() {
                     <option value="MANUAL">Elle onay</option>
                   </select>
                 </label>
+                <label><input type="checkbox" checked={!!form.requireDealerTotp} onChange={(e) => set('requireDealerTotp', e.target.checked)} /> Bayi yöneticileri için iki adımlı doğrulama (TOTP) zorunlu</label>
                 <label>Sepet
                   <select value={form.checkoutMode ?? 'ORDER'} onChange={(e) => set('checkoutMode', e.target.value as Storefront['checkoutMode'])}>
                     <option value="ORDER">Doğrudan sipariş</option>

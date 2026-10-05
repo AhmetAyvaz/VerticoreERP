@@ -69,6 +69,7 @@ public class StoreAccountController {
         m.put("accountType", p.accountType());
         m.put("dealerRole", p.dealerRole());
         m.put("impersonated", p.impersonated());
+        m.put("totpSetupRequired", resolver.totpSetupRequired(ctx.storefront(), p));
         m.put("consents", consents.currentStates(p.accountId()));
         return m;
     }
