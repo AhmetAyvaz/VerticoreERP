@@ -1,0 +1,79 @@
+package com.serp.service;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.serp.domain.storefront.Storefront;
+import com.serp.service.StorefrontAccountService.SessionPrincipal;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * bkz. Faz S / S5d - müşterinin sipariş geçmişi. B2C üye yalnız kendi hesabının siparişlerini; B2B bayi kullanıcısı bayinin (cari) tüm siparişlerini görür.
+ * İç durumlar müşteriye çevrilir ("Hata" dışarıya "İşleniyor" olarak yansır); ERP numarası, hata metni, ödeme referansı gibi iç alanlar verilmez.
+ */
+@Service
+public class StoreOrderQueryService {
+
+    public record Summary(String orderNo, String status, String statusText, String paymentMethod, String paymentStatus, BigDecimal net, BigDecimal vat, BigDecimal shippingFee,
+            BigDecimal total, String currency, LocalDateTime createdAt) {}
+
+    public record Detail(Summary summary, String deliveryMethod, JsonNode lines, JsonNode shipTo) {}
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final Map<String, String> TEXT = Map.of("RECEIVED", "Siparişiniz alındı", "PAYMENT_PENDING", "Ödeme bekleniyor", "PAYMENT_VERIFYING", "Ödeme doğrulanıyor",
+            "STOCK_WAITING", "Stok bekleniyor", "PROCESSED", "Hazırlanıyor", "CANCELLED", "İptal edildi");
+    private static final String COLUMNS = "channel_order_no, status, payment_method, payment_status, net_total, vat_total, shipping_fee, grand_total, currency, created_at";
+
+    private final JdbcTemplate jdbc;
+
+    public StoreOrderQueryService(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    @Transactional(readOnly = true)
+    public List<Summary> list(Storefront sf, SessionPrincipal who) {
+        return jdbc.query("SELECT " + COLUMNS + " FROM channel_orders WHERE company_id = ? AND storefront_id = ? AND " + owner(sf) + " ORDER BY id DESC LIMIT 100",
+                (rs, i) -> summary(rs), sf.getCompanyId(), sf.getId(), ownerId(sf, who));
+    }
+
+    @Transactional(readOnly = true)
+    public Detail get(Storefront sf, SessionPrincipal who, String orderNo) {
+        List<Detail> rows = jdbc.query("SELECT " + COLUMNS + ", delivery_method, payload FROM channel_orders WHERE company_id = ? AND storefront_id = ? AND channel_order_no = ? AND " + owner(sf),
+                (rs, i) -> {
+                    JsonNode payload = parse(rs.getString("payload"));
+                    return new Detail(summary(rs), rs.getString("delivery_method"), payload == null ? null : payload.get("lines"), payload == null ? null : payload.get("shipTo"));
+                }, sf.getCompanyId(), sf.getId(), orderNo, ownerId(sf, who));
+        return rows.stream().findFirst().orElseThrow(() -> new BusinessRuleViolationException("Sipariş bulunamadı."));
+    }
+
+    private static String owner(Storefront sf) {
+        return "B2B".equals(sf.getStorefrontType()) ? "customer_id = ?" : "account_id = ?";
+    }
+
+    private static Long ownerId(Storefront sf, SessionPrincipal who) {
+        Long id = "B2B".equals(sf.getStorefrontType()) ? who.customerId() : who.accountId();
+        if (id == null) {
+            throw new BusinessRuleViolationException("Hesabınız bir cariye bağlı değil.");
+        }
+        return id;
+    }
+
+    private static Summary summary(java.sql.ResultSet rs) throws java.sql.SQLException {
+        String status = "ERROR".equals(rs.getString("status")) ? "RECEIVED" : rs.getString("status");
+        return new Summary(rs.getString("channel_order_no"), status, TEXT.get(status), rs.getString("payment_method"), rs.getString("payment_status"), rs.getBigDecimal("net_total"),
+                rs.getBigDecimal("vat_total"), rs.getBigDecimal("shipping_fee"), rs.getBigDecimal("grand_total"), rs.getString("currency"), rs.getTimestamp("created_at").toLocalDateTime());
+    }
+
+    private static JsonNode parse(String s) {
+        try {
+            return s == null ? null : JSON.readTree(s);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+}

@@ -5,6 +5,9 @@ import com.serp.service.StoreCheckoutService;
 import com.serp.service.StoreCheckoutService.Address;
 import com.serp.service.StoreCheckoutService.AddressInput;
 import com.serp.service.StoreCheckoutService.CheckoutRequest;
+import com.serp.service.StoreOrderQueryService;
+import com.serp.service.StoreOrderQueryService.Detail;
+import com.serp.service.StoreOrderQueryService.Summary;
 import com.serp.service.StorePaymentService;
 import com.serp.service.StorePaymentService.CardCheckout;
 import com.serp.service.StorePaymentService.Result;
@@ -33,12 +36,14 @@ public class StoreCheckoutController {
     private final StoreRateLimiter limiter;
     private final StoreCheckoutService checkout;
     private final StorePaymentService payments;
+    private final StoreOrderQueryService orders;
 
-    public StoreCheckoutController(StoreContextResolver resolver, StoreRateLimiter limiter, StoreCheckoutService checkout, StorePaymentService payments) {
+    public StoreCheckoutController(StoreContextResolver resolver, StoreRateLimiter limiter, StoreCheckoutService checkout, StorePaymentService payments, StoreOrderQueryService orders) {
         this.resolver = resolver;
         this.limiter = limiter;
         this.checkout = checkout;
         this.payments = payments;
+        this.orders = orders;
     }
 
     @GetMapping("/addresses")
@@ -77,6 +82,18 @@ public class StoreCheckoutController {
         StoreContext c = resolver.resolve(req, false, true);
         limiter.check(c, "pay-complete", 30);
         return payments.complete(c.storefront(), body.token());
+    }
+
+    @GetMapping("/orders")
+    public List<Summary> orders(HttpServletRequest req) {
+        StoreContext c = resolver.resolve(req, true, false);
+        return orders.list(c.storefront(), c.principal());
+    }
+
+    @GetMapping("/orders/{orderNo}")
+    public Detail order(HttpServletRequest req, @PathVariable String orderNo) {
+        StoreContext c = resolver.resolve(req, true, false);
+        return orders.get(c.storefront(), c.principal(), orderNo);
     }
 
     @PostMapping("/checkout")

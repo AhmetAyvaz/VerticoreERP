@@ -125,6 +125,10 @@ public class StorePaymentService {
             if (won == 0) {
                 return resultOf(id);
             }
+            String cardUserKey = d.path("cardUserKey").asText("");
+            if (!cardUserKey.isEmpty() && !"FAILED".equals(outcome)) { // müşteri "kartımı sakla" dediyse iyzico anahtarı döner
+                jdbc.update("UPDATE storefront_accounts SET card_user_key = ? WHERE id = ?", cardUserKey, row.get("account_id"));
+            }
             status = outcome;
         }
         if ("FAILED".equals(status)) {
@@ -199,7 +203,7 @@ public class StorePaymentService {
     }
 
     private String initBody(Storefront sf, SessionPrincipal who, Prepared p, String tckn, String conversationId, Long paymentId, String ip) {
-        Map<String, Object> acc = jdbc.queryForMap("SELECT phone FROM storefront_accounts WHERE id = ?", who.accountId());
+        Map<String, Object> acc = jdbc.queryForMap("SELECT phone, card_user_key FROM storefront_accounts WHERE id = ?", who.accountId());
         String fullName = who.fullName() == null || who.fullName().isBlank() ? "Müşteri" : who.fullName().trim();
         int cut = fullName.lastIndexOf(' ');
         String name = cut > 0 ? fullName.substring(0, cut) : fullName;
@@ -218,6 +222,9 @@ public class StorePaymentService {
         root.put("paymentGroup", "PRODUCT");
         root.put("callbackUrl", callbackUrl(sf));
         root.putArray("enabledInstallments").add(1);
+        if (acc.get("card_user_key") != null) {
+            root.put("cardUserKey", (String) acc.get("card_user_key")); // kayıtlı kartlar ödeme sayfasında görünür
+        }
         ObjectNode buyer = root.putObject("buyer");
         buyer.put("id", "A" + who.accountId());
         buyer.put("name", name);

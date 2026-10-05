@@ -1,0 +1,41 @@
+import { notFound, redirect } from 'next/navigation'
+import { StoreApiError, storeFetch } from '@/lib/api'
+
+export const metadata = { title: 'Sipariş detayı', robots: { index: false } }
+
+type Line = { name: string; quantity: number; unitNet: number; lineNet: number; lineVat: number }
+type Detail = {
+  summary: { orderNo: string; statusText: string; paymentMethod: string; net: number; vat: number; shippingFee: number; total: number; currency: string }
+  deliveryMethod: string
+  lines: Line[]
+  shipTo?: { fullName: string; addressLine: string; district: string; city: string } | null
+}
+
+const METHODS: Record<string, string> = { CREDIT_CARD: 'Kredi / banka kartı', BANK_TRANSFER: 'Havale / EFT', COD: 'Kapıda ödeme', ON_ACCOUNT: 'Cari hesap' }
+const money = (n: number, c: string) => `${n.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} ${c}`
+
+export default async function OrderPage({ params }: { params: Promise<{ no: string }> }) {
+  const { no } = await params
+  let d: Detail
+  try {
+    d = await storeFetch<Detail>(`/orders/${encodeURIComponent(no)}`)
+  } catch (e) {
+    if (e instanceof StoreApiError && e.status === 401) redirect('/giris')
+    if (e instanceof StoreApiError) notFound()
+    throw e
+  }
+  const s = d.summary
+  return (
+    <>
+      <h1>Sipariş {s.orderNo}</h1>
+      <p>Durum: <strong>{s.statusText}</strong> · Ödeme: {METHODS[s.paymentMethod] ?? s.paymentMethod}</p>
+      <p>Teslimat: {d.deliveryMethod === 'PICKUP' ? 'Mağazadan teslim' : d.shipTo ? `${d.shipTo.fullName}, ${d.shipTo.addressLine}, ${d.shipTo.district}/${d.shipTo.city}` : 'Kargo'}</p>
+      <table>
+        <thead><tr><th>Ürün</th><th>Miktar</th><th>Birim (KDV hariç)</th><th>Tutar (KDV hariç)</th></tr></thead>
+        <tbody>{d.lines?.map((l, i) => <tr key={i}><td>{l.name}</td><td>{l.quantity}</td><td>{money(l.unitNet, s.currency)}</td><td>{money(l.lineNet, s.currency)}</td></tr>)}</tbody>
+      </table>
+      <p>Ara toplam: {money(s.net, s.currency)} · KDV: {money(s.vat, s.currency)}{s.shippingFee > 0 ? ` · Kargo: ${money(s.shippingFee, s.currency)}` : ''}</p>
+      <p><strong>Genel toplam: {money(s.total, s.currency)}</strong></p>
+    </>
+  )
+}

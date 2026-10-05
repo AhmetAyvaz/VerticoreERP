@@ -3,6 +3,7 @@ package com.serp.web;
 import com.serp.security.CurrentUser;
 import com.serp.service.ChannelOrderService;
 import com.serp.service.ChannelOrderService.OrderDto;
+import com.serp.service.StoreOrderProcessor;
 import java.util.List;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,7 +24,10 @@ public class ChannelOrderController {
 
     private final ChannelOrderService service;
 
-    public ChannelOrderController(ChannelOrderService service) {
+    private final StoreOrderProcessor processor;
+
+    public ChannelOrderController(ChannelOrderService service, StoreOrderProcessor processor) {
+        this.processor = processor;
         this.service = service;
     }
 
@@ -40,7 +44,8 @@ public class ChannelOrderController {
     @PostMapping("/{id}/approve")
     public OrderDto approve(@PathVariable Long id) {
         var u = CurrentUser.get();
-        return service.approvePayment(u.companyId(), id, u.userId());
+        service.approvePayment(u.companyId(), id, u.userId());
+        return processor.process(u.companyId(), id); // vitrin siparişi: ERP siparişi şimdi üretilir
     }
 
     @PostMapping("/{id}/reject")
@@ -58,6 +63,7 @@ public class ChannelOrderController {
     @PostMapping("/{id}/retry")
     public OrderDto retry(@PathVariable Long id) {
         var u = CurrentUser.get();
-        return service.retry(u.companyId(), id, u.userId());
+        service.retry(u.companyId(), id, u.userId());
+        return processor.process(u.companyId(), id);
     }
 }

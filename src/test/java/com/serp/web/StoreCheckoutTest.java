@@ -48,6 +48,8 @@ class StoreCheckoutTest {
     @Autowired StorefrontAccountService accounts;
     @Autowired CompanyEntitlementService entitlements;
     @Autowired JdbcTemplate jdbc;
+    @Autowired com.serp.service.ChannelOrderService channelOrders;
+    @Autowired com.serp.service.StoreOrderProcessor processor;
     @Autowired com.serp.repository.CustomerRepository customerRepository;
     @Autowired jakarta.persistence.EntityManager em;
 
@@ -203,5 +205,35 @@ class StoreCheckoutTest {
         }
         assertThat(jdbc.queryForObject("select count(*) from channel_orders where storefront_id = ?", Integer.class, sfId)).isZero();
         mvc.perform(auth(get("/api/store/cart"))).andExpect(jsonPath("$.lines[0].quantity").value(1));
+    }
+
+    @Test
+    void bankTransferApproval_createsErpOrder_andOrderHistoryIsPrivateToOwner() throws Exception {
+        shop();
+        Product p = publish("50.00", "10");
+        addToCart(p, 3);
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("h1", "PICKUP", null, "BANK_TRANSFER"))).andExpect(status().isOk());
+        String orderNo = jdbc.queryForObject("select channel_order_no from channel_orders where storefront_id = ?", String.class, sfId);
+        Long coId = jdbc.queryForObject("select id from channel_orders where storefront_id = ?", Long.class, sfId);
+
+        mvc.perform(auth(get("/api/store/orders"))).andExpect(jsonPath("$[0].orderNo").value(orderNo)).andExpect(jsonPath("$[0].statusText").value("Ödeme bekleniyor"));
+        mvc.perform(auth(get("/api/store/orders/" + orderNo))).andExpect(jsonPath("$.lines[0].quantity").value(3)).andExpect(jsonPath("$.summary.total").value(180.0));
+
+        // kurum çalışanı havaleyi onaylar → ERP siparişi
+        channelOrders.approvePayment(COMPANY, coId, null);
+        var done = processor.process(COMPANY, coId);
+        assertThat(done.status()).isEqualTo("PROCESSED");
+        assertThat(jdbc.queryForObject("select count(*) from sales_orders where company_id = 1 and channel_order_no = ?", Integer.class, orderNo)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select qty_reserved from products where id = ?", BigDecimal.class, p.getId())).isEqualByComparingTo("3");
+        assertThat(jdbc.queryForObject("select grand_total from sales_orders where company_id = 1 and channel_order_no = ?", BigDecimal.class, orderNo)).isEqualByComparingTo("180.00");
+
+        // başka bir üye bu siparişi göremez
+        var sf = em.find(com.serp.domain.storefront.Storefront.class, sfId);
+        var other = accounts.createAccount(sf, "B2C_MEMBER", null, "diger" + (seq++) + "@ornek.com", "Mavi-Kedi-Yuruyor-91", "Baska Uye", null, "ACTIVE");
+        em.flush();
+        String otherToken = accounts.login(sfId, other.getEmail(), "Mavi-Kedi-Yuruyor-91").rawToken();
+        em.flush();
+        mvc.perform(get("/api/store/orders/" + orderNo).header("X-Store-Host", host).header("Authorization", "Bearer " + otherToken)).andExpect(status().is4xxClientError());
+        mvc.perform(get("/api/store/orders").header("X-Store-Host", host).header("Authorization", "Bearer " + otherToken)).andExpect(jsonPath("$").isEmpty());
     }
 }

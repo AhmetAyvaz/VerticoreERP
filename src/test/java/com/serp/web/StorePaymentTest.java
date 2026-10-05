@@ -142,7 +142,7 @@ class StorePaymentTest {
         when(iyzico.call(any(), eq("/payment/iyzipos/checkoutform/auth/ecom/detail"), any())).thenAnswer(inv -> {
             JsonNode req = JSON.readTree((String) inv.getArgument(2));
             return JSON.readTree("{\"status\":\"success\",\"paymentStatus\":\"" + paymentStatus + "\",\"paidPrice\":" + paidPrice + ",\"currency\":\"TRY\",\"fraudStatus\":" + fraud
-                    + ",\"paymentId\":\"pay-1\",\"conversationId\":\"" + req.get("conversationId").asText() + "\"}");
+                    + ",\"cardUserKey\":\"cuk-1\",\"paymentId\":\"pay-1\",\"conversationId\":\"" + req.get("conversationId").asText() + "\"}");
         });
     }
 
@@ -187,6 +187,7 @@ class StorePaymentTest {
         assertThat(jdbc.queryForObject("select count(*) from sales_orders where company_id = 1 and channel_order_no = ?", Integer.class, co.get("channel_order_no"))).isEqualTo(1);
         assertThat(jdbc.queryForObject("select qty_reserved from products where id = ?", BigDecimal.class, product.getId())).isEqualByComparingTo("2");
         assertThat(jdbc.queryForObject("select status from store_payments where storefront_id = ?", String.class, sfId)).isEqualTo("SUCCESS");
+        assertThat(jdbc.queryForObject("select card_user_key from storefront_accounts where email like 'kart%@ornek.com' and storefront_id = ?", String.class, sfId)).isEqualTo("cuk-1");
         mvc.perform(auth(get("/api/store/cart"))).andExpect(jsonPath("$.lines").isEmpty());
     }
 
