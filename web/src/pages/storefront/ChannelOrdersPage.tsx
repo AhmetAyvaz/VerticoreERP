@@ -42,6 +42,9 @@ const SHIP_LABELS: Record<string, string> = { SHIPPED: 'Yolda', DELIVERED: 'Tesl
 interface ReturnReq { id: number; orderNo: string; status: string; reason: string; decisionNote?: string | null }
 const RETURN_LABELS: Record<string, string> = { REQUESTED: 'Bekliyor', APPROVED: 'Onaylandı', REJECTED: 'Reddedildi', REFUNDED: 'Geri ödendi' }
 
+interface QuoteReq { id: number; customerId: number; status: string; note?: string | null; salesOfferId?: number | null }
+const QUOTE_LABELS: Record<string, string> = { REQUESTED: 'Yeni talep', OFFERED: 'Teklif gönderildi', COUNTERED: 'Karşı teklif geldi' }
+
 export function ChannelOrdersPage() {
   const { showNotification } = useNotification()
   const [rows, setRows] = useState<ChannelOrder[]>([])
@@ -53,6 +56,19 @@ export function ChannelOrdersPage() {
   const [codRows, setCodRows] = useState<CodPending[]>([])
   const loadCod = () => apiClient.get<CodPending[]>('/api/storefront/orders/cod-pending').then((r) => setCodRows(r.data))
   useEffect(() => { loadCod() }, [])
+  const [quotes, setQuotes] = useState<QuoteReq[]>([])
+  const loadQuotes = () => apiClient.get<QuoteReq[]>('/api/storefront/orders/quotes').then((r) => setQuotes(r.data.filter((x) => ['REQUESTED', 'OFFERED', 'COUNTERED'].includes(x.status))))
+  useEffect(() => { loadQuotes() }, [])
+  const quoteAct = async (id: number, path: string, body?: unknown) => {
+    try {
+      const r = await apiClient.post<{ salesOfferId?: number }>(`/api/storefront/orders/quotes/${id}/${path}`, body)
+      if (r.data.salesOfferId) showNotification({ type: 'success', title: 'Teklif taslağı oluşturuldu', message: `Satış > Teklifler ekranında #${r.data.salesOfferId} numaralı taslağı düzenleyip gönderin.` })
+      loadQuotes()
+    } catch (err) {
+      const e = err as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'İşlem başarısız', message: e.response?.data?.message ?? 'Hata' })
+    }
+  }
   const [returns, setReturns] = useState<ReturnReq[]>([])
   const loadReturns = () => apiClient.get<ReturnReq[]>('/api/storefront/orders/returns').then((r) => setReturns(r.data.filter((x) => ['REQUESTED', 'APPROVED'].includes(x.status))))
   useEffect(() => { loadReturns() }, [])
@@ -132,6 +148,21 @@ export function ChannelOrdersPage() {
         <div className="card">
           <strong>Kapıda ödeme tahsilat bekleyenler ({codRows.length})</strong>
           <ul>{codRows.map((c) => <li key={c.channelOrderId}><a href="#" onClick={(e) => { e.preventDefault(); open(c.channelOrderId) }}>{c.orderNo}</a> — {money(c.amount, 'TRY')} · {c.carrier}</li>)}</ul>
+        </div>
+      )}
+      {quotes.length > 0 && (
+        <div className="card">
+          <strong>Bayi teklif talepleri ({quotes.length})</strong>
+          <ul>
+            {quotes.map((q) => (
+              <li key={q.id}>
+                #{q.id} · cari {q.customerId} — {QUOTE_LABELS[q.status]}{q.note ? ` — ${q.note}` : ''}{' '}
+                {!q.salesOfferId && <button type="button" className="btn btn-primary btn-sm" onClick={() => quoteAct(q.id, 'create-offer')}>ERP teklifi oluştur</button>}
+                {q.salesOfferId && <span>(ERP teklif #{q.salesOfferId})</span>}{' '}
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => { const m = window.prompt('Bayiye mesajınız?'); if (m) quoteAct(q.id, 'reply', { message: m }) }}>Mesaj yaz</button>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
       {returns.length > 0 && (

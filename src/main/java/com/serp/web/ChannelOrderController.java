@@ -4,6 +4,7 @@ import com.serp.security.CurrentUser;
 import com.serp.service.ChannelOrderService;
 import com.serp.service.ChannelOrderService.OrderDto;
 import com.serp.service.StoreOrderProcessor;
+import com.serp.service.StoreQuoteService;
 import com.serp.service.StoreReturnService;
 import com.serp.service.StoreShipmentService;
 import com.serp.service.StoreShipmentService.CodPending;
@@ -32,8 +33,10 @@ public class ChannelOrderController {
     private final StoreOrderProcessor processor;
     private final StoreShipmentService shipments;
     private final StoreReturnService returns;
+    private final StoreQuoteService quotes;
 
-    public ChannelOrderController(ChannelOrderService service, StoreOrderProcessor processor, StoreShipmentService shipments, StoreReturnService returns) {
+    public ChannelOrderController(ChannelOrderService service, StoreOrderProcessor processor, StoreShipmentService shipments, StoreReturnService returns, StoreQuoteService quotes) {
+        this.quotes = quotes;
         this.shipments = shipments;
         this.returns = returns;
         this.processor = processor;
@@ -117,5 +120,23 @@ public class ChannelOrderController {
     @PostMapping("/returns/{requestId}/refund")
     public StoreReturnService.Request refundReturn(@PathVariable Long requestId) {
         return returns.refund(CurrentUser.get().companyId(), requestId);
+    }
+
+    @GetMapping("/quotes")
+    public List<StoreQuoteService.Request> quoteRequests(@RequestParam(required = false) String status) {
+        return quotes.requests(CurrentUser.get().companyId(), status);
+    }
+
+    /** Teklif talebinden ERP satış teklifi taslağı üretir; çalışan Teklif ekranında düzenleyip gönderir. */
+    @PostMapping("/quotes/{quoteId}/create-offer")
+    public Map<String, Object> createOffer(@PathVariable Long quoteId) {
+        var u = CurrentUser.get();
+        return Map.of("salesOfferId", quotes.createOffer(u.companyId(), quoteId, u.userId()));
+    }
+
+    @PostMapping("/quotes/{quoteId}/reply")
+    public Map<String, Object> replyQuote(@PathVariable Long quoteId, @RequestBody Map<String, String> body) {
+        quotes.reply(CurrentUser.get().companyId(), quoteId, body.get("message"));
+        return Map.of("ok", true);
     }
 }

@@ -361,3 +361,37 @@ export function FavoriteButton({ slug, initial }: { slug: string; initial: boole
   const f = useForm('cart/favorite', () => setOn((v) => !v))
   return <button type="button" disabled={f.busy} aria-pressed={on} onClick={() => f.submit({ slug, on: !on })}>{on ? '★ Favorilerde' : '☆ Favorilere ekle'}</button>
 }
+
+/** bkz. Faz S / S8c - bayi teklif talebi ve pazarlık. */
+export function RequestQuoteForm() {
+  const f = useForm('quotes', () => { window.location.href = '/tekliflerim' })
+  return (
+    <form className="form" onSubmit={async (e) => { e.preventDefault(); await f.submit({ note: val(new FormData(e.currentTarget), 'note') }) }}>
+      <label>Teklif notu (isteğe bağlı)<input name="note" maxLength={1000} /></label>
+      {f.error && <p className="error" role="alert">{f.error}</p>}
+      <button type="submit" disabled={f.busy}>Sepetimle teklif iste</button>
+    </form>
+  )
+}
+
+export function QuoteActions({ id, canAnswer }: { id: number; canAnswer: boolean }) {
+  const accept = useForm('quotes/accept', () => window.location.reload())
+  const reject = useForm('quotes/reject', () => window.location.reload())
+  const counter = useForm('quotes/counter', () => window.location.reload())
+  const err = accept.error ?? reject.error ?? counter.error
+  return (
+    <div>
+      {canAnswer && (
+        <p>
+          <button type="button" disabled={accept.busy} onClick={() => accept.submit({ id })}>Teklifi kabul et</button>{' '}
+          <button type="button" disabled={reject.busy} onClick={() => reject.submit({ id })}>Reddet</button>
+        </p>
+      )}
+      <form className="form" onSubmit={async (e) => { e.preventDefault(); await counter.submit({ id, message: val(new FormData(e.currentTarget), 'message') }) }}>
+        <label>Karşı teklif / mesaj<input name="message" required maxLength={1000} /></label>
+        <button type="submit" disabled={counter.busy}>Gönder</button>
+      </form>
+      {err && <p className="error" role="alert">{err}</p>}
+    </div>
+  )
+}

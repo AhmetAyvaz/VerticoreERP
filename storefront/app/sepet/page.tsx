@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { CartLineControls } from '@/components/Forms'
+import { CartLineControls, RequestQuoteForm } from '@/components/Forms'
 import { StoreApiError, storeFetch } from '@/lib/api'
 
 export const metadata = { title: 'Sepetim', robots: { index: false } }
@@ -38,6 +38,7 @@ export default async function CartPage() {
       <p>Ara toplam: {money(cart.net, cart.currency)} · KDV: {money(cart.vat, cart.currency)}</p>
       <p><strong>Genel toplam: {money(cart.gross, cart.currency)}</strong></p>
       {cart.checkoutAllowed && <p><a href="/odeme">Ödemeye geç</a></p>}
+      {cart.lines.length > 0 && <RequestQuoteForm />}
     </>
   )
 }

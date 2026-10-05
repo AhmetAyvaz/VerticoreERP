@@ -20,7 +20,7 @@ export default async function AccountPage() {
       {me.impersonated && <p className="badge">Bu oturum bir plasiyer tarafından sizin adınıza açılmıştır.</p>}
       <p>{me.fullName} · {me.email}</p>
       <p className="badge">{me.accountType === 'B2B_USER' ? `Bayi kullanıcısı (${me.dealerRole})` : 'Üye'}</p>
-      <p><a href="/siparislerim">Siparişlerim</a> · <a href="/hizli-siparis">Hızlı sipariş</a> · <a href="/favoriler">Favorilerim</a>{me.dealerRole === 'ADMIN' && <> · <a href="/finans">Finans</a></>}</p>
+      <p><a href="/siparislerim">Siparişlerim</a> · <a href="/hizli-siparis">Hızlı sipariş</a> · <a href="/favoriler">Favorilerim</a>{me.accountType === 'B2B_USER' && <> · <a href="/tekliflerim">Tekliflerim</a></>}{me.dealerRole === 'ADMIN' && <> · <a href="/finans">Finans</a></>}</p>
       <LogoutButton />
     </>
   )

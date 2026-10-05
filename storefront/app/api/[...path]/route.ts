@@ -7,7 +7,7 @@ import { API_URL, SESSION_COOKIE, storeHost } from '@/lib/api'
  */
 const ALLOWED = new Set([
   'auth/register', 'auth/login', 'auth/google', 'auth/forgot-password', 'auth/reset-password', 'auth/accept-invite', 'auth/verify-email',
-  'auth/logout', 'applications', 'cart/add', 'cart/update', 'cart/remove', 'addresses', 'checkout', 'checkout/card', 'checkout/quote', 'cart/bulk', 'cart/reorder', 'cart/favorite', 'orders/cancel', 'orders/address', 'orders/return',
+  'auth/logout', 'applications', 'cart/add', 'cart/update', 'cart/remove', 'addresses', 'checkout', 'checkout/card', 'checkout/quote', 'cart/bulk', 'cart/reorder', 'cart/favorite', 'quotes', 'quotes/accept', 'quotes/reject', 'quotes/counter', 'orders/cancel', 'orders/address', 'orders/return',
 ])
 
 export async function POST(req: Request, ctx: { params: Promise<{ path: string[] }> }) {
@@ -21,10 +21,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ path: string[]
 
   const token = req.headers.get('cookie')?.match(new RegExp(`${SESSION_COOKIE}=([^;]+)`))?.[1]
   // sepet işlemleri tek POST geçidinden ilgili REST uçlarına çevrilir
-  const raw = target.startsWith('cart/') || target.startsWith('orders/') ? await req.text() : null
+  const raw = target.startsWith('cart/') || target.startsWith('orders/') || target.startsWith('quotes') ? await req.text() : null
   const cartBody = raw ? JSON.parse(raw) : {}
   const slug = encodeURIComponent(String(cartBody.slug ?? ''))
-  const [url, method] = target === 'cart/add' ? ['cart/items', 'POST'] : target === 'cart/update' ? [`cart/items/${slug}`, 'PUT'] : target === 'cart/remove' ? [`cart/items/${slug}`, 'DELETE'] : target === 'cart/reorder' ? [`cart/reorder/${encodeURIComponent(String(cartBody.orderNo ?? ''))}`, 'POST'] : target === 'cart/favorite' ? [`cart/favorites/${slug}`, cartBody.on === false ? 'DELETE' : 'PUT'] : target.startsWith('orders/') ? [`orders/${encodeURIComponent(String(cartBody.orderNo ?? ''))}/${target.slice(7)}`, 'POST'] : [target, 'POST']
+  const [url, method] = target === 'cart/add' ? ['cart/items', 'POST'] : target === 'cart/update' ? [`cart/items/${slug}`, 'PUT'] : target === 'cart/remove' ? [`cart/items/${slug}`, 'DELETE'] : target === 'cart/reorder' ? [`cart/reorder/${encodeURIComponent(String(cartBody.orderNo ?? ''))}`, 'POST'] : target === 'cart/favorite' ? [`cart/favorites/${slug}`, cartBody.on === false ? 'DELETE' : 'PUT'] : target.startsWith('quotes/') ? [`quotes/${encodeURIComponent(String(cartBody.id ?? ''))}/${target.slice(7)}`, 'POST'] : target.startsWith('orders/') ? [`orders/${encodeURIComponent(String(cartBody.orderNo ?? ''))}/${target.slice(7)}`, 'POST'] : [target, 'POST']
   const res = await fetch(`${API_URL}/api/store/${url}`, {
     method,
     cache: 'no-store',
