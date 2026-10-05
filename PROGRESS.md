@@ -7740,7 +7740,7 @@ Kurallar: ERP mantığı bozulmaz (fiyat/kampanya/teklif/sipariş/fatura kendi m
 - [ ] **S5 (checkout ve ödeme)** — alt maddeler:
   - [x] S5a: sepet — hesap sepeti (saklama süresi vitrin ayarı), sunucu fiyatı (PricingEngine), stok/min-adet/adım doğrulaması, uyarılar, Store API uçları + sepet sayfası
   - [x] S5b: sipariş oluşturma — adres/teslimat/ödeme yöntemi, fiyat KİLİDİ anlık görüntüsü, Kanal Siparişi kaydı, havale/kapıda/cari akışları, ERP Satış Siparişi üretimi (rezerv)
-  - [ ] S5c: iyzico Checkout Form — başlat/doğrula (imza), ödeme işlem defteri (idempotent), TCKN yalnız ödeme adımında ve saklanmaz, 3DS/fraud, Test Modu; GERÇEK sandbox testi
+  - [x] S5c: iyzico Checkout Form — başlat/doğrula (imza), ödeme işlem defteri (idempotent), TCKN yalnız ödeme adımında ve saklanmaz, 3DS/fraud, Test Modu; GERÇEK sandbox testi
   - [ ] S5d: kayıtlı kart (iyzico kart anahtarı), havale onayı→ERP siparişi, sipariş sonrası ekranlar (sipariş geçmişi/detay)
 - [ ] **S6 (kargo ve sevkiyat):** KARGO kategorisi + MNG/Geliver handler'ları, ücret kuralları, gönderi/etiket/takip, gel-al, kapıda tahsilat mutabakatı.
 - [ ] **S7 (iade/iptal/düzenleme, bildirim, İYS):** cayma/iade akışı, müşteri iptali/adres düzenleme, e-posta/SMS bildirimleri (İleti Merkezi), İYS API çift yönlü senkron, fatura teslimi.

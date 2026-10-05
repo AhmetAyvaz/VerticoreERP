@@ -5,6 +5,10 @@ import com.serp.service.StoreCheckoutService;
 import com.serp.service.StoreCheckoutService.Address;
 import com.serp.service.StoreCheckoutService.AddressInput;
 import com.serp.service.StoreCheckoutService.CheckoutRequest;
+import com.serp.service.StorePaymentService;
+import com.serp.service.StorePaymentService.CardCheckout;
+import com.serp.service.StorePaymentService.Result;
+import com.serp.service.StorePaymentService.Started;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Map;
@@ -28,11 +32,13 @@ public class StoreCheckoutController {
     private final StoreContextResolver resolver;
     private final StoreRateLimiter limiter;
     private final StoreCheckoutService checkout;
+    private final StorePaymentService payments;
 
-    public StoreCheckoutController(StoreContextResolver resolver, StoreRateLimiter limiter, StoreCheckoutService checkout) {
+    public StoreCheckoutController(StoreContextResolver resolver, StoreRateLimiter limiter, StoreCheckoutService checkout, StorePaymentService payments) {
         this.resolver = resolver;
         this.limiter = limiter;
         this.checkout = checkout;
+        this.payments = payments;
     }
 
     @GetMapping("/addresses")
@@ -53,6 +59,24 @@ public class StoreCheckoutController {
         StoreContext c = resolver.resolve(req, true, false);
         checkout.deleteAddress(c.storefront(), c.principal(), id);
         return Map.of("ok", true);
+    }
+
+    public record CompleteBody(String token) {}
+
+    /** Kartlı ödemeyi başlatır; dönen adrese müşteri yönlendirilir. TCKN yalnız bu istekte gelir, saklanmaz. */
+    @PostMapping("/checkout/card")
+    public Started startCard(HttpServletRequest req, @RequestBody CardCheckout body) {
+        StoreContext c = resolver.resolve(req, true, false);
+        limiter.check(c, "checkout", 10);
+        return payments.start(c.storefront(), c.principal(), body, c.clientIp());
+    }
+
+    /** iyzico dönüşü (Next geçidi sunucudan çağırır). Oturum çerezi cross-site POST'ta gelmez; güvenlik iyzico'dan sonuç sorgulamaktan gelir. */
+    @PostMapping("/payments/iyzico/complete")
+    public Result complete(HttpServletRequest req, @RequestBody CompleteBody body) {
+        StoreContext c = resolver.resolve(req, false, true);
+        limiter.check(c, "pay-complete", 30);
+        return payments.complete(c.storefront(), body.token());
     }
 
     @PostMapping("/checkout")

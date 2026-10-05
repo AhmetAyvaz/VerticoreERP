@@ -46,7 +46,7 @@ class IntegrationControllerTest {
         assertThat(edonusum.wired()).isTrue();
         assertThat(edonusum.fields()).extracting(IntegrationController.ProviderFieldDto::key).contains("baseUrl", "apiKey");
         var iyzico = provs.stream().filter(p -> p.providerCode().equals("IYZICO")).findFirst().orElseThrow();
-        assertThat(iyzico.wired()).isFalse();
+        assertThat(iyzico.wired()).isTrue();
         // bkz. Faz S - iyzico gerçek handler: anahtarlar şifreli alan, adres isteğe bağlı (Test Modu'na göre sandbox/canlı)
         assertThat(iyzico.fields().stream().filter(f -> f.key().equals("secretKey")).findFirst().orElseThrow().secret()).isTrue();
         assertThat(iyzico.fields().stream().filter(f -> f.key().equals("baseUrl")).findFirst().orElseThrow().required()).isFalse();

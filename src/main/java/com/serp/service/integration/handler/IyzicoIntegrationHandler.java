@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 /**
  * bkz. docs/VITRIN_TASARIM_BELGESI.md §6.1 - iyzico Sanal POS. Kurum anahtarlarını Entegrasyonlar
  * ekranından girer (şifreli saklanır, koda gömülmez); bağlantı testi imzalı gerçek bir iyzico çağrısıdır.
- * {@code wired=false}: ödeme akışı (Checkout Form, iade, webhook) henüz bağlı değildir (Faz S, madde S5).
+ * Kartlı ödeme (Checkout Form) vitrinde bağlıdır (S5c); iade ve webhook S7'de eklenecek.
  */
 @Component
 public class IyzicoIntegrationHandler implements IntegrationProviderHandler {
@@ -30,7 +30,7 @@ public class IyzicoIntegrationHandler implements IntegrationProviderHandler {
                     IntegrationFormField.secret("secretKey", "Secret Key", true),
                     IntegrationFormField.number("timeoutMs", "Zaman Aşımı (ms)", "30000")),
             true,   // supportsHealthCheck
-            false); // wired
+            true);  // wired: Checkout Form akışı vitrinde bağlı (StorePaymentService); iade/webhook S7'de
 
     private final IyzicoClient client;
 

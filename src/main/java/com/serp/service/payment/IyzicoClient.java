@@ -23,9 +23,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * bkz. docs/VITRIN_TASARIM_BELGESI.md §6.1 - iyzico REST istemcisi. Bu aşamada yalnızca kimlik
- * doğrulama (IYZWSv2 / HMAC-SHA256) ve bağlantı testi vardır; ödeme akışı (Checkout Form
- * initialize/detail, iptal/iade, webhook) S5'te aynı istemciye eklenir. Anahtarlar koda gömülmez:
+ * bkz. docs/VITRIN_TASARIM_BELGESI.md §6.1 - iyzico REST istemcisi. Kimlik doğrulama
+ * (IYZWSv2 / HMAC-SHA256), bağlantı testi ve genel imzalı çağrı ({@link #call}) vardır; Checkout Form başlat/sorgula
+ * {@code StorePaymentService}'tedir, iptal/iade ve webhook S7'de eklenir. Anahtarlar koda gömülmez:
  * Entegrasyon Merkezi'ndeki şifreli yapılandırmadan {@link IntegrationContext} ile gelir.
  */
 @Component
@@ -97,27 +97,54 @@ public class IyzicoClient {
         } catch (BusinessRuleViolationException e) {
             return IntegrationResult.failed(null, null, e.getMessage());
         }
-        int timeoutMs = ctx.getInt("timeoutMs", 30000);
-        String random = randomKey();
         HttpResponse<String> r;
         try {
-            HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create(base + BIN_CHECK_PATH))
-                    .timeout(Duration.ofMillis(timeoutMs))
-                    .header("Content-Type", "application/json")
-                    .header("Accept", "application/json")
-                    .header("x-iyzi-rnd", random)
-                    .header("Authorization", authorization(apiKey, secretKey, random, BIN_CHECK_PATH, BIN_CHECK_BODY))
-                    .POST(HttpRequest.BodyPublishers.ofString(BIN_CHECK_BODY, StandardCharsets.UTF_8))
-                    .build();
-            r = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
-                    .connectTimeout(Duration.ofMillis(timeoutMs)).build()
-                    .send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            r = send(ctx, base, BIN_CHECK_PATH, BIN_CHECK_BODY);
         } catch (Exception e) {
             log.warn("iyzico bağlantı testi başarısız ({}): {}", base, e.toString());
             return IntegrationResult.unreachable("iyzico adresine (" + base + ") erişilemedi: " + reason(e));
         }
         return interpret(r.statusCode(), r.body(), base);
+    }
+
+    private static HttpResponse<String> send(IntegrationContext ctx, String base, String path, String body) throws Exception {
+        int timeoutMs = ctx.getInt("timeoutMs", 30000);
+        String random = randomKey();
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(base + path))
+                .timeout(Duration.ofMillis(timeoutMs))
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json")
+                .header("x-iyzi-rnd", random)
+                .header("Authorization", authorization(ctx.get("apiKey", "").trim(), ctx.get("secretKey", "").trim(), random, path, body))
+                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                .build();
+        return HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofMillis(timeoutMs)).build()
+                .send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Ödeme çağrısı (Checkout Form başlat/sorgula): imzalı POST, iyzico yanıt gövdesi JSON olarak döner (iş hatası dahil - {@code status} alanına bakılır).
+     * Ağ/biçim hatasında anahtar ve gövde içeren hiçbir şey mesaja konmaz; gövde (kart sahibi/TCKN içerebilir) loglanmaz.
+     */
+    public JsonNode call(IntegrationContext ctx, String path, String body) {
+        if (ctx.get("apiKey", "").isBlank() || ctx.get("secretKey", "").isBlank()) {
+            throw new BusinessRuleViolationException("Ödeme altyapısı yapılandırılmamış.");
+        }
+        String base = baseUrl(ctx);
+        UrlSafety.assertAllowed(base);
+        try {
+            JsonNode node = parse(send(ctx, base, path, body).body());
+            if (node == null) {
+                throw new BusinessRuleViolationException("Ödeme sağlayıcısından geçersiz yanıt alındı.");
+            }
+            return node;
+        } catch (BusinessRuleViolationException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("iyzico çağrısı başarısız ({}{}): {}", base, path, reason(e));
+            throw new BusinessRuleViolationException("Ödeme sağlayıcısına ulaşılamadı; lütfen tekrar deneyin.");
+        }
     }
 
     static IntegrationResult interpret(int status, String body, String base) {

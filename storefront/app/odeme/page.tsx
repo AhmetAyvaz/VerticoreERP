@@ -7,8 +7,9 @@ export const metadata = { title: 'Ödeme', robots: { index: false } }
 type Cart = { lines: unknown[]; net: number; vat: number; gross: number; currency: string; warnings: string[]; checkoutAllowed: boolean }
 type Config = { type: 'B2B' | 'B2C' }
 
-const B2C = [{ value: 'BANK_TRANSFER', label: 'Havale / EFT' }, { value: 'COD', label: 'Kapıda ödeme' }]
-const B2B = [{ value: 'ON_ACCOUNT', label: 'Cari hesaba (vadeli)' }, { value: 'BANK_TRANSFER', label: 'Havale / EFT' }]
+const CARD = { value: 'CREDIT_CARD', label: 'Kredi / banka kartı (iyzico güvencesiyle)' }
+const B2C = [CARD, { value: 'BANK_TRANSFER', label: 'Havale / EFT' }, { value: 'COD', label: 'Kapıda ödeme' }]
+const B2B = [{ value: 'ON_ACCOUNT', label: 'Cari hesaba (vadeli)' }, CARD, { value: 'BANK_TRANSFER', label: 'Havale / EFT' }]
 
 export default async function CheckoutPage() {
   try {

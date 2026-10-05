@@ -190,6 +190,8 @@ export function CheckoutForm({ addresses, methods }: { addresses: SavedAddress[]
   const [done, setDone] = useState<{ orderNo: string; status: string } | null>(null)
   const addr = useForm('addresses')
   const f = useForm('checkout', (d) => setDone({ orderNo: String(d.orderNo), status: String(d.status) }))
+  const card = useForm('checkout/card', (d) => { window.location.href = String(d.paymentPageUrl) })
+  const [method, setMethod] = useState(methods[0]?.value ?? '')
   if (done) {
     return (
       <p role="status">
@@ -202,7 +204,9 @@ export function CheckoutForm({ addresses, methods }: { addresses: SavedAddress[]
       <form className="form" onSubmit={async (e) => {
         e.preventDefault()
         const fd = new FormData(e.currentTarget)
-        await f.submit({ idempotencyKey: key, deliveryMethod: delivery, addressId: delivery === 'SHIPMENT' ? Number(val(fd, 'addressId')) || null : null, paymentMethod: val(fd, 'paymentMethod') })
+        const addressId = delivery === 'SHIPMENT' ? Number(val(fd, 'addressId')) || null : null
+        if (method === 'CREDIT_CARD') await card.submit({ idempotencyKey: key, deliveryMethod: delivery, addressId, identityNumber: val(fd, 'identityNumber') })
+        else await f.submit({ idempotencyKey: key, deliveryMethod: delivery, addressId, paymentMethod: method })
       }}>
         <fieldset>
           <legend>Teslimat</legend>
@@ -218,10 +222,15 @@ export function CheckoutForm({ addresses, methods }: { addresses: SavedAddress[]
         </fieldset>
         <fieldset>
           <legend>Ödeme</legend>
-          {methods.map((m, i) => <label key={m.value}><input type="radio" name="paymentMethod" value={m.value} defaultChecked={i === 0} /> {m.label}</label>)}
+          {methods.map((m) => <label key={m.value}><input type="radio" name="paymentMethod" value={m.value} checked={method === m.value} onChange={() => setMethod(m.value)} /> {m.label}</label>)}
+          {method === 'CREDIT_CARD' && (
+            <label>T.C. kimlik no (kartlı ödemede yasal olarak istenir; yalnızca ödeme kuruluşuna iletilir, saklanmaz)
+              <input name="identityNumber" inputMode="numeric" pattern="d{11}" maxLength={11} required autoComplete="off" />
+            </label>
+          )}
         </fieldset>
-        {f.error && <p className="error" role="alert">{f.error}</p>}
-        <button type="submit" disabled={f.busy}>Siparişi onayla</button>
+        {(f.error || card.error) && <p className="error" role="alert">{f.error ?? card.error}</p>}
+        <button type="submit" disabled={f.busy || card.busy}>{method === 'CREDIT_CARD' ? 'Ödemeye geç' : 'Siparişi onayla'}</button>
       </form>
       {delivery === 'SHIPMENT' && (
         <form className="form" onSubmit={async (e) => {

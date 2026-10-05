@@ -103,6 +103,9 @@ public class StoreCheckoutService {
 
     // ───────────────────────────── sipariş ─────────────────────────────
 
+    /** Doğrulanmış, kilitlenmiş sipariş bağlamı: sepet (fiyatlar bu andaki), teslimat, fatura. Kart akışında JSON olarak saklanıp ödeme sonrası aynen kullanılır. */
+    public record Prepared(boolean b2b, String method, String delivery, Cart cart, Address ship, Long customerId, String lockedAt, Invoice invoice) {}
+
     @Transactional
     public OrderDto place(Storefront sf, SessionPrincipal who, CheckoutRequest r) {
         return systemActor.run(sf.getCompanyId(), () -> placeAsSystem(sf, who, r));
@@ -110,15 +113,31 @@ public class StoreCheckoutService {
 
     private OrderDto placeAsSystem(Storefront sf, SessionPrincipal who, CheckoutRequest r) {
         boolean b2b = "B2B".equals(sf.getStorefrontType());
-        String key = required(r.idempotencyKey(), "İşlem anahtarı", 64);
-        String externalRef = who.accountId() + ":" + key; // aynı istek tekrar gelirse aynı sipariş döner (çift tıklama/yeniden deneme)
+        String externalRef = externalRef(who.accountId(), r.idempotencyKey());
         var existing = jdbc.queryForList("SELECT id FROM channel_orders WHERE company_id = ? AND source_channel = ? AND external_ref = ?", Long.class, sf.getCompanyId(),
                 b2b ? "B2B" : "B2C", externalRef);
         if (!existing.isEmpty()) {
             return channelOrders.get(sf.getCompanyId(), existing.get(0));
         }
+        Prepared p = prepare(sf, who, r, false);
+        OrderDto co = createOrder(sf, who.accountId(), p, externalRef, null);
+        carts.clear(sf, who);
+        if ("RECEIVED".equals(co.status())) { // kapıda ödeme / cari: ERP siparişi şimdi
+            return channelOrders.markProcessed(sf.getCompanyId(), co.id(), createErpOrder(sf, co, p));
+        }
+        return channelOrders.get(sf.getCompanyId(), co.id());
+    }
+
+    /** Aynı istek tekrar gelirse (çift tıklama/yeniden deneme) aynı sipariş döner. */
+    static String externalRef(Long accountId, String idempotencyKey) {
+        return accountId + ":" + required(idempotencyKey, "İşlem anahtarı", 64);
+    }
+
+    /** Sepet, teslimat, adres ve ödeme yöntemini doğrular; hiçbir şey yazmaz. {@code allowCard}: kredi kartı yöntemi (iyzico akışı) kabul edilir. */
+    public Prepared prepare(Storefront sf, SessionPrincipal who, CheckoutRequest r, boolean allowCard) {
+        boolean b2b = "B2B".equals(sf.getStorefrontType());
         String method = r.paymentMethod();
-        if (method == null || !(b2b ? B2B_METHODS : B2C_METHODS).contains(method)) {
+        if (method == null || !((b2b ? B2B_METHODS : B2C_METHODS).contains(method) || allowCard && "CREDIT_CARD".equals(method))) {
             throw new BusinessRuleViolationException("Bu ödeme yöntemi şu an kullanılamıyor.");
         }
         if (b2b && who.customerId() == null) {
@@ -137,19 +156,36 @@ public class StoreCheckoutService {
             ship = addresses(sf, who).stream().filter(a -> a.id().equals(r.addressId())).findFirst()
                     .orElseThrow(() -> new BusinessRuleViolationException("Teslimat adresi seçin."));
         }
-        Long customerId = b2b ? who.customerId() : retailCustomerId(sf);
-        LocalDateTime lockedAt = LocalDateTime.now();
-        // kargo ücreti kuralları S6'da gelir; o zamana kadar 0 (tutar kanal siparişine yazıldığı için sonradan hesaplanan ücret de kilit anında sabitlenir)
+        return new Prepared(b2b, method, delivery, cart, ship, b2b ? who.customerId() : retailCustomerId(sf), LocalDateTime.now().toString(),
+                r.invoice() == null ? null : validInvoice(r.invoice()));
+    }
+
+    /**
+     * Kanal siparişi kaydını açar (fiyat/teslimat görüntüsü kilitli). Kargo ücreti kuralları S6'da gelir; o zamana kadar 0 (tutar kanal siparişine yazıldığı için
+     * sonradan hesaplanan ücret de kilit anında sabitlenir).
+     */
+    @Transactional
+    public OrderDto createOrder(Storefront sf, Long accountId, Prepared p, String externalRef, String paymentReference) {
         BigDecimal shipping = BigDecimal.ZERO;
-        OrderDto co = channelOrders.create(sf.getCompanyId(), new CreateRequest(sf.getId(), b2b ? "B2B" : "B2C", externalRef, customerId, cart.currency(), cart.net(),
-                cart.vat(), shipping, cart.net().add(cart.vat()).add(shipping), method, null, snapshot(cart, ship, delivery, r.invoice(), lockedAt)));
-        jdbc.update("UPDATE channel_orders SET account_id = ?, delivery_method = ?, price_locked_at = ? WHERE id = ?", who.accountId(), delivery, lockedAt, co.id());
-        carts.clear(sf, who);
-        if ("RECEIVED".equals(co.status())) { // kapıda ödeme / cari: ERP siparişi şimdi
-            Long salesOrderId = createErpOrder(sf, co, customerId, cart, ship, delivery, method, lockedAt);
-            return channelOrders.markProcessed(sf.getCompanyId(), co.id(), salesOrderId);
-        }
-        return channelOrders.get(sf.getCompanyId(), co.id());
+        Cart cart = p.cart();
+        OrderDto co = channelOrders.create(sf.getCompanyId(), new CreateRequest(sf.getId(), p.b2b() ? "B2B" : "B2C", externalRef, p.customerId(), cart.currency(), cart.net(),
+                cart.vat(), shipping, cart.net().add(cart.vat()).add(shipping), p.method(), paymentReference, snapshot(p)));
+        jdbc.update("UPDATE channel_orders SET account_id = ?, delivery_method = ?, price_locked_at = ? WHERE id = ?", accountId, p.delivery(), LocalDateTime.parse(p.lockedAt()), co.id());
+        return co;
+    }
+
+    /** Kart ödemesi alındıktan sonra: kanal siparişi (ödendi) + sepet temizliği; fraud incelemesi sürüyorsa "Ödeme Doğrulanıyor". ERP siparişi ayrı adımda ({@link #processErp}). */
+    @Transactional
+    public OrderDto recordPaidOrder(Storefront sf, Long accountId, Prepared p, String externalRef, String paymentId, boolean verifying) {
+        OrderDto co = createOrder(sf, accountId, p, externalRef, paymentId);
+        jdbc.update("DELETE FROM store_cart_items WHERE cart_id IN (SELECT id FROM store_carts WHERE storefront_id = ? AND account_id = ?)", sf.getId(), accountId);
+        return verifying ? channelOrders.markPaymentVerifying(sf.getCompanyId(), co.id(), "iyzico fraud incelemesi sürüyor") : co;
+    }
+
+    /** Ödenmiş (RECEIVED) kanal siparişi için ERP siparişini üretir ve kanal siparişini "işlendi" yapar. Başarısızlığı çağıran ayrı işlemde yakalar (para alındı, sipariş kaybolmaz). */
+    @Transactional
+    public OrderDto processErp(Storefront sf, OrderDto co, Prepared p) {
+        return systemActor.run(sf.getCompanyId(), () -> channelOrders.markProcessed(sf.getCompanyId(), co.id(), createErpOrder(sf, co, p)));
     }
 
     /** B2C üyeleri ERP'de "Nihai Tüketici" carisine yazılır (TCKN/VKN üyelikte alınmaz); sipariş sahibi kanal siparişindeki hesap kimliğidir. */
@@ -159,22 +195,25 @@ public class StoreCheckoutService {
     }
 
     /** Kilitli fiyatlarla ERP satış siparişi; sepet satırı fiyatı olduğu gibi yazılır (motor yeniden hesaplamaz), toplamlar sepetle birebir doğrulanır. */
-    private Long createErpOrder(Storefront sf, OrderDto co, Long customerId, Cart cart, Address ship, String delivery, String method, LocalDateTime lockedAt) {
+    private Long createErpOrder(Storefront sf, OrderDto co, Prepared p) {
+        Cart cart = p.cart();
+        Address ship = p.ship();
+        String method = p.method();
         if (sf.getWarehouseId() == null) {
             throw new BusinessRuleViolationException("Vitrin için sevk deposu tanımlı değil; sipariş oluşturulamadı.");
         }
         SalesOrder o = new SalesOrder();
-        o.setCustomerId(customerId);
+        o.setCustomerId(p.customerId());
         o.setWarehouseId(sf.getWarehouseId());
         o.setOrderDate(LocalDate.now());
         o.setCurrency(cart.currency());
         o.setSourceChannel(co.sourceChannel());
         o.setChannelOrderNo(co.channelOrderNo());
-        o.setDeliveryMethod(delivery);
+        o.setDeliveryMethod(p.delivery());
         o.setPaymentMethod(method);
-        o.setPaymentStatus("COD".equals(method) || "ON_ACCOUNT".equals(method) ? "PENDING" : "NONE");
+        o.setPaymentStatus("CREDIT_CARD".equals(method) ? "PAID" : "COD".equals(method) || "ON_ACCOUNT".equals(method) ? "PENDING" : "NONE");
         o.setPaymentReference(co.channelOrderNo());
-        o.setPriceLockedAt(lockedAt);
+        o.setPriceLockedAt(LocalDateTime.parse(p.lockedAt()));
         o.setPriceLockSnapshot(co.channelOrderNo());
         if ("ON_ACCOUNT".equals(method)) {
             o.setPaymentTermId(sf.getPaymentTermId());
@@ -213,18 +252,19 @@ public class StoreCheckoutService {
     }
 
     /** Kilit anı görüntüsü: satırlar, adres, teslimat, fatura bilgisi. TCKN burada ASLA bulunmaz (yalnız kart ödemesi adımında istenir, saklanmaz). */
-    private String snapshot(Cart cart, Address ship, String delivery, Invoice invoice, LocalDateTime lockedAt) {
+    private String snapshot(Prepared p) {
+        Cart cart = p.cart();
         List<Map<String, Object>> lines = new ArrayList<>();
         for (Line l : cart.lines()) {
             lines.add(Map.of("productId", l.productId(), "slug", l.slug(), "name", l.name(), "quantity", l.quantity(), "unitNet", l.unitNet(), "vatRate", l.vatRate(),
                     "lineNet", l.lineNet(), "lineVat", l.lineVat()));
         }
         Map<String, Object> m = new java.util.LinkedHashMap<>();
-        m.put("lockedAt", lockedAt.toString());
+        m.put("lockedAt", p.lockedAt());
         m.put("lines", lines);
-        m.put("delivery", delivery);
-        m.put("shipTo", ship);
-        m.put("invoice", invoice == null ? null : validInvoice(invoice));
+        m.put("delivery", p.delivery());
+        m.put("shipTo", p.ship());
+        m.put("invoice", p.invoice());
         try {
             return JSON.writeValueAsString(m);
         } catch (JsonProcessingException e) {

@@ -38,7 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 class StoreCheckoutTest {
 
     private static final Long COMPANY = 1L;
-    private static final String SALES_BY_CHANNEL = "select count(*) from sales_orders where source_channel = 'B2C' and channel_order_no in (select channel_order_no from channel_orders where storefront_id = ?)";
+    private static final String SALES_BY_CHANNEL = "select count(*) from sales_orders where company_id = 1 and source_channel = 'B2C' and channel_order_no in (select channel_order_no from channel_orders where storefront_id = ?)";
 
     @Autowired MockMvc mvc;
     @Autowired StorefrontService storefronts;
@@ -168,7 +168,7 @@ class StoreCheckoutTest {
         assertThat(jdbc.queryForObject("select count(*) from channel_orders where storefront_id = ?", Integer.class, sfId)).isEqualTo(1);
         assertThat(jdbc.queryForObject(SALES_BY_CHANNEL, Integer.class, sfId)).isEqualTo(1);
 
-        Map<String, Object> so = jdbc.queryForMap("select * from sales_orders where channel_order_no in (select channel_order_no from channel_orders where storefront_id = ?)", sfId);
+        Map<String, Object> so = jdbc.queryForMap("select * from sales_orders where company_id = 1 and channel_order_no in (select channel_order_no from channel_orders where storefront_id = ?)", sfId);
         assertThat(so.get("price_locked_at")).isNotNull();
         assertThat(so.get("status")).isEqualTo("APPROVED");
         assertThat(so.get("ship_to_city")).isEqualTo("Ankara");
