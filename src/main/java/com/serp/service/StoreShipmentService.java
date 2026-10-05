@@ -28,9 +28,11 @@ public class StoreShipmentService {
     private final JdbcTemplate jdbc;
     private final ChannelOrderService channelOrders;
     private final StoreNotificationService notifications;
+    private final StoreInvoiceService invoices;
 
-    public StoreShipmentService(JdbcTemplate jdbc, ChannelOrderService channelOrders, StoreNotificationService notifications) {
+    public StoreShipmentService(JdbcTemplate jdbc, ChannelOrderService channelOrders, StoreNotificationService notifications, StoreInvoiceService invoices) {
         this.notifications = notifications;
+        this.invoices = invoices;
         this.jdbc = jdbc;
         this.channelOrders = channelOrders;
     }
@@ -62,6 +64,7 @@ public class StoreShipmentService {
             jdbc.update("UPDATE store_shipments SET carrier = ?, tracking_no = ?, tracking_url = ?, updated_at = now() WHERE id = ?", c, no, url, existing.get().id());
         } else {
             notifications.orderEvent(companyId, channelOrderId, "SHIPPED");
+            invoices.afterShipment(companyId, channelOrderId); // vitrin ayarı ON_SHIPMENT ise TASLAK fatura (onay çalışanda)
             BigDecimal cod = "COD".equals(o.paymentMethod()) ? o.grandTotal() : null;
             jdbc.update("INSERT INTO store_shipments (company_id, channel_order_id, carrier, tracking_no, tracking_url, cod_amount, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
                     companyId, channelOrderId, c, no, url, cod, userId);

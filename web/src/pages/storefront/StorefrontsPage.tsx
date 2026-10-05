@@ -32,6 +32,7 @@ interface Storefront {
   shippingRates?: { city?: string | null; maxDesi: number; fee: number }[]
   codFee?: number
   requireDealerTotp?: boolean
+  invoiceMoment?: 'NONE' | 'ON_SHIPMENT'
   transferAccountIds?: number[]
   ga4Id?: string | null
   gtmId?: string | null
@@ -217,6 +218,12 @@ export function StorefrontsPage() {
             <label>GA4 Ölçüm Kimliği (G-XXXXXXX; çerez onayından sonra yüklenir)<input value={form.ga4Id ?? ''} maxLength={20} onChange={(e) => set('ga4Id', e.target.value || null)} /></label>
             <label>GTM Kimliği (GTM-XXXXXX)<input value={form.gtmId ?? ''} maxLength={20} onChange={(e) => set('gtmId', e.target.value || null)} /></label>
             <label>Meta Pixel Kimliği<input value={form.pixelId ?? ''} maxLength={20} onChange={(e) => set('pixelId', e.target.value || null)} /></label>
+            <label>Fatura zamanı
+              <select value={form.invoiceMoment ?? 'NONE'} onChange={(e) => set('invoiceMoment', e.target.value as 'NONE' | 'ON_SHIPMENT')}>
+                <option value="NONE">Otomatik fatura yok (mevcut ERP akışı)</option>
+                <option value="ON_SHIPMENT">Kargoya verilince TASLAK fatura üret (onay Faturalar ekranında)</option>
+              </select>
+            </label>
             <label>Ücretsiz Kargo Eşiği (KDV dahil sepet tutarı, boş = yok)<input type="number" min={0} step="0.01" value={form.freeShippingThreshold ?? ''} onChange={(e) => set('freeShippingThreshold', e.target.value === '' ? null : Number(e.target.value))} /></label>
             <label>Kapıda Ödeme Ek Ücreti<input type="number" min={0} step="0.01" value={form.codFee ?? 0} onChange={(e) => set('codFee', Number(e.target.value))} /></label>
             <label>Kapıda Ödeme Üst Tutarı (boş = sınırsız)<input type="number" min={0} step="0.01" value={form.codMaxAmount ?? ''} onChange={(e) => set('codMaxAmount', e.target.value === '' ? null : Number(e.target.value))} /></label>

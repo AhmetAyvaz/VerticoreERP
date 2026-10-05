@@ -181,6 +181,7 @@ public class StorefrontService {
         s.setGtmId(analyticsId(d.getGtmId(), "GTM-[A-Z0-9]{4,10}", "GTM kimliği 'GTM-XXXXXX' biçiminde olmalıdır."));
         s.setPixelId(analyticsId(d.getPixelId(), "[0-9]{8,20}", "Meta Pixel kimliği 8-20 haneli sayı olmalıdır."));
         s.setTransferAccountIds(transferAccounts(d.getTransferAccountIds(), companyId));
+        s.setInvoiceMoment(oneOf(d.getInvoiceMoment() == null ? "NONE" : d.getInvoiceMoment(), Set.of("NONE", "ON_SHIPMENT"), "Fatura zamanı NONE ya da ON_SHIPMENT olmalıdır."));
         s.setRequireDealerTotp(b2b && Boolean.TRUE.equals(d.getRequireDealerTotp()));
         s.setCodFee(d.getCodFee() == null ? BigDecimal.ZERO : nonNegative(d.getCodFee(), "Kapıda ödeme ücreti"));
         s.setCodMaxAmount(d.getCodMaxAmount() == null ? null : positive(d.getCodMaxAmount(), "Kapıda ödeme üst tutarı"));
@@ -306,6 +307,7 @@ public class StorefrontService {
         d.setShippingRates(StoreShippingService.rates(s.getShippingRatesJson()));
         d.setCodFee(s.getCodFee());
         d.setRequireDealerTotp(s.getRequireDealerTotp());
+        d.setInvoiceMoment(s.getInvoiceMoment());
         d.setTransferAccountIds(s.getTransferAccountIds() == null || s.getTransferAccountIds().isBlank() ? List.of()
                 : java.util.Arrays.stream(s.getTransferAccountIds().split(",")).map(Long::valueOf).toList());
         d.setGa4Id(s.getGa4Id());

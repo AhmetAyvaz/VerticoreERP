@@ -7750,7 +7750,8 @@ Kurallar: ERP mantığı bozulmaz (fiyat/kampanya/teklif/sipariş/fatura kendi m
   - [x] S7a: müşteri iptali (kargoya verilmeden; ERP siparişi iptal+rezerv çözülür, kartlı ödeme iyzico iptal/iade ile geri alınır — V331; GERÇEK sandbox iptali doğrulandı)
   - [x] S7b: adres/telefon düzenleme (kargoya verilmeden) + cayma/iade talebi (14 gün) ve kurum işleme ekranı
   - [x] S7c: sipariş bildirimleri (alındı/kargoya verildi/teslim/iptal/iade kararı) — e-posta + doğrulanmış telefona SMS, işlemsel ileti (rıza gerekmez), işlem kaydedildikten sonra gönderim, hata siparişi bozmaz; İleti Merkezi'ne özel adaptör SmsGateway arkasına anahtar gelince
-  - [ ] S7d: İYS çift yönlü senkron (İYS marka/test erişimi gerekir) + fatura teslimi (B2C e-arşiv Uyumsoft, fatura PDF Hesabım/e-posta)
+  - [x] S7d-1: sevkte TASLAK fatura (vitrin ayarı 'Fatura zamanı', varsayılan KAPALI = mevcut ERP akışı değişmez; açıkken ERP'nin siparişten faturaya dönüşümüyle yalnız DRAFT fatura, stok/cari/muhasebe/GİB etkisi yok; onay Satış > Faturalar'da) — V342. Açık: kargo bedeli fatura satırında yok; tahsilat (kart/kapıda/havale) ERP tahsilat ekranlarından
+  - [ ] S7d-2: İYS çift yönlü senkron (İYS erişimi gerekir) + onaylı faturanın müşteriye teslimi (PDF Hesabım/e-posta)
 - [x] **S8 (B2B derinlik)** — alt maddeler:
   - [x] S8a: hızlı sipariş (stok kodu+adet, yapıştırma/CSV, satır satır sonuç), geçmiş siparişten tekrar sipariş, favoriler/sipariş listesi (V333)
   - [x] S8b: bayi finans ekranları (bakiye, risk limiti, kullanılabilir limit, cari ekstre, açık faturalar + vade) + bloke gösterimi

@@ -122,6 +122,10 @@ public class Storefront {
     @Column(name = "transfer_account_ids", length = 200)
     private String transferAccountIds;
 
+    /** NONE | ON_SHIPMENT: sevkte ERP'de TASLAK satış faturası üretilir (onay/GİB çalışanındır). */
+    @Column(name = "invoice_moment", nullable = false, length = 12)
+    private String invoiceMoment = "NONE";
+
     @Column(name = "cod_fee", nullable = false, precision = 18, scale = 2)
     private java.math.BigDecimal codFee = java.math.BigDecimal.ZERO;
 

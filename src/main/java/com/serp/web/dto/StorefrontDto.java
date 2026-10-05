@@ -35,6 +35,7 @@ public class StorefrontDto {
     private java.util.List<com.serp.service.StoreShippingService.Rate> shippingRates;
     private BigDecimal codFee;
     private Boolean requireDealerTotp;
+    private String invoiceMoment; // NONE | ON_SHIPMENT
     private java.util.List<Long> transferAccountIds;
     private String ga4Id;
     private String gtmId;

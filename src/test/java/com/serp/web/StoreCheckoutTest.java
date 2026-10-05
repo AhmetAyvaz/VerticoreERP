@@ -56,6 +56,7 @@ class StoreCheckoutTest {
     @Autowired com.serp.service.StoreReviewService reviewService;
     @Autowired com.serp.service.StoreStockAlertService stockAlerts;
     @Autowired com.serp.service.StoreReportService reportService;
+    @Autowired com.serp.service.StoreInvoiceService invoiceService;
     @org.springframework.boot.test.mock.mockito.MockBean com.serp.service.EmailService emailService;
     @org.springframework.boot.test.mock.mockito.MockBean com.serp.service.SmsGateway smsGateway;
     @Autowired com.serp.repository.CustomerRepository customerRepository;
@@ -634,5 +635,33 @@ class StoreCheckoutTest {
         Long coId = jdbc.queryForObject("select id from channel_orders where storefront_id = ?", Long.class, sfId);
         channelOrders.approvePayment(COMPANY, coId, null);
         mvc.perform(auth(get("/api/store/orders/" + orderNo))).andExpect(jsonPath("$.transferAccounts").isEmpty());
+    }
+
+    @Test
+    void invoiceOnShipment_isOffByDefault_andProducesOnlyADraftWhenEnabled() throws Exception {
+        shop();
+        Product p = publish("100.00", "10");
+        addToCart(p, 2);
+        long addr = addAddress();
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("iv1", "SHIPMENT", addr, "COD"))).andExpect(status().isOk());
+        Long coId = jdbc.queryForObject("select id from channel_orders where storefront_id = ?", Long.class, sfId);
+        Long soId = jdbc.queryForObject("select sales_order_id from channel_orders where id = ?", Long.class, coId);
+        int before = jdbc.queryForObject("select count(*) from invoices where company_id = 1", Integer.class);
+
+        // varsayılan (NONE): fatura üretilmez - mevcut ERP akışı değişmez
+        assertThat(invoiceService.createDraft(COMPANY, coId)).isNull();
+        assertThat(jdbc.queryForObject("select count(*) from invoices where company_id = 1", Integer.class)).isEqualTo(before);
+
+        jdbc.update("update storefronts set invoice_moment = 'ON_SHIPMENT' where id = ?", sfId);
+        em.clear();
+        String no = invoiceService.createDraft(COMPANY, coId);
+        assertThat(no).isNotNull();
+        Map<String, Object> inv = jdbc.queryForMap("select * from invoices where company_id = 1 and invoice_number = ?", no);
+        assertThat(inv.get("status")).isEqualTo("DRAFT"); // onay/stok/cari/GİB çalışanda
+        assertThat((BigDecimal) inv.get("grand_total")).isEqualByComparingTo("240.00");
+        em.flush();
+        assertThat(jdbc.queryForObject("select count(*) from sales_order_invoices where order_id = ?", Integer.class, soId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select qty_reserved from products where id = ?", BigDecimal.class, p.getId())).isEqualByComparingTo("2"); // stok etkisi yok (rezerv aynen)
+        assertThat(invoiceService.createDraft(COMPANY, coId)).isNull(); // ikinci kez üretilmez
     }
 }
