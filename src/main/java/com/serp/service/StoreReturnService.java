@@ -26,8 +26,11 @@ public class StoreReturnService {
     private final StoreOrderQueryService orders;
     private final StorePaymentService payments;
     private final StorefrontRepository storefronts;
+    private final StoreNotificationService notifications;
 
-    public StoreReturnService(JdbcTemplate jdbc, StoreOrderQueryService orders, StorePaymentService payments, StorefrontRepository storefronts) {
+    public StoreReturnService(JdbcTemplate jdbc, StoreOrderQueryService orders, StorePaymentService payments, StorefrontRepository storefronts,
+            StoreNotificationService notifications) {
+        this.notifications = notifications;
         this.jdbc = jdbc;
         this.orders = orders;
         this.payments = payments;
@@ -76,6 +79,7 @@ public class StoreReturnService {
         }
         jdbc.update("UPDATE store_return_requests SET status = ?, decision_note = ?, decided_at = now(), decided_by = ? WHERE id = ?", approve ? "APPROVED" : "REJECTED",
                 note == null || note.isBlank() ? null : note.trim(), userId, requestId);
+        notifications.orderEvent(companyId, r.channelOrderId(), approve ? "RETURN_APPROVED" : "RETURN_REJECTED");
         return load(companyId, requestId);
     }
 
@@ -96,6 +100,7 @@ public class StoreReturnService {
         jdbc.update("UPDATE channel_orders SET payment_status = 'REFUNDED', updated_at = now() WHERE id = ?", r.channelOrderId());
         jdbc.update("UPDATE sales_orders SET payment_status = 'REFUNDED' WHERE id = (SELECT sales_order_id FROM channel_orders WHERE id = ?) AND company_id = ?", r.channelOrderId(), companyId);
         jdbc.update("UPDATE store_return_requests SET status = 'REFUNDED', refunded_at = now() WHERE id = ?", requestId);
+        notifications.orderEvent(companyId, r.channelOrderId(), "RETURN_REFUNDED");
         return load(companyId, requestId);
     }
 

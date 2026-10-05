@@ -25,9 +25,11 @@ public class StoreOrderCancellationService {
     private final StorePaymentService payments;
     private final StoreOrderQueryService orders;
     private final StoreSystemActor systemActor;
+    private final StoreNotificationService notifications;
 
     public StoreOrderCancellationService(JdbcTemplate jdbc, ChannelOrderService channelOrders, SalesOrderService salesOrders, StorePaymentService payments, StoreOrderQueryService orders,
-            StoreSystemActor systemActor) {
+            StoreSystemActor systemActor, StoreNotificationService notifications) {
+        this.notifications = notifications;
         this.jdbc = jdbc;
         this.channelOrders = channelOrders;
         this.salesOrders = salesOrders;
@@ -65,6 +67,7 @@ public class StoreOrderCancellationService {
             jdbc.update("INSERT INTO channel_order_events (company_id, channel_order_id, from_status, to_status, reason) VALUES (?, ?, 'CANCELLED', 'CANCELLED', ?)", sf.getCompanyId(), id,
                     "Havale/EFT ödemesinin müşteriye iadesi kurum tarafından yapılmalıdır");
         }
+        notifications.orderEvent(sf.getCompanyId(), id, "CANCELLED");
         return channelOrders.get(sf.getCompanyId(), id); // iade sonrası güncel ödeme durumu
     }
 }

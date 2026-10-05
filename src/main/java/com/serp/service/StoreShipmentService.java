@@ -27,8 +27,10 @@ public class StoreShipmentService {
 
     private final JdbcTemplate jdbc;
     private final ChannelOrderService channelOrders;
+    private final StoreNotificationService notifications;
 
-    public StoreShipmentService(JdbcTemplate jdbc, ChannelOrderService channelOrders) {
+    public StoreShipmentService(JdbcTemplate jdbc, ChannelOrderService channelOrders, StoreNotificationService notifications) {
+        this.notifications = notifications;
         this.jdbc = jdbc;
         this.channelOrders = channelOrders;
     }
@@ -59,6 +61,7 @@ public class StoreShipmentService {
             }
             jdbc.update("UPDATE store_shipments SET carrier = ?, tracking_no = ?, tracking_url = ?, updated_at = now() WHERE id = ?", c, no, url, existing.get().id());
         } else {
+            notifications.orderEvent(companyId, channelOrderId, "SHIPPED");
             BigDecimal cod = "COD".equals(o.paymentMethod()) ? o.grandTotal() : null;
             jdbc.update("INSERT INTO store_shipments (company_id, channel_order_id, carrier, tracking_no, tracking_url, cod_amount, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
                     companyId, channelOrderId, c, no, url, cod, userId);
@@ -77,6 +80,9 @@ public class StoreShipmentService {
             throw new BusinessRuleViolationException("Yalnızca yoldaki gönderi 'Teslim edildi' ya da 'İade döndü' yapılabilir.");
         }
         jdbc.update("UPDATE store_shipments SET status = ?, delivered_at = CASE WHEN ? = 'DELIVERED' THEN now() ELSE NULL END, updated_at = now() WHERE id = ?", status, status, s.id());
+        if ("DELIVERED".equals(status)) {
+            notifications.orderEvent(companyId, channelOrderId, "DELIVERED");
+        }
         return get(companyId, channelOrderId).orElseThrow();
     }
 

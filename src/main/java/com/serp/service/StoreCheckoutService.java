@@ -55,9 +55,11 @@ public class StoreCheckoutService {
     private final CustomerRepository customers;
     private final StoreSystemActor systemActor;
     private final StoreShippingService shipping;
+    private final StoreNotificationService notifications;
 
     public StoreCheckoutService(JdbcTemplate jdbc, StoreCartService carts, ChannelOrderService channelOrders, SalesOrderService salesOrders,
-            CustomerRepository customers, StoreSystemActor systemActor, StoreShippingService shipping) {
+            CustomerRepository customers, StoreSystemActor systemActor, StoreShippingService shipping, StoreNotificationService notifications) {
+        this.notifications = notifications;
         this.jdbc = jdbc;
         this.carts = carts;
         this.channelOrders = channelOrders;
@@ -126,6 +128,7 @@ public class StoreCheckoutService {
         Prepared p = prepare(sf, who, r, false);
         OrderDto co = createOrder(sf, who.accountId(), p, externalRef, null);
         carts.clear(sf, who);
+        notifications.orderEvent(sf.getCompanyId(), co.id(), "PLACED");
         if ("RECEIVED".equals(co.status())) { // kapıda ödeme / cari: ERP siparişi şimdi
             return channelOrders.markProcessed(sf.getCompanyId(), co.id(), createErpOrder(sf, co, p));
         }
@@ -187,6 +190,7 @@ public class StoreCheckoutService {
     public OrderDto recordPaidOrder(Storefront sf, Long accountId, Prepared p, String externalRef, String paymentId, boolean verifying) {
         OrderDto co = createOrder(sf, accountId, p, externalRef, paymentId);
         jdbc.update("DELETE FROM store_cart_items WHERE cart_id IN (SELECT id FROM store_carts WHERE storefront_id = ? AND account_id = ?)", sf.getId(), accountId);
+        notifications.orderEvent(sf.getCompanyId(), co.id(), "PLACED");
         return verifying ? channelOrders.markPaymentVerifying(sf.getCompanyId(), co.id(), "iyzico fraud incelemesi sürüyor") : co;
     }
 

@@ -7749,7 +7749,8 @@ Kurallar: ERP mantığı bozulmaz (fiyat/kampanya/teklif/sipariş/fatura kendi m
 - [ ] **S7 (iade/iptal/düzenleme, bildirim, İYS)** — alt maddeler:
   - [x] S7a: müşteri iptali (kargoya verilmeden; ERP siparişi iptal+rezerv çözülür, kartlı ödeme iyzico iptal/iade ile geri alınır — V331; GERÇEK sandbox iptali doğrulandı)
   - [x] S7b: adres/telefon düzenleme (kargoya verilmeden) + cayma/iade talebi (14 gün) ve kurum işleme ekranı
-  - [ ] S7c: e-posta/SMS bildirimleri (İleti Merkezi), İYS senkronu, fatura teslimi
+  - [x] S7c: sipariş bildirimleri (alındı/kargoya verildi/teslim/iptal/iade kararı) — e-posta + doğrulanmış telefona SMS, işlemsel ileti (rıza gerekmez), işlem kaydedildikten sonra gönderim, hata siparişi bozmaz; İleti Merkezi'ne özel adaptör SmsGateway arkasına anahtar gelince
+  - [ ] S7d: İYS çift yönlü senkron (İYS marka/test erişimi gerekir) + fatura teslimi (B2C e-arşiv Uyumsoft, fatura PDF Hesabım/e-posta)
 - [ ] **S8 (B2B derinlik):** teklif pazarlığı (tam döngü), hızlı sipariş/listeler, bayi finans ekranları, çek/senet bayi girişi, limit/onay akışları, bloke gösterimi.
 - [ ] **S9 (öneri/SEO/analitik/raporlar):** ilişkili ürün + davranışsal öneri, favoriler, yorum, terk sepet, JSON-LD/sitemap, GA4/GTM çerez onayı, vitrin raporları.
 - [ ] **S10 (pazaryeri çerçevesi):** `MarketplaceProvider`, kuyruk/oran sınırlayıcı, eşleme tabloları, fiyat/stok/sipariş akışları, komisyon=tahsilat hesabı; Trendyol stage ile ilk doğrulama.

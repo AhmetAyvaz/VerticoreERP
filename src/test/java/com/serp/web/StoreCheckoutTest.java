@@ -52,6 +52,9 @@ class StoreCheckoutTest {
     @Autowired com.serp.service.StoreOrderProcessor processor;
     @Autowired com.serp.service.StoreShipmentService shipments;
     @Autowired com.serp.service.StoreReturnService returns;
+    @Autowired com.serp.service.StoreNotificationService notifications;
+    @org.springframework.boot.test.mock.mockito.MockBean com.serp.service.EmailService emailService;
+    @org.springframework.boot.test.mock.mockito.MockBean com.serp.service.SmsGateway smsGateway;
     @Autowired com.serp.repository.CustomerRepository customerRepository;
     @Autowired jakarta.persistence.EntityManager em;
 
@@ -446,5 +449,28 @@ class StoreCheckoutTest {
         var done = returns.refund(COMPANY, reqId);
         assertThat(done.status()).isEqualTo("REFUNDED");
         assertThat(jdbc.queryForObject("select payment_status from channel_orders where id = ?", String.class, coId)).isEqualTo("REFUNDED");
+    }
+
+    @Test
+    void notifications_emailAlways_smsOnlyToVerifiedPhone_transactionalWording() throws Exception {
+        shop();
+        Product p = publish("100.00", "10");
+        addToCart(p, 1);
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("n1", "PICKUP", null, "BANK_TRANSFER"))).andExpect(status().isOk());
+        Long coId = jdbc.queryForObject("select id from channel_orders where storefront_id = ?", Long.class, sfId);
+        String orderNo = jdbc.queryForObject("select channel_order_no from channel_orders where id = ?", String.class, coId);
+
+        notifications.sendNow(COMPANY, coId, "PLACED");
+        org.mockito.Mockito.verify(emailService).send(org.mockito.ArgumentMatchers.eq(COMPANY), org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.contains(orderNo),
+                org.mockito.ArgumentMatchers.contains("Havale"));
+        org.mockito.Mockito.verifyNoInteractions(smsGateway); // telefon doğrulanmamış
+
+        jdbc.update("update storefront_accounts set phone_verified_at = now() where storefront_id = ?", sfId);
+        notifications.sendNow(COMPANY, coId, "CANCELLED");
+        org.mockito.Mockito.verify(smsGateway).send(org.mockito.ArgumentMatchers.eq(COMPANY), org.mockito.ArgumentMatchers.eq("905321234567"), org.mockito.ArgumentMatchers.contains("iptal"));
+
+        assertThat(com.serp.service.StoreNotificationService.text("BILINMEYEN", "X", null, "TRY", "RECEIVED", null, null)).isNull();
+        assertThat(com.serp.service.StoreNotificationService.digits("0532 123 45 67")).isEqualTo("905321234567");
+        assertThat(com.serp.service.StoreNotificationService.digits("123")).isNull();
     }
 }
