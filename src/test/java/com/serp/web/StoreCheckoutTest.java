@@ -57,6 +57,7 @@ class StoreCheckoutTest {
     @Autowired com.serp.service.StoreStockAlertService stockAlerts;
     @Autowired com.serp.service.StoreReportService reportService;
     @Autowired com.serp.service.StoreInvoiceService invoiceService;
+    @org.springframework.boot.test.mock.mockito.MockBean com.serp.service.integration.IntegrationConfigService integrationConfigs;
     @org.springframework.boot.test.mock.mockito.MockBean com.serp.service.EmailService emailService;
     @org.springframework.boot.test.mock.mockito.MockBean com.serp.service.SmsGateway smsGateway;
     @Autowired com.serp.repository.CustomerRepository customerRepository;
@@ -663,5 +664,41 @@ class StoreCheckoutTest {
         assertThat(jdbc.queryForObject("select count(*) from sales_order_invoices where order_id = ?", Integer.class, soId)).isEqualTo(1);
         assertThat(jdbc.queryForObject("select qty_reserved from products where id = ?", BigDecimal.class, p.getId())).isEqualByComparingTo("2"); // stok etkisi yok (rezerv aynen)
         assertThat(invoiceService.createDraft(COMPANY, coId)).isNull(); // ikinci kez üretilmez
+    }
+
+    @Test
+    void carrierAutoShipment_simulatedMng_createsLabelAndTrackingThenSyncsDelivery() throws Exception {
+        shop();
+        Product p = publish("100.00", "10");
+        addToCart(p, 1);
+        long addr = addAddress();
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("cr1", "SHIPMENT", addr, "COD"))).andExpect(status().isOk());
+        Long coId = jdbc.queryForObject("select id from channel_orders where storefront_id = ?", Long.class, sfId);
+
+        // etkin kargo entegrasyonu yok → otomatik gönderi açılamaz, elle gönderi yolu açık kalır
+        org.mockito.Mockito.when(integrationConfigs.resolveActive(org.mockito.ArgumentMatchers.eq(COMPANY), org.mockito.ArgumentMatchers.eq(com.serp.domain.integration.IntegrationCategory.KARGO)))
+                .thenReturn(java.util.Optional.empty());
+        org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> shipments.autoShip(COMPANY, coId, null));
+        assertThat(shipments.availableCarrier(COMPANY)).isEmpty();
+
+        // MNG anahtarı YOK → otomatik SİMÜLASYON (gerçek çağrı yok)
+        var ctx = new com.serp.service.integration.IntegrationContext(COMPANY, 1L, com.serp.domain.integration.IntegrationCategory.KARGO, "MNG", true, Map.of());
+        org.mockito.Mockito.when(integrationConfigs.resolveActive(org.mockito.ArgumentMatchers.eq(COMPANY), org.mockito.ArgumentMatchers.eq(com.serp.domain.integration.IntegrationCategory.KARGO)))
+                .thenReturn(java.util.Optional.of(ctx));
+        assertThat(shipments.availableCarrier(COMPANY).orElseThrow().get("simulated")).isEqualTo(true);
+        var sh = shipments.autoShip(COMPANY, coId, null);
+        assertThat(sh.trackingNo()).startsWith("MNGSIM");
+        assertThat(sh.hasLabel()).isTrue();
+        assertThat(sh.carrier()).isEqualTo("MNG Kargo");
+        assertThat(sh.codAmount()).isEqualByComparingTo("120.00"); // kapıda ödeme tutarı firmaya iletilir
+        assertThat(shipments.label(COMPANY, coId)).isPresent();
+        org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> shipments.autoShip(COMPANY, coId, null)); // ikinci gönderi yok
+
+        // takip senkronu: simülasyonda 2 dk sonra teslim edilir
+        shipments.syncTracking();
+        assertThat(shipments.get(COMPANY, coId).orElseThrow().status()).isEqualTo("SHIPPED");
+        jdbc.update("update store_shipments set tracking_no = 'MNGSIM1000000000000' where channel_order_id = ?", coId); // eski tarih
+        shipments.syncTracking();
+        assertThat(shipments.get(COMPANY, coId).orElseThrow().status()).isEqualTo("DELIVERED");
     }
 }

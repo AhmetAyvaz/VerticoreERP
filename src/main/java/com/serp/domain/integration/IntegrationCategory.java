@@ -18,5 +18,7 @@ public enum IntegrationCategory {
     // Eskiden system_parameters (EDEFTER_SIGN_*/EDEFTER_SUBMIT_*) + ayrı edefter_secrets
     // kasasındaydı - hem veri tekrarı hem de HİÇ arayüzü olmayan bir sır girişiydi; artık diğer
     // tüm dış servis bağlantılarıyla AYNI Entegrasyonlar ekranından yönetiliyor.
-    EDEFTER
+    EDEFTER,
+    /** Kargo firması (MNG vb.): gönderi oluşturma, etiket, takip. Bkz. docs/VITRIN_TASARIM_BELGESI.md §6.2 */
+    KARGO
 }

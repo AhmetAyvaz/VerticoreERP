@@ -64,6 +64,7 @@ class MarketplaceSyncTest {
     @Autowired ProductRepository productRepository;
     @Autowired JdbcTemplate jdbc;
     @Autowired com.serp.service.ChannelOrderService channelOrders;
+    @Autowired com.serp.service.marketplace.TrendyolMarketplaceProvider trendyol;
     @Autowired com.serp.service.StoreOrderProcessor storeProcessor;
     @Autowired com.serp.repository.WarehouseRepository warehouses;
     @Autowired com.serp.repository.CustomerRepository customers;
@@ -200,5 +201,28 @@ class MarketplaceSyncTest {
         assertThat(jdbc.queryForObject("select qty_reserved from products where id = ?", BigDecimal.class, p.getId())).isEqualByComparingTo("2");
         // ayar doğrulaması
         org.junit.jupiter.api.Assertions.assertThrows(BusinessRuleViolationException.class, () -> sync.saveSettings(COMPANY, "FAKE", 999_999_999L, 999_999_999L));
+    }
+
+    @Test
+    void trendyolWithoutKeys_runsInSimulation_andParsesRealResponseShape() throws Exception {
+        var ctx = new IntegrationContext(COMPANY, 1L, IntegrationCategory.MARKETPLACE, "TRENDYOL", true, Map.of()); // anahtar yok → simülasyon
+        when(integrations.resolveActive(eq(COMPANY), eq(IntegrationCategory.MARKETPLACE))).thenReturn(Optional.of(ctx));
+        assertThat(trendyol.healthCheck(ctx).status()).isEqualTo("HEALTHY");
+        Product p = product("10", "100.00");
+        sync.mapListing(COMPANY, "TRENDYOL", p.getId(), "BARKOD-1");
+        trendyol.pushStock(ctx, "BARKOD-1", BigDecimal.TEN); // simülasyon: dış çağrı yok, hata yok
+        assertThat(sync.importOrders(COMPANY, "TRENDYOL", LocalDateTime.now().minusDays(1))).isEqualTo(1);
+        assertThat(sync.importOrders(COMPANY, "TRENDYOL", LocalDateTime.now().minusDays(1))).isZero(); // günlük sabit dış kimlik: çoğalmaz
+        assertThat(jdbc.queryForObject("select count(*) from channel_orders where company_id = 1 and external_ref like 'TRENDYOL:SIM-%'", Integer.class)).isEqualTo(1);
+
+        // gerçek yanıt biçimi (KDV dahil fiyat → net + KDV, komisyon oranı)
+        var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"content\":[{\"orderNumber\":\"7001\",\"currencyCode\":\"TRY\",\"cargoDeliveryAmount\":0,"
+                + "\"lines\":[{\"barcode\":\"BARKOD-1\",\"quantity\":2,\"price\":120.00,\"vatRate\":20,\"commission\":10}]}]}");
+        var orders = com.serp.service.marketplace.TrendyolMarketplaceProvider.parseOrders(json);
+        assertThat(orders).hasSize(1);
+        assertThat(orders.get(0).net()).isEqualByComparingTo("200.00");
+        assertThat(orders.get(0).vat()).isEqualByComparingTo("40.00");
+        assertThat(orders.get(0).commission()).isEqualByComparingTo("24.00"); // 240 * %10
+        assertThat(orders.get(0).lines().get(0).unitNet()).isEqualByComparingTo("100.00");
     }
 }

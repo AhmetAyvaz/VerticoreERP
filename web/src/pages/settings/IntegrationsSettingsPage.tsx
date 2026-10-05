@@ -34,6 +34,7 @@ const CATEGORIES: { code: string; label: string }[] = [
   { code: 'BANK_STATEMENT', label: 'Banka Entegrasyonları' },
   { code: 'POS_DEVICE', label: 'POS / ÖKC' },
   { code: 'MARKETPLACE', label: 'Pazaryerleri' },
+  { code: 'KARGO', label: 'Kargo' },
 ]
 
 function healthBadge(status?: string | null): { cls: string; text: string } {

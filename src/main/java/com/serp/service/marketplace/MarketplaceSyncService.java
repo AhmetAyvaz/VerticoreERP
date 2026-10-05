@@ -66,6 +66,15 @@ public class MarketplaceSyncService {
                 + "ON CONFLICT (company_id, provider_code, product_id) DO UPDATE SET external_id = EXCLUDED.external_id, is_active = TRUE RETURNING id", Long.class, companyId, providerCode, productId, externalId.trim());
     }
 
+    /** ERP ekranı için özet: kayıtlı sağlayıcılar, ayarlar, eşlemeler, kuyruk durumu. */
+    public Map<String, Object> overview(Long companyId) {
+        return Map.of("providers", providers.keySet().stream().sorted().toList(),
+                "settings", jdbc.queryForList("SELECT provider_code AS \"providerCode\", customer_id AS \"customerId\", warehouse_id AS \"warehouseId\" FROM marketplace_settings WHERE company_id = ?", companyId),
+                "listings", jdbc.queryForList("SELECT l.id, l.provider_code AS \"providerCode\", l.external_id AS \"externalId\", p.stock_code AS \"stockCode\", p.product_name AS \"productName\", l.last_pushed_qty AS \"lastPushedQty\", l.last_pushed_price AS \"lastPushedPrice\" "
+                        + "FROM marketplace_listings l JOIN products p ON p.id = l.product_id WHERE l.company_id = ? AND l.is_active = TRUE ORDER BY l.id DESC LIMIT 200", companyId),
+                "queue", jdbc.queryForList("SELECT status, COUNT(*) AS n FROM marketplace_sync_queue WHERE company_id = ? GROUP BY status", companyId));
+    }
+
     /** Pazaryeri siparişlerinin ERP'ye yazılacağı cari ve depo (kurum kararı). Cari ve depo şirkete ait olmalı. */
     public void saveSettings(Long companyId, String providerCode, Long customerId, Long warehouseId) {
         if (!providers.containsKey(providerCode)) {
@@ -188,6 +197,13 @@ public class MarketplaceSyncService {
                 reconcile(companyId);
             }
             drain(100);
+            for (Map<String, Object> c : jdbc.queryForList("SELECT company_id, provider_code FROM integration_configs WHERE category = 'MARKETPLACE' AND is_active = TRUE")) {
+                try {
+                    importOrders(((Number) c.get("company_id")).longValue(), (String) c.get("provider_code"), LocalDateTime.now().minusDays(2));
+                } catch (RuntimeException e) {
+                    log.warn("Pazaryeri sipariş çekme başarısız (sağlayıcı {}): {}", c.get("provider_code"), e.getClass().getSimpleName());
+                }
+            }
         } catch (RuntimeException e) {
             log.warn("Pazaryeri senkron turu başarısız: {}", e.getClass().getSimpleName());
         }

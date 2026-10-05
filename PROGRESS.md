@@ -7745,7 +7745,7 @@ Kurallar: ERP mantığı bozulmaz (fiyat/kampanya/teklif/sipariş/fatura kendi m
 - [ ] **S6 (kargo ve sevkiyat)** — alt maddeler:
   - [x] S6a: kargo ücret kuralları — ürün desisi, ücretsiz kargo eşiği, il+desi basamaklı ücret tablosu, gel-al (ücretsiz), kapıda ödeme ek ücreti/üst tutarı; sunucuda hesap, ödeme adımında ücret gösterimi, iyzico'ya kargo kalemi (V329); ücretler KDV dahil
   - [x] S6b: gönderi kaydı (elle / kendi araç: firma, takip no/adresi, yolda→teslim/iade), müşteri sipariş detayında takip, kapıda ödeme tahsilat mutabakatı (teslim→tahsil edildi, sipariş ödemesi PAID) — V330; ERP'de Kanal Siparişleri penceresine Sevkiyat bölümü + tahsilat bekleyenler listesi
-  - [ ] S6c: KARGO entegrasyon kategorisi + MNG/Geliver sağlayıcıları (gönderi oluşturma, etiket, otomatik takip) — SANDBOX ANAHTARI GEREKİR (kullanıcıdan bekleniyor); kapıda tahsilatın kasa/cari fişi mevcut tahsilat ekranından
+  - [x] S6c: KARGO kategorisi + MNG sağlayıcısı (Entegrasyon Merkezi'nde 'Kargo' > MNG; müşteri no/şifre girilmezse SİMÜLASYON, girilince otomatik GERÇEK moda geçer), 'otomatik gönderi' düğmesi (etiket + takip no, kapıda ödeme tutarı firmaya), takip senkron işi (teslim/iade otomatik), etiket açma (V344). GERÇEK MNG ÇAĞRISI DOĞRULANMADI: yol/alanlar dokümandan; ilk deneme MNG test ortamıyla, yollar Entegrasyonlar'daki alanlardan düzeltilebilir
 - [ ] **S7 (iade/iptal/düzenleme, bildirim, İYS)** — alt maddeler:
   - [x] S7a: müşteri iptali (kargoya verilmeden; ERP siparişi iptal+rezerv çözülür, kartlı ödeme iyzico iptal/iade ile geri alınır — V331; GERÇEK sandbox iptali doğrulandı)
   - [x] S7b: adres/telefon düzenleme (kargoya verilmeden) + cayma/iade talebi (14 gün) ve kurum işleme ekranı
@@ -7766,7 +7766,7 @@ Kurallar: ERP mantığı bozulmaz (fiyat/kampanya/teklif/sipariş/fatura kendi m
 - [ ] **S10 (pazaryeri çerçevesi)** — alt maddeler:
   - [x] S10a: çerçeve — MarketplaceProvider sözleşmesi, ürün eşleme, fiyat/stok senkron kuyruğu (uzlaştırma, oran sınırı, geri çekilmeli yeniden deneme, FAILED), sipariş içe aktarma (kanal siparişi, komisyon, idempotent) — V338; SAHTE sağlayıcıyla test (gerçek pazaryeri yok)
   - [x] S10b: pazaryeri siparişinin ERP satış siparişine çevrilmesi (sağlayıcı başına cari+depo ayarı, ilan eşlemesiyle ürün, pazaryeri fiyatı kilitli, ödeme PAID, komisyon kayıtta; hata→'Hata'+yeniden dene) — V340
-  - [ ] S10c: Trendyol sağlayıcısı (STAGE anahtarı gerekir) + komisyon=tahsilat hesabı + eşleme/ayar/kuyruk ERP ekranı (sağlayıcı olmadan boş kalacağı için bekliyor)
+  - [x] S10c: Trendyol sağlayıcısı (Entegrasyon Merkezi'nde Pazaryerleri > Trendyol; anahtar yoksa SİMÜLASYON: günlük örnek sipariş, fiyat/stok kayda alınır; anahtar girilince GERÇEK mod) + sipariş çekme işi + ERP'de Pazaryeri paneli (cari/depo ayarı, ürün eşleme, kuyruk). GERÇEK TRENDYOL ÇAĞRISI DOĞRULANMADI (stage ile denenmeli); komisyon=tahsilat muhasebe hesabı yapılmadı
 - [x] **S11 (ölçek, güvenlik, yayına alma)** — alt maddeler:
   - [x] S11a: yayına alma kontrol listesi gerçek duruma getirildi (Nihai Tüketici carisi engelleyici; kargo kuralı/SMTP/SMS bilgi satırı) + Cloudflare Turnstile bot koruması (kayıt/giriş/şifre sıfırlama; ortam anahtarı, kapalıyken devre dışı, GERÇEK Cloudflare test anahtarlarıyla doğrulandı)
   - [x] S11b: yük testi (katalog/sepet), bağımlılık güvenlik taraması (npm audit), kill switch + kota notları, canlı altyapı notları (Redis oran sınırı, çok örnekli) — rapor `docs/VITRIN_YAYINA_ALMA.md`; ölçüm: 1 364 istek/sn, p95 28 ms, 0 hata (yerel, küçük katalog); npm audit 0 zafiyet

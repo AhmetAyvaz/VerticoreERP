@@ -53,10 +53,7 @@ public final class SchemaOnlyProviders {
                 IntegrationFormField.text("terminalId", "Terminal No", true))),
 
         // ── Pazaryeri ──
-        def("TRENDYOL", MARKETPLACE, "Trendyol", "Trendyol Satıcı API - sipariş + stok senkronizasyonu.", true, List.of(
-                IntegrationFormField.text("sellerId", "Satıcı ID", true),
-                IntegrationFormField.secret("apiKey", "API Key", true),
-                IntegrationFormField.secret("apiSecret", "API Secret", true))),
+        // TRENDYOL artık gerçek handler (TrendyolIntegrationHandler)
         def("HEPSIBURADA", MARKETPLACE, "Hepsiburada", "Hepsiburada Merchant API - sipariş + stok.", true, List.of(
                 IntegrationFormField.text("merchantId", "Merchant ID", true),
                 IntegrationFormField.text("username", "Kullanıcı Adı", true),

@@ -35,7 +35,7 @@ const STATUS_LABELS: Record<string, string> = {
 const PAYMENT_LABELS: Record<string, string> = { NONE: '—', PENDING: 'Bekliyor', VERIFYING: 'Doğrulanıyor', PAID: 'Ödendi', FAILED: 'Başarısız', REFUNDED: 'İade' }
 const METHOD_LABELS: Record<string, string> = { CREDIT_CARD: 'Kredi Kartı', BANK_TRANSFER: 'Havale/EFT', COD: 'Kapıda Ödeme', ON_ACCOUNT: 'Cari / Vade', CHEQUE_NOTE: 'Çek / Senet' }
 
-interface Shipment { carrier: string; trackingNo?: string | null; trackingUrl?: string | null; status: string; codAmount?: number | null; codCollectedAt?: string | null }
+interface Shipment { hasLabel?: boolean; carrier: string; trackingNo?: string | null; trackingUrl?: string | null; status: string; codAmount?: number | null; codCollectedAt?: string | null }
 interface CodPending { channelOrderId: number; orderNo: string; amount: number; carrier: string }
 const SHIP_LABELS: Record<string, string> = { SHIPPED: 'Yolda', DELIVERED: 'Teslim edildi', RETURNED: 'İade döndü' }
 
@@ -48,6 +48,61 @@ const QUOTE_LABELS: Record<string, string> = { REQUESTED: 'Yeni talep', OFFERED:
 interface StoreReport { days: number; orders: number; revenue: number; averageOrder: number; abandonedCarts: number; topProducts: { name: string; quantity: number; revenueNet: number }[] }
 interface StorefrontOpt { id: number; name: string }
 
+interface MpOverview { providers: string[]; settings: { providerCode: string; customerId: number; warehouseId: number }[]; listings: { id: number; providerCode: string; externalId: string; stockCode: string; productName: string; lastPushedQty?: number; lastPushedPrice?: number }[]; queue: { status: string; n: number }[] }
+interface Opt { id: number; label: string }
+
+function MarketplacePanel() {
+  const { showNotification } = useNotification()
+  const [ov, setOv] = useState<MpOverview | null>(null)
+  const [provSel, setProv] = useState('')
+  const [cust, setCust] = useState('')
+  const [wh, setWh] = useState('')
+  const [prod, setProd] = useState('')
+  const [ext, setExt] = useState('')
+  const [customers, setCustomers] = useState<Opt[]>([])
+  const [warehouses, setWarehouses] = useState<Opt[]>([])
+  const [products, setProducts] = useState<Opt[]>([])
+  const load = () => apiClient.get<MpOverview>('/api/storefront/orders/marketplace/overview').then((r) => setOv(r.data))
+  useEffect(() => {
+    load()
+    apiClient.get<{ id: number; companyName: string }[]>('/api/sales/customers').then((r) => setCustomers(r.data.map((c) => ({ id: c.id, label: c.companyName })))).catch(() => undefined)
+    apiClient.get<{ id: number; warehouseName: string }[]>('/api/inventory/warehouses').then((r) => setWarehouses(r.data.map((w) => ({ id: w.id, label: w.warehouseName })))).catch(() => undefined)
+    apiClient.get<{ id: number; stockCode?: string; productName: string }[]>('/api/inventory/products').then((r) => setProducts(r.data.map((p) => ({ id: p.id, label: `${p.stockCode ?? ''} ${p.productName}` })))).catch(() => undefined)
+  }, [])
+  const post = async (path: string, body: unknown) => {
+    try {
+      await apiClient.post(`/api/storefront/orders/marketplace/${path}`, body)
+      showNotification({ type: 'success', title: 'Kaydedildi', message: 'Pazaryeri ayarı güncellendi.' })
+      load()
+    } catch (err) {
+      const e = err as { response?: { data?: { message?: string } } }
+      showNotification({ type: 'error', title: 'Kaydedilemedi', message: e.response?.data?.message ?? 'Hata' })
+    }
+  }
+  if (!ov || ov.providers.length === 0) return null
+  const prov = provSel || ov.providers[0]
+  const current = ov.settings.find((x) => x.providerCode === prov)
+  return (
+    <div className="card">
+      <strong>Pazaryeri ({ov.providers.join(', ')})</strong>
+      <p>Sipariş carisi ve deposu: {current ? `cari #${current.customerId}, depo #${current.warehouseId}` : 'tanımlı değil (pazaryeri siparişleri ERP siparişine çevrilemez)'} · Kuyruk: {ov.queue.map((q) => `${q.status} ${q.n}`).join(', ') || 'boş'}</p>
+      <div className="form-grid-2">
+        <label>Sağlayıcı<select value={prov} onChange={(e) => setProv(e.target.value)}>{ov.providers.map((p) => <option key={p}>{p}</option>)}</select></label>
+        <label>Sipariş carisi<select value={cust} onChange={(e) => setCust(e.target.value)}><option value="">Seçin</option>{customers.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
+        <label>Sevk deposu<select value={wh} onChange={(e) => setWh(e.target.value)}><option value="">Seçin</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}</select></label>
+      </div>
+      <button type="button" className="btn btn-primary btn-sm" disabled={!cust || !wh} onClick={() => post('settings', { providerCode: prov, customerId: Number(cust), warehouseId: Number(wh) })}>Cari/depo kaydet</button>
+      <h4>Ürün eşleme (ERP ürünü ↔ pazaryeri ilan kimliği/barkod)</h4>
+      <div className="form-grid-2">
+        <label>ERP ürünü<select value={prod} onChange={(e) => setProd(e.target.value)}><option value="">Seçin</option>{products.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
+        <label>Pazaryeri kimliği<input value={ext} maxLength={100} onChange={(e) => setExt(e.target.value)} /></label>
+      </div>
+      <button type="button" className="btn btn-secondary btn-sm" disabled={!prod || !ext.trim()} onClick={() => post('listings', { providerCode: prov, productId: Number(prod), externalId: ext.trim() })}>Eşle</button>
+      <ul>{ov.listings.map((l) => <li key={l.id}>{l.providerCode}: {l.externalId} ↔ {l.stockCode} {l.productName} (son gönderilen stok {l.lastPushedQty ?? '-'}, fiyat {l.lastPushedPrice ?? '-'})</li>)}</ul>
+    </div>
+  )
+}
+
 export function ChannelOrdersPage() {
   const { showNotification } = useNotification()
   const [rows, setRows] = useState<ChannelOrder[]>([])
@@ -57,6 +112,13 @@ export function ChannelOrdersPage() {
   const [shipment, setShipment] = useState<Shipment | null>(null)
   const [ship, setShip] = useState({ carrier: '', trackingNo: '', trackingUrl: '' })
   const [codRows, setCodRows] = useState<CodPending[]>([])
+  const [carrier, setCarrier] = useState<{ code?: string; name?: string; simulated?: boolean }>({})
+  useEffect(() => { apiClient.get<{ code?: string; name?: string; simulated?: boolean }>('/api/storefront/orders/carrier').then((r) => setCarrier(r.data)).catch(() => undefined) }, [])
+  const openLabel = async () => {
+    if (!detail) return
+    const r = await apiClient.get(`/api/storefront/orders/${detail.id}/shipment/label`, { responseType: 'blob' })
+    window.open(URL.createObjectURL(r.data), '_blank')
+  }
   const loadCod = () => apiClient.get<CodPending[]>('/api/storefront/orders/cod-pending').then((r) => setCodRows(r.data))
   useEffect(() => { loadCod() }, [])
   const [report, setReport] = useState<StoreReport | null>(null)
@@ -157,6 +219,7 @@ export function ChannelOrdersPage() {
           <ul>{codRows.map((c) => <li key={c.channelOrderId}><a href="#" onClick={(e) => { e.preventDefault(); open(c.channelOrderId) }}>{c.orderNo}</a> — {money(c.amount, 'TRY')} · {c.carrier}</li>)}</ul>
         </div>
       )}
+      <MarketplacePanel />
       {report && (
         <div className="card">
           <strong>Son {report.days} gün (ilk vitrin, test siparişleri hariç)</strong>
@@ -235,6 +298,8 @@ export function ChannelOrdersPage() {
                 </div>
               )}
               <div className="card-actions">
+                {!shipment && carrier.code && <button type="button" className="btn btn-primary" onClick={() => shipAct('/auto', 'post', {})}>{carrier.name} ile otomatik gönderi oluştur{carrier.simulated ? ' (SİMÜLASYON)' : ''}</button>}
+                {shipment?.hasLabel && <button type="button" className="btn btn-secondary" onClick={openLabel}>Etiketi aç</button>}
                 {(!shipment || shipment.status === 'SHIPPED') && <button type="button" className="btn btn-primary" disabled={!ship.carrier.trim()} onClick={() => shipAct('', 'put', ship)}>{shipment ? 'Gönderiyi Güncelle' : 'Kargoya Verildi'}</button>}
                 {shipment?.status === 'SHIPPED' && <button type="button" className="btn btn-secondary" onClick={() => shipAct('/status', 'post', { status: 'DELIVERED' })}>Teslim Edildi</button>}
                 {shipment?.status === 'SHIPPED' && <button type="button" className="btn btn-secondary" onClick={() => shipAct('/status', 'post', { status: 'RETURNED' })}>İade Döndü</button>}

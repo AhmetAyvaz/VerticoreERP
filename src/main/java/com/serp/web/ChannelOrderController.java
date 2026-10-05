@@ -166,4 +166,28 @@ public class ChannelOrderController {
     public Map<String, Object> marketplaceListing(@RequestBody Map<String, Object> body) {
         return Map.of("id", marketplace.mapListing(CurrentUser.get().companyId(), String.valueOf(body.get("providerCode")), ((Number) body.get("productId")).longValue(), String.valueOf(body.get("externalId"))));
     }
+
+    /** Etkin kargo entegrasyonu var mı (UI düğmesi): {code, name, simulated} ya da boş. */
+    @GetMapping("/carrier")
+    public Map<String, Object> carrier() {
+        return shipments.availableCarrier(CurrentUser.get().companyId()).orElse(Map.of());
+    }
+
+    /** Gönderiyi kargo firması API'siyle açar (etiket + takip no). */
+    @PostMapping("/{id}/shipment/auto")
+    public Shipment autoShip(@PathVariable Long id) {
+        var u = CurrentUser.get();
+        return shipments.autoShip(u.companyId(), id, u.userId());
+    }
+
+    @GetMapping("/{id}/shipment/label")
+    public org.springframework.http.ResponseEntity<byte[]> label(@PathVariable Long id) {
+        return shipments.label(CurrentUser.get().companyId(), id).map(e -> org.springframework.http.ResponseEntity.ok().header("Content-Type", e.getKey())
+                .header("Content-Disposition", "inline; filename=\"etiket\"").body(e.getValue())).orElse(org.springframework.http.ResponseEntity.notFound().build());
+    }
+
+    @GetMapping("/marketplace/overview")
+    public Map<String, Object> marketplaceOverview() {
+        return marketplace.overview(CurrentUser.get().companyId());
+    }
 }
