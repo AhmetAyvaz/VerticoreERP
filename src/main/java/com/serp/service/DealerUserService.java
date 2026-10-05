@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class DealerUserService {
 
     public record UserDto(Long id, String email, String fullName, String phone, String dealerRole, String status, Boolean totpEnabled,
-            LocalDateTime lastLoginAt) {}
+            LocalDateTime lastLoginAt, java.math.BigDecimal orderLimit) {}
 
     public record Invited(Long accountId, StorefrontAccountService.Issued invite) {}
 
@@ -83,6 +83,21 @@ public class DealerUserService {
         return toDto(accounts.save(user));
     }
 
+    /** Sipariş veren kullanıcının sipariş başına limiti (boş = limitsiz); aşan sipariş yönetici onayına düşer. */
+    @Transactional
+    public UserDto setOrderLimit(Long companyId, Long adminAccountId, Long userId, java.math.BigDecimal limit) {
+        StorefrontAccount user = member(companyId, adminAccountId, userId);
+        if (!"ORDERER".equals(user.getDealerRole())) {
+            throw new BusinessRuleViolationException("Limit yalnızca sipariş veren kullanıcıya tanımlanır.");
+        }
+        if (limit != null && limit.signum() <= 0) {
+            throw new BusinessRuleViolationException("Limit 0'dan büyük olmalıdır (limitsiz için boş bırakın).");
+        }
+        user.setOrderLimit(limit == null ? null : limit.setScale(2, java.math.RoundingMode.HALF_UP));
+        user.setUpdatedAt(LocalDateTime.now());
+        return toDto(accounts.save(user));
+    }
+
     /** Kullanıcıyı devre dışı bırakır (oturumları kapanır) ya da yeniden etkinleştirir. Yönetici kendini devre dışı bırakamaz. */
     @Transactional
     public UserDto setEnabled(Long companyId, Long adminAccountId, Long userId, boolean enabled) {
@@ -127,6 +142,6 @@ public class DealerUserService {
     }
 
     private static UserDto toDto(StorefrontAccount a) {
-        return new UserDto(a.getId(), a.getEmail(), a.getFullName(), a.getPhone(), a.getDealerRole(), a.getStatus(), a.getTotpEnabled(), a.getLastLoginAt());
+        return new UserDto(a.getId(), a.getEmail(), a.getFullName(), a.getPhone(), a.getDealerRole(), a.getStatus(), a.getTotpEnabled(), a.getLastLoginAt(), a.getOrderLimit());
     }
 }

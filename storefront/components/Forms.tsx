@@ -218,6 +218,9 @@ export function CheckoutForm({ addresses, methods }: { addresses: SavedAddress[]
     post('checkout/quote', { deliveryMethod: delivery, addressId: delivery === 'SHIPMENT' ? addressId : null, paymentMethod: method })
       .then((r) => setTotals(r.ok ? (r.data as { shippingFee: number; total: number }) : null))
   }, [delivery, addressId, method])
+  if (done && done.status === 'APPROVAL_REQUIRED') {
+    return <p role="status">Siparişiniz limitinizi aştığı için bayi yöneticinizin onayına gönderildi. Durumu <a href="/onaylar">Onaylar</a> sayfasından izleyebilirsiniz.</p>
+  }
   if (done) {
     return (
       <p role="status">
@@ -478,5 +481,29 @@ export function StockAlertButton({ slug }: { slug: string }) {
       <button type="button" disabled={f.busy} onClick={() => f.submit({ slug, on: !on })}>{on ? 'Haber verilecek (iptal et)' : 'Stok gelince haber ver'}</button>
       {f.error && <p className="error" role="alert">{f.error}</p>}
     </>
+  )
+}
+
+/** bkz. Faz S / S8f - bayi içi sipariş onayı ve kullanıcı yönetimi (yalnız bayi yöneticisi). */
+export function ApprovalActions({ id }: { id: number }) {
+  const approve = useForm('approvals/approve', () => window.location.reload())
+  const reject = useForm('approvals/reject', () => window.location.reload())
+  return (
+    <span>
+      <button type="button" disabled={approve.busy} onClick={() => approve.submit({ id })}>Onayla ve sipariş ver</button>{' '}
+      <button type="button" disabled={reject.busy} onClick={() => { const note = window.prompt('Ret nedeni?'); if (note) reject.submit({ id, note }) }}>Reddet</button>
+      {(approve.error || reject.error) && <span className="error" role="alert"> {approve.error ?? reject.error}</span>}
+    </span>
+  )
+}
+
+export function UserLimitForm({ id, limit }: { id: number; limit?: number | null }) {
+  const f = useForm('account/users/limit', () => window.location.reload())
+  return (
+    <form onSubmit={async (e) => { e.preventDefault(); const v = val(new FormData(e.currentTarget), 'limit'); await f.submit({ id, limit: v === '' ? null : Number(v) }) }}>
+      <input name="limit" type="number" min={1} step="0.01" defaultValue={limit ?? ''} placeholder="Limitsiz" aria-label="Sipariş limiti" style={{ width: 120 }} />{' '}
+      <button type="submit" disabled={f.busy}>Kaydet</button>
+      {f.error && <span className="error" role="alert"> {f.error}</span>}
+    </form>
   )
 }

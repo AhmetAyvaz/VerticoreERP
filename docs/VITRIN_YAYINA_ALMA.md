@@ -59,7 +59,7 @@ Kill switch: platform paneli → vitrin **bakım modu** (503 bakım sayfası) ya
 | İleti Merkezi'ne özel SMS adaptörü | Anahtar gelince `SmsGateway` arkasına eklenir (şu an mevcut SMS ayarı) |
 | Redis tabanlı oran sınırı / çok örnekli çalışma | Oran sınırlayıcı bellek içi (tek örnek); yatay ölçekte Redis'e taşınmalı |
 | Platform güvenlik ayarları ekranı, kota (ürün/hesap sayısı) | Yapılmadı |
-| Çek/senet ile bayi ödemesi, alt kullanıcı iç onay/bütçe akışı | Yapılmadı (S8e) |
+| Çek/senet ile bayi ödemesi, alt kullanıcı iç onay/bütçe akışı | Yapıldı (S8e, S8f) |
 | Havale için kurum banka hesabı bilgisi | Yapıldı (S12): vitrin ayarında hesap seçilir, sipariş detayında IBAN + sipariş no açıklaması gösterilir |
 | Taksit komisyonu seçimi | Yapılmadı (yalnız tek çekim) |
 | Kargo ücretinin KDV'si | Ücretler KDV dahil tek tutardır; fatura satırında KDV ayrıştırması S7d ile birlikte yapılmalı |

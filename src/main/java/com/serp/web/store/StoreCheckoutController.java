@@ -44,8 +44,10 @@ public class StoreCheckoutController {
     private final StoreOrderCancellationService cancellations;
     private final StoreOrderEditService edits;
     private final StoreReturnService returns;
+    private final com.serp.service.StoreApprovalService approvals;
 
-    public StoreCheckoutController(StoreContextResolver resolver, StoreRateLimiter limiter, StoreCheckoutService checkout, StorePaymentService payments, StoreOrderQueryService orders, StoreOrderCancellationService cancellations, StoreOrderEditService edits, StoreReturnService returns) {
+    public StoreCheckoutController(StoreContextResolver resolver, StoreRateLimiter limiter, StoreCheckoutService checkout, StorePaymentService payments, StoreOrderQueryService orders, StoreOrderCancellationService cancellations, StoreOrderEditService edits, StoreReturnService returns, com.serp.service.StoreApprovalService approvals) {
+        this.approvals = approvals;
         this.edits = edits;
         this.returns = returns;
         this.resolver = resolver;
@@ -145,6 +147,10 @@ public class StoreCheckoutController {
     public OrderView place(HttpServletRequest req, @RequestBody CheckoutRequest body) {
         StoreContext c = resolver.resolve(req, true, false);
         limiter.check(c, "checkout", 10);
+        if (approvals.needsApproval(c.storefront(), c.principal(), body)) { // sipariş veren limiti aştı: yönetici onayına düşer
+            approvals.request(c.storefront(), c.principal(), body);
+            return new OrderView(null, "APPROVAL_REQUIRED", body.paymentMethod(), null, null, null, null, null, null);
+        }
         OrderDto o = checkout.place(c.storefront(), c.principal(), body);
         return new OrderView(o.channelOrderNo(), o.status(), o.paymentMethod(), o.paymentStatus(), o.netTotal(), o.vatTotal(), o.shippingFee(), o.grandTotal(), o.currency());
     }

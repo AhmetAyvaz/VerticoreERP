@@ -57,6 +57,7 @@ class StoreQuoteTest {
     @Autowired SalesOfferService offers;
     @Autowired StoreSystemActor systemActor;
     @Autowired com.serp.service.StoreChequeService cheques;
+    @Autowired com.serp.service.DealerUserService dealerUsers;
     @Autowired com.serp.service.ChannelOrderService channelOrders;
     @Autowired JdbcTemplate jdbc;
     @Autowired jakarta.persistence.EntityManager em;
@@ -230,5 +231,45 @@ class StoreQuoteTest {
             assertThat(jdbc.queryForObject("select count(*) from checks_notes where company_id = 1 and party_id = ?", Integer.class, dealer.getId())).isEqualTo(1);
             assertThat(jdbc.queryForObject("select amount from checks_notes where company_id = 1 and party_id = ?", java.math.BigDecimal.class, dealer.getId())).isEqualByComparingTo("240.00");
         }
+    }
+
+    @Test
+    void ordererOverLimit_goesToAdminApproval_thenOrderIsPlacedOnRequestersBehalf() throws Exception {
+        setup();
+        String admin = account("ADMIN");
+        String orderer = account("ORDERER");
+        Long ordererId = jdbc.queryForObject("select id from storefront_accounts where storefront_id = ? and dealer_role = 'ORDERER'", Long.class, sfId);
+        Long adminId = jdbc.queryForObject("select id from storefront_accounts where storefront_id = ? and dealer_role = 'ADMIN'", Long.class, sfId);
+
+        // limit yönetimi: yalnız sipariş verene, pozitif
+        org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> dealerUsers.setOrderLimit(COMPANY, adminId, ordererId, java.math.BigDecimal.ZERO));
+        assertThat(dealerUsers.setOrderLimit(COMPANY, adminId, ordererId, new java.math.BigDecimal("100")).orderLimit()).isEqualByComparingTo("100.00");
+
+        em.flush(); // JPA ile yazılan limit, JDBC okumadan önce görünür olsun
+        addToCart(orderer, 2); // 240 TL > 100
+        Map<String, Object> req = Map.of("idempotencyKey", "ap-1", "deliveryMethod", "PICKUP", "paymentMethod", "BANK_TRANSFER");
+        mvc.perform(as(orderer, post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(req))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVAL_REQUIRED"));
+        assertThat(jdbc.queryForObject("select count(*) from channel_orders where storefront_id = ?", Integer.class, sfId)).isZero();
+        mvc.perform(as(orderer, get("/api/store/cart"))).andExpect(jsonPath("$.lines").isEmpty());
+        mvc.perform(as(orderer, get("/api/store/approvals"))).andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].status").value("PENDING"));
+        Long approvalId = jdbc.queryForObject("select id from store_order_approvals where storefront_id = ?", Long.class, sfId);
+
+        // sipariş veren kendi isteğini onaylayamaz
+        mvc.perform(as(orderer, post("/api/store/approvals/" + approvalId + "/approve"))).andExpect(status().is4xxClientError());
+        // ret için neden zorunlu
+        mvc.perform(as(admin, post("/api/store/approvals/" + approvalId + "/reject")).contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().is4xxClientError());
+
+        mvc.perform(as(admin, post("/api/store/approvals/" + approvalId + "/approve"))).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED")).andExpect(jsonPath("$.orderNo").exists());
+        assertThat(jdbc.queryForObject("select account_id from channel_orders where storefront_id = ?", Long.class, sfId)).isEqualTo(ordererId); // sipariş veren adına
+        mvc.perform(as(admin, post("/api/store/approvals/" + approvalId + "/approve"))).andExpect(status().is4xxClientError()); // ikinci onay yok
+
+        // limit altı sipariş doğrudan verilir; yönetici hiç onaya takılmaz
+        addToCart(orderer, 0 + 1); // 120 TL > 100 → yine onay; limiti kaldır
+        dealerUsers.setOrderLimit(COMPANY, adminId, ordererId, null);
+        em.flush();
+        em.clear();
+        Map<String, Object> req2 = Map.of("idempotencyKey", "ap-2", "deliveryMethod", "PICKUP", "paymentMethod", "BANK_TRANSFER");
+        mvc.perform(as(orderer, post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(req2))).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PAYMENT_PENDING"));
     }
 }

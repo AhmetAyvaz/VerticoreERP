@@ -7751,13 +7751,13 @@ Kurallar: ERP mantığı bozulmaz (fiyat/kampanya/teklif/sipariş/fatura kendi m
   - [x] S7b: adres/telefon düzenleme (kargoya verilmeden) + cayma/iade talebi (14 gün) ve kurum işleme ekranı
   - [x] S7c: sipariş bildirimleri (alındı/kargoya verildi/teslim/iptal/iade kararı) — e-posta + doğrulanmış telefona SMS, işlemsel ileti (rıza gerekmez), işlem kaydedildikten sonra gönderim, hata siparişi bozmaz; İleti Merkezi'ne özel adaptör SmsGateway arkasına anahtar gelince
   - [ ] S7d: İYS çift yönlü senkron (İYS marka/test erişimi gerekir) + fatura teslimi (B2C e-arşiv Uyumsoft, fatura PDF Hesabım/e-posta)
-- [ ] **S8 (B2B derinlik)** — alt maddeler:
+- [x] **S8 (B2B derinlik)** — alt maddeler:
   - [x] S8a: hızlı sipariş (stok kodu+adet, yapıştırma/CSV, satır satır sonuç), geçmiş siparişten tekrar sipariş, favoriler/sipariş listesi (V333)
   - [x] S8b: bayi finans ekranları (bakiye, risk limiti, kullanılabilir limit, cari ekstre, açık faturalar + vade) + bloke gösterimi
   - [x] S8c: teklif akışı (sepetten Teklif İste → ERP teklifi → pazarlık döngüsü → kabulde sipariş)
   - [x] S8d: bayi yöneticisi için TOTP zorunluluğu (vitrin ayarı; kurulana kadar yalnız hesap güvenliği uçları açık) + vitrinde 2FA kurulum sayfası (V335)
   - [x] S8e: çek/senet ile vadeli ödeme — bayi siparişte evrak bilgisini bildirir (Ödeme Bekliyor); kurum onayında ERP'ye ALINAN çek/senet olarak cari adına kaydedilir (ERP çek/senet kuralları, idempotent). Not: şirkette 'Alınan Çekler' muhasebe hesap tanımı yoksa ERP kuralı onayı engeller
-  - [ ] S8f: bayi alt kullanıcı bütçe/iç onay akışı (sipariş veren limiti aşınca yönetici onayı)
+  - [x] S8f: bayi alt kullanıcı bütçe/iç onay akışı (sipariş veren limiti aşınca yönetici onayı)
 - [x] **S9 (öneri/SEO/analitik/raporlar)** — alt maddeler:
   - [x] S9a: ürün yorumu + puan (yalnız satın alan, kurum onayıyla yayın, ürün detayında özet + JSON-LD aggregateRating) — V336
   - [x] S9b: analitik kimlikleri (GA4/GTM/Pixel) + çerez onay bandı (ödeme sayfasında 3. taraf script yok), stok gelince haber ver

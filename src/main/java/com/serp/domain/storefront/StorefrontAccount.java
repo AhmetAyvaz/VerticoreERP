@@ -82,6 +82,10 @@ public class StorefrontAccount {
     @Column(name = "totp_enabled", nullable = false)
     private Boolean totpEnabled = false;
 
+    /** B2B sipariş veren (ORDERER) için sipariş başına limit; aşan sipariş bayi yöneticisi onayına düşer. Boş = limitsiz. */
+    @Column(name = "order_limit", precision = 18, scale = 2)
+    private java.math.BigDecimal orderLimit;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 

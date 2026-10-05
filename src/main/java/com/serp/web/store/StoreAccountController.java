@@ -162,6 +162,14 @@ public class StoreAccountController {
         return dealerUsers.changeRole(ctx.companyId(), ctx.principal().accountId(), id, b.role());
     }
 
+    public record LimitBody(java.math.BigDecimal limit) {}
+
+    @PutMapping("/users/{id}/limit")
+    public DealerUserService.UserDto limit(HttpServletRequest req, @PathVariable Long id, @RequestBody LimitBody b) {
+        StoreContext ctx = owner(req, "users-write", 20);
+        return dealerUsers.setOrderLimit(ctx.companyId(), ctx.principal().accountId(), id, b.limit());
+    }
+
     @PutMapping("/users/{id}/status")
     public DealerUserService.UserDto status(HttpServletRequest req, @PathVariable Long id, @RequestBody EnabledBody b) {
         StoreContext ctx = owner(req, "users-write", 20);
