@@ -7772,3 +7772,16 @@ Kurallar: ERP mantığı bozulmaz (fiyat/kampanya/teklif/sipariş/fatura kendi m
   - [x] S11b: yük testi (katalog/sepet), bağımlılık güvenlik taraması (npm audit), kill switch + kota notları, canlı altyapı notları (Redis oran sınırı, çok örnekli) — rapor `docs/VITRIN_YAYINA_ALMA.md`; ölçüm: 1 364 istek/sn, p95 28 ms, 0 hata (yerel, küçük katalog); npm audit 0 zafiyet
 - [x] **S12 (havale hesap bilgisi):** havale/EFT ile ödemede vitrin ayarındaki ERP banka hesapları (IBAN) sipariş detayında gösterilir, açıklamaya sipariş no istenir; ödeme onaylanınca gizlenir; ERP vitrin ayarında hesap seçimi (V339)
 - [x] **S13 (arama motoru arayüzü + Typesense adaptörü):** `StoreSearchEngine` arayüzü; varsayılan PostgreSQL (pg_trgm), `serp.search.engine=typesense` ile Typesense (ortam anahtarı, vitrin başına koleksiyon, Türkçe katlama, yazım toleransı); motor yalnız kimlik döndürür, fiyat/stok/görünürlük ERP'den; hash'e dayalı artımlı senkron (5 dk) + tam yeniden indeksleme ucu; motor hatasında PostgreSQL'e düşüş (V346). SAHTE Typesense sunucusuyla test edildi, gerçek sunucu doğrulanmadı
+
+## Faz T — Vitrin Revizyonu (plan: `docs/VITRIN_REVIZYON_PLANI.md`, kararlar 2026-10-06)
+- [ ] **T1 Pazaryeri sökümü:** kod (MarketplaceProvider/Trendyol/senkron/sipariş işleyici), ekran/menü/Entegrasyonlar kategorisi, testler, V338/V340 tablolarını düşüren yeni migration (V348+), kanal `MARKETPLACE` değerleri ve docs temizliği
+- [ ] **T2 COD kaldırma:** B2C ödeme yöntemlerinden, kargo kapıda tahsilat/ücret kuralı ve mutabakat kodundan, vitrin arayüzünden
+- [ ] **T3 Tek sipariş ekranı:** Satış Siparişleri'ne Kaynak (B2B/B2C/ERP) sütunu+filtre+rozet, Ödeme durumu, "Ödeme bekleyenler" sekmesi, "Sorunlu" rozeti+gerekçe+bildirim (izinli rol), Kanal Siparişleri menüsü kaldırılır
+- [ ] **T4 Havale akışı:** ekstre CSV/Excel yükleme, çok katmanlı eşleştirme (sipariş no+tutar+gönderen), Eşleşmeyen havaleler listesi, para gelince sipariş+müşteri bildirimi, vitrinde IBAN/sipariş no/son tarih, bekleme süresi N (parametre) ve otomatik iptal+rezerv bırakma
+- [ ] **T5 iyzico webhook + stok bekleniyor:** kart çekilip sipariş oluşmama riski; ödeme alındı stok yok → sipariş "Stok bekleniyor"
+- [ ] **T6 Çek/senet:** alan genişletme, çoklu çek, fotoğraf, Finans "Teyit bekleyen" ekranı (tutar kilitli düzenleme, Sisteme işle), teslim alma Finans tahsilatta, sevk fiziksel tesliminden sonra, karşılıksız çek kuralı
+- [ ] **T7 Parametreler:** çek teslim süresi+eylem, vade ortalaması yöntemi, çekin risk limiti etkisi, açık hesap limit aşımı (+ şirket kurulumu sorusu), cari azami vade alanı, havale bekleme günü, "az kaldı" eşiği (serp-spec.md ile uyumlu isimler)
+- [ ] **T8 Link altyapısı:** vitrin alan adı + geçici adres, "Vitrini aç", sayfa/ürün önizleme linkleri, B2B giriş linki, ayrı portlar (B2C 3100 / B2B 3101)
+- [ ] **T9 UI düzeltmeleri ve tarama:** vitrin formu onay kutusu, Entegrasyonlar yükleme durumu, Vitrin Ürünleri otomatik vitrin seçimi, tüm E-Ticaret ekranlarında uyum/dar ekran/rol-menü taraması
+- [ ] **T10 Depo/stok:** depo bazlı rezerv düzeltmesi (`available()` doğrulanır), stok hareketine kanal kolonu+filtre, vitrin iadesi → iade deposu → ana depo, ürün listesinde vitrin göstergesi, minimum stok uyarısı
+- [ ] **T11 Uçtan uca tur:** kart (iyzico sandbox), havale+ekstre, çek/senet, sevkiyat, iade ekranlarını dolu veriyle tarayıcıda doğrula
