@@ -70,6 +70,7 @@ export function CustomerFormPage() {
   const [taxOffice, setTaxOffice] = useState('')
   const [efaturaStatus, setEfaturaStatus] = useState<EfaturaStatus>('idle')
   const [riskLimit, setRiskLimit] = useState('0')
+  const [maxChequeTermDays, setMaxChequeTermDays] = useState('')
   const [salesmanCode, setSalesmanCode] = useState('')
   const [currency, setCurrency] = useState('TRY')
   const [paymentTermDays, setPaymentTermDays] = useState('')
@@ -128,6 +129,7 @@ export function CustomerFormPage() {
         setTaxOffice(res.data.taxOffice ?? '')
         setEfaturaStatus(res.data.isEfaturaUser ? 'efatura' : 'earsiv')
         setRiskLimit(String(res.data.riskLimit ?? 0))
+        setMaxChequeTermDays(res.data.maxChequeTermDays ? String(res.data.maxChequeTermDays) : '')
         setSalesmanCode(res.data.salesmanCode ?? '')
         setCurrency(res.data.currency ?? 'TRY')
         setPaymentTermDays(res.data.paymentTermDays != null ? String(res.data.paymentTermDays) : '')
@@ -298,6 +300,7 @@ export function CustomerFormPage() {
         phone: defaultChannel?.phone || undefined,
         iban: defaultBankAccount?.iban || undefined,
         riskLimit: riskLimitActive ? Number(riskLimit) : undefined,
+        maxChequeTermDays: maxChequeTermDays ? Number(maxChequeTermDays) : null,
         salesmanCode: salesmanActive ? salesmanCode || undefined : undefined,
         currency: currencyActive ? currency || undefined : undefined,
         paymentTermDays: paymentTermDaysActive && paymentTermDays ? Number(paymentTermDays) : undefined,
@@ -522,6 +525,10 @@ export function CustomerFormPage() {
                   />
                 </label>
               )}
+              <label>
+                Azami Çek/Senet Vadesi (gün) <span className="form-hint">(vitrinde ortalama vade bunu aşamaz; boş = sınırsız)</span>
+                <input type="number" min={1} max={730} value={maxChequeTermDays} onChange={(e) => setMaxChequeTermDays(e.target.value)} />
+              </label>
               {currencyActive && (
                 <label>
                   Para Birimi

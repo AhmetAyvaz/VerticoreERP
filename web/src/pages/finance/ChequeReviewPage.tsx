@@ -32,8 +32,8 @@ interface Submission {
 }
 interface OrderGroup { channelOrderId: number; orderNo: string; customerName: string; total: number; count: number; firstDue: string; status: string; items: Submission[] }
 
-type Tab = 'SUBMITTED' | 'APPROVED' | 'REJECTED'
-const TAB_LABELS: Record<Tab, string> = { SUBMITTED: 'Teyit Bekleyenler', APPROVED: 'Teslim Bekleyenler', REJECTED: 'Reddedilenler' }
+type Tab = 'SUBMITTED' | 'APPROVED' | 'RECEIVED' | 'REJECTED'
+const TAB_LABELS: Record<Tab, string> = { SUBMITTED: 'Teyit Bekleyenler', APPROVED: 'Teslim Bekleyenler', RECEIVED: 'Teslim Alınanlar', REJECTED: 'Reddedilenler' }
 const money = (n: number) => Number(n).toLocaleString('tr-TR', { minimumFractionDigits: 2 })
 const errMessage = (err: unknown) => (err as { response?: { data?: { message?: string } } }).response?.data?.message ?? 'İşlem yapılamadı.'
 
@@ -114,6 +114,15 @@ function OrderModal({ group, editable, onClose, onDone, notify }: { group: Order
       })
     }
   }
+  const receive = async (s: Submission) => {
+    try {
+      await apiClient.post(`/api/finance/store-cheques/${s.id}/receive`)
+      notify({ type: 'success', title: 'Teslim alındı', message: `${s.number}: ERP çek/senet portföyüne girdi.` })
+      set(s.id, { status: 'RECEIVED' })
+    } catch (err) {
+      notify({ type: 'error', title: 'Teslim alınamadı', message: errMessage(err) })
+    }
+  }
   const approve = async () => {
     try {
       await saveAll()
@@ -158,6 +167,8 @@ function OrderModal({ group, editable, onClose, onDone, notify }: { group: Order
             ))}
           </div>
           {s.note && <p className="form-hint">Not: {s.note}</p>}
+          {s.status === 'APPROVED' && <div className="card-actions"><button type="button" className="btn btn-primary" onClick={() => receive(s)}>Evrak fiziksel olarak teslim alındı</button></div>}
+          {s.status === 'RECEIVED' && <p className="form-hint">Teslim alındı — ERP çek/senet portföyünde.</p>}
         </div>
       ))}
       <div className="card-actions">

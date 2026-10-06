@@ -62,6 +62,10 @@ public class Customer {
     @Column(name = "risk_limit", precision = 18, scale = 2)
     private BigDecimal riskLimit = BigDecimal.ZERO;
 
+    /** bkz. PROGRESS Faz T / T6b - vitrinde bildirilen çek/senetlerin ortalama vadesi (gün) bunu aşamaz; boş = sınırsız. */
+    @Column(name = "max_cheque_term_days")
+    private Integer maxChequeTermDays;
+
     /** field_definitions: sales.customers.form / plasiyer_kodu. */
     @Column(name = "salesman_code", length = 50)
     private String salesmanCode;

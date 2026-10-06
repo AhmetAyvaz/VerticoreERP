@@ -93,6 +93,7 @@ export interface Customer {
   iban?: string
   isEfaturaUser?: boolean
   riskLimit?: number
+  maxChequeTermDays?: number | null
   salesmanCode?: string
   balance?: number
   isActive?: boolean

@@ -24,6 +24,7 @@ public class CustomerDto {
     private String iban;
     private Boolean isEfaturaUser;
     private BigDecimal riskLimit;
+    private Integer maxChequeTermDays;
     private String salesmanCode;
     private BigDecimal balance;
     private Boolean isActive;

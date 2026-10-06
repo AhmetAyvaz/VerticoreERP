@@ -15,6 +15,10 @@ final class SalesParameters {
     private SalesParameters() {}
 
     static final List<ParameterDefinition> LIST = List.of(
+        of("STORE_CHEQUE_TERM_METHOD", SALES, ENUM, "WEIGHTED").enumOpts("WEIGHTED,SIMPLE").title("Vitrin: Çek/Senet Ortalama Vade Yöntemi")
+            .desc("Bayi vitrinde birden çok çek/senet verdiğinde ortalama vade nasıl hesaplansın? WEIGHTED = tutarla ağırlıklı, SIMPLE = evrak sayısına göre basit ortalama. Carinin azami ortalama vadesiyle karşılaştırılır.")
+            .consumedBy("service.StoreChequeIntake").build(),
+
         of("STORE_TRANSFER_HOLD_DAYS", SALES, INTEGER, "3").title("Vitrin: Havale Bekleme Süresi").unit("gün").range("1", "30")
             .desc("Vitrinde havale/EFT ile verilen siparişin ödemesi kaç gün beklensin? Bu sürede ürün miktarı vitrinde ayrılmış sayılır; süre dolunca sipariş otomatik iptal edilir ve müşteriye bildirilir.")
             .consumedBy("service.StoreTransferHoldService").build(),

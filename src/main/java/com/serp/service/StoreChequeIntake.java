@@ -22,9 +22,11 @@ public class StoreChequeIntake {
     private static final int ORPHAN_DAYS = 14; // iç onay bekleyen siparişin fotoğrafları kaybolmasın
 
     private final JdbcTemplate jdbc;
+    private final SystemParameterService params;
 
-    public StoreChequeIntake(JdbcTemplate jdbc) {
+    public StoreChequeIntake(JdbcTemplate jdbc, SystemParameterService params) {
         this.jdbc = jdbc;
+        this.params = params;
     }
 
     /** Fotoğrafı (JPEG/PNG/WEBP, en çok 3 MB) hesap adına saklar; sipariş verilince çek/senede bağlanır. @return görüntü kimliği */
@@ -44,8 +46,8 @@ public class StoreChequeIntake {
                 companyId, accountId, side, type, data.length, data);
     }
 
-    /** Bildirimi doğrular (adet, alan, toplam tutar, fotoğraf sahipliği); geçerli listeyi (alanlar temizlenmiş) döner. */
-    public List<Cheque> validate(Long companyId, Long accountId, List<Cheque> in, BigDecimal orderTotal) {
+    /** Bildirimi doğrular (adet, alan, toplam tutar, fotoğraf sahipliği, ortalama vade); geçerli listeyi (alanlar temizlenmiş) döner. */
+    public List<Cheque> validate(Long companyId, Long accountId, Long customerId, List<Cheque> in, BigDecimal orderTotal) {
         if (in == null || in.isEmpty()) {
             throw new BusinessRuleViolationException("En az bir çek/senet bildirmelisiniz.");
         }
@@ -84,7 +86,33 @@ public class StoreChequeIntake {
         if (sum.compareTo(orderTotal) != 0) {
             throw new BusinessRuleViolationException("Çek/senet tutarları toplamı (" + sum.toPlainString() + ") sipariş tutarına (" + orderTotal.toPlainString() + ") eşit olmalıdır.");
         }
+        assertAverageTerm(companyId, customerId, out);
         return out;
+    }
+
+    /** Carinin azami ortalama vadesi (gün) tanımlıysa, bildirilen evrakların ortalama vadesi aşamaz; ağırlıklı (tutarla) ya da basit ortalama parametreyle seçilir. */
+    void assertAverageTerm(Long companyId, Long customerId, List<Cheque> cheques) {
+        List<Integer> max = jdbc.queryForList("SELECT max_cheque_term_days FROM customers WHERE id = ? AND company_id = ? AND max_cheque_term_days IS NOT NULL", Integer.class, customerId, companyId);
+        if (max.isEmpty()) {
+            return;
+        }
+        boolean weighted = !"SIMPLE".equals(params.getString(companyId, "STORE_CHEQUE_TERM_METHOD", "WEIGHTED"));
+        BigDecimal avg = averageTermDays(cheques, weighted, java.time.LocalDate.now());
+        if (avg.compareTo(BigDecimal.valueOf(max.get(0))) > 0) {
+            throw new BusinessRuleViolationException("Çek/senetlerin " + (weighted ? "tutar ağırlıklı " : "") + "ortalama vadesi " + avg.setScale(0, java.math.RoundingMode.HALF_UP).toPlainString()
+                    + " gün; hesabınıza tanımlı azami ortalama vade " + max.get(0) + " gündür. Vadeleri kısaltın.");
+        }
+    }
+
+    static BigDecimal averageTermDays(List<Cheque> cheques, boolean weighted, java.time.LocalDate today) {
+        BigDecimal num = BigDecimal.ZERO;
+        BigDecimal den = BigDecimal.ZERO;
+        for (Cheque c : cheques) {
+            BigDecimal w = weighted ? c.amount() : BigDecimal.ONE;
+            num = num.add(w.multiply(BigDecimal.valueOf(java.time.temporal.ChronoUnit.DAYS.between(today, c.dueDate()))));
+            den = den.add(w);
+        }
+        return den.signum() == 0 ? BigDecimal.ZERO : num.divide(den, 2, java.math.RoundingMode.HALF_UP);
     }
 
     /** Sipariş verilince bildirimi çek/senet kayıtlarına çevirir ve fotoğrafları bağlar. */

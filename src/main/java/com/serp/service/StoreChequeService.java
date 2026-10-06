@@ -1,5 +1,7 @@
 package com.serp.service;
 
+import com.serp.web.CheckNoteController;
+import com.serp.web.dto.CheckNoteDto;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -35,8 +37,10 @@ public class StoreChequeService {
     private final ChannelOrderService channelOrders;
     private final StoreOrderProcessor processor;
     private final StoreNotificationService notifications;
+    private final CheckNoteController checkNotes;
 
-    public StoreChequeService(JdbcTemplate jdbc, ChannelOrderService channelOrders, StoreOrderProcessor processor, StoreNotificationService notifications) {
+    public StoreChequeService(JdbcTemplate jdbc, ChannelOrderService channelOrders, StoreOrderProcessor processor, StoreNotificationService notifications, CheckNoteController checkNotes) {
+        this.checkNotes = checkNotes;
         this.jdbc = jdbc;
         this.channelOrders = channelOrders;
         this.processor = processor;
@@ -94,6 +98,38 @@ public class StoreChequeService {
         var done = processor.process(companyId, channelOrderId);
         notifications.orderEvent(companyId, channelOrderId, "CHEQUE_APPROVED");
         return done;
+    }
+
+    /**
+     * Evrak fiziksel olarak teslim alındı: ERP çek/senet portföyüne ALINAN olarak girer (cari alacağı kapanır, yevmiye atılır) ve vitrin siparişinin sevki açılır.
+     * Aynı evrak ikinci kez işlenmez (idempotent anahtar + durum).
+     */
+    @Transactional
+    public Submission receive(Long companyId, Long id, Long userId) {
+        Map<String, Object> s = jdbc.queryForMap("SELECT s.*, o.customer_id, o.currency FROM store_cheque_submissions s JOIN channel_orders o ON o.id = s.channel_order_id WHERE s.id = ? AND s.company_id = ?", id, companyId);
+        if (!"APPROVED".equals(s.get("status"))) {
+            throw new BusinessRuleViolationException("Yalnızca onaylanmış (teslim bekleyen) evrak teslim alınabilir.");
+        }
+        CheckNoteDto dto = new CheckNoteDto();
+        dto.setInstrumentType((String) s.get("instrument_type"));
+        dto.setDirection("ALINAN");
+        dto.setPartyType("CUSTOMER");
+        dto.setPartyId(((Number) s.get("customer_id")).longValue());
+        dto.setInstrumentNumber((String) s.get("instrument_number"));
+        dto.setBankName((String) s.get("bank_name"));
+        dto.setBranchName((String) s.get("branch_name"));
+        dto.setAccountNo((String) s.get("account_no"));
+        dto.setDrawerName((String) s.get("drawer_name"));
+        dto.setDrawerTaxNo((String) s.get("drawer_tax_no"));
+        dto.setIssueDate(s.get("issue_date") == null ? null : ((java.sql.Date) s.get("issue_date")).toLocalDate());
+        dto.setIssuePlace((String) s.get("issue_place"));
+        dto.setGuarantorName((String) s.get("guarantor_name"));
+        dto.setDueDate(((java.sql.Date) s.get("due_date")).toLocalDate());
+        dto.setAmount((BigDecimal) s.get("amount"));
+        dto.setCurrency((String) s.get("currency"));
+        CheckNoteDto created = checkNotes.create(dto, "WEB-CHEQ-" + id);
+        jdbc.update("UPDATE store_cheque_submissions SET status = 'RECEIVED', received_by = ?, received_at = now(), check_note_id = ? WHERE id = ?", userId, created.getId(), id);
+        return jdbc.query(SELECT + "WHERE s.id = ? AND s.company_id = ?", (rs, i) -> map(rs), id, companyId).get(0);
     }
 
     /** Siparişin çek/senetlerini reddeder ve ödemeyi reddeder (gerekçe bayiye iptal bildirimiyle gider). */

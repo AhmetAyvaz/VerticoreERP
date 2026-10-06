@@ -77,6 +77,10 @@ public class StoreShipmentService {
         if (!"PROCESSED".equals(o.status()) || !"SHIPMENT".equals(row.get("delivery_method"))) {
             throw new BusinessRuleViolationException("Gönderi yalnızca ERP'ye işlenmiş ve kargo ile teslim edilecek siparişe açılır.");
         }
+        Integer waiting = jdbc.queryForObject("SELECT COUNT(*) FROM store_cheque_submissions WHERE channel_order_id = ? AND status IN ('SUBMITTED', 'APPROVED')", Integer.class, channelOrderId);
+        if (waiting != null && waiting > 0) {
+            throw new BusinessRuleViolationException("Çek/senet evrakları fiziksel olarak teslim alınmadan sevk edilemez (Finans > Çek/Senet Teyit > Teslim Bekleyenler).");
+        }
         return o;
     }
 

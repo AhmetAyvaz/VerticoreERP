@@ -184,7 +184,7 @@ public class StoreCheckoutService {
         }
         BigDecimal fee = shipping.quote(sf, cart, delivery, ship).total();
         return new Prepared(b2b, method, delivery, cart, ship, b2b ? who.customerId() : retailCustomerId(sf), LocalDateTime.now().toString(),
-                r.invoice() == null ? null : validInvoice(r.invoice()), fee, "CHEQUE_NOTE".equals(method) ? cheques.validate(sf.getCompanyId(), who.accountId(), r.cheques(), cart.gross().add(fee)) : null);
+                r.invoice() == null ? null : validInvoice(r.invoice()), fee, "CHEQUE_NOTE".equals(method) ? cheques.validate(sf.getCompanyId(), who.accountId(), who.customerId(), r.cheques(), cart.gross().add(fee)) : null);
     }
 
     /** Ödeme adımında müşteriye gösterilecek kargo ücreti ve genel toplam (sunucu hesabı). */

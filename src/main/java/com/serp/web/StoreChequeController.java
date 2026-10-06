@@ -39,6 +39,13 @@ public class StoreChequeController {
         return service.update(CurrentUser.get().companyId(), id, body);
     }
 
+    /** Fiziksel evrak teslim alındı: ERP çek/senet portföyüne girer ve sevk açılır. */
+    @PostMapping("/{id}/receive")
+    public Submission receive(@PathVariable Long id) {
+        var u = CurrentUser.get();
+        return service.receive(u.companyId(), id, u.userId());
+    }
+
     @PostMapping("/orders/{channelOrderId}/approve")
     public OrderDto approve(@PathVariable Long channelOrderId) {
         var u = CurrentUser.get();

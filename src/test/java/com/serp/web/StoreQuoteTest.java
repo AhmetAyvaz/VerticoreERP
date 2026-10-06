@@ -57,6 +57,7 @@ class StoreQuoteTest {
     @Autowired StoreQuoteService quotes;
     @Autowired SalesOfferService offers;
     @Autowired StoreSystemActor systemActor;
+    @Autowired com.serp.service.StoreShipmentService shipments;
     @Autowired com.serp.service.StoreChequeService cheques;
     @Autowired com.serp.service.DealerUserService dealerUsers;
     @Autowired com.serp.service.ChannelOrderService channelOrders;
@@ -232,6 +233,12 @@ class StoreQuoteTest {
         mvc.perform(as(admin, post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(chequeBody("ch2", "100.00", List.of(front, back), "CK-" + seq)))).andExpect(status().is4xxClientError()); // toplam uyuşmuyor
         assertThat(jdbc.queryForObject("select count(*) from channel_orders where storefront_id = ?", Integer.class, sfId)).isZero();
 
+        // carinin azami ortalama vadesi (30 gün) aşılırsa (evrak vadesi 60 gün) bildirim kabul edilmez; sınırsızken kabul edilir
+        jdbc.update("update customers set max_cheque_term_days = 30 where id = ?", dealer.getId());
+        mvc.perform(as(admin, post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(chequeBody("ch2b", "240.00", List.of(front, back), "CK-" + seq))))
+                .andExpect(status().is4xxClientError()).andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("azami ortalama vade")));
+        jdbc.update("update customers set max_cheque_term_days = null where id = ?", dealer.getId());
+
         mvc.perform(as(admin, post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(chequeBody("ch3", "240.00", List.of(front, back), "CK-" + seq)))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PAYMENT_PENDING"));
         Long coId = jdbc.queryForObject("select id from channel_orders where storefront_id = ?", Long.class, sfId);
@@ -251,6 +258,27 @@ class StoreQuoteTest {
         assertThat(jdbc.queryForObject("select count(*) from store_cheque_submissions where channel_order_id = ? and status = 'APPROVED'", Integer.class, coId)).isEqualTo(1);
         assertThat(jdbc.queryForObject("select payment_status from sales_orders where id = ?", String.class, done.salesOrderId())).isEqualTo("PAID");
         org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> cheques.update(COMPANY, sub.id(), edit)); // onaylı evrak düzeltilemez
+
+        // fiziksel evrak gelmeden vitrin sevkiyatı açılmaz
+        jdbc.update("update channel_orders set delivery_method = 'SHIPMENT' where id = ?", coId);
+        var lock = org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> shipments.save(COMPANY, coId, "MNG", "T1", null, 1L));
+        assertThat(lock.getMessage()).contains("teslim alınmadan");
+        // teslim alma: ERP çek/senet portföyüne girer (şirkette 'Alınan Çekler' hesap tanımı yoksa ERP kendi hatasını verir - geliştirme DB'sindeki şirket 1 fixture'ı)
+        Long subId = cheques.byOrder(COMPANY, coId).get(0).id();
+        boolean received = systemActor.run(COMPANY, () -> {
+            try {
+                cheques.receive(COMPANY, subId, 1L);
+                return true;
+            } catch (com.serp.service.BusinessRuleViolationException e) {
+                assertThat(e.getMessage()).contains("Muhasebe Hesap");
+                return false;
+            }
+        });
+        if (received) {
+            assertThat(jdbc.queryForObject("select count(*) from checks_notes where company_id = 1 and party_id = ? and drawer_name = 'Test Ticaret A.Ş.'", Integer.class, dealer.getId())).isEqualTo(1);
+            assertThat(jdbc.queryForObject("select status from store_cheque_submissions where id = ?", String.class, subId)).isEqualTo("RECEIVED");
+            org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> cheques.receive(COMPANY, subId, 1L)); // ikinci kez işlenmez
+        }
 
         // ikinci sipariş reddedilir
         addToCart(admin, 1); // 120 TL

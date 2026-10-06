@@ -207,6 +207,7 @@ public class CustomerController {
         // sunucu tarafinda yeniden hesaplanir (bkz. EfaturaMukellefiyetLookupService, PROGRESS madde 32).
         customer.setIsEfaturaUser(efaturaMukellefiyetLookupService.isEfaturaMukellefi(request.getTaxNumber()));
         customer.setRiskLimit(request.getRiskLimit() == null ? BigDecimal.ZERO : request.getRiskLimit());
+        customer.setMaxChequeTermDays(positiveOrNull(request.getMaxChequeTermDays()));
         customer.setSalesmanCode(request.getSalesmanCode());
         var currencyItem = masterDataLinkResolver.resolve(companyId, "CURRENCY", request.getCurrencyId(), request.getCurrency());
         customer.setCurrency(currencyItem != null ? com.serp.service.MasterDataLinkResolver.textOf(currencyItem) : (request.getCurrency() == null ? "TRY" : request.getCurrency()));
@@ -311,6 +312,7 @@ public class CustomerController {
                     if (request.getRiskLimit() != null) {
                         customer.setRiskLimit(request.getRiskLimit());
                     }
+                    customer.setMaxChequeTermDays(positiveOrNull(request.getMaxChequeTermDays()));
                     customer.setSalesmanCode(request.getSalesmanCode());
                     var currencyItem = masterDataLinkResolver.resolve(companyId, "CURRENCY", request.getCurrencyId(), request.getCurrency());
                     customer.setCurrency(currencyItem != null ? com.serp.service.MasterDataLinkResolver.textOf(currencyItem) : (request.getCurrency() == null ? "TRY" : request.getCurrency()));
@@ -456,6 +458,7 @@ public class CustomerController {
         dto.setIban(customer.getIban());
         dto.setIsEfaturaUser(customer.getIsEfaturaUser());
         dto.setRiskLimit(canSeeFinancials() ? customer.getRiskLimit() : null);
+        dto.setMaxChequeTermDays(canSeeFinancials() ? customer.getMaxChequeTermDays() : null);
         dto.setSalesmanCode(customer.getSalesmanCode());
         dto.setBalance(canSeeFinancials() ? customer.getBalance() : null);
         dto.setCurrency(customer.getCurrency());
@@ -513,5 +516,9 @@ public class CustomerController {
                 request.setCurrency(com.serp.service.MasterDataLinkResolver.textOf(item));
             }
         }
+    }
+
+    private static Integer positiveOrNull(Integer v) {
+        return v == null || v <= 0 ? null : v;
     }
 }
