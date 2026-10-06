@@ -45,7 +45,7 @@ public class ChannelOrderService {
             "CANCELLED", Set.of());
 
     private static final Set<String> CHANNELS = Set.of("B2B", "B2C");
-    private static final Set<String> PAYMENT_METHODS = Set.of("CREDIT_CARD", "BANK_TRANSFER", "COD", "ON_ACCOUNT", "CHEQUE_NOTE");
+    private static final Set<String> PAYMENT_METHODS = Set.of("CREDIT_CARD", "BANK_TRANSFER", "ON_ACCOUNT", "CHEQUE_NOTE");
     private static final int MAX_PAYLOAD = 200_000;
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -110,7 +110,7 @@ public class ChannelOrderService {
         o.setPaymentReference(r.paymentReference());
         o.setPayload(payload);
         o.setChannelOrderNo(nextNumber(companyId, r.sourceChannel()));
-        // havale → ödeme bekliyor; diğerleri ERP'ye işlenmeye hazır (kart ödemesi başarıyla alınmış, kapıda/cari/çek-senet kurum riskinde)
+        // havale → ödeme bekliyor; diğerleri ERP'ye işlenmeye hazır (kart ödemesi başarıyla alınmış, cari kurum riskinde)
         if ("BANK_TRANSFER".equals(r.paymentMethod()) || "CHEQUE_NOTE".equals(r.paymentMethod())) {
             o.setStatus("PAYMENT_PENDING");
             o.setPaymentStatus("PENDING");

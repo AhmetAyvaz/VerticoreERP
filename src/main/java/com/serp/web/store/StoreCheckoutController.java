@@ -108,7 +108,7 @@ public class StoreCheckoutController {
         return orders.get(c.storefront(), c.principal(), orderNo);
     }
 
-    /** Seçime göre kargo/kapıda ödeme ücreti ve genel toplam (hiçbir şey kaydetmez). */
+    /** Seçime göre kargo ücreti ve genel toplam (hiçbir şey kaydetmez). */
     public record CancelBody(String reason) {}
 
     public record AddressBody(Long addressId) {}

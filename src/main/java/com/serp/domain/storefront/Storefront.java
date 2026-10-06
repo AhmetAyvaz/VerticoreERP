@@ -126,12 +126,6 @@ public class Storefront {
     @Column(name = "invoice_moment", nullable = false, length = 12)
     private String invoiceMoment = "NONE";
 
-    @Column(name = "cod_fee", nullable = false, precision = 18, scale = 2)
-    private java.math.BigDecimal codFee = java.math.BigDecimal.ZERO;
-
-    @Column(name = "cod_max_amount", precision = 18, scale = 2)
-    private java.math.BigDecimal codMaxAmount;
-
     @Column(name = "logo_data_uri", columnDefinition = "TEXT")
     private String logoDataUri;
 

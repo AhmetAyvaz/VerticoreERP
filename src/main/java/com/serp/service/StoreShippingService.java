@@ -18,12 +18,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 /**
- * bkz. docs/VITRIN_TASARIM_BELGESI.md §5.1 - Faz S / S6a. Kargo ve kapıda ödeme ücreti, SUNUCUDA kurum kurallarından hesaplanır (istemci ücret göndermez):
+ * bkz. docs/VITRIN_TASARIM_BELGESI.md §5.1 - Faz S / S6a. Kargo ücreti, SUNUCUDA kurum kurallarından hesaplanır (istemci ücret göndermez):
  * <ol>
  * <li>Gel-al: ücret yok.</li>
  * <li>Kargo: KDV dahil sepet tutarı "ücretsiz kargo eşiği"ne ulaştıysa 0; değilse sepet desisi (satır miktarı × ürün desisi) için, ilin (yoksa "tüm iller") ücret
  * basamaklarından desiyi karşılayan en küçük basamağın ücreti. Basamak tanımlı değilse kargo ücretsizdir; tanımlı ama desiyi karşılayan yoksa gönderim reddedilir.</li>
- * <li>Kapıda ödeme: üst tutar sınırı aşılırsa reddedilir; ek ücret eklenir.</li>
  * </ol>
  * Tüm ücretler KDV dahil tutardır; toplamlar BigDecimal, 2 basamak HALF_UP.
  */
@@ -33,9 +32,9 @@ public class StoreShippingService {
     /** Ücret basamağı: {@code city} boş = tüm iller; {@code maxDesi} bu basamağın üst sınırı (dahil). */
     public record Rate(String city, BigDecimal maxDesi, BigDecimal fee) {}
 
-    public record Fees(BigDecimal shipping, BigDecimal cod, BigDecimal desi) {
+    public record Fees(BigDecimal shipping, BigDecimal desi) {
         public BigDecimal total() {
-            return shipping.add(cod);
+            return shipping;
         }
     }
 
@@ -48,7 +47,7 @@ public class StoreShippingService {
         this.jdbc = jdbc;
     }
 
-    public Fees quote(Storefront sf, Cart cart, String delivery, Address ship, String paymentMethod) {
+    public Fees quote(Storefront sf, Cart cart, String delivery, Address ship) {
         BigDecimal desi = BigDecimal.ZERO;
         BigDecimal shipping = BigDecimal.ZERO;
         if ("SHIPMENT".equals(delivery)) {
@@ -60,14 +59,7 @@ public class StoreShippingService {
                 shipping = rateFor(rates, ship == null ? null : ship.city(), desi);
             }
         }
-        BigDecimal cod = BigDecimal.ZERO;
-        if ("COD".equals(paymentMethod)) {
-            if (sf.getCodMaxAmount() != null && cart.gross().add(shipping).compareTo(sf.getCodMaxAmount()) > 0) {
-                throw new BusinessRuleViolationException("Kapıda ödeme en fazla " + sf.getCodMaxAmount().stripTrailingZeros().toPlainString() + " TL'lik siparişlerde kullanılabilir.");
-            }
-            cod = sf.getCodFee();
-        }
-        return new Fees(shipping, cod, desi);
+        return new Fees(shipping, desi);
     }
 
     private BigDecimal desi(Cart cart) {

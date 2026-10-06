@@ -11,19 +11,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * bkz. docs/VITRIN_TASARIM_BELGESI.md §5.1/§6.2 - Faz S / S6b. Vitrin siparişinin gönderisi ve kapıda ödeme tahsilat mutabakatı. Gönderi yalnız ERP'ye işlenmiş
- * (PROCESSED), kargo ile teslim edilecek siparişe açılır; sipariş başına tek sevk. Kapıda ödeme tutarı kanal siparişinin genel toplamıdır; kargo firması tahsil edip
- * kuruma yatırdığında "tahsil edildi" işaretlenir (ERP satış siparişi ve kanal siparişi ödemesi PAID olur). Kasa/cari fişi mevcut tahsilat ekranlarından kesilir.
+ * bkz. docs/VITRIN_TASARIM_BELGESI.md §5.1/§6.2 - Faz S / S6b. Vitrin siparişinin gönderisi. Gönderi yalnız ERP'ye işlenmiş
+ * (PROCESSED), kargo ile teslim edilecek siparişe açılır; sipariş başına tek sevk.
  */
 @Service
 public class StoreShipmentService {
 
-    public record Shipment(Long id, Long channelOrderId, String carrier, String trackingNo, String trackingUrl, String status, LocalDateTime shippedAt, LocalDateTime deliveredAt,
-            BigDecimal codAmount, LocalDateTime codCollectedAt, String codReference, boolean hasLabel) {}
+    public record Shipment(Long id, Long channelOrderId, String carrier, String trackingNo, String trackingUrl, String status, LocalDateTime shippedAt, LocalDateTime deliveredAt, boolean hasLabel) {}
 
-    public record CodPending(Long channelOrderId, String orderNo, BigDecimal amount, String carrier, String trackingNo, LocalDateTime deliveredAt) {}
-
-    private static final String COLUMNS = "id, channel_order_id, carrier, tracking_no, tracking_url, status, shipped_at, delivered_at, cod_amount, cod_collected_at, cod_reference, (label_data IS NOT NULL) AS has_label";
+    private static final String COLUMNS = "id, channel_order_id, carrier, tracking_no, tracking_url, status, shipped_at, delivered_at, (label_data IS NOT NULL) AS has_label";
 
     private final JdbcTemplate jdbc;
     private final ChannelOrderService channelOrders;
@@ -66,9 +62,8 @@ public class StoreShipmentService {
         } else {
             notifications.orderEvent(companyId, channelOrderId, "SHIPPED");
             invoices.afterShipment(companyId, channelOrderId); // vitrin ayarı ON_SHIPMENT ise TASLAK fatura (onay çalışanda)
-            BigDecimal cod = "COD".equals(o.paymentMethod()) ? o.grandTotal() : null;
-            jdbc.update("INSERT INTO store_shipments (company_id, channel_order_id, carrier, tracking_no, tracking_url, cod_amount, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    companyId, channelOrderId, c, no, url, cod, userId);
+            jdbc.update("INSERT INTO store_shipments (company_id, channel_order_id, carrier, tracking_no, tracking_url, created_by) VALUES (?, ?, ?, ?, ?, ?)",
+                    companyId, channelOrderId, c, no, url, userId);
         }
         if (o.salesOrderId() != null) {
             jdbc.update("UPDATE sales_orders SET shipping_carrier = ? WHERE id = ? AND company_id = ?", c, o.salesOrderId(), companyId);
@@ -93,7 +88,7 @@ public class StoreShipmentService {
 
     /**
      * Gönderiyi kargo firması API'siyle açar (etiket + takip no) ve kaydeder. Kargo çağrısı başarısız olursa hiçbir kayıt oluşmaz. Firma yapılandırması yoksa hata verir (elle gönderi yine mümkündür).
-     * Alıcı ve ölçü bilgisi siparişin kilit anı görüntüsünden alınır; kapıda ödemeli siparişte tahsilat tutarı firmaya iletilir.
+     * Alıcı ve ölçü bilgisi siparişin kilit anı görüntüsünden alınır.
      */
     @Transactional
     public Shipment autoShip(Long companyId, Long channelOrderId, Long userId) {
@@ -122,7 +117,7 @@ public class StoreShipmentService {
             }
         }
         var result = carrier.createShipment(ctx, new com.serp.service.shipping.CarrierProvider.ShipmentRequest(o.channelOrderNo(), ship.path("fullName").asText(), ship.path("phone").asText(),
-                ship.path("addressLine").asText(), ship.path("city").asText(), ship.path("district").asText(), desi, "COD".equals(o.paymentMethod()) ? o.grandTotal() : null, null));
+                ship.path("addressLine").asText(), ship.path("city").asText(), ship.path("district").asText(), desi, null));
         Shipment saved = save(companyId, channelOrderId, carrier.displayName(), result.trackingNo(), result.trackingUrl(), userId);
         jdbc.update("UPDATE store_shipments SET carrier_code = ?, label_data = ?, label_type = ? WHERE id = ?", carrier.code(), result.labelBase64(), result.labelType(), saved.id());
         return get(companyId, channelOrderId).orElseThrow();
@@ -177,34 +172,9 @@ public class StoreShipmentService {
         return get(companyId, channelOrderId).orElseThrow();
     }
 
-    /** Kapıda ödeme tutarının kargo firmasından tahsil edildiğini işaretler (yalnız teslim edilmiş COD gönderisi; bir kez). */
-    @Transactional
-    public Shipment collectCod(Long companyId, Long channelOrderId, String reference) {
-        Shipment s = get(companyId, channelOrderId).orElseThrow(() -> new BusinessRuleViolationException("Bu sipariş için gönderi yok."));
-        if (s.codAmount() == null || !"DELIVERED".equals(s.status())) {
-            throw new BusinessRuleViolationException("Yalnızca teslim edilmiş kapıda ödemeli gönderi tahsil edildi işaretlenebilir.");
-        }
-        if (s.codCollectedAt() != null) {
-            throw new BusinessRuleViolationException("Bu gönderinin tahsilatı zaten işaretlenmiş.");
-        }
-        jdbc.update("UPDATE store_shipments SET cod_collected_at = now(), cod_reference = ?, updated_at = now() WHERE id = ?", optional(reference, "Tahsilat referansı", 100), s.id());
-        jdbc.update("UPDATE channel_orders SET payment_status = 'PAID', updated_at = now() WHERE id = ? AND company_id = ?", channelOrderId, companyId);
-        jdbc.update("UPDATE sales_orders SET payment_status = 'PAID' WHERE id = (SELECT sales_order_id FROM channel_orders WHERE id = ?) AND company_id = ?", channelOrderId, companyId);
-        return get(companyId, channelOrderId).orElseThrow();
-    }
-
-    /** Mutabakat listesi: teslim edilmiş ama tahsili işaretlenmemiş kapıda ödemeli gönderiler. */
-    @Transactional(readOnly = true)
-    public List<CodPending> codPending(Long companyId) {
-        return jdbc.query("SELECT s.channel_order_id, o.channel_order_no, s.cod_amount, s.carrier, s.tracking_no, s.delivered_at FROM store_shipments s JOIN channel_orders o ON o.id = s.channel_order_id "
-                + "WHERE s.company_id = ? AND s.status = 'DELIVERED' AND s.cod_amount IS NOT NULL AND s.cod_collected_at IS NULL ORDER BY s.delivered_at",
-                (rs, i) -> new CodPending(rs.getLong(1), rs.getString(2), rs.getBigDecimal(3), rs.getString(4), rs.getString(5), rs.getTimestamp(6).toLocalDateTime()), companyId);
-    }
-
     private static Shipment map(java.sql.ResultSet rs) throws java.sql.SQLException {
         return new Shipment(rs.getLong("id"), rs.getLong("channel_order_id"), rs.getString("carrier"), rs.getString("tracking_no"), rs.getString("tracking_url"), rs.getString("status"),
-                rs.getTimestamp("shipped_at").toLocalDateTime(), rs.getTimestamp("delivered_at") == null ? null : rs.getTimestamp("delivered_at").toLocalDateTime(), rs.getBigDecimal("cod_amount"),
-                rs.getTimestamp("cod_collected_at") == null ? null : rs.getTimestamp("cod_collected_at").toLocalDateTime(), rs.getString("cod_reference"), rs.getBoolean("has_label"));
+                rs.getTimestamp("shipped_at").toLocalDateTime(), rs.getTimestamp("delivered_at") == null ? null : rs.getTimestamp("delivered_at").toLocalDateTime(), rs.getBoolean("has_label"));
     }
 
     private static String required(String v, String label, int max) {

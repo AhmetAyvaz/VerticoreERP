@@ -152,6 +152,20 @@ class StoreCheckoutTest {
         return json(m);
     }
 
+    /** B2C'de ödeme havaleyle başlar: ödemeyi onaylayıp ERP siparişini üretir (eski kapıda ödeme yolunun yerine). */
+    private void placeErpOrder(String key, String delivery, Long addressId) throws Exception {
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody(key, delivery, addressId, "BANK_TRANSFER"))).andExpect(status().isOk());
+        approveAndProcessLatest();
+    }
+
+    private void approveAndProcessLatest() {
+        em.flush();
+        Long id = jdbc.queryForObject("select id from channel_orders where storefront_id = ? order by id desc limit 1", Long.class, sfId);
+        channelOrders.approvePayment(COMPANY, id, null);
+        processor.process(COMPANY, id);
+        em.flush();
+    }
+
     @Test
     void addressBook_validatesAndIsPrivateToAccount() throws Exception {
         shop();
@@ -164,16 +178,18 @@ class StoreCheckoutTest {
     }
 
     @Test
-    void cashOnDelivery_createsLockedErpOrder_reservesStock_clearsCart_andIsIdempotent() throws Exception {
+    void paidTransfer_createsLockedErpOrder_reservesStock_clearsCart_andIsIdempotent() throws Exception {
         shop();
         Product p = publish("100.00", "10");
         addToCart(p, 2);
         long addr = addAddress();
-        String body = checkoutBody("key-1", "SHIPMENT", addr, "COD");
+        String body = checkoutBody("key-1", "SHIPMENT", addr, "BANK_TRANSFER");
         mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("PROCESSED")).andExpect(jsonPath("$.net").value(200.0)).andExpect(jsonPath("$.total").value(240.0))
+                .andExpect(jsonPath("$.status").value("PAYMENT_PENDING")).andExpect(jsonPath("$.net").value(200.0)).andExpect(jsonPath("$.total").value(240.0))
                 .andExpect(jsonPath("$.orderNo").exists()).andExpect(jsonPath("$.payload").doesNotExist());
         mvc.perform(auth(get("/api/store/cart"))).andExpect(jsonPath("$.lines").isEmpty());
+        assertThat(jdbc.queryForObject(SALES_BY_CHANNEL, Integer.class, sfId)).isZero(); // ödeme gelmeden ERP siparişi yok
+        approveAndProcessLatest();
 
         // aynı anahtarla tekrar: yeni sipariş yok
         mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk());
@@ -184,7 +200,7 @@ class StoreCheckoutTest {
         assertThat(so.get("price_locked_at")).isNotNull();
         assertThat(so.get("status")).isEqualTo("APPROVED");
         assertThat(so.get("ship_to_city")).isEqualTo("Ankara");
-        assertThat(so.get("payment_method")).isEqualTo("COD");
+        assertThat(so.get("payment_method")).isEqualTo("BANK_TRANSFER");
         assertThat((BigDecimal) so.get("grand_total")).isEqualByComparingTo("240.00");
         assertThat(jdbc.queryForObject("select qty_reserved from products where id = ?", BigDecimal.class, p.getId())).isEqualByComparingTo("2");
         assertThat(jdbc.queryForObject("select account_id from channel_orders where storefront_id = ?", Long.class, sfId)).isNotNull();
@@ -206,11 +222,11 @@ class StoreCheckoutTest {
         shop();
         Product p = publish("50.00", "10");
         // boş sepet
-        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("a", "PICKUP", null, "COD"))).andExpect(status().is4xxClientError());
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("a", "PICKUP", null, "BANK_TRANSFER"))).andExpect(status().is4xxClientError());
         addToCart(p, 1);
         // kart henüz yok (S5c), tanımsız yöntem, adressiz kargo, olmayan adres, geçersiz teslimat
-        for (String body : List.of(checkoutBody("b", "PICKUP", null, "CREDIT_CARD"), checkoutBody("c", "PICKUP", null, "ON_ACCOUNT"), checkoutBody("d", "SHIPMENT", null, "COD"),
-                checkoutBody("e", "SHIPMENT", 999999L, "COD"), checkoutBody("f", "TELEPORT", null, "COD"))) {
+        for (String body : List.of(checkoutBody("b", "PICKUP", null, "CREDIT_CARD"), checkoutBody("c", "PICKUP", null, "ON_ACCOUNT"), checkoutBody("d", "SHIPMENT", null, "BANK_TRANSFER"),
+                checkoutBody("e", "SHIPMENT", 999999L, "BANK_TRANSFER"), checkoutBody("f", "TELEPORT", null, "BANK_TRANSFER"), checkoutBody("g", "PICKUP", null, "COD"))) {
             mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().is4xxClientError());
         }
         assertThat(jdbc.queryForObject("select count(*) from channel_orders where storefront_id = ?", Integer.class, sfId)).isZero();
@@ -247,10 +263,9 @@ class StoreCheckoutTest {
         mvc.perform(get("/api/store/orders").header("X-Store-Host", host).header("Authorization", "Bearer " + otherToken)).andExpect(jsonPath("$").isEmpty());
     }
 
-    private void rules(String ratesJson, String freeThreshold, String codFee, String codMax) {
+    private void rules(String ratesJson, String freeThreshold) {
         em.flush();
-        jdbc.update("update storefronts set shipping_rates_json = ?, free_shipping_threshold = ?::numeric, cod_fee = ?::numeric, cod_max_amount = ?::numeric where id = ?", ratesJson, freeThreshold,
-                codFee, codMax, sfId);
+        jdbc.update("update storefronts set shipping_rates_json = ?, free_shipping_threshold = ?::numeric where id = ?", ratesJson, freeThreshold, sfId);
         em.clear();
     }
 
@@ -268,41 +283,38 @@ class StoreCheckoutTest {
         Product p = publish("10.00", "50");
         jdbc.update("update products set desi = 2 where id = ?", p.getId());
         rules("[{\"city\":null,\"maxDesi\":5,\"fee\":30},{\"city\":null,\"maxDesi\":50,\"fee\":90},{\"city\":\"ankara\",\"maxDesi\":5,\"fee\":20},{\"city\":\"Ankara\",\"maxDesi\":10,\"fee\":40}]",
-                "500", "7.50", "100");
+                "500");
         long addr = addAddress(); // Ankara
         addToCart(p, 2); // desi 4, KDV dahil 24
         mvc.perform(auth(post("/api/store/checkout/quote")).contentType(MediaType.APPLICATION_JSON).content(quoteBody("SHIPMENT", addr, "BANK_TRANSFER")))
                 .andExpect(jsonPath("$.shippingFee").value(20.0)).andExpect(jsonPath("$.total").value(44.0));
         mvc.perform(auth(post("/api/store/checkout/quote")).contentType(MediaType.APPLICATION_JSON).content(quoteBody("PICKUP", null, "BANK_TRANSFER")))
                 .andExpect(jsonPath("$.shippingFee").value(0.0)).andExpect(jsonPath("$.total").value(24.0));
-        mvc.perform(auth(post("/api/store/checkout/quote")).contentType(MediaType.APPLICATION_JSON).content(quoteBody("SHIPMENT", addr, "COD")))
-                .andExpect(jsonPath("$.shippingFee").value(27.5)); // 20 kargo + 7,50 kapıda ödeme
 
         addToCart(p, 1); // desi 6 → Ankara'da 10'luk basamak
         mvc.perform(auth(post("/api/store/checkout/quote")).contentType(MediaType.APPLICATION_JSON).content(quoteBody("SHIPMENT", addr, "BANK_TRANSFER")))
                 .andExpect(jsonPath("$.shippingFee").value(40.0));
 
         // sipariş: kanal siparişi ve ERP siparişi aynı ücreti taşır, genel toplam = sepet + ücret
-        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("s1", "SHIPMENT", addr, "COD"))).andExpect(status().isOk())
-                .andExpect(jsonPath("$.shippingFee").value(47.5)).andExpect(jsonPath("$.total").value(36.0 + 47.5));
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("s1", "SHIPMENT", addr, "BANK_TRANSFER"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.shippingFee").value(40.0)).andExpect(jsonPath("$.total").value(36.0 + 40.0));
+        approveAndProcessLatest();
         assertThat(jdbc.queryForObject("select shipping_fee from sales_orders where company_id = 1 and channel_order_no in (select channel_order_no from channel_orders where storefront_id = ?)",
-                BigDecimal.class, sfId)).isEqualByComparingTo("47.50");
+                BigDecimal.class, sfId)).isEqualByComparingTo("40.00");
     }
 
     @Test
-    void shippingRules_freeThresholdUnshippableAndCodLimit() throws Exception {
+    void shippingRules_freeThresholdAndUnshippable() throws Exception {
         shop();
         Product p = publish("100.00", "50");
         jdbc.update("update products set desi = 30 where id = ?", p.getId());
-        rules("[{\"city\":null,\"maxDesi\":10,\"fee\":30}]", "100", "0", "50");
+        rules("[{\"city\":null,\"maxDesi\":10,\"fee\":30}]", "100");
         long addr = addAddress();
         addToCart(p, 1); // KDV dahil 120 ≥ eşik 100 → kargo ücretsiz (desi 30 basamağı aşsa da)
         mvc.perform(auth(post("/api/store/checkout/quote")).contentType(MediaType.APPLICATION_JSON).content(quoteBody("SHIPMENT", addr, "BANK_TRANSFER")))
                 .andExpect(jsonPath("$.shippingFee").value(0.0));
-        // kapıda ödeme üst tutarı (50) aşıldı
-        mvc.perform(auth(post("/api/store/checkout/quote")).contentType(MediaType.APPLICATION_JSON).content(quoteBody("SHIPMENT", addr, "COD"))).andExpect(status().is4xxClientError());
         // eşik kalkınca desiyi karşılayan basamak yok → gönderim reddedilir
-        rules("[{\"city\":null,\"maxDesi\":10,\"fee\":30}]", null, "0", null);
+        rules("[{\"city\":null,\"maxDesi\":10,\"fee\":30}]", null);
         mvc.perform(auth(post("/api/store/checkout/quote")).contentType(MediaType.APPLICATION_JSON).content(quoteBody("SHIPMENT", addr, "BANK_TRANSFER"))).andExpect(status().is4xxClientError());
         mvc.perform(auth(post("/api/store/checkout/quote")).contentType(MediaType.APPLICATION_JSON).content(quoteBody("PICKUP", null, "BANK_TRANSFER"))).andExpect(status().isOk());
     }
@@ -318,32 +330,23 @@ class StoreCheckoutTest {
     }
 
     @Test
-    void shipment_trackingVisibleToCustomer_andCodCollectionReconciliation() throws Exception {
+    void shipment_trackingVisibleToCustomer_andDeliveredShipmentIsImmutable() throws Exception {
         shop();
         Product p = publish("100.00", "10");
         addToCart(p, 1);
         long addr = addAddress();
-        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("sh1", "SHIPMENT", addr, "COD"))).andExpect(status().isOk());
+        placeErpOrder("sh1", "SHIPMENT", addr);
         Long coId = jdbc.queryForObject("select id from channel_orders where storefront_id = ?", Long.class, sfId);
         String orderNo = jdbc.queryForObject("select channel_order_no from channel_orders where id = ?", String.class, coId);
 
         org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> shipments.save(COMPANY, coId, "MNG", "T1", "javascript:alert(1)", null));
         var sh = shipments.save(COMPANY, coId, "MNG Kargo", "TRK123", "https://takip.example.com/TRK123", null);
         assertThat(sh.status()).isEqualTo("SHIPPED");
-        assertThat(sh.codAmount()).isEqualByComparingTo("120.00");
         assertThat(jdbc.queryForObject("select shipping_carrier from sales_orders where company_id = 1 and channel_order_no = ?", String.class, orderNo)).isEqualTo("MNG Kargo");
 
         mvc.perform(auth(get("/api/store/orders/" + orderNo))).andExpect(jsonPath("$.shipment.carrier").value("MNG Kargo")).andExpect(jsonPath("$.shipment.trackingNo").value("TRK123"));
 
-        // teslim edilmeden tahsilat işaretlenemez; teslim sonrası mutabakat listesine düşer
-        org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> shipments.collectCod(COMPANY, coId, "r"));
         shipments.setStatus(COMPANY, coId, "DELIVERED");
-        assertThat(shipments.codPending(COMPANY)).anyMatch(c -> c.orderNo().equals(orderNo));
-        shipments.collectCod(COMPANY, coId, "KRG-1");
-        assertThat(shipments.codPending(COMPANY)).noneMatch(c -> c.orderNo().equals(orderNo));
-        assertThat(jdbc.queryForObject("select payment_status from channel_orders where id = ?", String.class, coId)).isEqualTo("PAID");
-        assertThat(jdbc.queryForObject("select payment_status from sales_orders where company_id = 1 and channel_order_no = ?", String.class, orderNo)).isEqualTo("PAID");
-        org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> shipments.collectCod(COMPANY, coId, "tekrar"));
         org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> shipments.save(COMPANY, coId, "Baska", null, null, null)); // teslim edilmiş değişmez
     }
 
@@ -352,7 +355,7 @@ class StoreCheckoutTest {
         shop();
         Product p = publish("100.00", "10");
         addToCart(p, 1);
-        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("sh2", "PICKUP", null, "COD"))).andExpect(status().isOk());
+        placeErpOrder("sh2", "PICKUP", null);
         Long coId = jdbc.queryForObject("select id from channel_orders where storefront_id = ?", Long.class, sfId);
         org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> shipments.save(COMPANY, coId, "MNG", null, null, null));
     }
@@ -363,7 +366,7 @@ class StoreCheckoutTest {
         Product p = publish("100.00", "10");
         addToCart(p, 2);
         long addr = addAddress();
-        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("c1", "SHIPMENT", addr, "COD"))).andExpect(status().isOk());
+        placeErpOrder("c1", "SHIPMENT", addr);
         Long coId = jdbc.queryForObject("select id from channel_orders where storefront_id = ?", Long.class, sfId);
         String orderNo = jdbc.queryForObject("select channel_order_no from channel_orders where id = ?", String.class, coId);
         assertThat(jdbc.queryForObject("select qty_reserved from products where id = ?", BigDecimal.class, p.getId())).isEqualByComparingTo("2");
@@ -387,7 +390,7 @@ class StoreCheckoutTest {
 
         // kargoya verilmiş sipariş iptal edilemez
         addToCart(p, 1);
-        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("c2", "SHIPMENT", addr, "COD"))).andExpect(status().isOk());
+        placeErpOrder("c2", "SHIPMENT", addr);
         Long coId2 = jdbc.queryForObject("select id from channel_orders where storefront_id = ? and status = 'PROCESSED'", Long.class, sfId);
         String orderNo2 = jdbc.queryForObject("select channel_order_no from channel_orders where id = ?", String.class, coId2);
         shipments.save(COMPANY, coId2, "MNG", "T1", null, null);
@@ -407,7 +410,7 @@ class StoreCheckoutTest {
         Product p = publish("100.00", "10");
         addToCart(p, 1);
         long addr = addAddress(); // Ankara
-        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("a1", "SHIPMENT", addr, "COD"))).andExpect(status().isOk());
+        placeErpOrder("a1", "SHIPMENT", addr);
         Long coId = jdbc.queryForObject("select id from channel_orders where storefront_id = ?", Long.class, sfId);
         String orderNo = jdbc.queryForObject("select channel_order_no from channel_orders where id = ?", String.class, coId);
 
@@ -428,7 +431,7 @@ class StoreCheckoutTest {
         Product p = publish("100.00", "10");
         addToCart(p, 1);
         long addr = addAddress();
-        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("r1", "SHIPMENT", addr, "COD"))).andExpect(status().isOk());
+        placeErpOrder("r1", "SHIPMENT", addr);
         Long coId = jdbc.queryForObject("select id from channel_orders where storefront_id = ?", Long.class, sfId);
         String orderNo = jdbc.queryForObject("select channel_order_no from channel_orders where id = ?", String.class, coId);
         String reasonBody = json(Map.of("reason", "Beğenmedim"));
@@ -492,7 +495,7 @@ class StoreCheckoutTest {
         mvc.perform(auth(get("/api/store/cart"))).andExpect(jsonPath("$.lines.length()").value(1)).andExpect(jsonPath("$.lines[0].quantity").value(2));
 
         // sipariş ver, sonra tekrar sipariş: aynı satırlar sepete gelir
-        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("q1", "PICKUP", null, "COD"))).andExpect(status().isOk());
+        placeErpOrder("q1", "PICKUP", null);
         String orderNo = jdbc.queryForObject("select channel_order_no from channel_orders where storefront_id = ?", String.class, sfId);
         mvc.perform(auth(post("/api/store/cart/reorder/" + orderNo))).andExpect(status().isOk()).andExpect(jsonPath("$[0].ok").value(true));
         mvc.perform(auth(get("/api/store/cart"))).andExpect(jsonPath("$.lines[0].quantity").value(2));
@@ -519,7 +522,7 @@ class StoreCheckoutTest {
         mvc.perform(auth(post("/api/store/products/" + boughtSlug + "/reviews")).contentType(MediaType.APPLICATION_JSON).content(review)).andExpect(status().is4xxClientError());
 
         addToCart(bought, 1);
-        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("rv1", "PICKUP", null, "COD"))).andExpect(status().isOk());
+        placeErpOrder("rv1", "PICKUP", null);
         mvc.perform(auth(post("/api/store/products/" + otherSlug + "/reviews")).contentType(MediaType.APPLICATION_JSON).content(review)).andExpect(status().is4xxClientError()); // başka ürün
         mvc.perform(auth(post("/api/store/products/" + boughtSlug + "/reviews")).contentType(MediaType.APPLICATION_JSON)
                 .content(json(Map.of("rating", 9, "body", "x")))).andExpect(status().is4xxClientError()); // geçersiz puan
@@ -584,11 +587,11 @@ class StoreCheckoutTest {
         for (String key : List.of("ab1", "ab2")) {
             addToCart(a, 1);
             addToCart(b, 1);
-            mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody(key, "PICKUP", null, "COD"))).andExpect(status().isOk());
+            placeErpOrder(key, "PICKUP", null);
         }
         addToCart(a, 1);
         addToCart(c, 1);
-        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("ac1", "PICKUP", null, "COD"))).andExpect(status().isOk());
+        placeErpOrder("ac1", "PICKUP", null);
         String slugA = (String) em.createNativeQuery("select slug from storefront_products where product_id = :p").setParameter("p", a.getId()).getSingleResult();
         String slugB = (String) em.createNativeQuery("select slug from storefront_products where product_id = :p").setParameter("p", b.getId()).getSingleResult();
         mvc.perform(auth(get("/api/store/products/" + slugA))).andExpect(jsonPath("$.alsoBought.length()").value(2)).andExpect(jsonPath("$.alsoBought[0].slug").value(slugB));
@@ -601,7 +604,7 @@ class StoreCheckoutTest {
         assertThat(r.orders()).isEqualTo(3);
         assertThat(r.revenue()).isEqualByComparingTo("492.00"); // (100+50)*1.2*2 + (100+10)*1.2
         assertThat(r.averageOrder()).isEqualByComparingTo("164.00");
-        assertThat(r.byPaymentMethod().get("COD")).isEqualTo(3L);
+        assertThat(r.byPaymentMethod().get("BANK_TRANSFER")).isEqualTo(3L);
         assertThat(r.topProducts().get(0).revenueNet()).isEqualByComparingTo("300.00"); // en çok satan: a (3 adet x 100)
         org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> reportService.report(COMPANY, sfId, 0, 24));
         // terk edilmiş sepet: içinde ürün olan ve 24 saattir güncellenmeyen
@@ -644,7 +647,7 @@ class StoreCheckoutTest {
         Product p = publish("100.00", "10");
         addToCart(p, 2);
         long addr = addAddress();
-        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("iv1", "SHIPMENT", addr, "COD"))).andExpect(status().isOk());
+        placeErpOrder("iv1", "SHIPMENT", addr);
         Long coId = jdbc.queryForObject("select id from channel_orders where storefront_id = ?", Long.class, sfId);
         Long soId = jdbc.queryForObject("select sales_order_id from channel_orders where id = ?", Long.class, coId);
         int before = jdbc.queryForObject("select count(*) from invoices where company_id = 1", Integer.class);
@@ -672,7 +675,7 @@ class StoreCheckoutTest {
         Product p = publish("100.00", "10");
         addToCart(p, 1);
         long addr = addAddress();
-        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("cr1", "SHIPMENT", addr, "COD"))).andExpect(status().isOk());
+        placeErpOrder("cr1", "SHIPMENT", addr);
         Long coId = jdbc.queryForObject("select id from channel_orders where storefront_id = ?", Long.class, sfId);
 
         // etkin kargo entegrasyonu yok → otomatik gönderi açılamaz, elle gönderi yolu açık kalır
@@ -690,7 +693,6 @@ class StoreCheckoutTest {
         assertThat(sh.trackingNo()).startsWith("MNGSIM");
         assertThat(sh.hasLabel()).isTrue();
         assertThat(sh.carrier()).isEqualTo("MNG Kargo");
-        assertThat(sh.codAmount()).isEqualByComparingTo("120.00"); // kapıda ödeme tutarı firmaya iletilir
         assertThat(shipments.label(COMPANY, coId)).isPresent();
         org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> shipments.autoShip(COMPANY, coId, null)); // ikinci gönderi yok
 

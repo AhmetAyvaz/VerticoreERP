@@ -7775,7 +7775,7 @@ Kurallar: ERP mantığı bozulmaz (fiyat/kampanya/teklif/sipariş/fatura kendi m
 
 ## Faz T — Vitrin Revizyonu (plan: `docs/VITRIN_REVIZYON_PLANI.md`, kararlar 2026-10-06)
 - [x] **T1 Pazaryeri sökümü:** kod (MarketplaceProvider/Trendyol/senkron/sipariş işleyici), ekran/menü/Entegrasyonlar kategorisi, testler, V338/V340 tablolarını düşüren yeni migration (V348+), kanal `MARKETPLACE` değerleri ve docs temizliği
-- [ ] **T2 COD kaldırma:** B2C ödeme yöntemlerinden, kargo kapıda tahsilat/ücret kuralı ve mutabakat kodundan, vitrin arayüzünden
+- [x] **T2 COD kaldırma:** B2C ödeme yöntemlerinden, kargo kapıda tahsilat/ücret kuralı ve mutabakat kodundan, vitrin arayüzünden
 - [ ] **T3 Tek sipariş ekranı:** Satış Siparişleri'ne Kaynak (B2B/B2C/ERP) sütunu+filtre+rozet, Ödeme durumu, "Ödeme bekleyenler" sekmesi, "Sorunlu" rozeti+gerekçe+bildirim (izinli rol), Kanal Siparişleri menüsü kaldırılır
 - [ ] **T4 Havale akışı:** ekstre CSV/Excel yükleme, çok katmanlı eşleştirme (sipariş no+tutar+gönderen), Eşleşmeyen havaleler listesi, para gelince sipariş+müşteri bildirimi, vitrinde IBAN/sipariş no/son tarih, bekleme süresi N (parametre) ve otomatik iptal+rezerv bırakma
 - [ ] **T5 iyzico webhook + stok bekleniyor:** kart çekilip sipariş oluşmama riski; ödeme alındı stok yok → sipariş "Stok bekleniyor"

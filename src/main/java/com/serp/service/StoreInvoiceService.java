@@ -15,7 +15,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * bkz. Faz S / S7d. Vitrin ayarı {@code invoice_moment = ON_SHIPMENT} ise, sipariş kargoya verildiğinde ERP'nin MEVCUT "siparişten faturaya" dönüşümü ({@link SalesOrderToInvoiceService#convert})
  * ile TASLAK satış faturası üretilir. Taslağın stok, cari, muhasebe ya da GİB üzerinde hiçbir etkisi yoktur: çalışan Satış > Faturalar'da inceler, onaylar ve gönderir (stok/cari/risk kuralları
  * ve e-fatura akışı ERP'nin kendi onay adımındadır; burada ONAYLANMAZ). Taslak üretimi sevki engellemez: kendi işleminde (sevk kaydedildikten sonra) çalışır, hata sipariş geçmişine not düşer.
- * Bilinen kapsam dışı: kargo/hizmet bedeli fatura satırına yansımaz; tahsilat kaydı (kart/kapıda/havale) ERP tahsilat ekranlarından yapılır.
+ * Bilinen kapsam dışı: kargo/hizmet bedeli fatura satırına yansımaz; tahsilat kaydı (kart/havale) ERP tahsilat ekranlarından yapılır.
  */
 @Service
 public class StoreInvoiceService {

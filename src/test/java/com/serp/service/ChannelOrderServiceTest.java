@@ -47,10 +47,10 @@ class ChannelOrderServiceTest {
         assertThat(card.paymentStatus()).isEqualTo("PAID");
         assertThat(card.channelOrderNo()).isNotEqualTo(transfer.channelOrderNo());
 
-        OrderDto cod = service.create(COMPANY, req("B2B", "COD"));
-        assertThat(cod.status()).isEqualTo("RECEIVED");
-        assertThat(cod.paymentStatus()).isEqualTo("NONE");
-        assertThat(cod.channelOrderNo()).startsWith("B2B-");
+        OrderDto onAccount = service.create(COMPANY, req("B2B", "ON_ACCOUNT"));
+        assertThat(onAccount.status()).isEqualTo("RECEIVED");
+        assertThat(onAccount.paymentStatus()).isEqualTo("NONE");
+        assertThat(onAccount.channelOrderNo()).startsWith("B2B-");
         assertThatThrownBy(() -> service.create(COMPANY, req("MARKETPLACE", null))).hasMessageContaining("B2B veya B2C");
 
         assertThat(service.list(COMPANY, "PAYMENT_PENDING", null)).extracting(OrderDto::id).contains(transfer.id());
@@ -59,25 +59,26 @@ class ChannelOrderServiceTest {
 
     @Test
     void create_validatesInput_isIdempotentOnExternalRef_andFlagsTestStorefronts() {
-        assertThatThrownBy(() -> service.create(COMPANY, req("FAX", "COD"))).hasMessageContaining("Kanal");
+        assertThatThrownBy(() -> service.create(COMPANY, req("FAX", "ON_ACCOUNT"))).hasMessageContaining("Kanal");
         assertThatThrownBy(() -> service.create(COMPANY, req("B2C", "BITCOIN"))).hasMessageContaining("Ödeme yöntemi");
-        CreateRequest badTotal = new CreateRequest(null, "B2C", null, null, "TRY", bd("100"), bd("20"), bd("10"), bd("999"), "COD", null, null);
+        assertThatThrownBy(() -> service.create(COMPANY, req("B2B", "COD"))).hasMessageContaining("Ödeme yöntemi"); // kapıda ödeme kaldırıldı
+        CreateRequest badTotal = new CreateRequest(null, "B2C", null, null, "TRY", bd("100"), bd("20"), bd("10"), bd("999"), "ON_ACCOUNT", null, null);
         assertThatThrownBy(() -> service.create(COMPANY, badTotal)).hasMessageContaining("eşit");
-        CreateRequest negative = new CreateRequest(null, "B2C", null, null, "TRY", bd("-1"), bd("0"), bd("0"), bd("-1"), "COD", null, null);
+        CreateRequest negative = new CreateRequest(null, "B2C", null, null, "TRY", bd("-1"), bd("0"), bd("0"), bd("-1"), "ON_ACCOUNT", null, null);
         assertThatThrownBy(() -> service.create(COMPANY, negative)).hasMessageContaining("negatif");
-        CreateRequest badJson = new CreateRequest(null, "B2C", null, null, "TRY", bd("1"), bd("0"), bd("0"), bd("1"), "COD", null, "{not json");
+        CreateRequest badJson = new CreateRequest(null, "B2C", null, null, "TRY", bd("1"), bd("0"), bd("0"), bd("1"), "ON_ACCOUNT", null, "{not json");
         assertThatThrownBy(() -> service.create(COMPANY, badJson)).hasMessageContaining("JSON");
-        CreateRequest foreignStorefront = new CreateRequest(999_999_999L, "B2C", null, null, "TRY", bd("1"), bd("0"), bd("0"), bd("1"), "COD", null, null);
+        CreateRequest foreignStorefront = new CreateRequest(999_999_999L, "B2C", null, null, "TRY", bd("1"), bd("0"), bd("0"), bd("1"), "ON_ACCOUNT", null, null);
         assertThatThrownBy(() -> service.create(COMPANY, foreignStorefront)).hasMessageContaining("Vitrin bulunamadı");
 
         String ref = "WEB-REF-" + seq;
-        OrderDto first = service.create(COMPANY, new CreateRequest(null, "B2C", ref, null, "try", bd("100"), bd("20"), bd("10"), bd("130"), "COD",
+        OrderDto first = service.create(COMPANY, new CreateRequest(null, "B2C", ref, null, "try", bd("100"), bd("20"), bd("10"), bd("130"), "ON_ACCOUNT",
                 null, "{\"lines\":[{\"productId\":1,\"qty\":2}]}"));
-        OrderDto again = service.create(COMPANY, new CreateRequest(null, "B2C", ref, null, "TRY", bd("100"), bd("20"), bd("10"), bd("130"), "COD", null, null));
+        OrderDto again = service.create(COMPANY, new CreateRequest(null, "B2C", ref, null, "TRY", bd("100"), bd("20"), bd("10"), bd("130"), "ON_ACCOUNT", null, null));
         assertThat(again.id()).isEqualTo(first.id());
         assertThat(first.currency()).isEqualTo("TRY");
         assertThat(first.grandTotal()).isEqualByComparingTo("130.00");
-        assertThat(service.create(COMPANY, new CreateRequest(null, "B2B", ref, null, "TRY", bd("1"), bd("0"), bd("0"), bd("1"), "COD", null, null)).id())
+        assertThat(service.create(COMPANY, new CreateRequest(null, "B2B", ref, null, "TRY", bd("1"), bd("0"), bd("0"), bd("1"), "ON_ACCOUNT", null, null)).id())
                 .isNotEqualTo(first.id()); // aynı dış kimlik farklı kanalda ayrı sipariştir
 
         StorefrontDto sf = new StorefrontDto();
@@ -86,7 +87,7 @@ class ChannelOrderServiceTest {
         sf.setStorefrontType("B2C");
         sf.setStatus("TEST");
         StorefrontDto created = storefronts.create(COMPANY, sf);
-        CreateRequest inTest = new CreateRequest(created.getId(), "B2C", null, null, "TRY", bd("1"), bd("0"), bd("0"), bd("1"), "COD", null, null);
+        CreateRequest inTest = new CreateRequest(created.getId(), "B2C", null, null, "TRY", bd("1"), bd("0"), bd("0"), bd("1"), "ON_ACCOUNT", null, null);
         assertThat(service.create(COMPANY, inTest).isTest()).isTrue();
         assertThat(first.isTest()).isFalse();
     }

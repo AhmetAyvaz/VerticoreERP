@@ -9,7 +9,7 @@ import java.math.BigDecimal;
  */
 public interface CarrierProvider {
 
-    record ShipmentRequest(String orderNo, String receiverName, String phone, String address, String city, String district, BigDecimal desi, BigDecimal codAmount, String content) {}
+    record ShipmentRequest(String orderNo, String receiverName, String phone, String address, String city, String district, BigDecimal desi, String content) {}
 
     /** {@code labelType}: PDF | ZPL | null; {@code labelBase64}: etiket içeriği (varsa). */
     record ShipmentResult(String trackingNo, String trackingUrl, String labelBase64, String labelType) {}

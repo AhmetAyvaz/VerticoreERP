@@ -212,7 +212,7 @@ export function CheckoutForm({ addresses, methods }: { addresses: SavedAddress[]
   const [method, setMethod] = useState(methods[0]?.value ?? '')
   const [addressId, setAddressId] = useState<number | null>(addresses[0]?.id ?? null)
   const [totals, setTotals] = useState<{ shippingFee: number; total: number } | null>(null)
-  // kargo/kapıda ödeme ücreti sunucuda hesaplanır; seçim değişince yeniden sorulur
+  // kargo ücreti sunucuda hesaplanır; seçim değişince yeniden sorulur
   useEffect(() => {
     if (delivery === 'SHIPMENT' && !addressId) { setTotals(null); return }
     post('checkout/quote', { deliveryMethod: delivery, addressId: delivery === 'SHIPMENT' ? addressId : null, paymentMethod: method })

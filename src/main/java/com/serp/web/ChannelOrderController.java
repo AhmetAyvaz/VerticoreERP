@@ -8,7 +8,6 @@ import com.serp.service.StoreQuoteService;
 import com.serp.service.StoreReportService;
 import com.serp.service.StoreReturnService;
 import com.serp.service.StoreShipmentService;
-import com.serp.service.StoreShipmentService.CodPending;
 import com.serp.service.StoreShipmentService.Shipment;
 import java.util.List;
 import java.util.Map;
@@ -85,12 +84,6 @@ public class ChannelOrderController {
         return processor.process(u.companyId(), id);
     }
 
-    /** Kapıda ödeme mutabakatı: teslim edilmiş, tahsili henüz işaretlenmemiş gönderiler. */
-    @GetMapping("/cod-pending")
-    public List<CodPending> codPending() {
-        return shipments.codPending(CurrentUser.get().companyId());
-    }
-
     @GetMapping("/{id}/shipment")
     public Shipment shipment(@PathVariable Long id) {
         return shipments.get(CurrentUser.get().companyId(), id).orElse(null);
@@ -105,11 +98,6 @@ public class ChannelOrderController {
     @PostMapping("/{id}/shipment/status")
     public Shipment shipmentStatus(@PathVariable Long id, @RequestBody Map<String, String> body) {
         return shipments.setStatus(CurrentUser.get().companyId(), id, body.get("status"));
-    }
-
-    @PostMapping("/{id}/shipment/collect-cod")
-    public Shipment collectCod(@PathVariable Long id, @RequestBody Map<String, String> body) {
-        return shipments.collectCod(CurrentUser.get().companyId(), id, body.get("reference"));
     }
 
     @GetMapping("/returns")

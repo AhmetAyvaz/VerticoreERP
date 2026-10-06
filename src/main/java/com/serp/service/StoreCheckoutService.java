@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
  * bkz. docs/VITRIN_TASARIM_BELGESI.md §5.1/§5.2 - Faz S / S5b. Sepetten sipariş: tutarlar yalnız sunucudaki güncel sepetten alınır (istemci tutar
  * göndermez), fiyat KİLİTLENİR (kanal siparişi payload'ı + ERP siparişinde {@code priceLockedAt}), kanal siparişi kaydı açılır ve ödeme yöntemine göre:
  * <ul>
- * <li>COD / ON_ACCOUNT → ERP satış siparişi hemen üretilir ve (vitrin ayarı AUTO ise) onaylanıp stok rezerve edilir; MANUAL ise TASLAK kalır.</li>
+ * <li>ON_ACCOUNT → ERP satış siparişi hemen üretilir ve (vitrin ayarı AUTO ise) onaylanıp stok rezerve edilir; MANUAL ise TASLAK kalır.</li>
  * <li>BANK_TRANSFER → kanal siparişi "Ödeme Bekliyor" kalır; ERP siparişi havale onayında üretilir (S5d). Rezerv ödeme onayına kadar yapılmaz.</li>
  * <li>CREDIT_CARD → iyzico akışı (S5c).</li>
  * </ul>
@@ -50,7 +50,7 @@ public class StoreCheckoutService {
         }
     }
 
-    private static final Set<String> B2C_METHODS = Set.of("BANK_TRANSFER", "COD");
+    private static final Set<String> B2C_METHODS = Set.of("BANK_TRANSFER");
     private static final Set<String> B2B_METHODS = Set.of("ON_ACCOUNT", "BANK_TRANSFER", "CHEQUE_NOTE");
     private static final int MAX_ADDRESSES = 20;
     private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules().disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
@@ -136,7 +136,7 @@ public class StoreCheckoutService {
         OrderDto co = createOrder(sf, who.accountId(), p, externalRef, null);
         carts.clear(sf, who);
         notifications.orderEvent(sf.getCompanyId(), co.id(), "PLACED");
-        if ("RECEIVED".equals(co.status())) { // kapıda ödeme / cari: ERP siparişi şimdi
+        if ("RECEIVED".equals(co.status())) { // cari: ERP siparişi şimdi
             return channelOrders.markProcessed(sf.getCompanyId(), co.id(), createErpOrder(sf, co, p));
         }
         return channelOrders.get(sf.getCompanyId(), co.id());
@@ -170,12 +170,12 @@ public class StoreCheckoutService {
             ship = addresses(sf, who).stream().filter(a -> a.id().equals(r.addressId())).findFirst()
                     .orElseThrow(() -> new BusinessRuleViolationException("Teslimat adresi seçin."));
         }
-        BigDecimal fee = shipping.quote(sf, cart, delivery, ship, method).total();
+        BigDecimal fee = shipping.quote(sf, cart, delivery, ship).total();
         return new Prepared(b2b, method, delivery, cart, ship, b2b ? who.customerId() : retailCustomerId(sf), LocalDateTime.now().toString(),
                 r.invoice() == null ? null : validInvoice(r.invoice()), fee, "CHEQUE_NOTE".equals(method) ? validCheque(r.cheque()) : null);
     }
 
-    /** Ödeme adımında müşteriye gösterilecek kargo/kapıda ödeme ücreti ve genel toplam (sunucu hesabı). */
+    /** Ödeme adımında müşteriye gösterilecek kargo ücreti ve genel toplam (sunucu hesabı). */
     public Totals quote(Storefront sf, SessionPrincipal who, CheckoutRequest r) {
         Prepared p = prepare(sf, who, r, true);
         return new Totals(p.shippingFee(), p.cart().gross().add(p.shippingFee()));
@@ -231,7 +231,7 @@ public class StoreCheckoutService {
         o.setDeliveryMethod(p.delivery());
         o.setShippingFee(p.shippingFee() == null ? BigDecimal.ZERO : p.shippingFee());
         o.setPaymentMethod(method);
-        o.setPaymentStatus("CREDIT_CARD".equals(method) ? "PAID" : "COD".equals(method) || "ON_ACCOUNT".equals(method) ? "PENDING" : "NONE");
+        o.setPaymentStatus("CREDIT_CARD".equals(method) ? "PAID" : "ON_ACCOUNT".equals(method) ? "PENDING" : "NONE");
         o.setPaymentReference(co.channelOrderNo());
         o.setPriceLockedAt(LocalDateTime.parse(p.lockedAt()));
         o.setPriceLockSnapshot(co.channelOrderNo());

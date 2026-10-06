@@ -121,11 +121,7 @@ public class MngCarrierProvider implements CarrierProvider, IntegrationProviderH
         order.put("content", r.content() == null ? "Ürün" : r.content());
         order.put("paymentType", 1);
         order.put("deliveryType", 1);
-        boolean cod = r.codAmount() != null && r.codAmount().signum() > 0;
-        order.put("isCOD", cod ? 1 : 0);
-        if (cod) {
-            order.put("codAmount", r.codAmount());
-        }
+        order.put("isCOD", 0);
         root.putArray("orderPieceList").addObject().put("barcode", reference).put("desi", r.desi() == null ? 1 : r.desi().intValue()).put("kg", 1).put("content", "Ürün");
         ObjectNode rec = root.putObject("recipient");
         rec.put("fullName", r.receiverName());

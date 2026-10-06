@@ -35,8 +35,7 @@ const STATUS_LABELS: Record<string, string> = {
 const PAYMENT_LABELS: Record<string, string> = { NONE: '—', PENDING: 'Bekliyor', VERIFYING: 'Doğrulanıyor', PAID: 'Ödendi', FAILED: 'Başarısız', REFUNDED: 'İade' }
 const METHOD_LABELS: Record<string, string> = { CREDIT_CARD: 'Kredi Kartı', BANK_TRANSFER: 'Havale/EFT', COD: 'Kapıda Ödeme', ON_ACCOUNT: 'Cari / Vade', CHEQUE_NOTE: 'Çek / Senet' }
 
-interface Shipment { hasLabel?: boolean; carrier: string; trackingNo?: string | null; trackingUrl?: string | null; status: string; codAmount?: number | null; codCollectedAt?: string | null }
-interface CodPending { channelOrderId: number; orderNo: string; amount: number; carrier: string }
+interface Shipment { hasLabel?: boolean; carrier: string; trackingNo?: string | null; trackingUrl?: string | null; status: string }
 const SHIP_LABELS: Record<string, string> = { SHIPPED: 'Yolda', DELIVERED: 'Teslim edildi', RETURNED: 'İade döndü' }
 
 interface ReturnReq { id: number; orderNo: string; status: string; reason: string; decisionNote?: string | null }
@@ -56,7 +55,6 @@ export function ChannelOrdersPage() {
   const [reason, setReason] = useState('')
   const [shipment, setShipment] = useState<Shipment | null>(null)
   const [ship, setShip] = useState({ carrier: '', trackingNo: '', trackingUrl: '' })
-  const [codRows, setCodRows] = useState<CodPending[]>([])
   const [carrier, setCarrier] = useState<{ code?: string; name?: string; simulated?: boolean }>({})
   useEffect(() => { apiClient.get<{ code?: string; name?: string; simulated?: boolean }>('/api/storefront/orders/carrier').then((r) => setCarrier(r.data)).catch(() => undefined) }, [])
   const openLabel = async () => {
@@ -64,8 +62,6 @@ export function ChannelOrdersPage() {
     const r = await apiClient.get(`/api/storefront/orders/${detail.id}/shipment/label`, { responseType: 'blob' })
     window.open(URL.createObjectURL(r.data), '_blank')
   }
-  const loadCod = () => apiClient.get<CodPending[]>('/api/storefront/orders/cod-pending').then((r) => setCodRows(r.data))
-  useEffect(() => { loadCod() }, [])
   const [report, setReport] = useState<StoreReport | null>(null)
   useEffect(() => {
     apiClient.get<StorefrontOpt[]>('/api/storefront/storefronts').then((r) => (r.data[0] ? apiClient.get<StoreReport>('/api/storefront/orders/report', { params: { storefrontId: r.data[0].id } }).then((x) => setReport(x.data)) : null)).catch(() => undefined)
@@ -113,7 +109,6 @@ export function ChannelOrdersPage() {
     try {
       const r = await apiClient[method]<Shipment>(`/api/storefront/orders/${detail.id}/shipment${path}`, body)
       setShipment(r.data)
-      loadCod()
       load()
     } catch (err) {
       const e = err as { response?: { data?: { message?: string } } }
@@ -158,12 +153,6 @@ export function ChannelOrdersPage() {
           </select>
         </label>
       </div>
-      {codRows.length > 0 && (
-        <div className="card">
-          <strong>Kapıda ödeme tahsilat bekleyenler ({codRows.length})</strong>
-          <ul>{codRows.map((c) => <li key={c.channelOrderId}><a href="#" onClick={(e) => { e.preventDefault(); open(c.channelOrderId) }}>{c.orderNo}</a> — {money(c.amount, 'TRY')} · {c.carrier}</li>)}</ul>
-        </div>
-      )}
       {report && (
         <div className="card">
           <strong>Son {report.days} gün (ilk vitrin, test siparişleri hariç)</strong>
@@ -233,7 +222,7 @@ export function ChannelOrdersPage() {
           {detail.status === 'PROCESSED' && (
             <>
               <h4>Sevkiyat</h4>
-              {shipment && <p>Durum: <strong>{SHIP_LABELS[shipment.status] ?? shipment.status}</strong>{shipment.codAmount ? ` · Kapıda tahsilat: ${money(shipment.codAmount, detail.currency)} ${shipment.codCollectedAt ? '(tahsil edildi)' : '(bekliyor)'}` : ''}</p>}
+              {shipment && <p>Durum: <strong>{SHIP_LABELS[shipment.status] ?? shipment.status}</strong></p>}
               {(!shipment || shipment.status === 'SHIPPED') && (
                 <div className="form-grid-2">
                   <label>Kargo firması<input value={ship.carrier} maxLength={60} onChange={(e) => setShip({ ...ship, carrier: e.target.value })} /></label>
@@ -247,7 +236,6 @@ export function ChannelOrdersPage() {
                 {(!shipment || shipment.status === 'SHIPPED') && <button type="button" className="btn btn-primary" disabled={!ship.carrier.trim()} onClick={() => shipAct('', 'put', ship)}>{shipment ? 'Gönderiyi Güncelle' : 'Kargoya Verildi'}</button>}
                 {shipment?.status === 'SHIPPED' && <button type="button" className="btn btn-secondary" onClick={() => shipAct('/status', 'post', { status: 'DELIVERED' })}>Teslim Edildi</button>}
                 {shipment?.status === 'SHIPPED' && <button type="button" className="btn btn-secondary" onClick={() => shipAct('/status', 'post', { status: 'RETURNED' })}>İade Döndü</button>}
-                {shipment?.status === 'DELIVERED' && shipment.codAmount && !shipment.codCollectedAt && <button type="button" className="btn btn-primary" onClick={() => shipAct('/collect-cod', 'post', { reference: '' })}>Kapıda Tahsilatı İşaretle</button>}
               </div>
             </>
           )}

@@ -30,14 +30,12 @@ interface Storefront {
   cartRetentionDays?: number
   freeShippingThreshold?: number | null
   shippingRates?: { city?: string | null; maxDesi: number; fee: number }[]
-  codFee?: number
   requireDealerTotp?: boolean
   invoiceMoment?: 'NONE' | 'ON_SHIPMENT'
   transferAccountIds?: number[]
   ga4Id?: string | null
   gtmId?: string | null
   pixelId?: string | null
-  codMaxAmount?: number | null
   logoDataUri?: string | null
   primaryColor?: string | null
   secondaryColor?: string | null
@@ -225,8 +223,6 @@ export function StorefrontsPage() {
               </select>
             </label>
             <label>Ücretsiz Kargo Eşiği (KDV dahil sepet tutarı, boş = yok)<input type="number" min={0} step="0.01" value={form.freeShippingThreshold ?? ''} onChange={(e) => set('freeShippingThreshold', e.target.value === '' ? null : Number(e.target.value))} /></label>
-            <label>Kapıda Ödeme Ek Ücreti<input type="number" min={0} step="0.01" value={form.codFee ?? 0} onChange={(e) => set('codFee', Number(e.target.value))} /></label>
-            <label>Kapıda Ödeme Üst Tutarı (boş = sınırsız)<input type="number" min={0} step="0.01" value={form.codMaxAmount ?? ''} onChange={(e) => set('codMaxAmount', e.target.value === '' ? null : Number(e.target.value))} /></label>
             <div>
               <strong>Kargo Ücret Tablosu</strong> <small>(KDV dahil ücret; il boşsa tüm iller; basamak yoksa kargo ücretsizdir)</small>
               {(form.shippingRates ?? []).map((r, i) => (

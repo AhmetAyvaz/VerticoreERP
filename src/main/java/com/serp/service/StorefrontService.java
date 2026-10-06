@@ -183,8 +183,6 @@ public class StorefrontService {
         s.setTransferAccountIds(transferAccounts(d.getTransferAccountIds(), companyId));
         s.setInvoiceMoment(oneOf(d.getInvoiceMoment() == null ? "NONE" : d.getInvoiceMoment(), Set.of("NONE", "ON_SHIPMENT"), "Fatura zamanı NONE ya da ON_SHIPMENT olmalıdır."));
         s.setRequireDealerTotp(b2b && Boolean.TRUE.equals(d.getRequireDealerTotp()));
-        s.setCodFee(d.getCodFee() == null ? BigDecimal.ZERO : nonNegative(d.getCodFee(), "Kapıda ödeme ücreti"));
-        s.setCodMaxAmount(d.getCodMaxAmount() == null ? null : positive(d.getCodMaxAmount(), "Kapıda ödeme üst tutarı"));
 
         String logo = d.getLogoDataUri() == null || d.getLogoDataUri().isBlank() ? null : d.getLogoDataUri();
         if (logo != null && (!logo.startsWith("data:image/") || logo.length() > MAX_LOGO_CHARS)) {
@@ -252,13 +250,6 @@ public class StorefrontService {
         return v == null ? null : v.setScale(2, java.math.RoundingMode.HALF_UP);
     }
 
-    private static BigDecimal positive(BigDecimal v, String label) {
-        if (v.signum() <= 0) {
-            throw new BusinessRuleViolationException(label + " 0'dan büyük olmalıdır.");
-        }
-        return v.setScale(2, java.math.RoundingMode.HALF_UP);
-    }
-
     private static String color(String c) {
         if (c == null || c.isBlank()) {
             return null;
@@ -305,7 +296,6 @@ public class StorefrontService {
         d.setCartRetentionDays(s.getCartRetentionDays());
         d.setFreeShippingThreshold(s.getFreeShippingThreshold());
         d.setShippingRates(StoreShippingService.rates(s.getShippingRatesJson()));
-        d.setCodFee(s.getCodFee());
         d.setRequireDealerTotp(s.getRequireDealerTotp());
         d.setInvoiceMoment(s.getInvoiceMoment());
         d.setTransferAccountIds(s.getTransferAccountIds() == null || s.getTransferAccountIds().isBlank() ? List.of()
@@ -313,7 +303,6 @@ public class StorefrontService {
         d.setGa4Id(s.getGa4Id());
         d.setGtmId(s.getGtmId());
         d.setPixelId(s.getPixelId());
-        d.setCodMaxAmount(s.getCodMaxAmount());
         d.setLogoDataUri(s.getLogoDataUri());
         d.setPrimaryColor(s.getPrimaryColor());
         d.setSecondaryColor(s.getSecondaryColor());
