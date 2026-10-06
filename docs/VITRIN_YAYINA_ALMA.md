@@ -101,3 +101,11 @@ Her ikisi de `STORE_API_URL` ile ERP API'sine bağlanır. ERP > E-Ticaret > Vitr
 Alan adı alınınca **Alan Adı** alanı doldurulur, Geçici Adres boşaltılır — kodda hiçbir değişiklik gerekmez; ERP'deki "Vitrini aç" bağlantıları, ödeme dönüş adresi
 ve plasiyer destek girişi otomatik yeni adresi kullanır (alan adı varsa https, yoksa http://IP:port).
 Canlı sunucuya vitrin kurulumu (konteyner/süreç + port açma) bu belgedeki adımlarla kullanıcı onayıyla yapılır; bu fazda yapılmadı.
+
+## 6. Canlı kurulum (docker compose)
+
+`docker compose up -d --build` iki vitrin servisini de kurar (`storefront-b2c` :3100, `storefront-b2b` :3101; `STORE_API_URL=http://backend:8080`).
+Çalışması için elle yapılacaklar:
+1. Sunucuda (Oracle Cloud güvenlik listesi + sunucu güvenlik duvarı) **3100 ve 3101 TCP portlarını açın**.
+2. ERP'de E-Ticaret > Vitrinler'de her vitrinin **Geçici Adres**ini `130.61.11.155:3100` (B2C) / `130.61.11.155:3101` (B2B) girin. Alan adına geçişte yalnız Alan Adı doldurulur, kod değişmez.
+3. B2C için ERP'de "Nihai Tüketici" carisi, ödeme için iyzico anahtarları (Entegrasyonlar); iyzico geri çağrı adresi `/api/store/webhooks/iyzico`.

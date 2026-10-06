@@ -120,6 +120,37 @@ services:
       - "${SERP_FRONTEND_HOST_PORT:-8091}:80"
     networks: [serp]
 
+  # Vitrin (Next.js): aynı imajdan iki süreç; B2C :3100, B2B :3101 (vitrinin "Geçici Adres"i IP:port olarak girilir, bkz. docs/VITRIN_YAYINA_ALMA.md).
+  storefront-b2c:
+    build:
+      context: ./storefront
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: ["npm", "run", "start"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      STORE_API_URL: http://backend:8080
+    ports:
+      - "${SERP_STOREFRONT_B2C_PORT:-3100}:3100"
+    networks: [serp]
+
+  storefront-b2b:
+    build:
+      context: ./storefront
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: ["npm", "run", "start:b2b"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      STORE_API_URL: http://backend:8080
+    ports:
+      - "${SERP_STOREFRONT_B2B_PORT:-3101}:3101"
+    networks: [serp]
+
 networks:
   serp:
 
