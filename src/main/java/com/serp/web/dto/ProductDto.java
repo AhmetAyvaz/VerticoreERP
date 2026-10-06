@@ -33,6 +33,8 @@ public class ProductDto {
      * master prompt bölüm 2 (V43). */
     private BigDecimal defaultDiscountRate;
     private BigDecimal criticalStockLevel;
+    /** Salt-okunur (liste): ürünün yayında olduğu vitrin adları (virgülle); yoksa boş. Bkz. PROGRESS Faz T / T10. */
+    private String storefrontNames;
     private BigDecimal currentStock;
     /** bkz. PROGRESS madde 116 bölüm 6/33 - salt-okunur; onaylı satış siparişlerince taahhüt edilen. */
     private BigDecimal qtyReserved;

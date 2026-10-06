@@ -40,4 +40,6 @@ public class StockMovementDto {
     /** bkz. PROGRESS madde 139 - eski "Stok Hareket Logu" ekranından taşındı: ürün bazında,
      * kronolojik sırada biriken (giriş - çıkış) bakiye. */
     private BigDecimal runningBalance;
+    /** Salt-okunur: hareketin satış kanalı (B2B | B2C | POS | SALES_ORDER); siparişe bağlanamayan hareketlerde boş. */
+    private String sourceChannel;
 }

@@ -18,6 +18,7 @@ public class StorefrontDto {
     private String status;
     private String domain;
     private String tempAddress;
+    private Long returnWarehouseId;
     /** Salt-okunur: vitrinin açılış adresi (alan adı → https, yoksa geçici adres → http). */
     private String publicUrl;
     private Long warehouseId;

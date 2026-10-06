@@ -48,6 +48,10 @@ public class Storefront {
     @Column(length = 253)
     private String domain;
 
+    /** bkz. PROGRESS Faz T / T10 - vitrin iadesinde ürün önce bu depoya girer (kontrol sonrası ana depoya Stok Transferi ile aktarılır); boşsa stok hareketi yapılmaz. */
+    @Column(name = "return_warehouse_id")
+    private Long returnWarehouseId;
+
     /** bkz. PROGRESS Faz T / T8 - alan adı alınana kadar geçici adres (IP:port, örn. 130.61.11.155:3100). Alan adı girilince bu alan boşaltılabilir; kod değişmez. */
     @Column(name = "temp_address", length = 60)
     private String tempAddress;

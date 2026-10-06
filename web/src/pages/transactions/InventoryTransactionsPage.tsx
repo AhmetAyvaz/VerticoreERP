@@ -33,6 +33,8 @@ type Bucket = 'Giris' | 'Cikis' | 'Transfer' | 'SayimEksigi' | 'SayimFazlasi'
  * yönünde kullanılabildiğinden, bkz. PROGRESS.md madde 89) satırın KENDİ `quantityIn`/
  * `quantityOut` alanı (bu kod tabanının madde 87/88'den beri kurulu, yön belirleyici tek gerçek
  * kaynağı) okunur - yalnızca SAYIM (Eksik/Fazla ayrımı) ve TRANSFER özel durumlar. */
+const CHANNEL_LABELS: Record<string, string> = { SALES_ORDER: 'ERP Siparişi', POS: 'POS', B2B: 'B2B Portal', B2C: 'B2C Mağaza' }
+
 function bucketOf(m: StockMovement): Bucket {
   const qtyOut = m.quantityOut ?? 0
   if (m.movementType === 'SAYIM') return qtyOut > 0 ? 'SayimEksigi' : 'SayimFazlasi'
@@ -150,6 +152,14 @@ export function InventoryTransactionsPage() {
   }, [movements])
 
   const columns: ColumnDef<StockMovement>[] = [
+    {
+      key: 'sourceChannel',
+      header: 'Kaynak',
+      accessor: (m) => CHANNEL_LABELS[m.sourceChannel ?? ''] ?? '—',
+      filterType: 'enum',
+      enumOptions: ['—', ...Object.values(CHANNEL_LABELS)],
+      width: '120px',
+    },
     {
       key: 'bucket',
       header: 'Hareket Tipi',

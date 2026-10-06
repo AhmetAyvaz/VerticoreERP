@@ -16,6 +16,7 @@ interface Storefront {
   status?: 'DRAFT' | 'TEST' | 'LIVE' | 'SUSPENDED'
   domain?: string | null
   tempAddress?: string | null
+  returnWarehouseId?: number | null
   publicUrl?: string | null
   warehouseId?: number | null
   paymentIntegrationId?: number | null
@@ -171,6 +172,7 @@ export function StorefrontsPage() {
             <label>Alan Adı <span className="form-hint">(örn. magaza.firma.com.tr)</span><input value={form.domain ?? ''} onChange={(e) => set('domain', e.target.value)} /></label>
             <label>Geçici Adres <span className="form-hint">(IP:port, örn. 130.61.11.155:3100)</span><input value={form.tempAddress ?? ''} maxLength={60} onChange={(e) => set('tempAddress', e.target.value)} /></label>
             <label>Stok Kaynağı Deposu<Select value={form.warehouseId} onChange={(v) => set('warehouseId', v)} options={warehouses} /></label>
+            <label>İade Deposu <span className="form-hint">(iade edilen ürün önce buraya girer; boş = stok hareketi yok)</span><Select value={form.returnWarehouseId} onChange={(v) => set('returnWarehouseId', v)} options={warehouses} /></label>
             {form.storefrontType === 'B2C' && (
               <label>Google İstemci Kimliği <span className="form-hint">(boş = Google ile giriş kapalı)</span>
                 <input value={form.googleClientId ?? ''} maxLength={150} placeholder="123456789-abc.apps.googleusercontent.com" onChange={(e) => set('googleClientId', e.target.value)} />

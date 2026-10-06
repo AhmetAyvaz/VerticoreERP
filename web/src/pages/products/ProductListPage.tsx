@@ -128,6 +128,7 @@ export function ProductListPage() {
           '-'
         ),
     },
+    { key: 'storefront', header: 'Vitrin', accessor: (p) => p.storefrontNames ?? '', filterType: 'text', width: '160px', render: (p) => (p.storefrontNames ? <span className="status-badge status-approved" title={p.storefrontNames}>Yayında</span> : '—') },
     { key: 'barcode', header: 'Barkod', accessor: (p) => p.primaryBarcode ?? '-', filterType: 'text' },
     { key: 'categoryPathLabel', header: 'Kategori', accessor: (p) => p.categoryPathLabel ?? '-', filterType: 'text' },
     { key: 'unit', header: 'Birim', accessor: (p) => p.unitSymbol ?? p.unit ?? '', filterType: 'text' },

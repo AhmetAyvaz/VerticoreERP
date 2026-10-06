@@ -50,6 +50,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/inventory/stock-movements")
 public class StockMovementController {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     private final StockMovementRepository stockMovementRepository;
     private final ProductRepository productRepository;
     private final StockMovementService stockMovementService;
@@ -96,12 +99,33 @@ public class StockMovementController {
         this.supplierRepository = supplierRepository;
     }
 
+    /**
+     * bkz. PROGRESS Faz T / T10 - hareketin satış kanalı: POS hareketleri POS; irsaliye çıkışı kaynak siparişin kanalı (sipariş satırı → irsaliye satırı); satış faturası çıkışı sipariş
+     * numarası üzerinden siparişin kanalı. Bağlanamayanlar boş kalır (ERP elle/diğer).
+     */
+    private Map<Long, String> channelByMovementId(Long companyId) {
+        Map<Long, String> out = new java.util.HashMap<>();
+        jdbc.query("SELECT m.id, CASE WHEN m.movement_type LIKE 'POS%' THEN 'POS' ELSE COALESCE("
+                + "(SELECT o.source_channel FROM delivery_note_items dni JOIN sales_order_items soi ON soi.id = dni.source_order_item_id JOIN sales_orders o ON o.id = soi.order_id "
+                + " WHERE m.movement_type LIKE 'IRSALIYE%' AND dni.delivery_note_id = m.source_document_id LIMIT 1), "
+                + "(SELECT o.source_channel FROM invoices i JOIN sales_orders o ON o.company_id = i.company_id AND o.order_number = i.order_number "
+                + " WHERE m.movement_type = 'FATURA_CIKIS' AND i.id = m.source_document_id LIMIT 1)) END AS channel "
+                + "FROM stock_movements m WHERE m.company_id = ? AND (m.movement_type LIKE 'POS%' OR m.movement_type LIKE 'IRSALIYE%' OR m.movement_type = 'FATURA_CIKIS')",
+                rs -> { if (rs.getString(2) != null) { out.put(rs.getLong(1), rs.getString(2)); } }, companyId);
+        return out;
+    }
+
     @GetMapping
     public List<StockMovementDto> list() {
         Long companyId = CurrentUser.get().companyId();
         List<StockMovement> all = stockMovementRepository.findByCompanyIdOrderByMovementDateDesc(companyId);
         Map<Long, BigDecimal> runningBalances = runningBalancesByMovementId(all);
-        return all.stream().map(m -> toDto(m, runningBalances.get(m.getId()))).toList();
+        Map<Long, String> channels = channelByMovementId(companyId);
+        return all.stream().map(m -> {
+            StockMovementDto dto = toDto(m, runningBalances.get(m.getId()));
+            dto.setSourceChannel(channels.get(m.getId()));
+            return dto;
+        }).toList();
     }
 
     /**

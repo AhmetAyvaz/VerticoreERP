@@ -34,6 +34,9 @@ import org.springframework.web.bind.annotation.*;
 public class ProductController {
 
     @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @org.springframework.beans.factory.annotation.Autowired
     private com.serp.repository.UnitRepository unitRepository;
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -140,6 +143,11 @@ public class ProductController {
         for (com.serp.domain.inventory.ProductUnit u : productUnitRepository.findByCompanyIdOrderBySortOrderAscUnitCodeAsc(companyId)) {
             unitsByProduct.computeIfAbsent(u.getProductId(), k -> new ArrayList<>()).add(toUnitDto(u));
         }
+        // Yayında olduğu vitrinler (tek toplu sorgu)
+        Map<Long, String> storefrontsByProduct = new HashMap<>();
+        jdbc.query("SELECT sp.product_id, string_agg(DISTINCT f.name, ', ' ORDER BY f.name) FROM storefront_products sp JOIN storefronts f ON f.id = sp.storefront_id "
+                + "WHERE sp.company_id = ? AND sp.is_published = TRUE AND f.is_deleted = FALSE GROUP BY sp.product_id",
+                rs -> { storefrontsByProduct.put(rs.getLong(1), rs.getString(2)); }, companyId);
         // bkz. PROGRESS madde 131 (test.md CODE-02) - companyId REPO seviyesinde izole.
         List<ProductDto> dtos = new ArrayList<>();
         productRepository.findByCompanyIdAndIsDeletedFalse(companyId).stream()
@@ -151,6 +159,7 @@ public class ProductController {
                     ProductDto d = toDto(p, categoryPathLabelById, null, primaryBarcodeByProductId.get(p.getId()));
                     d.setPrimaryImageDataUri(primaryImageByProductId.get(p.getId()));
                     d.setUnits(unitsByProduct.getOrDefault(p.getId(), List.of()));
+                    d.setStorefrontNames(storefrontsByProduct.get(p.getId()));
                     dtos.add(d);
                 });
         enrichUnits(companyId, dtos);

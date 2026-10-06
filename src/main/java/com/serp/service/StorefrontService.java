@@ -154,6 +154,7 @@ public class StorefrontService {
         s.setTempAddress(temp);
 
         s.setWarehouseId(ref(d.getWarehouseId(), "warehouses", "id = ? AND company_id = ? AND is_deleted = FALSE", companyId, "Depo"));
+        s.setReturnWarehouseId(ref(d.getReturnWarehouseId(), "warehouses", "id = ? AND company_id = ? AND is_deleted = FALSE", companyId, "İade deposu"));
         s.setPriceListId(ref(d.getPriceListId(), "price_lists", "id = ? AND company_id = ? AND is_deleted = FALSE", companyId, "Fiyat listesi"));
         s.setPaymentTermId(ref(d.getPaymentTermId(), "payment_terms", "id = ? AND company_id = ?", companyId, "Ödeme koşulu"));
         s.setCustomerGroupId(ref(d.getCustomerGroupId(), "party_groups", "id = ? AND company_id = ? AND party_type = 'CUSTOMER'", companyId, "Müşteri grubu"));
@@ -293,6 +294,7 @@ public class StorefrontService {
         d.setStatus(s.getStatus());
         d.setDomain(s.getDomain());
         d.setTempAddress(s.getTempAddress());
+        d.setReturnWarehouseId(s.getReturnWarehouseId());
         d.setPublicUrl(s.publicBaseUrl());
         d.setWarehouseId(s.getWarehouseId());
         d.setPaymentIntegrationId(s.getPaymentIntegrationId());

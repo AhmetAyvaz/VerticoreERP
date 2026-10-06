@@ -453,11 +453,24 @@ public class StoreCatalogService {
         return out;
     }
 
-    /** Vitrin deposu varsa onun stoğu, yoksa toplam stok; ayrılmış (rezerve) ve ödemesi beklenen havale miktarı düşülür. */
+    /**
+     * Vitrin deposu varsa onun stoğu, yoksa toplam stok; ayrılmış (rezerve) ve ödemesi beklenen havale miktarı düşülür. Rezerv ürün genelinde tutulduğu için vitrin deposunda
+     * yalnız O DEPONUN açık sipariş taahhüdü (onaylı, sevk edilmemiş kalan miktar) düşülür; başka depodaki rezervler vitrin stoğunu azaltmaz (bkz. PROGRESS Faz T / T10).
+     */
     public BigDecimal available(Storefront sf, Product p) {
         BigDecimal qty = sf.getWarehouseId() == null ? nz(p.getCurrentStock())
                 : warehouseStock.findByCompanyIdAndProductIdAndWarehouseId(sf.getCompanyId(), p.getId(), sf.getWarehouseId()).map(w -> nz(w.getQuantity())).orElse(BigDecimal.ZERO);
-        return qty.subtract(nz(p.getQtyReserved())).subtract(transferHold.pendingQty(sf.getCompanyId(), p.getId())).max(BigDecimal.ZERO);
+        BigDecimal reserved = nz(p.getQtyReserved());
+        if (sf.getWarehouseId() != null) {
+            reserved = reserved.min(reservedInWarehouse(sf.getCompanyId(), p.getId(), sf.getWarehouseId()));
+        }
+        return qty.subtract(reserved).subtract(transferHold.pendingQty(sf.getCompanyId(), p.getId())).max(BigDecimal.ZERO);
+    }
+
+    private BigDecimal reservedInWarehouse(Long companyId, Long productId, Long warehouseId) {
+        BigDecimal r = jdbc.queryForObject("SELECT COALESCE(SUM(GREATEST(0, i.quantity - COALESCE(i.dispatched_quantity, 0))), 0) FROM sales_order_items i JOIN sales_orders o ON o.id = i.order_id "
+                + "WHERE o.company_id = ? AND o.warehouse_id = ? AND i.product_id = ? AND o.status IN ('APPROVED', 'PARTIALLY_FULFILLED') AND i.short_closed = FALSE", BigDecimal.class, companyId, warehouseId, productId);
+        return r == null ? BigDecimal.ZERO : r;
     }
 
     private Set<Long> subtree(Storefront sf, String slug) {

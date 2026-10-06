@@ -27,9 +27,11 @@ public class StoreReturnService {
     private final StorePaymentService payments;
     private final StorefrontRepository storefronts;
     private final StoreNotificationService notifications;
+    private final StockMovementService stockMovements;
 
     public StoreReturnService(JdbcTemplate jdbc, StoreOrderQueryService orders, StorePaymentService payments, StorefrontRepository storefronts,
-            StoreNotificationService notifications) {
+            StoreNotificationService notifications, StockMovementService stockMovements) {
+        this.stockMovements = stockMovements;
         this.notifications = notifications;
         this.jdbc = jdbc;
         this.orders = orders;
@@ -99,9 +101,26 @@ public class StoreReturnService {
         }
         jdbc.update("UPDATE channel_orders SET payment_status = 'REFUNDED', updated_at = now() WHERE id = ?", r.channelOrderId());
         jdbc.update("UPDATE sales_orders SET payment_status = 'REFUNDED' WHERE id = (SELECT sales_order_id FROM channel_orders WHERE id = ?) AND company_id = ?", r.channelOrderId(), companyId);
+        receiveIntoReturnWarehouse(sf, r.channelOrderId());
         jdbc.update("UPDATE store_return_requests SET status = 'REFUNDED', refunded_at = now() WHERE id = ?", requestId);
         notifications.orderEvent(companyId, r.channelOrderId(), "RETURN_REFUNDED");
         return load(companyId, requestId);
+    }
+
+    /** İade edilen ürünler vitrinin iade deposuna girer (maliyet etkisiz); kontrol sonrası ana depoya Stok Transferi yapılır. İade deposu tanımsızsa stok hareketi yapılmaz. */
+    private void receiveIntoReturnWarehouse(Storefront sf, Long channelOrderId) {
+        if (sf.getReturnWarehouseId() == null) {
+            return;
+        }
+        String payload = jdbc.queryForObject("SELECT payload FROM channel_orders WHERE id = ?", String.class, channelOrderId);
+        try {
+            for (var line : new com.fasterxml.jackson.databind.ObjectMapper().readTree(payload).path("lines")) {
+                stockMovements.recordInCostNeutral(sf.getCompanyId(), line.path("productId").asLong(), sf.getReturnWarehouseId(), com.serp.domain.inventory.StockMovementType.IADE_GIRIS, null,
+                        line.path("quantity").decimalValue(), null);
+            }
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new BusinessRuleViolationException("Sipariş görüntüsü okunamadı; iade stoğa alınamadı.");
+        }
     }
 
     private Request load(Long companyId, Long id) {

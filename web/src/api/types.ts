@@ -282,6 +282,8 @@ export interface Product {
   minimumPurchasePrice?: number
   minimumMarginPercent?: number
   criticalStockLevel?: number
+  /** Yayında olduğu vitrinler (liste; salt-okunur). */
+  storefrontNames?: string | null
   currentStock?: number
   /** Kullanılabilir stok = currentStock − qtyReserved (sunucuda hesaplanır). */
   availableStock?: number
@@ -1077,6 +1079,8 @@ export interface Payment {
 
 export interface StockMovement {
   id?: number
+  /** B2B | B2C | POS | SALES_ORDER; siparişe bağlanamayan hareketlerde boş (bkz. Faz T / T10). */
+  sourceChannel?: string | null
   productId: number
   warehouseId?: number
   movementType: string

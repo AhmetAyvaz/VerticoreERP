@@ -330,6 +330,24 @@ class StoreCheckoutTest {
     }
 
     @Test
+    void availableStock_subtractsOnlyReservationsOfTheStorefrontWarehouse() throws Exception {
+        shop();
+        Product p = publish("100.00", "10");
+        var sf = em.find(com.serp.domain.storefront.Storefront.class, sfId);
+        jdbc.update("update products set qty_reserved = 4 where id = ?", p.getId()); // başka depodaki açık sipariş taahhüdü
+        em.clear();
+        p = productRepository.findById(p.getId()).orElseThrow();
+        assertThat(catalogService.available(sf, p)).isEqualByComparingTo("10"); // bu depoda rezerv yok
+
+        addToCart(p, 3);
+        placeErpOrder("wh1", "PICKUP", null); // vitrin deposunda 3'lük onaylı sipariş: ürün geneli rezerv 7
+        em.clear();
+        p = productRepository.findById(p.getId()).orElseThrow();
+        assertThat(p.getQtyReserved()).isEqualByComparingTo("7");
+        assertThat(catalogService.available(sf, p)).isEqualByComparingTo("7"); // 10 - 3 (yalnız bu deponun taahhüdü)
+    }
+
+    @Test
     void invalidRequests_areRejected_andNothingIsCreated() throws Exception {
         shop();
         Product p = publish("50.00", "10");
@@ -566,7 +584,18 @@ class StoreCheckoutTest {
         org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> returns.refund(COMPANY, reqId)); // onaysız geri ödeme yok
         org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> returns.decide(COMPANY, reqId, false, " ", null)); // ret nedeni zorunlu
         returns.decide(COMPANY, reqId, true, null, null);
+        // iade deposu tanımlıysa ürün önce oraya girer (maliyet etkisiz IADE_GIRIS)
+        Warehouse retWh = new Warehouse();
+        retWh.setCompanyId(COMPANY);
+        retWh.setWarehouseName("İade Deposu " + (seq++));
+        retWh.setWarehouseType(WarehouseType.FIXED);
+        retWh = warehouses.saveAndFlush(retWh);
+        jdbc.update("update storefronts set return_warehouse_id = ? where id = ?", retWh.getId(), sfId);
+        em.flush();
+        em.clear();
         var done = returns.refund(COMPANY, reqId);
+        assertThat(jdbc.queryForObject("select quantity from warehouse_stock where product_id = ? and warehouse_id = ?", BigDecimal.class, p.getId(), retWh.getId())).isEqualByComparingTo("1");
+        assertThat(jdbc.queryForObject("select count(*) from stock_movements where product_id = ? and warehouse_id = ? and movement_type = 'IADE_GIRIS'", Integer.class, p.getId(), retWh.getId())).isEqualTo(1);
         assertThat(done.status()).isEqualTo("REFUNDED");
         assertThat(jdbc.queryForObject("select payment_status from channel_orders where id = ?", String.class, coId)).isEqualTo("REFUNDED");
     }
