@@ -92,3 +92,12 @@ Müşteri ödeme sayfasından dönmeden sekmeyi kapatırsa kart ödemesi yine si
 `https://<API alan adı>/api/store/webhooks/iyzico` girilir (Checkout Form olayı: `CHECKOUT_FORM_AUTH`). Uç herkese açıktır; gövdeye güvenmez, sonucu iyzico'dan sorgular.
 `X-IYZ-SIGNATURE-V3` imzası için iyzico'dan (entegrasyon@iyzico.com) webhook imzası özelliği açtırılırsa başlık gelir ve doğrulanır (yanlışsa reddedilir).
 Bildirim URL'si tanımlanmadıysa eski davranış sürer (yalnız müşteri dönüşü siparişi oluşturur).
+
+## Geçici adresle yayın (alan adı yokken) — Faz T / T8
+
+Alan adı alınana kadar vitrinler sunucu IP'sinde farklı portlarda açılır: B2C `npm run start` (3100), B2B `npm run start:b2b` (3101; aynı kod, aynı derleme).
+Her ikisi de `STORE_API_URL` ile ERP API'sine bağlanır. ERP > E-Ticaret > Vitrinler'de her vitrinin **Geçici Adres** alanına `IP:port` yazılır
+(örn. `130.61.11.155:3100` ve `130.61.11.155:3101`); vitrin isteği tarayıcıdaki adres+portla bulunur. Sunucuda bu iki portun güvenlik duvarında açılması gerekir.
+Alan adı alınınca **Alan Adı** alanı doldurulur, Geçici Adres boşaltılır — kodda hiçbir değişiklik gerekmez; ERP'deki "Vitrini aç" bağlantıları, ödeme dönüş adresi
+ve plasiyer destek girişi otomatik yeni adresi kullanır (alan adı varsa https, yoksa http://IP:port).
+Canlı sunucuya vitrin kurulumu (konteyner/süreç + port açma) bu belgedeki adımlarla kullanıcı onayıyla yapılır; bu fazda yapılmadı.

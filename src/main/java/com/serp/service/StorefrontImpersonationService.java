@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class StorefrontImpersonationService {
 
-    public record Started(StorefrontAccountService.Issued session, Long storefrontId, String domain, String email) {}
+    public record Started(StorefrontAccountService.Issued session, Long storefrontId, String domain, String publicUrl, String email) {}
 
     private final StorefrontAccountRepository accounts;
     private final StorefrontRepository storefronts;
@@ -54,7 +54,7 @@ public class StorefrontImpersonationService {
         audit.record(AuditSeverity.WARNING, companyId, "STOREFRONT_IMPERSONATION",
                 "ERP kullanıcısı #" + erpUserId + " bayi hesabı #" + a.getId() + " (" + a.getEmail() + ", " + sf.getCode() + ") adına oturum açtı. Gerekçe: " + reason.trim(),
                 "StorefrontAccount", a.getId(), erpUserId, ip, userAgent, "CREATE", "STOREFRONT", "STOREFRONT.ACCOUNTS", null, null);
-        return new Started(session, sf.getId(), sf.getDomain(), a.getEmail());
+        return new Started(session, sf.getId(), sf.getDomain(), sf.publicBaseUrl(), a.getEmail());
     }
 
     /** Oturumu bitirir (plasiyer çıkışı). */

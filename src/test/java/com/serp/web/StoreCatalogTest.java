@@ -113,6 +113,25 @@ class StoreCatalogTest {
     }
 
     @Test
+    void storefrontsWithoutDomain_areResolvedByTempAddressIncludingPort_andPublicUrlSwitchesToDomain() throws Exception {
+        Shop b2c = shop("B2C", "STATUS", "CLOSE_SALE");
+        Shop b2b = shop("B2B", "STATUS", "CLOSE_SALE");
+        jdbc.update("update storefronts set domain = null, temp_address = '10.9.8.7:3100' where id = ?", b2c.sf().getId());
+        jdbc.update("update storefronts set domain = null, temp_address = '10.9.8.7:3101' where id = ?", b2b.sf().getId());
+        em.clear();
+        // aynı IP, farklı port: her adres kendi vitrinine gider
+        mvc.perform(get("/api/store/config").header("X-Store-Host", "10.9.8.7:3100")).andExpect(status().isOk()).andExpect(jsonPath("$.type").value("B2C"));
+        mvc.perform(get("/api/store/config").header("X-Store-Host", "10.9.8.7:3101")).andExpect(status().isOk()).andExpect(jsonPath("$.type").value("B2B"));
+        mvc.perform(get("/api/store/config").header("X-Store-Host", "10.9.8.7:3999")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/store/config").header("X-Store-Host", "10.9.8.7")).andExpect(status().isNotFound());
+        // açılış adresi: alan adı yokken geçici adres (http), alan adı girilince https
+        var s = em.find(com.serp.domain.storefront.Storefront.class, b2c.sf().getId());
+        assertThat(s.publicBaseUrl()).isEqualTo("http://10.9.8.7:3100");
+        s.setDomain("magaza.firma.com");
+        assertThat(s.publicBaseUrl()).isEqualTo("https://magaza.firma.com");
+    }
+
+    @Test
     void lowStockThreshold_isParametric() throws Exception {
         Shop s = shop("B2C", "STATUS", "CLOSE_SALE");
         publish(s, product("Orta Stok", "10.00", "20", true), null, true);

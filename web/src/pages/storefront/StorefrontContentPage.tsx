@@ -5,7 +5,8 @@ import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/D
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
-import { StorefrontPicker } from './StorefrontPicker'
+import { StorefrontPicker, type StorefrontOption } from './StorefrontPicker'
+import { VisitButton } from './storefrontLinks'
 
 /** bkz. Faz S / S2c - vitrin kategorileri (menü ağacı) ve içerik sayfaları. */
 interface Category {
@@ -38,6 +39,7 @@ const PAGE_TYPE_LABELS: Record<string, string> = {
 export function StorefrontContentPage() {
   const { showNotification } = useNotification()
   const [storefrontId, setStorefrontId] = useState<number | null>(null)
+  const [store, setStore] = useState<StorefrontOption | null>(null)
   const [cats, setCats] = useState<Category[]>([])
   const [pages, setPages] = useState<Page[]>([])
   const [cat, setCat] = useState<Category | null>(null)
@@ -87,7 +89,7 @@ export function StorefrontContentPage() {
   return (
     <div>
       <PageHeader breadcrumb={['E-Ticaret', 'Kategoriler ve İçerik']} title="Vitrin Kategorileri ve İçerik" badge={{ icon: FileText, text: 'Menü / Sayfalar' }} />
-      <div className="form-grid-2"><StorefrontPicker value={storefrontId} onChange={setStorefrontId} /></div>
+      <div className="form-grid-2"><StorefrontPicker value={storefrontId} onChange={setStorefrontId} onOption={setStore} /></div>
       {storefrontId != null && (
         <>
           <h3>Kategoriler</h3>
@@ -96,6 +98,7 @@ export function StorefrontContentPage() {
             rows={cats}
             columns={catColumns}
             getRowId={(r) => r.id ?? 0}
+            renderRowActions={(r) => <VisitButton base={store?.publicUrl} path={`/kategori/${r.slug}`} title="Vitrinde gör" />}
             onEdit={(r) => setCat(r)}
             onDelete={(r) => deleteWithConfirm(async () => { await apiClient.delete(`/api/storefront/categories/${r.id}`); load() })}
             storageKey="table_storefront_categories_v1"
@@ -108,6 +111,7 @@ export function StorefrontContentPage() {
             rows={pages}
             columns={pageColumns}
             getRowId={(r) => r.id ?? 0}
+            renderRowActions={(r) => <VisitButton base={store?.publicUrl} path={`/sayfa/${r.slug}`} title="Vitrinde gör" />}
             onEdit={(r) => setPage(r)}
             onDelete={(r) => deleteWithConfirm(async () => { await apiClient.delete(`/api/storefront/pages/${r.id}`); load() })}
             storageKey="table_storefront_pages_v1"

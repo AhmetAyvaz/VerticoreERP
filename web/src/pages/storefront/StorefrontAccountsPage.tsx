@@ -5,7 +5,8 @@ import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
-import { StorefrontPicker } from './StorefrontPicker'
+import { StorefrontPicker, type StorefrontOption } from './StorefrontPicker'
+import { VisitButton } from './storefrontLinks'
 
 /** bkz. Faz S / S3f - Vitrin Hesapları: B2C üyeler ve B2B bayi kullanıcıları (devre dışı, 2FA sıfırla, bayi adına giriş, rıza geçmişi). */
 interface Account {
@@ -37,12 +38,11 @@ export function StorefrontAccountsPage() {
   const [detail, setDetail] = useState<Account | null>(null)
   const [consents, setConsents] = useState<Consent[]>([])
   const [reason, setReason] = useState('')
-  const [domain, setDomain] = useState<string | null>(null)
+  const [store, setStore] = useState<StorefrontOption | null>(null)
 
   const load = () => {
     if (storefrontId == null) { setRows([]); return }
     apiClient.get<Account[]>('/api/storefront/accounts', { params: { storefrontId, ...(type ? { accountType: type } : {}) } }).then((r) => setRows(r.data))
-    apiClient.get<{ id: number; domain?: string | null }[]>('/api/storefront/storefronts').then((r) => setDomain(r.data.find((s) => s.id === storefrontId)?.domain ?? null)).catch(() => {})
   }
   useEffect(load, [storefrontId, type])
 
@@ -72,11 +72,11 @@ export function StorefrontAccountsPage() {
   const impersonate = async () => {
     if (!detail) return
     try {
-      const r = await apiClient.post<{ session: { rawToken: string }; domain?: string | null }>(`/api/storefront/accounts/${detail.id}/impersonate`, { reason })
-      const host = r.data.domain ?? domain
-      if (!host) { showNotification({ type: 'error', title: 'Alan adı yok', message: 'Vitrine alan adı tanımlanmadığı için adres oluşturulamadı.' }); return }
+      const r = await apiClient.post<{ session: { rawToken: string }; publicUrl?: string | null }>(`/api/storefront/accounts/${detail.id}/impersonate`, { reason })
+      const base = r.data.publicUrl ?? store?.publicUrl
+      if (!base) { showNotification({ type: 'error', title: 'Adres yok', message: 'Vitrine alan adı ya da geçici adres tanımlanmadığı için adres oluşturulamadı.' }); return }
       // anahtar adres PARÇASINDA taşınır: sunucu günlüklerine ve Referer başlığına girmez
-      window.open(`https://${host}/hesap/destek#t=${encodeURIComponent(r.data.session.rawToken)}`, '_blank', 'noopener,noreferrer')
+      window.open(`${base.replace(/\/+$/, '')}/hesap/destek#t=${encodeURIComponent(r.data.session.rawToken)}`, '_blank', 'noopener,noreferrer')
       setReason('')
     } catch (err) { fail(err) }
   }
@@ -92,9 +92,9 @@ export function StorefrontAccountsPage() {
 
   return (
     <div>
-      <PageHeader breadcrumb={['E-Ticaret', 'Vitrin Hesapları']} title="Vitrin Hesapları" badge={{ icon: Users, text: 'Üyeler / Bayi Kullanıcıları' }} />
+      <PageHeader breadcrumb={['E-Ticaret', 'Vitrin Hesapları']} title="Vitrin Hesapları" badge={{ icon: Users, text: 'Üyeler / Bayi Kullanıcıları' }} actions={<VisitButton base={store?.publicUrl} path="/giris" title="Giriş sayfasını aç" />} />
       <div className="form-grid-2">
-        <StorefrontPicker value={storefrontId} onChange={setStorefrontId} />
+        <StorefrontPicker value={storefrontId} onChange={setStorefrontId} onOption={setStore} />
         <label>Tür
           <select value={type} onChange={(e) => setType(e.target.value)}>
             <option value="">Tümü</option><option value="B2C_MEMBER">B2C Üye</option><option value="B2B_USER">Bayi Kullanıcısı</option>

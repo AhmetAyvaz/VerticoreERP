@@ -5,7 +5,8 @@ import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/D
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
-import { StorefrontPicker } from './StorefrontPicker'
+import { StorefrontPicker, type StorefrontOption } from './StorefrontPicker'
+import { VisitButton } from './storefrontLinks'
 
 /** bkz. Faz S / S2c - vitrin ürünleri (ürün x vitrin). */
 interface Entry {
@@ -38,6 +39,7 @@ export function StorefrontProductsPage() {
   const [erp, setErp] = useState<ErpProduct[]>([])
   const [types, setTypes] = useState<ProductTypeOpt[]>([])
   const [form, setForm] = useState<Entry | null>(null)
+  const [store, setStore] = useState<StorefrontOption | null>(null)
   const [bulkType, setBulkType] = useState('')
 
   const load = () => {
@@ -128,6 +130,7 @@ export function StorefrontProductsPage() {
           rows={rows}
           columns={columns}
           getRowId={(r) => r.id ?? 0}
+          renderRowActions={(r) => <VisitButton base={store?.publicUrl} path={`/urun/${r.slug}`} title="Vitrinde gör" />}
           onEdit={(r) => setForm(r)}
           onDelete={(r) => deleteWithConfirm(async () => { await apiClient.delete(`/api/storefront/products/${r.id}`); load() })}
           searchPlaceholder="Vitrin ürünü ara..."

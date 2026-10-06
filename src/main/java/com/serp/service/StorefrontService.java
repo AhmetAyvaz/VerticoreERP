@@ -23,6 +23,7 @@ public class StorefrontService {
 
     private static final Pattern CODE = Pattern.compile("[A-Za-z0-9_-]{2,30}");
     private static final Pattern DOMAIN = Pattern.compile("(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}");
+    private static final Pattern TEMP_ADDRESS = Pattern.compile("(?=.{4,60}$)[a-z0-9]([a-z0-9.-]*[a-z0-9])?:[0-9]{2,5}");
     private static final Pattern COLOR = Pattern.compile("#[0-9A-Fa-f]{6}");
     private static final Set<String> FONTS = Set.of("INTER", "ROBOTO", "OPEN_SANS", "LATO", "POPPINS", "NUNITO", "MONTSERRAT", "SOURCE_SANS");
     private static final int MAX_LOGO_CHARS = 700_000;
@@ -140,6 +141,17 @@ public class StorefrontService {
             }
         }
         s.setDomain(domain);
+
+        String temp = d.getTempAddress() == null || d.getTempAddress().isBlank() ? null : d.getTempAddress().trim().toLowerCase(Locale.ROOT);
+        if (temp != null) {
+            if (!TEMP_ADDRESS.matcher(temp).matches()) {
+                throw new BusinessRuleViolationException("Geçici adres IP:port ya da ana makine:port biçiminde olmalıdır (örn. 130.61.11.155:3100).");
+            }
+            if (repository.existsByTempAddressIgnoreCaseAndIsDeletedFalseAndIdNot(temp, self)) {
+                throw new BusinessRuleViolationException("Bu geçici adres başka bir vitrinde kullanılıyor.");
+            }
+        }
+        s.setTempAddress(temp);
 
         s.setWarehouseId(ref(d.getWarehouseId(), "warehouses", "id = ? AND company_id = ? AND is_deleted = FALSE", companyId, "Depo"));
         s.setPriceListId(ref(d.getPriceListId(), "price_lists", "id = ? AND company_id = ? AND is_deleted = FALSE", companyId, "Fiyat listesi"));
@@ -280,6 +292,8 @@ public class StorefrontService {
         d.setStorefrontType(s.getStorefrontType());
         d.setStatus(s.getStatus());
         d.setDomain(s.getDomain());
+        d.setTempAddress(s.getTempAddress());
+        d.setPublicUrl(s.publicBaseUrl());
         d.setWarehouseId(s.getWarehouseId());
         d.setPaymentIntegrationId(s.getPaymentIntegrationId());
         d.setCustomerGroupId(s.getCustomerGroupId());

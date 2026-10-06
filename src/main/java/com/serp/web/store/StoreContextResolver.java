@@ -21,6 +21,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class StoreContextResolver {
 
+    private static final Pattern TEMP_HOST = Pattern.compile("(?=.{4,60}$)[a-z0-9]([a-z0-9.-]*[a-z0-9])?:[0-9]{2,5}");
     private static final Pattern HOST = Pattern.compile("(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}");
 
     private final StorefrontRepository storefronts;
@@ -64,6 +65,13 @@ public class StoreContextResolver {
             raw = req.getHeader("Host");
         }
         String host = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+        // bkz. PROGRESS Faz T / T8 - alan adı yokken IP:port ile açılan vitrin: önce tam adres (port dahil) geçici adresle eşleşir
+        if (host.contains(":") && TEMP_HOST.matcher(host).matches()) {
+            var byTemp = storefronts.findByTempAddressIgnoreCaseAndIsDeletedFalse(host);
+            if (byTemp.isPresent() && java.util.Set.of("TEST", "LIVE", "SUSPENDED").contains(byTemp.get().getStatus())) {
+                return byTemp.get();
+            }
+        }
         int colon = host.indexOf(':');
         if (colon >= 0) {
             host = host.substring(0, colon);

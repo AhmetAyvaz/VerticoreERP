@@ -4,6 +4,7 @@ import { apiClient } from '../../api/client'
 import { DataTable, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { VisitButton, useB2bStorefront } from './storefrontLinks'
 import { useNotification } from '../../layout/NotificationContext'
 
 /** bkz. Faz S / S3b - Bayi Başvuruları: incele, belge indir, onayla (cari açar/bağlar), reddet. */
@@ -37,6 +38,7 @@ const STATUS_LABELS = { SUBMITTED: 'Bekliyor', APPROVED: 'Onaylandı', REJECTED:
 
 export function DealerApplicationsPage() {
   const { showNotification } = useNotification()
+  const b2b = useB2bStorefront()
   const [rows, setRows] = useState<Application[]>([])
   const [status, setStatus] = useState('SUBMITTED')
   const [detail, setDetail] = useState<Application | null>(null)
@@ -113,7 +115,7 @@ export function DealerApplicationsPage() {
 
   return (
     <div>
-      <PageHeader breadcrumb={['E-Ticaret', 'Bayi Başvuruları']} title="Bayi Başvuruları" badge={{ icon: UserCheck, text: 'B2B Portal' }} />
+      <PageHeader breadcrumb={['E-Ticaret', 'Bayi Başvuruları']} title="Bayi Başvuruları" badge={{ icon: UserCheck, text: 'B2B Portal' }} actions={<VisitButton base={b2b?.publicUrl} path="/giris" title="Bayi giriş sayfasını aç" />} />
       <div className="form-grid-2">
         <label>Durum
           <select value={status} onChange={(e) => setStatus(e.target.value)}>

@@ -48,6 +48,18 @@ public class Storefront {
     @Column(length = 253)
     private String domain;
 
+    /** bkz. PROGRESS Faz T / T8 - alan adı alınana kadar geçici adres (IP:port, örn. 130.61.11.155:3100). Alan adı girilince bu alan boşaltılabilir; kod değişmez. */
+    @Column(name = "temp_address", length = 60)
+    private String tempAddress;
+
+    /** Vitrinin dışarıdan açılış adresi: alan adı varsa https, yoksa geçici adres (http); ikisi de yoksa null. */
+    public String publicBaseUrl() {
+        if (domain != null && !domain.isBlank()) {
+            return "https://" + domain;
+        }
+        return tempAddress == null || tempAddress.isBlank() ? null : "http://" + tempAddress;
+    }
+
     @Column(name = "warehouse_id")
     private Long warehouseId;
 

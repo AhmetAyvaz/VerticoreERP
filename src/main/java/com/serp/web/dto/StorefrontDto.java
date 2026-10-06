@@ -17,6 +17,9 @@ public class StorefrontDto {
     private String storefrontType; // B2B | B2C
     private String status;
     private String domain;
+    private String tempAddress;
+    /** Salt-okunur: vitrinin açılış adresi (alan adı → https, yoksa geçici adres → http). */
+    private String publicUrl;
     private Long warehouseId;
     private Long paymentIntegrationId;
     private Long customerGroupId;

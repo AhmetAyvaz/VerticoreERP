@@ -18,4 +18,8 @@ public interface StorefrontRepository extends JpaRepository<Storefront, Long> {
 
     /** bkz. Faz S / S4a - Store API Host→vitrin çözümü. */
     Optional<Storefront> findByDomainIgnoreCaseAndIsDeletedFalse(String domain);
+
+    Optional<Storefront> findByTempAddressIgnoreCaseAndIsDeletedFalse(String tempAddress);
+
+    boolean existsByTempAddressIgnoreCaseAndIsDeletedFalseAndIdNot(String tempAddress, Long id);
 }

@@ -4,6 +4,7 @@ import { apiClient } from '../../api/client'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
+import { VisitButton } from './storefrontLinks'
 import { useNotification } from '../../layout/NotificationContext'
 
 /** bkz. Faz S / S2b - vitrin kaydı/ayarları. */
@@ -14,6 +15,8 @@ interface Storefront {
   storefrontType: 'B2B' | 'B2C'
   status?: 'DRAFT' | 'TEST' | 'LIVE' | 'SUSPENDED'
   domain?: string | null
+  tempAddress?: string | null
+  publicUrl?: string | null
   warehouseId?: number | null
   paymentIntegrationId?: number | null
   customerGroupId?: number | null
@@ -125,6 +128,7 @@ export function StorefrontsPage() {
     { key: 'storefrontType', header: 'Tip', accessor: (r) => r.storefrontType === 'B2B' ? 'B2B Bayi Portalı' : 'B2C Mağaza', filterType: 'text' },
     { key: 'status', header: 'Durum', accessor: (r) => STATUS_LABELS[r.status ?? 'DRAFT'], filterType: 'text' },
     { key: 'domain', header: 'Alan Adı', accessor: (r) => r.domain ?? '', filterType: 'text' },
+    { key: 'publicUrl', header: 'Açılış Adresi', accessor: (r) => r.publicUrl ?? '', filterType: 'text', render: (r) => r.publicUrl ? <a href={r.publicUrl} target="_blank" rel="noreferrer">{r.publicUrl}</a> : '—' },
   ]
 
   return (
@@ -139,6 +143,7 @@ export function StorefrontsPage() {
         rows={rows}
         columns={columns}
         getRowId={(r) => r.id ?? r.code}
+        renderRowActions={(r) => <VisitButton base={r.publicUrl} title="Vitrini aç" />}
         onEdit={(r) => { setForm(r); setShowForm(true) }}
         onDelete={(r) => deleteWithConfirm(async () => { await apiClient.delete(`/api/storefront/storefronts/${r.id}`); load() })}
         searchPlaceholder="Vitrin ara..."
@@ -164,6 +169,7 @@ export function StorefrontsPage() {
               </select>
             </label>
             <label>Alan Adı <span className="form-hint">(örn. magaza.firma.com.tr)</span><input value={form.domain ?? ''} onChange={(e) => set('domain', e.target.value)} /></label>
+            <label>Geçici Adres <span className="form-hint">(alan adı alınana kadar IP:port, örn. 130.61.11.155:3100; alan adı girilince boşaltın)</span><input value={form.tempAddress ?? ''} maxLength={60} onChange={(e) => set('tempAddress', e.target.value)} /></label>
             <label>Stok Kaynağı Deposu<Select value={form.warehouseId} onChange={(v) => set('warehouseId', v)} options={warehouses} /></label>
             {form.storefrontType === 'B2C' && (
               <label>Google İstemci Kimliği <span className="form-hint">(boş = Google ile giriş kapalı)</span>

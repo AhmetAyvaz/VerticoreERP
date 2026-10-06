@@ -56,12 +56,30 @@ class StorefrontServiceTest {
     }
 
     @Test
+    void tempAddress_isUnique_andPublicUrlFollowsDomain() {
+        String addr = "10.1." + (seq % 200) + "." + (seq % 100 + 1) + ":3100";
+        StorefrontDto a = dto("B2C");
+        a.setTempAddress(addr.toUpperCase());
+        StorefrontDto saved = service.create(COMPANY, a);
+        assertThat(saved.getTempAddress()).isEqualTo(addr);
+        assertThat(saved.getPublicUrl()).isEqualTo("http://" + addr);
+        StorefrontDto b = dto("B2C");
+        b.setTempAddress(addr);
+        assertThatThrownBy(() -> service.create(COMPANY, b)).isInstanceOf(BusinessRuleViolationException.class).hasMessageContaining("geçici adres");
+        saved.setDomain("magaza" + seq + ".example.com");
+        saved.setTempAddress(null);
+        assertThat(service.update(COMPANY, saved.getId(), saved).getPublicUrl()).isEqualTo("https://magaza" + seq + ".example.com");
+    }
+
+    @Test
     void validation_rejectsBadInput() {
         assertInvalid(d -> d.setCode("a b"), "kodu");
         assertInvalid(d -> d.setName(" "), "adı");
         assertInvalid(d -> d.setStorefrontType("B2X"), "tipi");
         assertInvalid(d -> d.setDomain("http://x.com"), "alan adı");
         assertInvalid(d -> d.setDomain("localhost"), "alan adı");
+        assertInvalid(d -> d.setTempAddress("130.61.11.155"), "Geçici adres"); // port zorunlu
+        assertInvalid(d -> d.setTempAddress("http://130.61.11.155:3100"), "Geçici adres");
         assertInvalid(d -> d.setPrimaryColor("red"), "Renk");
         assertInvalid(d -> d.setFontKey("COMIC_SANS"), "Yazı tipi");
         assertInvalid(d -> d.setLogoDataUri("javascript:alert(1)"), "Logo");

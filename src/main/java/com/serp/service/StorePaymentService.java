@@ -271,7 +271,7 @@ public class StorePaymentService {
     }
 
     private String callbackUrl(Storefront sf) {
-        String base = callbackBaseOverride.isBlank() ? "https://" + sf.getDomain() : callbackBaseOverride.replaceAll("/+$", "");
+        String base = callbackBaseOverride.isBlank() ? sf.publicBaseUrl() : callbackBaseOverride.replaceAll("/+$", "");
         return base + "/odeme/sonuc";
     }
 
