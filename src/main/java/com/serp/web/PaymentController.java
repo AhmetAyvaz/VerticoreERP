@@ -567,8 +567,11 @@ public class PaymentController {
         // Banka masrafı KDV'si hâlâ orana göre değişiyor - kendi yerel formülü yerine artık
         // Vergi Hesap Bağlantısı'ndaki 191 tabanı override'ını da soran AYNI mekanizmayı
         // (VatRateAccountRouter) kullanıyor - tanımlı override yoksa AYNI eski formüle düşer.
-        extra.put("bank_fee_vat_account_code",
-                vatRateAccountRouter.resolveAccountForBaseAndRate(companyId, "191", c.bankFeeVatRate));
+        // Masraf yoksa KDV hesabı da gerekmez: Vergi Hesap Bağlantısı'nda 191/%0 tanımı olmayan şirkette masrafsız havale tahsilatı (ör. vitrin havale eşleştirmesi) engellenmesin.
+        if (c.bankFeeAmount != null && c.bankFeeAmount.signum() > 0) {
+            extra.put("bank_fee_vat_account_code",
+                    vatRateAccountRouter.resolveAccountForBaseAndRate(companyId, "191", c.bankFeeVatRate));
+        }
         // tutarlar (amount_basis çözümü) - bkz. "Döviz Kuru Mekanizması" (PROGRESS madde 233)
         // Bölüm E - yevmiye fişi HER ZAMAN TL'dir; hesap dövizliyse (c.exchangeRate != null)
         // burada TL karşılığına çevrilir (hesap bakiyesi için kullanılan `cashDelta`nın kendisi

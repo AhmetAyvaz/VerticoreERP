@@ -647,7 +647,7 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
             />
           </FormCard>
 
-          {readOnly && id && (channelInfo.source === 'B2B' || channelInfo.source === 'B2C') && <ChannelShipmentPanel salesOrderId={Number(id)} />}
+          {readOnly && id && ship.method === 'SHIPMENT' && (channelInfo.source === 'B2B' || channelInfo.source === 'B2C') && <ChannelShipmentPanel salesOrderId={Number(id)} />}
 
           <FormCard>
             <div style={{ width: '100%', overflowX: 'auto' }}>

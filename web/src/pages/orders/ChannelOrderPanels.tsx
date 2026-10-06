@@ -27,6 +27,8 @@ export interface ChannelOrder {
 }
 
 export const CHANNEL_LABELS: Record<string, string> = { SALES_ORDER: 'ERP Siparişi', POS: 'POS', B2B: 'B2B Portal', B2C: 'B2C Mağaza', MARKETPLACE: 'Pazaryeri (eski)' }
+/** Kaynak süzgecinde gösterilen etiketler (kaldırılan pazaryeri yalnız eski kayıtlarda görünür, süzgeçte çıkmaz). */
+export const CHANNEL_FILTER_OPTIONS = Object.entries(CHANNEL_LABELS).filter(([k]) => k !== 'MARKETPLACE').map(([, v]) => v)
 const STATUS_LABELS: Record<string, string> = {
   RECEIVED: 'Alındı', PAYMENT_PENDING: 'Ödeme Bekliyor', PAYMENT_VERIFYING: 'Ödeme Doğrulanıyor', STOCK_WAITING: 'Stok Bekliyor',
   PROCESSED: 'İşlendi', ERROR: 'Hata', CANCELLED: 'İptal',

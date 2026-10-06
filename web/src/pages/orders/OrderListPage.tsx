@@ -14,7 +14,7 @@ import { useNotification } from '../../layout/NotificationContext'
 import { type ModuleKind, ORDER_STATUS_LABELS, money, statusBadgeClass } from './orderShared'
 import { BulkOrderActionsBar } from './BulkOrderActionsBar'
 import { OrderConvertModal, type ConvertExtraFields } from './OrderConvertModal'
-import { CHANNEL_LABELS, ChannelOrdersTable, METHOD_LABELS, PAYMENT_LABELS } from './ChannelOrderPanels'
+import { CHANNEL_FILTER_OPTIONS, CHANNEL_LABELS, ChannelOrdersTable, METHOD_LABELS, PAYMENT_LABELS } from './ChannelOrderPanels'
 
 /** bkz. PROGRESS madde 116/118 - Satış/Satın Alma Siparişi Listesi (ortak bileşen). */
 export function OrderListPage({ kind }: { kind: ModuleKind }) {
@@ -112,7 +112,7 @@ export function OrderListPage({ kind }: { kind: ModuleKind }) {
             header: 'Kaynak',
             accessor: (o: Order) => CHANNEL_LABELS[o.sourceChannel ?? 'SALES_ORDER'] ?? o.sourceChannel,
             filterType: 'enum',
-            enumOptions: Object.values(CHANNEL_LABELS),
+            enumOptions: CHANNEL_FILTER_OPTIONS,
             width: '130px',
           } as ColumnDef<Order>,
           {
