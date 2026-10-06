@@ -52,6 +52,17 @@ public class ChannelOrderController {
         return service.list(CurrentUser.get().companyId(), status, storefrontId);
     }
 
+    @GetMapping("/by-sales-order/{salesOrderId}")
+    public OrderDto bySalesOrder(@PathVariable Long salesOrderId) {
+        return service.bySalesOrder(CurrentUser.get().companyId(), salesOrderId).orElse(null);
+    }
+
+    /** Satış Siparişleri sekme sayaçları ve en son sorunun gerekçesi (üst çubuk bildirimi). */
+    @GetMapping("/attention")
+    public ChannelOrderService.Attention attention() {
+        return service.attention(CurrentUser.get().companyId());
+    }
+
     @GetMapping("/{id}")
     public OrderDto get(@PathVariable Long id) {
         return service.get(CurrentUser.get().companyId(), id);

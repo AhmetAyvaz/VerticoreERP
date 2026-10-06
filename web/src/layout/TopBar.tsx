@@ -6,6 +6,7 @@ import type { CompanyOption, UserSessionInfo } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { GlobalSearchModal } from './GlobalSearchModal'
 import { useNotification, type NotificationType } from './NotificationContext'
+import { useStorefrontAttention } from '../hooks/useStorefrontAttention'
 import { ProfileModal } from './ProfileModal'
 
 const TITLE_OVERRIDES: Record<string, string> = {
@@ -70,6 +71,7 @@ export function TopBar({ menuTitleByRoute, onToggleSidebar }: { menuTitleByRoute
   const navigate = useNavigate()
   const location = useLocation()
   const { notifications, unreadCount, markAsRead, markAllAsRead, clearAll, showNotification } = useNotification()
+  useStorefrontAttention()
   const [searchOpen, setSearchOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)

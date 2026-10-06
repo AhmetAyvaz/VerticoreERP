@@ -32,7 +32,7 @@ import { PaymentTermsPage } from './pages/settings/PaymentTermsPage'
 import { StorefrontsPage } from './pages/storefront/StorefrontsPage'
 import { StorefrontProductsPage } from './pages/storefront/StorefrontProductsPage'
 import { StorefrontContentPage } from './pages/storefront/StorefrontContentPage'
-import { ChannelOrdersPage } from './pages/storefront/ChannelOrdersPage'
+import { StorefrontRequestsPage } from './pages/storefront/StorefrontRequestsPage'
 import { DealerApplicationsPage } from './pages/storefront/DealerApplicationsPage'
 import { StorefrontAccountsPage } from './pages/storefront/StorefrontAccountsPage'
 import { ExchangeRatesPage } from './pages/settings/ExchangeRatesPage'
@@ -389,7 +389,7 @@ function App() {
           <Route path="storefront/storefronts" element={<StorefrontsPage />} />
           <Route path="storefront/products" element={<StorefrontProductsPage />} />
           <Route path="storefront/content" element={<StorefrontContentPage />} />
-          <Route path="storefront/orders" element={<ChannelOrdersPage />} />
+          <Route path="storefront/requests" element={<StorefrontRequestsPage />} />
           <Route path="storefront/applications" element={<DealerApplicationsPage />} />
           <Route path="storefront/accounts" element={<StorefrontAccountsPage />} />
           <Route path="settings/exchange-rates" element={<ExchangeRatesPage />} />

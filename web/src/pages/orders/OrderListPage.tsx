@@ -14,6 +14,7 @@ import { useNotification } from '../../layout/NotificationContext'
 import { type ModuleKind, ORDER_STATUS_LABELS, money, statusBadgeClass } from './orderShared'
 import { BulkOrderActionsBar } from './BulkOrderActionsBar'
 import { OrderConvertModal, type ConvertExtraFields } from './OrderConvertModal'
+import { CHANNEL_LABELS, ChannelOrdersTable, METHOD_LABELS, PAYMENT_LABELS } from './ChannelOrderPanels'
 
 /** bkz. PROGRESS madde 116/118 - Satış/Satın Alma Siparişi Listesi (ortak bileşen). */
 export function OrderListPage({ kind }: { kind: ModuleKind }) {
@@ -24,6 +25,14 @@ export function OrderListPage({ kind }: { kind: ModuleKind }) {
   const [convertModal, setConvertModal] = useState<{ order: Order; target: 'delivery-note' | 'invoice' } | null>(null)
   const [chainDrawer, setChainDrawer] = useState<{ type: string; id: number } | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set())
+  // bkz. PROGRESS Faz T / T3 - vitrin siparişleri bu ekranda: ödeme bekleyenler (havale/çek) ve sorunlular ayrı sekmede.
+  const canChannel = kind === 'SALES' && hasPermission('STOREFRONT.ORDERS')
+  const [tab, setTab] = useState<'orders' | 'awaiting' | 'problem'>('orders')
+  const [attention, setAttention] = useState({ awaitingPayment: 0, problem: 0 })
+  const loadAttention = useCallback(() => {
+    if (canChannel) apiClient.get<{ awaitingPayment: number; problem: number }>('/api/storefront/orders/attention').then((r) => setAttention(r.data)).catch(() => undefined)
+  }, [canChannel])
+  useEffect(loadAttention, [loadAttention])
 
   const base = kind === 'SALES' ? '/api/sales/orders' : '/api/purchases/orders'
   const uiBase = kind === 'SALES' ? '/sales/orders' : '/purchases/orders'
@@ -96,6 +105,24 @@ export function OrderListPage({ kind }: { kind: ModuleKind }) {
       ),
     },
     { key: 'partyName', header: partyLabel, accessor: (o) => o.partyName, filterType: 'text' },
+    ...(kind === 'SALES'
+      ? [
+          {
+            key: 'source',
+            header: 'Kaynak',
+            accessor: (o: Order) => CHANNEL_LABELS[o.sourceChannel ?? 'SALES_ORDER'] ?? o.sourceChannel,
+            filterType: 'enum',
+            enumOptions: Object.values(CHANNEL_LABELS),
+            width: '130px',
+          } as ColumnDef<Order>,
+          {
+            key: 'payment',
+            header: 'Ödeme',
+            accessor: (o: Order) => (o.channelOrderNo ? `${METHOD_LABELS[o.paymentMethod ?? ''] ?? '—'} · ${PAYMENT_LABELS[o.paymentStatus ?? ''] ?? '—'}` : '—'),
+            width: '190px',
+          } as ColumnDef<Order>,
+        ]
+      : []),
     { key: 'salesRep', header: 'Plasiyer', accessor: (o) => o.salesRepresentativeLabel ?? '-', filterType: 'text', width: '160px' },
     { key: 'orderDate', header: 'Tarih', accessor: (o) => o.orderDate, filterType: 'dateRange', width: '120px' },
     {
@@ -213,17 +240,32 @@ export function OrderListPage({ kind }: { kind: ModuleKind }) {
           </div>
         }
       />
-      <DataTable
-        rows={rows}
-        columns={columns}
-        getRowId={(o) => o.id!}
-        renderRowActions={renderRowActions}
-        actionsWidth="300px"
-        selectable
-        onSelectionChange={setSelectedIds}
-        searchPlaceholder="Sipariş ara..."
-        storageKey={`table_order_${kind.toLowerCase()}_v2`}
-      />
+      {canChannel && (
+        <div className="pill-tabs" style={{ marginBottom: '0.75rem' }}>
+          <button type="button" className={`pill-tab ${tab === 'orders' ? 'pill-tab-active' : ''}`} onClick={() => setTab('orders')}>Siparişler</button>
+          <button type="button" className={`pill-tab ${tab === 'awaiting' ? 'pill-tab-active' : ''}`} onClick={() => setTab('awaiting')}>Ödeme Bekleyenler ({attention.awaitingPayment})</button>
+          <button type="button" className={`pill-tab ${tab === 'problem' ? 'pill-tab-active' : ''}`} onClick={() => setTab('problem')}>Sorunlu ({attention.problem})</button>
+        </div>
+      )}
+      {canChannel && tab === 'awaiting' && (
+        <ChannelOrdersTable statuses="PAYMENT_PENDING,PAYMENT_VERIFYING" storageKey="table_channel_awaiting_v1" emptyMessage="Ödeme bekleyen vitrin siparişi yok." onChanged={() => { load(); loadAttention() }} />
+      )}
+      {canChannel && tab === 'problem' && (
+        <ChannelOrdersTable statuses="ERROR,STOCK_WAITING" storageKey="table_channel_problem_v1" emptyMessage="Sorunlu vitrin siparişi yok." onChanged={() => { load(); loadAttention() }} />
+      )}
+      {(!canChannel || tab === 'orders') && (
+        <DataTable
+          rows={rows}
+          columns={columns}
+          getRowId={(o) => o.id!}
+          renderRowActions={renderRowActions}
+          actionsWidth="300px"
+          selectable
+          onSelectionChange={setSelectedIds}
+          searchPlaceholder="Sipariş ara..."
+          storageKey={`table_order_${kind.toLowerCase()}_v3`}
+        />
+      )}
       {convertModal && (
         <OrderConvertModal
           order={convertModal.order}

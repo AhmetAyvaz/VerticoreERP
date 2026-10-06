@@ -35,6 +35,12 @@ public class ChannelOrderService {
             BigDecimal vatTotal, BigDecimal shippingFee, BigDecimal grandTotal, String paymentMethod, String paymentStatus,
             String paymentReference, Long salesOrderId, String errorMessage, LocalDateTime createdAt, List<EventDto> events) {}
 
+    /** Satış Siparişleri ekranındaki sekmeler: ödeme bekleyenler (havale/çek) ve sorunlular (hata, stok bekliyor). */
+    static final Set<String> AWAITING_PAYMENT = Set.of("PAYMENT_PENDING", "PAYMENT_VERIFYING");
+    static final Set<String> PROBLEM = Set.of("ERROR", "STOCK_WAITING");
+
+    public record Attention(long awaitingPayment, long problem, String latestProblemNo, String latestProblemReason) {}
+
     static final Map<String, Set<String>> TRANSITIONS = Map.of(
             "RECEIVED", Set.of("PAYMENT_PENDING", "PAYMENT_VERIFYING", "STOCK_WAITING", "PROCESSED", "ERROR", "CANCELLED"),
             "PAYMENT_PENDING", Set.of("RECEIVED", "CANCELLED"),
@@ -216,8 +222,25 @@ public class ChannelOrderService {
 
     @Transactional(readOnly = true)
     public List<OrderDto> list(Long companyId, String status, Long storefrontId) {
+        if (status != null && status.contains(",")) { // virgüllü: birden çok durum
+            return repository.findByCompanyIdAndStatusInOrderByIdDesc(companyId, java.util.Arrays.stream(status.split(",")).map(String::trim).toList()).stream()
+                    .filter(o -> storefrontId == null || storefrontId.equals(o.getStorefrontId())).map(o -> toDto(o, false)).toList();
+        }
         return repository.search(companyId, status == null || status.isBlank() ? null : status, storefrontId).stream()
                 .map(o -> toDto(o, false)).toList();
+    }
+
+    /** ERP satış siparişinin vitrin kaydı (yoksa boş): sevkiyat/ödeme bilgisi sipariş ekranında gösterilir. */
+    @Transactional(readOnly = true)
+    public java.util.Optional<OrderDto> bySalesOrder(Long companyId, Long salesOrderId) {
+        return repository.findFirstByCompanyIdAndSalesOrderId(companyId, salesOrderId).map(o -> toDto(o, false));
+    }
+
+    @Transactional(readOnly = true)
+    public Attention attention(Long companyId) {
+        var latest = repository.findFirstByCompanyIdAndStatusInOrderByStatusChangedAtDesc(companyId, PROBLEM);
+        return new Attention(repository.countByCompanyIdAndStatusIn(companyId, AWAITING_PAYMENT), repository.countByCompanyIdAndStatusIn(companyId, PROBLEM),
+                latest.map(ChannelOrder::getChannelOrderNo).orElse(null), latest.map(o -> o.getErrorMessage() != null ? o.getErrorMessage() : o.getStatusReason()).orElse(null));
     }
 
     @Transactional(readOnly = true)

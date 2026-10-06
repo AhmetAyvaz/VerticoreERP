@@ -58,6 +58,26 @@ class ChannelOrderServiceTest {
     }
 
     @Test
+    void attention_countsAwaitingAndProblemOrders_listAcceptsSeveralStatuses_andSalesOrderLookup() {
+        var before = service.attention(COMPANY);
+        OrderDto transfer = service.create(COMPANY, req("B2C", "BANK_TRANSFER"));
+        OrderDto failing = service.create(COMPANY, req("B2B", "ON_ACCOUNT"));
+        service.markError(COMPANY, failing.id(), "Cari bloke");
+
+        var now = service.attention(COMPANY);
+        assertThat(now.awaitingPayment()).isEqualTo(before.awaitingPayment() + 1);
+        assertThat(now.problem()).isEqualTo(before.problem() + 1);
+        assertThat(now.latestProblemNo()).isEqualTo(failing.channelOrderNo());
+        assertThat(now.latestProblemReason()).isEqualTo("Cari bloke");
+        assertThat(service.list(COMPANY, "PAYMENT_PENDING,ERROR", null)).extracting(OrderDto::id).contains(transfer.id(), failing.id());
+        assertThat(service.list(COMPANY, "PAYMENT_PENDING,ERROR", null)).allSatisfy(o -> assertThat(o.status()).isIn("PAYMENT_PENDING", "ERROR"));
+        assertThat(service.bySalesOrder(COMPANY, 999_999_999L)).isEmpty();
+        OrderDto linked = service.create(COMPANY, req("B2B", "ON_ACCOUNT"));
+        service.markProcessed(COMPANY, linked.id(), 777_001L);
+        assertThat(service.bySalesOrder(COMPANY, 777_001L)).get().extracting(OrderDto::id).isEqualTo(linked.id());
+    }
+
+    @Test
     void create_validatesInput_isIdempotentOnExternalRef_andFlagsTestStorefronts() {
         assertThatThrownBy(() -> service.create(COMPANY, req("FAX", "ON_ACCOUNT"))).hasMessageContaining("Kanal");
         assertThatThrownBy(() -> service.create(COMPANY, req("B2C", "BITCOIN"))).hasMessageContaining("Ödeme yöntemi");

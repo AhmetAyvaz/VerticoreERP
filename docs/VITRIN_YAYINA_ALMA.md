@@ -83,5 +83,5 @@ Canlıda Typesense için ortam değişkenleri: `SERP_SEARCH_ENGINE=typesense`, `
 | Havale için kurum banka hesabı bilgisi | Yapıldı (S12): vitrin ayarında hesap seçilir, sipariş detayında IBAN + sipariş no açıklaması gösterilir |
 | Taksit komisyonu seçimi | Yapılmadı (yalnız tek çekim) |
 | Kargo ücretinin KDV'si | Ücretler KDV dahil tek tutardır; fatura satırında KDV ayrıştırması S7d ile birlikte yapılmalı |
-| "Hata" durumundaki siparişi ERP'de görme/yeniden deneme | Kanal Siparişleri ekranında var; otomatik uyarı yok |
+| "Hata" durumundaki siparişi ERP'de görme/yeniden deneme | Satış Siparişleri > Sorunlu sekmesinde + üst çubuk bildirimi (T3) |
 | ERP'de bloke nedeni alanı | Cari pasifse bayi girişi kapanır; neden metni için cari kartında alan yok |

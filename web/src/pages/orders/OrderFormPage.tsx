@@ -19,6 +19,7 @@ import { todayLocalDate } from '../../utils/date'
 import { type ModuleKind, ORDER_STATUS_LABELS, money, qty, statusBadgeClass } from './orderShared'
 import { DateField } from '../../components/DateField'
 import { ProgressBadge } from '../../components/ProgressBadge'
+import { ChannelShipmentPanel } from './ChannelOrderPanels'
 
 interface Line {
   id?: number
@@ -645,6 +646,8 @@ export function OrderFormPage({ kind }: { kind: ModuleKind }) {
               }
             />
           </FormCard>
+
+          {readOnly && id && (channelInfo.source === 'B2B' || channelInfo.source === 'B2C') && <ChannelShipmentPanel salesOrderId={Number(id)} />}
 
           <FormCard>
             <div style={{ width: '100%', overflowX: 'auto' }}>
