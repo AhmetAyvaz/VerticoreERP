@@ -38,10 +38,10 @@ class IntegrationControllerTest {
     }
 
     @Test
-    void providers_listAllFiveCategories_withDynamicSchema() {
+    void providers_listAllCategories_withDynamicSchema() {
         var provs = controller.providers();
         assertThat(provs).extracting(IntegrationController.ProviderDto::category).contains(
-                "E_TRANSFORMATION", "PAYMENT_GATEWAY", "BANK_STATEMENT", "POS_DEVICE", "MARKETPLACE");
+                "E_TRANSFORMATION", "PAYMENT_GATEWAY", "BANK_STATEMENT", "POS_DEVICE");
         var edonusum = provs.stream().filter(p -> p.providerCode().equals("GENERIC")).findFirst().orElseThrow();
         assertThat(edonusum.wired()).isTrue();
         assertThat(edonusum.fields()).extracting(IntegrationController.ProviderFieldDto::key).contains("baseUrl", "apiKey");
@@ -112,22 +112,22 @@ class IntegrationControllerTest {
     void update_maskEcho_keepsExistingSecret() {
         auth();
         var req = new com.serp.web.dto.IntegrationConfigDto();
-        req.setProviderCode("TRENDYOL");
-        req.setName("TY " + System.nanoTime());
+        req.setProviderCode("IYZICO");
+        req.setName("IY " + System.nanoTime());
         req.setActive(false);
-        req.setValues(Map.of("sellerId", "12345", "apiKey", "K1", "apiSecret", "S1"));
+        req.setValues(Map.of("baseUrl", "https://sandbox.example.com", "apiKey", "K1", "secretKey", "S1"));
         var created = controller.create(req).getBody();
 
         var upd = new com.serp.web.dto.IntegrationConfigDto();
         upd.setActive(true);
-        upd.setValues(Map.of("sellerId", "99999", "apiKey", "***", "apiSecret", "***"));
+        upd.setValues(Map.of("baseUrl", "https://sandbox2.example.com", "apiKey", "***", "secretKey", "***"));
         upd.setVersion(created.getVersion());
         controller.update(created.getId(), upd);
 
         var ctx = configService.resolveById(COMPANY, created.getId()).orElseThrow();
         assertThat(ctx.get("apiKey")).isEqualTo("K1");     // maske geri geldi → korundu
-        assertThat(ctx.get("apiSecret")).isEqualTo("S1");
-        assertThat(ctx.get("sellerId")).isEqualTo("99999"); // düz alan güncellendi
+        assertThat(ctx.get("secretKey")).isEqualTo("S1");
+        assertThat(ctx.get("baseUrl")).isEqualTo("https://sandbox2.example.com"); // düz alan güncellendi
     }
 
     @Test

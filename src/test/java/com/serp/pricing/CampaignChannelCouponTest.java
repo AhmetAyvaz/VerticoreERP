@@ -39,7 +39,7 @@ class CampaignChannelCouponTest {
         campaign("B2B", null, "20");
 
         BigDecimal b2b = price(p, "b2b", null);
-        BigDecimal other = price(p, "MARKETPLACE", null);
+        BigDecimal other = price(p, "B2C", null);
 
         assertThat(b2b).isLessThan(other);
         assertThat(price(p, null, null)).isEqualByComparingTo(other); // kanal yok = ERP siparişi, B2B kampanyası uygulanmaz

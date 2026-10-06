@@ -33,7 +33,6 @@ const CATEGORIES: { code: string; label: string }[] = [
   { code: 'PAYMENT_GATEWAY', label: 'Sanal POS & Ödeme' },
   { code: 'BANK_STATEMENT', label: 'Banka Entegrasyonları' },
   { code: 'POS_DEVICE', label: 'POS / ÖKC' },
-  { code: 'MARKETPLACE', label: 'Pazaryerleri' },
   { code: 'KARGO', label: 'Kargo' },
 ]
 

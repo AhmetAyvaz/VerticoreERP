@@ -1,7 +1,6 @@
 package com.serp.service.integration;
 
 import static com.serp.domain.integration.IntegrationCategory.BANK_STATEMENT;
-import static com.serp.domain.integration.IntegrationCategory.MARKETPLACE;
 import static com.serp.domain.integration.IntegrationCategory.PAYMENT_GATEWAY;
 import static com.serp.domain.integration.IntegrationCategory.POS_DEVICE;
 
@@ -11,7 +10,7 @@ import java.util.List;
 /**
  * bkz. "Integration Hub" talimatı - handler'ı OLMAYAN sağlayıcıların form şemaları. Kullanıcı
  * bunları yapılandırabilir ve (varsa) health-check edebilir; downstream {@code execute()} henüz
- * bağlı değildir ({@code NOT_WIRED}). Gerçek Iyzico/banka/pazaryeri handler'ları sonraki fazlarda
+ * bağlı değildir ({@code NOT_WIRED}). Gerçek Iyzico/banka handler'ları sonraki fazlarda
  * eklendiğinde ilgili giriş buradan kaldırılıp {@code IntegrationProviderHandler} bean'ine taşınır.
  */
 public final class SchemaOnlyProviders {
@@ -50,13 +49,6 @@ public final class SchemaOnlyProviders {
                 "Yeni nesil ÖKC cihazı - TCP/Socket köprüsü üzerinden fiş bildirimi.", true, List.of(
                 IntegrationFormField.text("host", "Cihaz IP / Host", true),
                 IntegrationFormField.number("port", "Port", "8080"),
-                IntegrationFormField.text("terminalId", "Terminal No", true))),
-
-        // ── Pazaryeri ──
-        // TRENDYOL artık gerçek handler (TrendyolIntegrationHandler)
-        def("HEPSIBURADA", MARKETPLACE, "Hepsiburada", "Hepsiburada Merchant API - sipariş + stok.", true, List.of(
-                IntegrationFormField.text("merchantId", "Merchant ID", true),
-                IntegrationFormField.text("username", "Kullanıcı Adı", true),
-                IntegrationFormField.secret("password", "Şifre / API Secret", true)))
+                IntegrationFormField.text("terminalId", "Terminal No", true)))
     );
 }

@@ -14,7 +14,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 /**
- * bkz. docs/VITRIN_TASARIM_BELGESI.md §3 (kavram 15) - Faz S / S2d. Vitrin/pazaryeri siparişinin ERP satış siparişinden önceki ara
+ * bkz. docs/VITRIN_TASARIM_BELGESI.md §3 (kavram 15) - Faz S / S2d. Vitrin siparişinin ERP satış siparişinden önceki ara
  * kaydı. Durum makinesi {@code ChannelOrderService}'tedir; durum alanları yalnız servis üzerinden değişir.
  */
 @Entity
@@ -34,14 +34,14 @@ public class ChannelOrder {
     @Column(name = "storefront_id")
     private Long storefrontId;
 
-    /** B2B | B2C | MARKETPLACE. */
+    /** B2B | B2C. */
     @Column(name = "source_channel", nullable = false, length = 20)
     private String sourceChannel;
 
     @Column(name = "channel_order_no", nullable = false, length = 50)
     private String channelOrderNo;
 
-    /** Vitrin/pazaryeri tarafındaki benzersiz kimlik; aynı kimlikle tekrar gelen sipariş mevcut kaydı döndürür (idempotency). */
+    /** Vitrin tarafındaki benzersiz kimlik; aynı kimlikle tekrar gelen sipariş mevcut kaydı döndürür (idempotency). */
     @Column(name = "external_ref", length = 100)
     private String externalRef;
 

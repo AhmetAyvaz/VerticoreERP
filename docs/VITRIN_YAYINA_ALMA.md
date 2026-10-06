@@ -56,7 +56,7 @@ Anahtar girilmezse SİMÜLASYON çalışır (dış sisteme çağrı yapılmaz); 
 | Entegrasyon | Nerede | Simülasyonda ne olur | Gerçek moda geçiş |
 |---|---|---|---|
 | MNG Kargo | Entegrasyonlar > Kargo > MNG | Takip no + etiket üretilir, 2 dk sonra "teslim edildi" olur | Müşteri no + şifre (+ Apizone client id/secret); Test Modu açık = testapi.mngkargo.com.tr |
-| Trendyol | Entegrasyonlar > Pazaryerleri > Trendyol | Eşlenmiş ilan başına günde 1 örnek sipariş; fiyat/stok "gönderildi" sayılır | Satıcı ID + API Key/Secret; Test Modu açık = stage |
+| ~~Trendyol~~ (T1: kaldırıldı) | Entegrasyonlar > Pazaryerleri > Trendyol | Eşlenmiş ilan başına günde 1 örnek sipariş; fiyat/stok "gönderildi" sayılır | Satıcı ID + API Key/Secret; Test Modu açık = stage |
 | İleti Merkezi SMS | Ayarlar > SMS: sağlayıcı ILETIMERKEZI | SMS_PROVIDER=SIMULATED seçilirse mesaj `simulated_sms` tablosuna yazılır | SMS_PROVIDER=ILETIMERKEZI + API Key + Hash (Secret) + başlık |
 
 Fatura: vitrin ayarı "Fatura zamanı" varsayılan KAPALI. "Kargoya verilince taslak fatura" açılırsa yalnız TASLAK fatura üretilir (stok/cari/muhasebe/GİB etkisi yok); onay ve gönderim çalışanda kalır.
@@ -73,7 +73,7 @@ Canlıda Typesense için ortam değişkenleri: `SERP_SEARCH_ENGINE=typesense`, `
 |---|---|
 | Typesense arama | Vazgeçildi: pg_trgm bulanık arama kullanılıyor (bkz. §4) |
 | MNG kargo gerçek bağlantı | Altyapı + simülasyon hazır; **hesap/anahtar gelince doğrulanmalı** (§4). Geliver eklenmedi |
-| Trendyol gerçek bağlantı | Altyapı + simülasyon + ERP siparişi hazır; **stage anahtarıyla doğrulanmalı**; komisyon=tahsilat muhasebe hesabı yok |
+| ~~Trendyol gerçek bağlantı~~ (T1: kaldırıldı) | Altyapı + simülasyon + ERP siparişi hazır; **stage anahtarıyla doğrulanmalı**; komisyon=tahsilat muhasebe hesabı yok |
 | İYS çift yönlü senkron | İYS erişimi/marka bilgisi gerekir |
 | Fatura onayı/GİB gönderimi/teslimi | Taslak fatura sevkte üretilebilir (ayarla); onay + e-arşiv gönderimi + müşteriye PDF henüz otomatik değil |
 | İleti Merkezi gerçek SMS | Adaptör + simülasyon hazır; anahtarla doğrulanmalı (§4) |

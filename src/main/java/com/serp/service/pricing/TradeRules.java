@@ -21,7 +21,7 @@ final class TradeRules {
     static final Set<PricingRuleType> CONSTRAINT_TYPES = Set.of(PricingRuleType.MIN_QUANTITY,
             PricingRuleType.QUANTITY_STEP, PricingRuleType.MIN_CART_AMOUNT,
             PricingRuleType.CATALOG_VISIBLE, PricingRuleType.CATALOG_HIDDEN);
-    static final Set<String> CHANNELS = Set.of("POS", "SALES_ORDER", "B2B", "B2C", "MARKETPLACE");
+    static final Set<String> CHANNELS = Set.of("POS", "SALES_ORDER", "B2B", "B2C");
 
     private TradeRules() {}
 

@@ -37,7 +37,7 @@ public class TradeRuleService {
         this.ruleRepository = ruleRepository;
     }
 
-    /** {@code channel}: POS | SALES_ORDER | B2B | B2C | MARKETPLACE (null = kanal bilinmiyor, kanal kısıtlı kurallar uygulanmaz). */
+    /** {@code channel}: POS | SALES_ORDER | B2B | B2C (null = kanal bilinmiyor, kanal kısıtlı kurallar uygulanmaz). */
     @Transactional(readOnly = true)
     public ProductConstraints productConstraints(Long companyId, Long customerId, Product product, String channel, LocalDate date) {
         List<Matched> matched = matching(companyId, customerId, channel, date, product);

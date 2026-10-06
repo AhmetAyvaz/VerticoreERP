@@ -313,7 +313,7 @@ export function CampaignFormPage() {
                 <label>
                   Geçerli Kanallar <span className="form-hint">(hiçbiri seçili değilse tüm kanallar)</span>
                   <span style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem' }}>
-                    {[['POS', 'POS'], ['SALES_ORDER', 'Satış Siparişi'], ['B2B', 'B2B'], ['B2C', 'B2C'], ['MARKETPLACE', 'Pazaryeri']].map(([v, label]) => (
+                    {[['POS', 'POS'], ['SALES_ORDER', 'Satış Siparişi'], ['B2B', 'B2B'], ['B2C', 'B2C']].map(([v, label]) => (
                       <label key={v} style={{ whiteSpace: 'nowrap' }}>
                         <input
                           type="checkbox"

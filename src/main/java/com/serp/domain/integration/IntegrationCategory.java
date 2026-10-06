@@ -11,7 +11,6 @@ public enum IntegrationCategory {
     PAYMENT_GATEWAY,    // Sanal POS / ödeme (Iyzico, PayTR, banka POS)
     BANK_STATEMENT,     // Açık Bankacılık / hesap hareketleri
     POS_DEVICE,         // ÖKC / yazarkasa POS
-    MARKETPLACE,        // Pazaryeri (Trendyol, Hepsiburada)
     // bkz. kullanıcı talebi - e-Defter imza/GİB gönderim entegratörü (Uyumsoft vb.) AYRI kategori
     // (E_TRANSFORMATION'a KARIŞTIRILMADI: EInvoiceIntegratorClient.resolveActive tek-aktif-kayıt
     // varsayımıyla o kategoriyi okuyor - aynı kategoride ikinci bir aktif kayıt onu bozardı).

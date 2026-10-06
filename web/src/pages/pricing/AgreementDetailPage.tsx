@@ -50,7 +50,6 @@ const CHANNELS: { v: string; label: string }[] = [
   { v: 'SALES_ORDER', label: 'Satış Siparişi' },
   { v: 'B2B', label: 'B2B' },
   { v: 'B2C', label: 'B2C' },
-  { v: 'MARKETPLACE', label: 'Pazaryeri' },
 ]
 /** bkz. PROGRESS madde 158 — CATEGORY = seçilen kategoriye TAM eşleşen ürünler; PRODUCT_GROUP =
  * seçilen kategori + TÜM alt kategorilerindeki ürünler (daha geniş, daha yüksek spesiflik). */

@@ -44,7 +44,7 @@ public final class PricingDtos {
         /** spec §7 - kullanıcı elle fiyat girdiyse (override). */
         private BigDecimal manualUnitPrice;
         private String overrideReason;
-        /** bkz. Faz S / S1d - POS | SALES_ORDER | B2B | B2C | MARKETPLACE (null = ERP satış siparişi). */
+        /** bkz. Faz S / S1d - POS | SALES_ORDER | B2B | B2C (null = ERP satış siparişi). */
         private String channel;
         /** bkz. Faz S / S1d - müşterinin girdiği kupon kodu (kuponlu kampanyaları açar). */
         private String couponCode;

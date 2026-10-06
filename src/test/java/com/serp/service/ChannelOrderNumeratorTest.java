@@ -22,18 +22,16 @@ class ChannelOrderNumeratorTest {
     @Test
     void channelSeries_areDefined_withOwnPrefixAndSeparateCounters() {
         List<NumeratorObjectType> types = List.of(NumeratorObjectType.CHANNEL_ORDER_B2B,
-                NumeratorObjectType.CHANNEL_ORDER_B2C, NumeratorObjectType.CHANNEL_ORDER_MARKETPLACE);
+                NumeratorObjectType.CHANNEL_ORDER_B2C);
         for (NumeratorObjectType t : types) {
             assertThat(numeratorService.isDefined(COMPANY, t)).as(t + " tanımlı").isTrue();
         }
         String b2b1 = documentNumberGenerator.generate(COMPANY, NumeratorObjectType.CHANNEL_ORDER_B2B, null, "XXX", "T_B2B");
         String b2b2 = documentNumberGenerator.generate(COMPANY, NumeratorObjectType.CHANNEL_ORDER_B2B, null, "XXX", "T_B2B");
         String web = documentNumberGenerator.generate(COMPANY, NumeratorObjectType.CHANNEL_ORDER_B2C, null, "XXX", "T_B2C");
-        String pzr = documentNumberGenerator.generate(COMPANY, NumeratorObjectType.CHANNEL_ORDER_MARKETPLACE, null, "XXX", "T_PZR");
 
         assertThat(b2b1).startsWith("B2B-").isNotEqualTo(b2b2);
         assertThat(web).startsWith("WEB-");
-        assertThat(pzr).startsWith("PZR-");
     }
 
     @Test

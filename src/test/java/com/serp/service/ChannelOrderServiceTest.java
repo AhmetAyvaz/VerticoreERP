@@ -51,7 +51,7 @@ class ChannelOrderServiceTest {
         assertThat(cod.status()).isEqualTo("RECEIVED");
         assertThat(cod.paymentStatus()).isEqualTo("NONE");
         assertThat(cod.channelOrderNo()).startsWith("B2B-");
-        assertThat(service.create(COMPANY, req("MARKETPLACE", null)).channelOrderNo()).startsWith("PZR-");
+        assertThatThrownBy(() -> service.create(COMPANY, req("MARKETPLACE", null))).hasMessageContaining("B2B veya B2C");
 
         assertThat(service.list(COMPANY, "PAYMENT_PENDING", null)).extracting(OrderDto::id).contains(transfer.id());
         assertThat(service.list(COMPANY, "PAYMENT_PENDING", null)).allSatisfy(o -> assertThat(o.status()).isEqualTo("PAYMENT_PENDING"));

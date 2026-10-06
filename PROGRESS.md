@@ -7774,7 +7774,7 @@ Kurallar: ERP mantığı bozulmaz (fiyat/kampanya/teklif/sipariş/fatura kendi m
 - [x] **S13 (arama motoru arayüzü + Typesense adaptörü):** `StoreSearchEngine` arayüzü; varsayılan PostgreSQL (pg_trgm), `serp.search.engine=typesense` ile Typesense (ortam anahtarı, vitrin başına koleksiyon, Türkçe katlama, yazım toleransı); motor yalnız kimlik döndürür, fiyat/stok/görünürlük ERP'den; hash'e dayalı artımlı senkron (5 dk) + tam yeniden indeksleme ucu; motor hatasında PostgreSQL'e düşüş (V346). SAHTE Typesense sunucusuyla test edildi, gerçek sunucu doğrulanmadı
 
 ## Faz T — Vitrin Revizyonu (plan: `docs/VITRIN_REVIZYON_PLANI.md`, kararlar 2026-10-06)
-- [ ] **T1 Pazaryeri sökümü:** kod (MarketplaceProvider/Trendyol/senkron/sipariş işleyici), ekran/menü/Entegrasyonlar kategorisi, testler, V338/V340 tablolarını düşüren yeni migration (V348+), kanal `MARKETPLACE` değerleri ve docs temizliği
+- [x] **T1 Pazaryeri sökümü:** kod (MarketplaceProvider/Trendyol/senkron/sipariş işleyici), ekran/menü/Entegrasyonlar kategorisi, testler, V338/V340 tablolarını düşüren yeni migration (V348+), kanal `MARKETPLACE` değerleri ve docs temizliği
 - [ ] **T2 COD kaldırma:** B2C ödeme yöntemlerinden, kargo kapıda tahsilat/ücret kuralı ve mutabakat kodundan, vitrin arayüzünden
 - [ ] **T3 Tek sipariş ekranı:** Satış Siparişleri'ne Kaynak (B2B/B2C/ERP) sütunu+filtre+rozet, Ödeme durumu, "Ödeme bekleyenler" sekmesi, "Sorunlu" rozeti+gerekçe+bildirim (izinli rol), Kanal Siparişleri menüsü kaldırılır
 - [ ] **T4 Havale akışı:** ekstre CSV/Excel yükleme, çok katmanlı eşleştirme (sipariş no+tutar+gönderen), Eşleşmeyen havaleler listesi, para gelince sipariş+müşteri bildirimi, vitrinde IBAN/sipariş no/son tarih, bekleme süresi N (parametre) ve otomatik iptal+rezerv bırakma

@@ -79,11 +79,11 @@ public class SalesOrder {
     @Column(name = "source_offer_id")
     private Long sourceOfferId;
 
-    /** bkz. Faz S / S1e - kaynak: SALES_ORDER (ERP) | POS | B2B | B2C | MARKETPLACE. Sistem yönetir (REST ile yazılamaz). */
+    /** bkz. Faz S / S1e - kaynak: SALES_ORDER (ERP) | POS | B2B | B2C (eski kayıtlarda MARKETPLACE). Sistem yönetir (REST ile yazılamaz). */
     @Column(name = "source_channel", nullable = false, length = 20)
     private String sourceChannel = "SALES_ORDER";
 
-    /** Vitrin/pazaryeri sipariş numarası (kanal içinde tekil). Sistem yönetir. */
+    /** Vitrin sipariş numarası (kanal içinde tekil). Sistem yönetir. */
     @Column(name = "channel_order_no", length = 50)
     private String channelOrderNo;
 

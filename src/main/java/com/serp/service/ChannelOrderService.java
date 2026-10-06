@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
  * bkz. docs/VITRIN_TASARIM_BELGESI.md §3 (kavram 15) - Faz S / S2d. Kanal Siparişleri ara kaydı ve durum makinesi.
  *
  * <p>Durum geçişleri YALNIZCA {@link #TRANSITIONS} tablosuna göre yapılır, her geçiş {@code channel_order_events}'e yazılır.
- * Sipariş oluşturma ve işlendi/hata/stok-bekliyor işaretleri sistem tarafından (vitrin/pazaryeri hattı, S4-S5) çağrılır; kurum
+ * Sipariş oluşturma ve işlendi/hata/stok-bekliyor işaretleri sistem tarafından (vitrin hattı, S4-S5) çağrılır; kurum
  * çalışanı yalnız onay/ret/iptal/yeniden dene işlemlerini yapar.
  */
 @Service
@@ -44,7 +44,7 @@ public class ChannelOrderService {
             "PROCESSED", Set.of("CANCELLED"), // yalnız müşteri iptali (cancelByCustomer): ERP siparişi çağıran tarafından iptal edilir
             "CANCELLED", Set.of());
 
-    private static final Set<String> CHANNELS = Set.of("B2B", "B2C", "MARKETPLACE");
+    private static final Set<String> CHANNELS = Set.of("B2B", "B2C");
     private static final Set<String> PAYMENT_METHODS = Set.of("CREDIT_CARD", "BANK_TRANSFER", "COD", "ON_ACCOUNT", "CHEQUE_NOTE");
     private static final int MAX_PAYLOAD = 200_000;
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -62,13 +62,13 @@ public class ChannelOrderService {
         this.jdbc = jdbc;
     }
 
-    // ───────────────────────────── sistem (vitrin / pazaryeri hattı) ─────────────────────────────
+    // ───────────────────────────── sistem (vitrin hattı) ─────────────────────────────
 
     /** Siparişi ara kayda alır. Aynı (kanal, dış kimlik) ile tekrar gelirse mevcut kaydı döndürür (idempotent). */
     @Transactional
     public OrderDto create(Long companyId, CreateRequest r) {
         if (r.sourceChannel() == null || !CHANNELS.contains(r.sourceChannel())) {
-            throw new BusinessRuleViolationException("Kanal B2B, B2C veya MARKETPLACE olmalıdır.");
+            throw new BusinessRuleViolationException("Kanal B2B veya B2C olmalıdır.");
         }
         if (r.externalRef() != null && !r.externalRef().isBlank()) {
             var existing = repository.findByCompanyIdAndSourceChannelAndExternalRef(companyId, r.sourceChannel(), r.externalRef().trim());
@@ -249,12 +249,12 @@ public class ChannelOrderService {
         NumeratorObjectType type = switch (channel) {
             case "B2B" -> NumeratorObjectType.CHANNEL_ORDER_B2B;
             case "B2C" -> NumeratorObjectType.CHANNEL_ORDER_B2C;
-            default -> NumeratorObjectType.CHANNEL_ORDER_MARKETPLACE;
+            default -> throw new IllegalStateException("Kanal: " + channel);
         };
         String prefix = switch (channel) {
             case "B2B" -> "B2B";
             case "B2C" -> "WEB";
-            default -> "PZR";
+            default -> throw new IllegalStateException("Kanal: " + channel);
         };
         return numbers.generate(companyId, type, null, prefix, type.name());
     }

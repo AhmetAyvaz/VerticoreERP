@@ -57,7 +57,7 @@ public class CommercialAgreementRule {
     @Column(name = "calculation_order", nullable = false)
     private Integer calculationOrder = 1;
 
-    /** bkz. Faz S / S1c - yalnız ticari kısıt türlerinde: virgülle ayrık geçerli kanallar (POS,SALES_ORDER,B2B,B2C,MARKETPLACE); boş = tüm kanallar. */
+    /** bkz. Faz S / S1c - yalnız ticari kısıt türlerinde: virgülle ayrık geçerli kanallar (POS,SALES_ORDER,B2B,B2C); boş = tüm kanallar. */
     @Column(name = "valid_channels", length = 100)
     private String validChannels;
 

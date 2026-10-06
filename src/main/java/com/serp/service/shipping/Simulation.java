@@ -3,7 +3,7 @@ package com.serp.service.shipping;
 import com.serp.service.integration.IntegrationContext;
 
 /**
- * Sağlayıcı simülasyon kararı (kargo + pazaryeri ortak). {@code simulate} alanı: "true" = zorla simülasyon, "false" = zorla gerçek, boş = OTOMATİK (kimlik bilgisi girilmemişse simülasyon, girilmişse
+ * Sağlayıcı simülasyon kararı (kargo sağlayıcıları ortak). {@code simulate} alanı: "true" = zorla simülasyon, "false" = zorla gerçek, boş = OTOMATİK (kimlik bilgisi girilmemişse simülasyon, girilmişse
  * gerçek). Böylece kurum anahtarı Entegrasyonlar'a girdiği AN gerçek bağlantıya geçer; elle ayar gerekmez. Simülasyonda dış sisteme HİÇBİR çağrı yapılmaz.
  */
 public final class Simulation {
