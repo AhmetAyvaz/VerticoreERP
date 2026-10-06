@@ -47,7 +47,6 @@ public class StoreCatalogService {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(StoreCatalogService.class);
     private static final int MAX_CANDIDATES = 5000;
     private static final int MAX_SIZE = 48;
-    private static final int LOW_STOCK = 5;
     /** Türkçe harfleri ASCII'ye katlayıp küçültür: veritabanı yerel ayarından bağımsız arama (Çorap = çorap = CORAP). */
     private static final String FOLD_FROM = "ÇĞİIÖŞÜçğıöşü";
     private static final String FOLD_TO = "cgiiosucgiosu";
@@ -85,9 +84,10 @@ public class StoreCatalogService {
     private final PricingEngine pricing;
     private final TradeRuleService tradeRules;
     private final StoreTransferHoldService transferHold;
+    private final SystemParameterService params;
 
     public StoreCatalogService(JdbcTemplate jdbc, ProductRepository products, ProductImageRepository images, WarehouseStockRepository warehouseStock,
-            PricingEngine pricing, TradeRuleService tradeRules, StoreReviewService reviews, StoreTransferHoldService transferHold,
+            PricingEngine pricing, TradeRuleService tradeRules, StoreReviewService reviews, StoreTransferHoldService transferHold, SystemParameterService params,
             org.springframework.beans.factory.ObjectProvider<com.serp.service.search.StoreSearchEngine> searchEngine) {
         this.searchEngine = searchEngine;
         this.jdbc = jdbc;
@@ -98,6 +98,7 @@ public class StoreCatalogService {
         this.pricing = pricing;
         this.tradeRules = tradeRules;
         this.transferHold = transferHold;
+        this.params = params;
     }
 
     // ───────────────────────────── kategoriler ─────────────────────────────
@@ -354,7 +355,7 @@ public class StoreCatalogService {
             m.put("preorderLeadDays", sf.getPreorderLeadDays());
         }
         switch (sf.getStockDisplay()) {
-            case "STATUS" -> m.put("stock", inStock ? (available.compareTo(BigDecimal.valueOf(LOW_STOCK)) <= 0 ? "LOW" : "IN_STOCK") : "OUT_OF_STOCK");
+            case "STATUS" -> m.put("stock", inStock ? (available.compareTo(BigDecimal.valueOf(Math.max(1, params.getInteger(sf.getCompanyId(), "STORE_LOW_STOCK_THRESHOLD", 5)))) <= 0 ? "LOW" : "IN_STOCK") : "OUT_OF_STOCK");
             case "QUANTITY" -> m.put("stockQuantity", available.stripTrailingZeros().toPlainString());
             default -> { }
         }

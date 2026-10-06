@@ -49,7 +49,7 @@ public class StoreNotificationService {
     public void sendNow(Long companyId, Long channelOrderId, String event) {
         String orderNo = null;
         try {
-            List<Map<String, Object>> rows = jdbc.queryForList("SELECT o.channel_order_no, o.status, o.grand_total, o.currency, a.email, a.phone, a.phone_verified_at, a.status AS account_status, "
+            List<Map<String, Object>> rows = jdbc.queryForList("SELECT o.channel_order_no, o.status, o.payment_method, o.grand_total, o.currency, a.email, a.phone, a.phone_verified_at, a.status AS account_status, "
                     + "f.name AS store, s.carrier, s.tracking_no FROM channel_orders o JOIN storefront_accounts a ON a.id = o.account_id JOIN storefronts f ON f.id = o.storefront_id "
                     + "LEFT JOIN store_shipments s ON s.channel_order_id = o.id WHERE o.id = ? AND o.company_id = ?", channelOrderId, companyId);
             if (rows.isEmpty() || !"ACTIVE".equals(rows.get(0).get("account_status"))) {
@@ -57,7 +57,7 @@ public class StoreNotificationService {
             }
             Map<String, Object> r = rows.get(0);
             orderNo = (String) r.get("channel_order_no");
-            String text = text(event, orderNo, (BigDecimal) r.get("grand_total"), (String) r.get("currency"), (String) r.get("status"), (String) r.get("carrier"), (String) r.get("tracking_no"));
+            String text = text(event, orderNo, (BigDecimal) r.get("grand_total"), (String) r.get("currency"), "PAYMENT_PENDING".equals(r.get("status")) && "ON_ACCOUNT".equals(r.get("payment_method")) ? "LIMIT_REVIEW" : (String) r.get("status"), (String) r.get("carrier"), (String) r.get("tracking_no"));
             if (text == null) {
                 return;
             }
@@ -78,7 +78,8 @@ public class StoreNotificationService {
     public static String text(String event, String orderNo, BigDecimal total, String currency, String status, String carrier, String trackingNo) {
         String amount = total == null ? "" : " Tutar: " + total.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString() + " " + currency + ".";
         return switch (event) {
-            case "PLACED" -> "PAYMENT_PENDING".equals(status) ? "Siparişiniz alındı (" + orderNo + ")." + amount + " Havale/EFT ödemeniz onaylandığında işleme alınacaktır."
+            case "PLACED" -> "LIMIT_REVIEW".equals(status) ? "Siparişiniz alındı (" + orderNo + ")." + amount + " Risk limitiniz nedeniyle satış ekibimizin onayı bekleniyor."
+                    : "PAYMENT_PENDING".equals(status) ? "Siparişiniz alındı (" + orderNo + ")." + amount + " Havale/EFT ödemeniz onaylandığında işleme alınacaktır."
                     : "Siparişiniz alındı (" + orderNo + ")." + amount;
             case "SHIPPED" -> "Siparişiniz (" + orderNo + ") kargoya verildi" + (carrier == null ? "." : ": " + carrier + (trackingNo == null ? "" : ", takip no " + trackingNo) + ".");
             case "DELIVERED" -> "Siparişiniz (" + orderNo + ") teslim edildi.";

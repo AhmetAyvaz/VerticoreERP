@@ -15,6 +15,14 @@ final class SalesParameters {
     private SalesParameters() {}
 
     static final List<ParameterDefinition> LIST = List.of(
+        of("STORE_ON_ACCOUNT_LIMIT_ACTION", SALES, ENUM, "BLOCK").enumOpts("BLOCK,REVIEW").title("Vitrin: Açık Hesap Limit Aşımında")
+            .desc("Bayi vitrinde açık hesap (vadeli) sipariş verirken risk limitini aşarsa BLOCK = sipariş reddedilir, REVIEW = sipariş alınır ama onayınıza (Satış Siparişleri > Ödeme Bekleyenler) düşer. Risk hesabı Satış risk parametrelerini kullanır.")
+            .consumedBy("service.StoreCheckoutService").build(),
+
+        of("STORE_LOW_STOCK_THRESHOLD", SALES, INTEGER, "5").title("Vitrin: 'Az Kaldı' Stok Eşiği").unit("adet").range("1", "1000")
+            .desc("Vitrinde stok bu miktarın altına inince ürün 'Az kaldı' olarak gösterilir (vitrin stok gösterimi 'Var/Yok/Az kaldı' seçiliyse).")
+            .consumedBy("service.StoreCatalogService").build(),
+
         of("STORE_CHEQUE_DELIVERY_DAYS", SALES, INTEGER, "7").title("Vitrin: Çek/Senet Teslim Süresi").unit("gün").range("1", "90")
             .desc("Finans bayinin çek/senet bildirimini onayladıktan sonra fiziksel evrakın kaç gün içinde kuruma ulaşması beklenir? Süre dolunca aşağıdaki seçime göre uyarı verilir ya da sipariş iptal edilir.")
             .consumedBy("service.StoreChequeService").build(),

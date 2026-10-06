@@ -51,24 +51,32 @@ public class SalesRuleValidationService {
         this.warnAndAllowChannelService = warnAndAllowChannelService;
     }
 
-    /** SALES_CUST_RISK_EXCEEDED_ACTION: ALLOW, WARN_AND_ALLOW, BLOCK. */
-    public void validateRiskLimit(Long companyId, Long customerId, BigDecimal newInvoiceGrandTotal) {
-        String action = systemParameterService.getString(companyId, "SALES_CUST_RISK_EXCEEDED_ACTION", "ALLOW");
-        if ("ALLOW".equals(action) || customerId == null) {
-            return;
+    /** Carinin risk durumu: tahmini bakiye = cari bakiye + yeni belge + (parametreyle) açık siparişler + (parametreyle) portföydeki çek/senetler. */
+    public record RiskProjection(BigDecimal limit, BigDecimal balance, BigDecimal newTotal, BigDecimal openOrders, BigDecimal portfolioChecks) {
+        public BigDecimal projected() {
+            return balance.add(newTotal).add(openOrders).add(portfolioChecks);
         }
+
+        public boolean exceeded() {
+            return projected().compareTo(limit) > 0;
+        }
+
+        public String detail() {
+            return "Müşteri risk limiti asiliyor: limit=" + limit + ", tahmini bakiye=" + projected() + " (cari bakiye " + balance + " + yeni belge " + newTotal
+                    + (openOrders.signum() > 0 ? " + açık siparisler " + openOrders : "") + (portfolioChecks.signum() > 0 ? " + portföydeki çek/senet " + portfolioChecks : "") + ")";
+        }
+    }
+
+    /** Risk limiti tanımlı (&gt; 0) carinin tahmini bakiyesi; cari yoksa istisna, limitsizse null. */
+    public RiskProjection riskProjection(Long companyId, Long customerId, BigDecimal newTotal) {
         Customer customer = customerRepository
                 .findById(customerId)
                 .orElseThrow(() -> new IllegalArgumentException("Müşteri bulunamadı: id=" + customerId));
         if (customer.getRiskLimit() == null || customer.getRiskLimit().signum() <= 0) {
-            return;
+            return null;
         }
-        // bkz. test.md SIS-06 - "açık faturalar" (onayli-ama-GIB-onayi-beklenen) terimi
-        // ONCEDEN burada AYRICA ekleniyordu, ama customer.balance zaten fatura ONAY aninda
-        // (GIB onayindan BAGIMSIZ - bkz. SalesInvoiceService#approve) guncelleniyor; yani bu
-        // faturalar customer.getBalance()'in ICINDE zaten sayiliyordu - cift sayim. Kaldirildi.
-        // Acik onayli siparisler (SALES_RISK_INCLUDE_OPEN_ORDERS=true ise; siparisten uretilen
-        // faturayla cift sayimi onlemek icin varsayilan kapali) hala AYRI, gercek bir taahhut.
+        // bkz. test.md SIS-06 - "açık faturalar" terimi customer.balance içinde zaten sayıldığından burada AYRICA eklenmez (çift sayım).
+        // Açık onaylı siparişler (SALES_RISK_INCLUDE_OPEN_ORDERS=true ise) ayrı, gerçek bir taahhüttür.
         BigDecimal openOrders = BigDecimal.ZERO;
         if (systemParameterService.getBoolean(companyId, "SALES_RISK_INCLUDE_OPEN_ORDERS", false)) {
             openOrders = nz(salesOrderRepository.sumOpenOrderTotal(companyId, customerId));
@@ -78,24 +86,24 @@ public class SalesRuleValidationService {
         if (systemParameterService.getBoolean(companyId, "SALES_RISK_INCLUDE_PORTFOLIO_CHECKS", false)) {
             portfolioChecks = nz(checkNoteRepository.sumOpenReceivedByCustomer(companyId, customerId));
         }
-        BigDecimal projectedBalance = customer.getBalance()
-                .add(nz(newInvoiceGrandTotal))
-                .add(openOrders)
-                .add(portfolioChecks);
-        if (projectedBalance.compareTo(customer.getRiskLimit()) > 0) {
-            String detail = "Müşteri risk limiti asiliyor: limit=" + customer.getRiskLimit()
-                    + ", tahmini bakiye=" + projectedBalance
-                    + " (cari bakiye " + customer.getBalance()
-                    + " + yeni belge " + nz(newInvoiceGrandTotal)
-                    + (openOrders.signum() > 0 ? " + açık siparisler " + openOrders : "")
-                    + (portfolioChecks.signum() > 0 ? " + portföydeki çek/senet " + portfolioChecks : "") + ")";
-            if ("BLOCK".equals(action)) {
-                throw new BusinessRuleViolationException(detail);
-            }
-            // bkz. PROGRESS madde 131 (test.md GAP-06) - WARN_AND_ALLOW: engellenmez ama iz bırakılır.
-            warnAndAllowChannelService.warn(
-                    companyId, "RISK_LIMIT_EXCEEDED_WARN", detail, "Customer", customerId, null);
+        return new RiskProjection(customer.getRiskLimit(), customer.getBalance(), nz(newTotal), openOrders, portfolioChecks);
+    }
+
+    /** SALES_CUST_RISK_EXCEEDED_ACTION: ALLOW, WARN_AND_ALLOW, BLOCK. */
+    public void validateRiskLimit(Long companyId, Long customerId, BigDecimal newInvoiceGrandTotal) {
+        String action = systemParameterService.getString(companyId, "SALES_CUST_RISK_EXCEEDED_ACTION", "ALLOW");
+        if ("ALLOW".equals(action) || customerId == null) {
+            return;
         }
+        RiskProjection p = riskProjection(companyId, customerId, newInvoiceGrandTotal);
+        if (p == null || !p.exceeded()) {
+            return;
+        }
+        if ("BLOCK".equals(action)) {
+            throw new BusinessRuleViolationException(p.detail());
+        }
+        // bkz. PROGRESS madde 131 (test.md GAP-06) - WARN_AND_ALLOW: engellenmez ama iz bırakılır.
+        warnAndAllowChannelService.warn(companyId, "RISK_LIMIT_EXCEEDED_WARN", p.detail(), "Customer", customerId, null);
     }
 
     /** bkz. PROGRESS madde 155 FAZ 10 — geriye dönük uyum sarmalayıcısı. */

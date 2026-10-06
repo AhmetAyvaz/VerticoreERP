@@ -66,13 +66,17 @@ public class StoreCheckoutService {
     private final StoreNotificationService notifications;
     private final StockReservationService reservations;
     private final StoreChequeIntake cheques;
+    private final SalesRuleValidationService salesRules;
+    private final SystemParameterService params;
 
     /** ERP siparişi + (varsa) stok yetersizliği gerekçesi; gerekçe doluysa sipariş onaylanmadan taslak kalmıştır. */
     private record Created(Long salesOrderId, String shortage) {}
 
     public StoreCheckoutService(JdbcTemplate jdbc, StoreCartService carts, ChannelOrderService channelOrders, SalesOrderService salesOrders,
             CustomerRepository customers, StoreSystemActor systemActor, StoreShippingService shipping, StoreNotificationService notifications, StockReservationService reservations,
-            StoreChequeIntake cheques) {
+            StoreChequeIntake cheques, SalesRuleValidationService salesRules, SystemParameterService params) {
+        this.salesRules = salesRules;
+        this.params = params;
         this.cheques = cheques;
         this.notifications = notifications;
         this.reservations = reservations;
@@ -148,6 +152,12 @@ public class StoreCheckoutService {
         }
         carts.clear(sf, who);
         notifications.orderEvent(sf.getCompanyId(), co.id(), "PLACED");
+        if ("RECEIVED".equals(co.status()) && "ON_ACCOUNT".equals(p.method())) { // REVIEW seçiliyse (BLOCK hazırlıkta reddedilir) limit aşan sipariş onay bekler
+            var risk = salesRules.riskProjection(sf.getCompanyId(), p.customerId(), p.cart().gross().add(p.shippingFee() == null ? BigDecimal.ZERO : p.shippingFee()));
+            if (risk != null && risk.exceeded()) {
+                return channelOrders.holdForLimitReview(sf.getCompanyId(), co.id(), "Risk limiti aşıldı - onay bekliyor. " + risk.detail());
+            }
+        }
         if ("RECEIVED".equals(co.status())) { // cari: ERP siparişi şimdi
             return finishErp(sf, co, createErpOrder(sf, co, p));
         }
@@ -183,6 +193,11 @@ public class StoreCheckoutService {
                     .orElseThrow(() -> new BusinessRuleViolationException("Teslimat adresi seçin."));
         }
         BigDecimal fee = shipping.quote(sf, cart, delivery, ship).total();
+        var risk = b2b && "ON_ACCOUNT".equals(method) ? salesRules.riskProjection(sf.getCompanyId(), who.customerId(), cart.gross().add(fee)) : null;
+        if (risk != null && risk.exceeded() && "BLOCK".equals(params.getString(sf.getCompanyId(), "STORE_ON_ACCOUNT_LIMIT_ACTION", "BLOCK"))) {
+            throw new BusinessRuleViolationException("Açık hesap risk limitinizi aşıyor (limit " + risk.limit().toPlainString() + ", tahmini bakiye " + risk.projected().toPlainString()
+                    + "). Havale/EFT ya da çek/senet ile ödeyin veya satış temsilcinizle görüşün.");
+        }
         return new Prepared(b2b, method, delivery, cart, ship, b2b ? who.customerId() : retailCustomerId(sf), LocalDateTime.now().toString(),
                 r.invoice() == null ? null : validInvoice(r.invoice()), fee, "CHEQUE_NOTE".equals(method) ? cheques.validate(sf.getCompanyId(), who.accountId(), who.customerId(), r.cheques(), cart.gross().add(fee)) : null);
     }

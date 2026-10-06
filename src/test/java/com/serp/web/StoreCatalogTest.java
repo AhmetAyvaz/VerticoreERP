@@ -51,6 +51,7 @@ class StoreCatalogTest {
     @Autowired StorefrontAccountService accounts;
     @Autowired CompanyEntitlementService entitlements;
     @Autowired jakarta.persistence.EntityManager em;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private long seq = System.nanoTime() % 100000;
 
@@ -109,6 +110,17 @@ class StoreCatalogTest {
                 .andExpect(jsonPath("$.items[0].price").value(120.0)).andExpect(jsonPath("$.items[0].vatIncluded").value(true))
                 .andExpect(jsonPath("$.items[0].stock").value("IN_STOCK")).andExpect(jsonPath("$.items[0].purchasable").value(true))
                 .andExpect(jsonPath("$.items[0]._productId").doesNotExist()).andExpect(jsonPath("$.items[0].stockQuantity").doesNotExist());
+    }
+
+    @Test
+    void lowStockThreshold_isParametric() throws Exception {
+        Shop s = shop("B2C", "STATUS", "CLOSE_SALE");
+        publish(s, product("Orta Stok", "10.00", "20", true), null, true);
+        em.flush();
+        mvc.perform(get("/api/store/products").header("X-Store-Host", s.host())).andExpect(jsonPath("$.items[0].stock").value("IN_STOCK")); // varsayılan eşik 5
+        jdbc.update("update system_parameters set param_value = '50' where company_id = 1 and param_key = 'STORE_LOW_STOCK_THRESHOLD'");
+        em.clear();
+        mvc.perform(get("/api/store/products").header("X-Store-Host", s.host())).andExpect(jsonPath("$.items[0].stock").value("LOW"));
     }
 
     @Test

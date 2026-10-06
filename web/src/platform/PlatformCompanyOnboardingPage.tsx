@@ -48,6 +48,8 @@ export function PlatformCompanyOnboardingPage() {
   const [trialDays, setTrialDays] = useState('14')
   // bkz. Faz S / S2e - E-Ticaret (ayrıca satılan modül): açık mı, hangi vitrin tipleri
   const [storefront, setStorefront] = useState({ enabled: false, b2b: true, b2c: true })
+  // bkz. PROGRESS Faz T / T7 - vitrin kurulum soruları: şirket kendi tercihini bildirir, değerler şirket parametrelerine yazılır (sonradan Kontrol Paneli'nden değişir).
+  const [storeParams, setStoreParams] = useState({ onAccount: 'BLOCK', portfolioRisk: 'false', chequeOverdue: 'WARN', holdDays: '3' })
   const [result, setResult] = useState<ProvisionResult | null>(null)
 
   useEffect(() => {
@@ -111,6 +113,11 @@ export function PlatformCompanyOnboardingPage() {
         try {
           await apiClient.put(`/api/platform/companies/${res.data.company.id}/storefront-settings?force=true`,
             { enabled: true, allowB2b: storefront.b2b, allowB2c: storefront.b2c })
+          const answers: [string, string][] = [['STORE_ON_ACCOUNT_LIMIT_ACTION', storeParams.onAccount], ['SALES_RISK_INCLUDE_PORTFOLIO_CHECKS', storeParams.portfolioRisk],
+            ['STORE_CHEQUE_OVERDUE_ACTION', storeParams.chequeOverdue], ['STORE_TRANSFER_HOLD_DAYS', storeParams.holdDays]]
+          for (const [key, value] of answers) {
+            await apiClient.put(`/api/platform/companies/${res.data.company.id}/parameters/${key}`, { value })
+          }
         } catch (e2) {
           showNotification({ type: 'error', title: 'E-Ticaret açılamadı', message: errMsg(e2, 'Şirket oluşturuldu ancak E-Ticaret modülü açılamadı; Şirket Yönetimi > Vitrin sekmesinden açın.') })
         }
@@ -350,6 +357,31 @@ export function PlatformCompanyOnboardingPage() {
                 <>
                   <label className="field-checkbox"><input type="checkbox" checked={storefront.b2b} onChange={(e) => setStorefront({ ...storefront, b2b: e.target.checked })} /> B2B bayi portalı</label>
                   <label className="field-checkbox"><input type="checkbox" checked={storefront.b2c} onChange={(e) => setStorefront({ ...storefront, b2c: e.target.checked })} /> B2C mağaza</label>
+                  <label className="form-col-span-2">
+                    Bayi açık hesap (vadeli) siparişi risk limitini aşarsa
+                    <select value={storeParams.onAccount} onChange={(e) => setStoreParams({ ...storeParams, onAccount: e.target.value })}>
+                      <option value="BLOCK">Sipariş reddedilsin</option>
+                      <option value="REVIEW">Sipariş alınsın, onayıma düşsün</option>
+                    </select>
+                  </label>
+                  <label className="form-col-span-2">
+                    Müşteriden alınan, henüz tahsil edilmemiş çek/senetler bayi riskine
+                    <select value={storeParams.portfolioRisk} onChange={(e) => setStoreParams({ ...storeParams, portfolioRisk: e.target.value })}>
+                      <option value="false">Dahil edilmesin (teminat gibi limiti rahatlatır)</option>
+                      <option value="true">Dahil edilsin (tahsil edilene kadar risk sürer)</option>
+                    </select>
+                  </label>
+                  <label className="form-col-span-2">
+                    Onaylanan çek/senetin fiziksel teslim süresi dolunca
+                    <select value={storeParams.chequeOverdue} onChange={(e) => setStoreParams({ ...storeParams, chequeOverdue: e.target.value })}>
+                      <option value="WARN">Finans'a uyarı verilsin</option>
+                      <option value="CANCEL">Sipariş otomatik iptal edilsin</option>
+                    </select>
+                  </label>
+                  <label>
+                    Havale ödemesi kaç gün beklensin
+                    <input type="number" min={1} max={30} value={storeParams.holdDays} onChange={(e) => setStoreParams({ ...storeParams, holdDays: e.target.value })} style={{ width: 100 }} />
+                  </label>
                 </>
               )}
             </div>

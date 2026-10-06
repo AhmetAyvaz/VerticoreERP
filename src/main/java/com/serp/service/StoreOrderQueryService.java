@@ -117,7 +117,7 @@ public class StoreOrderQueryService {
 
     private static Summary summary(java.sql.ResultSet rs) throws java.sql.SQLException {
         String status = "ERROR".equals(rs.getString("status")) ? "RECEIVED" : rs.getString("status");
-        return new Summary(rs.getString("channel_order_no"), status, TEXT.get(status), rs.getString("payment_method"), rs.getString("payment_status"), rs.getBigDecimal("net_total"),
+        return new Summary(rs.getString("channel_order_no"), status, "PAYMENT_PENDING".equals(status) && "ON_ACCOUNT".equals(rs.getString("payment_method")) ? "Onay bekleniyor" : TEXT.get(status), rs.getString("payment_method"), rs.getString("payment_status"), rs.getBigDecimal("net_total"),
                 rs.getBigDecimal("vat_total"), rs.getBigDecimal("shipping_fee"), rs.getBigDecimal("grand_total"), rs.getString("currency"), rs.getTimestamp("created_at").toLocalDateTime());
     }
 

@@ -291,6 +291,29 @@ class StoreQuoteTest {
         assertThat(jdbc.queryForObject("select status from store_cheque_submissions where channel_order_id = ?", String.class, co2)).isEqualTo("REJECTED");
     }
 
+    @Test
+    void onAccountOverRiskLimit_isBlockedOrHeldForReviewByParameter() throws Exception {
+        setup();
+        String admin = account("ADMIN");
+        jdbc.update("update customers set risk_limit = 100 where id = ?", dealer.getId()); // sipariş 240 TL: limit aşılır
+        em.flush();
+        em.clear();
+        addToCart(admin, 2);
+        Map<String, Object> body = Map.of("idempotencyKey", "oa1", "deliveryMethod", "PICKUP", "paymentMethod", "ON_ACCOUNT");
+        mvc.perform(as(admin, post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(body))).andExpect(status().is4xxClientError())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("risk limitinizi aşıyor"))); // varsayılan BLOCK
+        assertThat(jdbc.queryForObject("select count(*) from channel_orders where storefront_id = ?", Integer.class, sfId)).isZero();
+
+        jdbc.update("update system_parameters set param_value = 'REVIEW' where company_id = 1 and param_key = 'STORE_ON_ACCOUNT_LIMIT_ACTION'");
+        em.clear();
+        mvc.perform(as(admin, post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(body))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PAYMENT_PENDING"));
+        mvc.perform(as(admin, get("/api/store/orders"))).andExpect(jsonPath("$[0].statusText").value("Onay bekleniyor"));
+        Long coId = jdbc.queryForObject("select id from channel_orders where storefront_id = ?", Long.class, sfId);
+        assertThat(jdbc.queryForObject("select status_reason from channel_orders where id = ?", String.class, coId)).contains("Risk limiti aşıldı");
+        assertThat(jdbc.queryForObject("select count(*) from sales_orders where company_id = 1 and channel_order_no = (select channel_order_no from channel_orders where id = ?)", Integer.class, coId)).isZero();
+    }
+
     private Long approvedChequeOrder(String admin, String key) throws Exception {
         addToCart(admin, 1); // 120 TL
         Long front = uploadImage(admin, "FRONT");

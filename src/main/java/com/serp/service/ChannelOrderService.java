@@ -138,6 +138,15 @@ public class ChannelOrderService {
     }
 
     /** Ödemesi alınmış sipariş için ERP siparişi (taslak) açıldı ama stok yetmediği için onaylanamadı. */
+    /** Açık hesap siparişi risk limitini aştı: sipariş alınır ama kurum onayı (Ödeme Bekleyenler) beklenir. */
+    @Transactional
+    public OrderDto holdForLimitReview(Long companyId, Long id, String reason) {
+        ChannelOrder o = load(companyId, id);
+        move(o, "PAYMENT_PENDING", reason, null);
+        o.setPaymentStatus("PENDING");
+        return toDto(repository.saveAndFlush(o), true);
+    }
+
     @Transactional
     public OrderDto markStockWaiting(Long companyId, Long id, String reason, Long salesOrderId) {
         ChannelOrder o = load(companyId, id);
