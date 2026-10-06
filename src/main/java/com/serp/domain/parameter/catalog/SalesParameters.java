@@ -15,6 +15,10 @@ final class SalesParameters {
     private SalesParameters() {}
 
     static final List<ParameterDefinition> LIST = List.of(
+        of("STORE_TRANSFER_HOLD_DAYS", SALES, INTEGER, "3").title("Vitrin: Havale Bekleme Süresi").unit("gün").range("1", "30")
+            .desc("Vitrinde havale/EFT ile verilen siparişin ödemesi kaç gün beklensin? Bu sürede ürün miktarı vitrinde ayrılmış sayılır; süre dolunca sipariş otomatik iptal edilir ve müşteriye bildirilir.")
+            .consumedBy("service.StoreTransferHoldService").build(),
+
         of("POS_ALLOW_PRICE_CHANGE", SALES, BOOLEAN, "false").title("Kasiyer Fiyat Değiştirebilir mi?")
             .desc("POS Terminali'nde kasiyer, sepete eklenen bir ürünün birim fiyatını manuel değiştirebilsin mi?")
             .consumedBy("service.PosReceiptService").build(),

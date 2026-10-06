@@ -57,6 +57,8 @@ class StoreCheckoutTest {
     @Autowired com.serp.service.StoreStockAlertService stockAlerts;
     @Autowired com.serp.service.StoreReportService reportService;
     @Autowired com.serp.service.StoreInvoiceService invoiceService;
+    @Autowired com.serp.service.StoreTransferHoldService transferHold;
+    @Autowired com.serp.service.StoreCatalogService catalogService;
     @org.springframework.boot.test.mock.mockito.MockBean com.serp.service.integration.IntegrationConfigService integrationConfigs;
     @org.springframework.boot.test.mock.mockito.MockBean com.serp.service.EmailService emailService;
     @org.springframework.boot.test.mock.mockito.MockBean com.serp.service.SmsGateway smsGateway;
@@ -215,6 +217,28 @@ class StoreCheckoutTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PAYMENT_PENDING")).andExpect(jsonPath("$.paymentStatus").value("PENDING"));
         assertThat(jdbc.queryForObject(SALES_BY_CHANNEL, Integer.class, sfId)).isZero();
         assertThat(jdbc.queryForObject("select qty_reserved from products where id = ?", BigDecimal.class, p.getId())).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void bankTransfer_holdsStorefrontStockWhilePending_andExpiresAfterHoldDays() throws Exception {
+        shop();
+        Product p = publish("50.00", "10");
+        var sf = em.find(com.serp.domain.storefront.Storefront.class, sfId);
+        addToCart(p, 3);
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("hold1", "PICKUP", null, "BANK_TRANSFER")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PAYMENT_PENDING"));
+        em.flush();
+        assertThat(catalogService.available(sf, p)).isEqualByComparingTo("7"); // 10 - 3 ödeme bekleyen
+        assertThat(jdbc.queryForObject("select qty_reserved from products where id = ?", BigDecimal.class, p.getId())).isEqualByComparingTo("0"); // ERP rezervi yok
+
+        // süre dolmadı: iptal yok
+        transferHold.expireOverdue();
+        assertThat(jdbc.queryForObject("select status from channel_orders where storefront_id = ?", String.class, sfId)).isEqualTo("PAYMENT_PENDING");
+        jdbc.update("update channel_orders set created_at = now() - interval '5 days' where storefront_id = ?", sfId);
+        assertThat(transferHold.expireOverdue()).isGreaterThanOrEqualTo(1);
+        assertThat(jdbc.queryForObject("select status from channel_orders where storefront_id = ?", String.class, sfId)).isEqualTo("CANCELLED");
+        assertThat(catalogService.available(sf, p)).isEqualByComparingTo("10"); // stok serbest
+        mvc.perform(auth(get("/api/store/orders"))).andExpect(jsonPath("$[0].statusText").value("İptal edildi"));
     }
 
     @Test

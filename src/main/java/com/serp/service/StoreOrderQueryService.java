@@ -26,7 +26,7 @@ public class StoreOrderQueryService {
 
     public record Tracking(String carrier, String trackingNo, String trackingUrl, String status) {}
 
-    public record Detail(Summary summary, String deliveryMethod, JsonNode lines, JsonNode shipTo, Tracking shipment, boolean cancellable, String returnStatus, boolean returnable, List<TransferAccount> transferAccounts) {}
+    public record Detail(Summary summary, String deliveryMethod, JsonNode lines, JsonNode shipTo, Tracking shipment, boolean cancellable, String returnStatus, boolean returnable, List<TransferAccount> transferAccounts, LocalDateTime payBy) {}
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Map<String, String> TEXT = Map.of("RECEIVED", "Siparişiniz alındı", "PAYMENT_PENDING", "Ödeme bekleniyor", "PAYMENT_VERIFYING", "Ödeme doğrulanıyor",
@@ -34,9 +34,11 @@ public class StoreOrderQueryService {
     private static final String COLUMNS = "channel_order_no, status, payment_method, payment_status, net_total, vat_total, shipping_fee, grand_total, currency, created_at";
 
     private final JdbcTemplate jdbc;
+    private final StoreTransferHoldService transferHold;
 
-    public StoreOrderQueryService(JdbcTemplate jdbc) {
+    public StoreOrderQueryService(JdbcTemplate jdbc, StoreTransferHoldService transferHold) {
         this.jdbc = jdbc;
+        this.transferHold = transferHold;
     }
 
     @Transactional(readOnly = true)
@@ -50,7 +52,7 @@ public class StoreOrderQueryService {
         List<Detail> rows = jdbc.query("SELECT " + COLUMNS + ", id, delivery_method, payload FROM channel_orders WHERE company_id = ? AND storefront_id = ? AND channel_order_no = ? AND " + owner(sf),
                 (rs, i) -> {
                     JsonNode payload = parse(rs.getString("payload"));
-                    return new Detail(summary(rs), rs.getString("delivery_method"), payload == null ? null : payload.get("lines"), payload == null ? null : payload.get("shipTo"), tracking(rs.getLong("id")), !"CANCELLED".equals(rs.getString("status")) && !shipped(rs.getLong("id")), returnStatus(rs.getLong("id")), returnable(rs.getLong("id")), transferAccounts(sf, rs.getLong("id"), rs.getString("channel_order_no")));
+                    return new Detail(summary(rs), rs.getString("delivery_method"), payload == null ? null : payload.get("lines"), payload == null ? null : payload.get("shipTo"), tracking(rs.getLong("id")), !"CANCELLED".equals(rs.getString("status")) && !shipped(rs.getLong("id")), returnStatus(rs.getLong("id")), returnable(rs.getLong("id")), transferAccounts(sf, rs.getLong("id"), rs.getString("channel_order_no")), payBy(sf, rs));
                 }, sf.getCompanyId(), sf.getId(), orderNo, ownerId(sf, who));
         return rows.stream().findFirst().orElseThrow(() -> new BusinessRuleViolationException("Sipariş bulunamadı."));
     }
@@ -59,6 +61,12 @@ public class StoreOrderQueryService {
     public Long idOf(Storefront sf, SessionPrincipal who, String orderNo) {
         return jdbc.queryForList("SELECT id FROM channel_orders WHERE company_id = ? AND storefront_id = ? AND channel_order_no = ? AND " + owner(sf), Long.class, sf.getCompanyId(), sf.getId(), orderNo,
                 ownerId(sf, who)).stream().findFirst().orElseThrow(() -> new BusinessRuleViolationException("Sipariş bulunamadı."));
+    }
+
+    /** Havale ödemesi beklenen siparişte son ödeme zamanı (diğerlerinde boş). */
+    private LocalDateTime payBy(Storefront sf, java.sql.ResultSet rs) throws java.sql.SQLException {
+        return "PAYMENT_PENDING".equals(rs.getString("status")) && "BANK_TRANSFER".equals(rs.getString("payment_method"))
+                ? transferHold.payBy(sf.getCompanyId(), rs.getTimestamp("created_at").toLocalDateTime()) : null;
     }
 
     /** Havale ile ödeme bekleyen siparişte, vitrinde seçili kurum banka hesapları; açıklamaya sipariş no yazılması istenir. */

@@ -11,6 +11,7 @@ type Detail = {
   lines: Line[]
   shipTo?: { fullName: string; addressLine: string; district: string; city: string } | null
   cancellable?: boolean
+  payBy?: string | null
   transferAccounts?: { bankName?: string; accountName?: string; iban: string; currency?: string; reference: string }[]
   returnStatus?: string | null
   returnable?: boolean
@@ -47,7 +48,7 @@ export default async function OrderPage({ params }: { params: Promise<{ no: stri
       {d.transferAccounts && d.transferAccounts.length > 0 && (
         <section>
           <h2>Havale / EFT bilgileri</h2>
-          <p>Ödemenizi aşağıdaki hesaplardan birine yapın; <strong>açıklama kısmına sipariş numaranızı ({s.orderNo}) yazın</strong>. Ödemeniz onaylandığında siparişiniz işleme alınır.</p>
+          <p>Ödemenizi aşağıdaki hesaplardan birine yapın; <strong>açıklama kısmına yalnızca sipariş numaranızı ({s.orderNo}) yazın, başka bir şey eklemeyin</strong> (ödemeniz bu numarayla eşleştirilir). Ödemeniz hesaba geçtiğinde siparişiniz oluşturulur ve işleme alınır.{d.payBy ? <> Son ödeme zamanı: <strong>{new Date(d.payBy).toLocaleString('tr-TR')}</strong>; bu süre içinde ödeme alınmazsa sipariş iptal edilir.</> : null}</p>
           <ul>{d.transferAccounts.map((a) => <li key={a.iban}>{a.bankName} — {a.accountName} — <code>{a.iban}</code> ({a.currency})</li>)}</ul>
         </section>
       )}

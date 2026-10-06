@@ -84,9 +84,10 @@ public class StoreCatalogService {
     private final org.springframework.beans.factory.ObjectProvider<com.serp.service.search.StoreSearchEngine> searchEngine;
     private final PricingEngine pricing;
     private final TradeRuleService tradeRules;
+    private final StoreTransferHoldService transferHold;
 
     public StoreCatalogService(JdbcTemplate jdbc, ProductRepository products, ProductImageRepository images, WarehouseStockRepository warehouseStock,
-            PricingEngine pricing, TradeRuleService tradeRules, StoreReviewService reviews,
+            PricingEngine pricing, TradeRuleService tradeRules, StoreReviewService reviews, StoreTransferHoldService transferHold,
             org.springframework.beans.factory.ObjectProvider<com.serp.service.search.StoreSearchEngine> searchEngine) {
         this.searchEngine = searchEngine;
         this.jdbc = jdbc;
@@ -96,6 +97,7 @@ public class StoreCatalogService {
         this.reviews = reviews;
         this.pricing = pricing;
         this.tradeRules = tradeRules;
+        this.transferHold = transferHold;
     }
 
     // ───────────────────────────── kategoriler ─────────────────────────────
@@ -450,11 +452,11 @@ public class StoreCatalogService {
         return out;
     }
 
-    /** Vitrin deposu varsa onun stoğu, yoksa toplam stok; ayrılmış (rezerve) miktar düşülür. */
+    /** Vitrin deposu varsa onun stoğu, yoksa toplam stok; ayrılmış (rezerve) ve ödemesi beklenen havale miktarı düşülür. */
     public BigDecimal available(Storefront sf, Product p) {
         BigDecimal qty = sf.getWarehouseId() == null ? nz(p.getCurrentStock())
                 : warehouseStock.findByCompanyIdAndProductIdAndWarehouseId(sf.getCompanyId(), p.getId(), sf.getWarehouseId()).map(w -> nz(w.getQuantity())).orElse(BigDecimal.ZERO);
-        return qty.subtract(nz(p.getQtyReserved())).max(BigDecimal.ZERO);
+        return qty.subtract(nz(p.getQtyReserved())).subtract(transferHold.pendingQty(sf.getCompanyId(), p.getId())).max(BigDecimal.ZERO);
     }
 
     private Set<Long> subtree(Storefront sf, String slug) {

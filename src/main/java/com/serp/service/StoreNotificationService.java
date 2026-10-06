@@ -83,6 +83,8 @@ public class StoreNotificationService {
             case "SHIPPED" -> "Siparişiniz (" + orderNo + ") kargoya verildi" + (carrier == null ? "." : ": " + carrier + (trackingNo == null ? "" : ", takip no " + trackingNo) + ".");
             case "DELIVERED" -> "Siparişiniz (" + orderNo + ") teslim edildi.";
             case "CANCELLED" -> "Siparişiniz (" + orderNo + ") iptal edildi.";
+            case "TRANSFER_EXPIRED" -> "Havale/EFT ödemeniz süresi içinde alınamadığı için siparişiniz (" + orderNo + ") iptal edildi.";
+            case "PAYMENT_RECEIVED" -> "Havale/EFT ödemeniz alındı; siparişiniz (" + orderNo + ") oluşturuldu ve işleme alındı." + amount;
             case "RETURN_APPROVED" -> "İade talebiniz onaylandı (" + orderNo + "). Ürünü bize ulaştırın; teslim alınınca geri ödemeniz yapılacaktır.";
             case "RETURN_REJECTED" -> "İade talebiniz (" + orderNo + ") kabul edilmedi.";
             case "RETURN_REFUNDED" -> "İade tutarı geri ödendi (" + orderNo + ").";
