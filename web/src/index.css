@@ -4754,6 +4754,9 @@ tbody tr:last-child td {
   .topbar-search-trigger span, .topbar-search-trigger kbd { display: none; }
   .topbar-right { gap: 0.3rem; }
   .page-header { flex-wrap: wrap; gap: 0.75rem; padding: 0.75rem 1rem; }
+  .page-header-right { flex-shrink: 1; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+  .data-table-pagination { flex-wrap: wrap; gap: 0.5rem; }
+  .data-table-pagination-right { flex-wrap: wrap; }
 }
 
 /* Denetim: dar ekranda arama kutusu "Hızlı Oluştur" düğmesinin altında kalıyordu. */
