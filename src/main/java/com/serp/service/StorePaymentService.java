@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.serp.domain.integration.IntegrationCategory;
 import com.serp.domain.storefront.Storefront;
+import com.serp.repository.StorefrontRepository;
 import com.serp.service.ChannelOrderService.OrderDto;
 import com.serp.service.StoreCheckoutService.CheckoutRequest;
 import com.serp.service.StoreCheckoutService.Invoice;
@@ -55,10 +56,12 @@ public class StorePaymentService {
     private final IntegrationConfigService integrations;
     private final IyzicoClient iyzico;
     private final String callbackBaseOverride;
+    private final StorefrontRepository storefronts;
 
     public StorePaymentService(JdbcTemplate jdbc, StoreCheckoutService checkout, ChannelOrderService channelOrders, IntegrationConfigService integrations, IyzicoClient iyzico,
-            @Value("${serp.storefront.callback-base-url:}") String callbackBaseOverride) {
+            StorefrontRepository storefronts, @Value("${serp.storefront.callback-base-url:}") String callbackBaseOverride) {
         this.jdbc = jdbc;
+        this.storefronts = storefronts;
         this.checkout = checkout;
         this.channelOrders = channelOrders;
         this.integrations = integrations;
@@ -102,6 +105,38 @@ public class StorePaymentService {
             jdbc.update("UPDATE store_payments SET status = 'FAILED', error_message = ?, updated_at = now() WHERE id = ? AND status = 'INITIATED'", clip(e.getMessage()), paymentId);
             throw e;
         }
+    }
+
+    /**
+     * iyzico webhook (bkz. PROGRESS Faz T / T5): müşteri ödeme sayfasından dönmeden sekmeyi kapatsa bile kart ödemesi siparişe çevrilir. Gövdedeki hiçbir değere güvenilmez:
+     * sonuç yine iyzico'dan sorgulanır ({@link #complete}); imza başlığı geliyorsa ek olarak doğrulanır (yanlışsa reddedilir). Bilinmeyen token sessizce yok sayılır.
+     * Sorgu başarısız olursa istisna fırlar (HTTP 5xx) ve iyzico 15 dakikada bir en çok 3 kez yeniden dener.
+     */
+    public void webhook(JsonNode body, String signature) {
+        String token = body.path("token").asText("");
+        if (!"CHECKOUT_FORM_AUTH".equals(body.path("iyziEventType").asText()) || token.isEmpty() || token.length() > 200) {
+            return;
+        }
+        List<Map<String, Object>> rows = jdbc.queryForList("SELECT storefront_id FROM store_payments WHERE provider_token = ?", token);
+        if (rows.isEmpty()) {
+            return;
+        }
+        Storefront sf = storefronts.findById(((Number) rows.get(0).get("storefront_id")).longValue()).filter(s -> !Boolean.TRUE.equals(s.getIsDeleted())).orElse(null);
+        if (sf == null) {
+            return;
+        }
+        if (signature != null && !signature.isBlank()) {
+            String secret = context(sf).get("secretKey", "");
+            if (secret.isBlank()) {
+                throw new BusinessRuleViolationException("Webhook imzası doğrulanamadı (iyzico gizli anahtarı tanımlı değil).");
+            }
+            String expected = IyzicoClient.webhookSignatureV3(secret, body.path("iyziEventType").asText(), body.path("iyziPaymentId").asText(), token,
+                    body.path("paymentConversationId").asText(), body.path("status").asText());
+            if (!java.security.MessageDigest.isEqual(expected.getBytes(java.nio.charset.StandardCharsets.UTF_8), signature.trim().toLowerCase(java.util.Locale.ROOT).getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
+                throw new BusinessRuleViolationException("Webhook imzası geçersiz.");
+            }
+        }
+        complete(sf, token);
     }
 
     public Result complete(Storefront sf, String token) {

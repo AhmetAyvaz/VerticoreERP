@@ -96,6 +96,13 @@ public class StoreCheckoutController {
         return payments.complete(c.storefront(), body.token());
     }
 
+    /** iyzico webhook (Checkout Form). Host/oturum gerekmez; ödeme token'ıyla tanınır, sonuç iyzico'dan sorgulanır. Başarıda 200 döner (iyzico yalnız 2xx kabul sayar); imza yanlışsa reddedilir. */
+    @PostMapping("/webhooks/iyzico")
+    public Map<String, Object> iyzicoWebhook(@RequestBody com.fasterxml.jackson.databind.JsonNode body, @org.springframework.web.bind.annotation.RequestHeader(name = "X-IYZ-SIGNATURE-V3", required = false) String signature) {
+        payments.webhook(body, signature);
+        return Map.of("ok", true);
+    }
+
     @GetMapping("/orders")
     public List<Summary> orders(HttpServletRequest req) {
         StoreContext c = resolver.resolve(req, true, false);

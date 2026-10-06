@@ -63,6 +63,11 @@ public class IyzicoClient {
         return "IYZWSv2 " + Base64.getEncoder().encodeToString(raw.getBytes(StandardCharsets.UTF_8));
     }
 
+    /** Checkout Form webhook imzası (X-IYZ-SIGNATURE-V3): HMAC-SHA256(secret, secret + olay tipi + ödeme no + token + konuşma no + durum) hex. */
+    public static String webhookSignatureV3(String secret, String eventType, String paymentId, String token, String conversationId, String status) {
+        return hmacSha256Hex(secret, secret + eventType + paymentId + token + conversationId + status);
+    }
+
     static String hmacSha256Hex(String secret, String payload) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");

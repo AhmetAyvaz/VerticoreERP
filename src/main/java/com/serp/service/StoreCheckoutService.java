@@ -63,10 +63,15 @@ public class StoreCheckoutService {
     private final StoreSystemActor systemActor;
     private final StoreShippingService shipping;
     private final StoreNotificationService notifications;
+    private final StockReservationService reservations;
+
+    /** ERP siparişi + (varsa) stok yetersizliği gerekçesi; gerekçe doluysa sipariş onaylanmadan taslak kalmıştır. */
+    private record Created(Long salesOrderId, String shortage) {}
 
     public StoreCheckoutService(JdbcTemplate jdbc, StoreCartService carts, ChannelOrderService channelOrders, SalesOrderService salesOrders,
-            CustomerRepository customers, StoreSystemActor systemActor, StoreShippingService shipping, StoreNotificationService notifications) {
+            CustomerRepository customers, StoreSystemActor systemActor, StoreShippingService shipping, StoreNotificationService notifications, StockReservationService reservations) {
         this.notifications = notifications;
+        this.reservations = reservations;
         this.jdbc = jdbc;
         this.carts = carts;
         this.channelOrders = channelOrders;
@@ -137,7 +142,7 @@ public class StoreCheckoutService {
         carts.clear(sf, who);
         notifications.orderEvent(sf.getCompanyId(), co.id(), "PLACED");
         if ("RECEIVED".equals(co.status())) { // cari: ERP siparişi şimdi
-            return channelOrders.markProcessed(sf.getCompanyId(), co.id(), createErpOrder(sf, co, p));
+            return finishErp(sf, co, createErpOrder(sf, co, p));
         }
         return channelOrders.get(sf.getCompanyId(), co.id());
     }
@@ -204,7 +209,12 @@ public class StoreCheckoutService {
     /** Ödenmiş (RECEIVED) kanal siparişi için ERP siparişini üretir ve kanal siparişini "işlendi" yapar. Başarısızlığı çağıran ayrı işlemde yakalar (para alındı, sipariş kaybolmaz). */
     @Transactional
     public OrderDto processErp(Storefront sf, OrderDto co, Prepared p) {
-        return systemActor.run(sf.getCompanyId(), () -> channelOrders.markProcessed(sf.getCompanyId(), co.id(), createErpOrder(sf, co, p)));
+        return systemActor.run(sf.getCompanyId(), () -> finishErp(sf, co, createErpOrder(sf, co, p)));
+    }
+
+    private OrderDto finishErp(Storefront sf, OrderDto co, Created c) {
+        return c.shortage() == null ? channelOrders.markProcessed(sf.getCompanyId(), co.id(), c.salesOrderId())
+                : channelOrders.markStockWaiting(sf.getCompanyId(), co.id(), c.shortage(), c.salesOrderId());
     }
 
     /** B2C üyeleri ERP'de "Nihai Tüketici" carisine yazılır (TCKN/VKN üyelikte alınmaz); sipariş sahibi kanal siparişindeki hesap kimliğidir. */
@@ -214,7 +224,7 @@ public class StoreCheckoutService {
     }
 
     /** Kilitli fiyatlarla ERP satış siparişi; sepet satırı fiyatı olduğu gibi yazılır (motor yeniden hesaplamaz), toplamlar sepetle birebir doğrulanır. */
-    private Long createErpOrder(Storefront sf, OrderDto co, Prepared p) {
+    private Created createErpOrder(Storefront sf, OrderDto co, Prepared p) {
         Cart cart = p.cart();
         Address ship = p.ship();
         String method = p.method();
@@ -231,7 +241,7 @@ public class StoreCheckoutService {
         o.setDeliveryMethod(p.delivery());
         o.setShippingFee(p.shippingFee() == null ? BigDecimal.ZERO : p.shippingFee());
         o.setPaymentMethod(method);
-        o.setPaymentStatus("CREDIT_CARD".equals(method) ? "PAID" : "ON_ACCOUNT".equals(method) ? "PENDING" : "NONE");
+        o.setPaymentStatus("CREDIT_CARD".equals(method) || "BANK_TRANSFER".equals(method) ? "PAID" : "ON_ACCOUNT".equals(method) ? "PENDING" : "NONE"); // havale: sipariş yalnız para geldikten sonra açılır
         o.setPaymentReference(co.channelOrderNo());
         o.setPriceLockedAt(LocalDateTime.parse(p.lockedAt()));
         o.setPriceLockSnapshot(co.channelOrderNo());
@@ -257,14 +267,32 @@ public class StoreCheckoutService {
             it.setPriceSource("STOREFRONT");
             o.getItems().add(it);
         }
-        SalesOrder saved = salesOrders.create(sf.getCompanyId(), systemActor.userId(sf.getCompanyId()), o);
+        // stok yetmediği için "stok bekliyor"da kalmış siparişin yeniden denemesinde aynı taslak onaylanır (ikinci sipariş açılmaz)
+        SalesOrder saved = co.salesOrderId() != null ? salesOrders.get(sf.getCompanyId(), co.salesOrderId())
+                : salesOrders.create(sf.getCompanyId(), systemActor.userId(sf.getCompanyId()), o);
         if (saved.getNetTotal().compareTo(cart.net()) != 0 || saved.getVatTotal().compareTo(cart.vat()) != 0) {
             throw new BusinessRuleViolationException("Sipariş tutarı sepet tutarıyla uyuşmadı; işlem iptal edildi.");
         }
+        String shortage = null;
         if ("AUTO".equals(sf.getOrderApproval())) {
-            salesOrders.approveFromAnyState(sf.getCompanyId(), saved.getId());
+            shortage = stockShortage(sf.getCompanyId(), cart);
+            if (shortage == null) {
+                salesOrders.approveFromAnyState(sf.getCompanyId(), saved.getId());
+            }
         }
-        return saved.getId();
+        return new Created(saved.getId(), shortage);
+    }
+
+    /** Stok politikası engelleyiciyse ve sepet kullanılabilir stoğu aşıyorsa kısa gerekçe, aksi halde null. */
+    private String stockShortage(Long companyId, Cart cart) {
+        List<String> missing = new ArrayList<>();
+        for (Line l : cart.lines()) {
+            BigDecimal m = reservations.shortage(companyId, l.productId(), l.quantity());
+            if (m.signum() > 0) {
+                missing.add(l.name() + " (eksik " + m.stripTrailingZeros().toPlainString() + ")");
+            }
+        }
+        return missing.isEmpty() ? null : "Stok yetersiz, ERP siparişi taslak bekliyor: " + String.join(", ", missing);
     }
 
     private String unitOf(Long productId) {

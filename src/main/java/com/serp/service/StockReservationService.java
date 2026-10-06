@@ -60,6 +60,19 @@ public class StockReservationService {
     }
 
     /**
+     * bkz. PROGRESS Faz T / T5 - {@code INV_ALLOW_NEGATIVE_STOCK = BLOCK} iken talebin kullanılabilir stoğu aştığı miktar (0: yeterli, politika engellemiyor ya da hizmet ürünü).
+     * Onay denemeden önce sorulur; böylece vitrin gibi ödemesi alınmış siparişler hata yerine "stok bekliyor" kalır.
+     */
+    public BigDecimal shortage(Long companyId, Long productId, BigDecimal qty) {
+        if (productId == null || !isPositive(qty) || isServiceProduct(productId)
+                || !"BLOCK".equals(systemParameterService.getString(companyId, "INV_ALLOW_NEGATIVE_STOCK", "ALLOW"))) {
+            return BigDecimal.ZERO;
+        }
+        Product p = productRepository.findById(productId).orElse(null);
+        return p == null ? BigDecimal.ZERO : qty.subtract(availableStock(p)).max(BigDecimal.ZERO);
+    }
+
+    /**
      * bkz. bölüm 7 - Satış Siparişi APPROVED: kullanılabilir stok yeterliyse rezervasyonu
      * artırır. {@code INV_ALLOW_NEGATIVE_STOCK} politikası {@code BLOCK} DEĞİLSE yetersiz stok
      * da kabul edilir (mevcut stok davranışıyla tutarlı). Yetersiz + BLOCK → {@link

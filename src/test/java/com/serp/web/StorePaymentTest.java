@@ -191,6 +191,40 @@ class StorePaymentTest {
         mvc.perform(auth(get("/api/store/cart"))).andExpect(jsonPath("$.lines").isEmpty());
     }
 
+    private void webhook(String providerToken, String event, String signature, int expectedStatus) throws Exception {
+        var body = new java.util.LinkedHashMap<String, Object>();
+        body.put("iyziEventType", event);
+        body.put("iyziPaymentId", 28157797);
+        body.put("token", providerToken);
+        body.put("paymentConversationId", "conv-1");
+        body.put("status", "SUCCESS");
+        var req = post("/api/store/webhooks/iyzico").contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(body));
+        if (signature != null) {
+            req = req.header("X-IYZ-SIGNATURE-V3", "valid".equals(signature) ? IyzicoClient.webhookSignatureV3("sandbox-secret", event, "28157797", providerToken, "conv-1", "SUCCESS") : signature);
+        }
+        mvc.perform(req).andExpect(status().is(expectedStatus));
+    }
+
+    @Test
+    void iyzicoWebhook_completesPaymentWithoutCustomerReturn_verifiesSignature_andIgnoresUnknownOrOtherEvents() throws Exception {
+        shop();
+        String t = startCard("k1", TCKN);
+        stubDetail("SUCCESS", "240.0", 1);
+        when(integrations.resolveActive(eq(COMPANY), eq(IntegrationCategory.PAYMENT_GATEWAY))).thenReturn(Optional.of(
+                new IntegrationContext(COMPANY, 1L, IntegrationCategory.PAYMENT_GATEWAY, IyzicoClient.PROVIDER_CODE, true, Map.of("secretKey", "sandbox-secret"))));
+        webhook(t, "CHECKOUT_FORM_AUTH", "yanlis-imza", 400); // imza geçersiz: sipariş yok
+        assertThat(jdbc.queryForObject("select count(*) from channel_orders where storefront_id = ?", Integer.class, sfId)).isZero();
+        webhook("bilinmeyen-token", "CHECKOUT_FORM_AUTH", null, 200); // bilinmeyen token sessizce yok sayılır
+        webhook(t, "BALANCE", null, 200); // ilgisiz olay
+        assertThat(jdbc.queryForObject("select count(*) from channel_orders where storefront_id = ?", Integer.class, sfId)).isZero();
+
+        webhook(t, "CHECKOUT_FORM_AUTH", "valid", 200); // müşteri dönmedi, sipariş webhook ile oluştu
+        assertThat(jdbc.queryForObject("select status from channel_orders where storefront_id = ?", String.class, sfId)).isEqualTo("PROCESSED");
+        webhook(t, "CHECKOUT_FORM_AUTH", null, 200); // iyzico yeniden denerse çift sipariş olmaz
+        complete(t, 200); // müşteri sonradan dönse de aynı sipariş
+        assertThat(jdbc.queryForObject("select count(*) from channel_orders where storefront_id = ?", Integer.class, sfId)).isEqualTo(1);
+    }
+
     @Test
     void amountMismatchOrFailedPayment_createsNoOrder_andKeepsCart() throws Exception {
         shop();

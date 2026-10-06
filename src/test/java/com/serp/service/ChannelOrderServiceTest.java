@@ -141,7 +141,7 @@ class ChannelOrderServiceTest {
         assertThat(service.get(COMPANY, o.id()).paymentStatus()).isEqualTo("VERIFYING");
         assertThat(service.approvePayment(COMPANY, o.id(), USER).status()).isEqualTo("RECEIVED");
 
-        service.markStockWaiting(COMPANY, o.id(), "Stok yetersiz");
+        service.markStockWaiting(COMPANY, o.id(), "Stok yetersiz", null);
         assertThat(service.retry(COMPANY, o.id(), USER).status()).isEqualTo("RECEIVED");
 
         OrderDto failed = service.markError(COMPANY, o.id(), "ERP sipariş doğrulaması başarısız");

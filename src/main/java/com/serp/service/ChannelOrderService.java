@@ -137,10 +137,12 @@ public class ChannelOrderService {
         return toDto(repository.saveAndFlush(o), true);
     }
 
+    /** Ödemesi alınmış sipariş için ERP siparişi (taslak) açıldı ama stok yetmediği için onaylanamadı. */
     @Transactional
-    public OrderDto markStockWaiting(Long companyId, Long id, String reason) {
+    public OrderDto markStockWaiting(Long companyId, Long id, String reason, Long salesOrderId) {
         ChannelOrder o = load(companyId, id);
         move(o, "STOCK_WAITING", reason, null);
+        o.setSalesOrderId(salesOrderId);
         return toDto(repository.saveAndFlush(o), true);
     }
 

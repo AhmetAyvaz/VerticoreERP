@@ -299,6 +299,37 @@ class StoreCheckoutTest {
     }
 
     @Test
+    void paidOrderWithoutEnoughStock_underBlockPolicy_staysDraftAsStockWaiting_thenApprovesOnRetry() throws Exception {
+        shop();
+        Product p = publish("100.00", "5");
+        addToCart(p, 3);
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("sw1", "PICKUP", null, "BANK_TRANSFER"))).andExpect(status().isOk());
+        em.flush();
+        jdbc.update("update system_parameters set param_value = 'BLOCK' where company_id = 1 and param_key = 'INV_ALLOW_NEGATIVE_STOCK'");
+        jdbc.update("update products set current_stock = 1 where id = ?", p.getId()); // para gelene kadar stok eridi
+        em.clear();
+        Long id = jdbc.queryForObject("select id from channel_orders where storefront_id = ?", Long.class, sfId);
+        channelOrders.approvePayment(COMPANY, id, null);
+        var waiting = processor.process(COMPANY, id);
+        assertThat(waiting.status()).isEqualTo("STOCK_WAITING");
+        assertThat(waiting.salesOrderId()).isNotNull();
+        assertThat(waiting.statusReason()).contains("Stok yetersiz");
+        assertThat(jdbc.queryForObject("select status from sales_orders where id = ?", String.class, waiting.salesOrderId())).isEqualTo("DRAFT");
+        assertThat(jdbc.queryForObject("select payment_status from sales_orders where id = ?", String.class, waiting.salesOrderId())).isEqualTo("PAID");
+        assertThat(jdbc.queryForObject("select qty_reserved from products where id = ?", BigDecimal.class, p.getId())).isEqualByComparingTo("0");
+
+        jdbc.update("update products set current_stock = 10 where id = ?", p.getId()); // stok geldi
+        em.clear();
+        channelOrders.retry(COMPANY, id, null);
+        var done = processor.process(COMPANY, id);
+        assertThat(done.status()).isEqualTo("PROCESSED");
+        assertThat(done.salesOrderId()).isEqualTo(waiting.salesOrderId()); // aynı taslak onaylandı, ikinci sipariş açılmadı
+        assertThat(jdbc.queryForObject("select status from sales_orders where id = ?", String.class, done.salesOrderId())).isEqualTo("APPROVED");
+        assertThat(jdbc.queryForObject(SALES_BY_CHANNEL, Integer.class, sfId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select qty_reserved from products where id = ?", BigDecimal.class, p.getId())).isEqualByComparingTo("3");
+    }
+
+    @Test
     void invalidRequests_areRejected_andNothingIsCreated() throws Exception {
         shop();
         Product p = publish("50.00", "10");
