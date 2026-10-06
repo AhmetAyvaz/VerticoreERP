@@ -58,6 +58,8 @@ class StoreCheckoutTest {
     @Autowired com.serp.service.StoreReportService reportService;
     @Autowired com.serp.service.StoreInvoiceService invoiceService;
     @Autowired com.serp.service.StoreTransferHoldService transferHold;
+    @Autowired com.serp.service.StoreTransferMatchService transferMatch;
+    @Autowired com.serp.repository.CashBankAccountRepository cashBankAccounts;
     @Autowired com.serp.service.StoreCatalogService catalogService;
     @org.springframework.boot.test.mock.mockito.MockBean com.serp.service.integration.IntegrationConfigService integrationConfigs;
     @org.springframework.boot.test.mock.mockito.MockBean com.serp.service.EmailService emailService;
@@ -239,6 +241,61 @@ class StoreCheckoutTest {
         assertThat(jdbc.queryForObject("select status from channel_orders where storefront_id = ?", String.class, sfId)).isEqualTo("CANCELLED");
         assertThat(catalogService.available(sf, p)).isEqualByComparingTo("10"); // stok serbest
         mvc.perform(auth(get("/api/store/orders"))).andExpect(jsonPath("$[0].statusText").value("İptal edildi"));
+    }
+
+    @Test
+    void bankStatement_autoMatchesByOrderNoAndExactAmount_booksCollection_andLeavesMismatchesUnmatched() throws Exception {
+        shop();
+        Product p = publish("100.00", "10");
+        addToCart(p, 1); // 120 TL
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("m1", "PICKUP", null, "BANK_TRANSFER"))).andExpect(status().isOk());
+        addToCart(p, 2); // 240 TL
+        mvc.perform(auth(post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(checkoutBody("m2", "PICKUP", null, "BANK_TRANSFER"))).andExpect(status().isOk());
+        String no1 = jdbc.queryForObject("select channel_order_no from channel_orders where storefront_id = ? and grand_total = 120", String.class, sfId);
+        String no2 = jdbc.queryForObject("select channel_order_no from channel_orders where storefront_id = ? and grand_total = 240", String.class, sfId);
+
+        var bank = new com.serp.domain.finance.CashBankAccount();
+        bank.setCompanyId(COMPANY);
+        bank.setAccountName("Havale Test Banka " + (seq++));
+        bank.setAccountType(com.serp.domain.finance.AccountType.BANKA);
+        bank.setCurrency("TRY");
+        bank.setAccountCode("102.01");
+        bank = cashBankAccounts.saveAndFlush(bank);
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                new com.serp.security.AuthenticatedPrincipal(1L, COMPANY, "havale.test", com.serp.domain.user.UserRole.ADMIN, 0L), "x", List.of()));
+
+        String csv = "Tarih;Açıklama;Gönderen;Tutar\n"
+                + "06.10.2026;" + no1.toLowerCase().replace("-", " ") + ";AYŞE YILMAZ;120,00\n" // açıklamada boşluk/küçük harf: yine eşleşir
+                + "06.10.2026;" + no2 + ";MEHMET KAYA;200,00\n" // sipariş no var ama tutar farklı
+                + "06.10.2026;KİRA ÖDEMESİ;ŞİRKET X;5.000,00\n" // sipariş no yok
+                + "06.10.2026;Çıkan işlem;Z;-50,00\n"; // borç hareketi alınmaz
+        var res = transferMatch.importStatement(COMPANY, bank.getId(), 1L, "ekstre.csv", csv.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertThat(res.total()).isEqualTo(3);
+        assertThat(res.imported()).isEqualTo(3);
+        assertThat(res.matched()).isEqualTo(1);
+        assertThat(res.unmatched()).isEqualTo(2);
+
+        assertThat(jdbc.queryForObject("select status from channel_orders where channel_order_no = ? and company_id = 1", String.class, no1)).isEqualTo("PROCESSED");
+        assertThat(jdbc.queryForObject("select count(*) from sales_orders where company_id = 1 and channel_order_no = ?", Integer.class, no1)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from payments where company_id = 1 and reference_no = ? and payment_type = 'TAHSILAT'", Integer.class, no1)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select current_balance from cash_bank_accounts where id = ?", BigDecimal.class, bank.getId())).isEqualByComparingTo("120.00");
+        assertThat(jdbc.queryForObject("select status from channel_orders where channel_order_no = ? and company_id = 1", String.class, no2)).isEqualTo("PAYMENT_PENDING");
+        var unmatched = transferMatch.lines(COMPANY, "UNMATCHED");
+        assertThat(unmatched).extracting(l -> l.note()).anyMatch(n -> n != null && n.contains("tutar"));
+        assertThat(transferMatch.lines(COMPANY, "MATCHED")).anyMatch(l -> no1.equals(l.channelOrderNo()) && "AUTO".equals(l.matchMethod()));
+
+        // aynı ekstre yeniden yüklenirse çift işlenmez
+        var again = transferMatch.importStatement(COMPANY, bank.getId(), 1L, "ekstre.csv", csv.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertThat(again.imported()).isZero();
+        assertThat(again.duplicates()).isEqualTo(3);
+
+        // tutar farklı satır elle eşleştirilemez; yok sayma nedeni zorunlu
+        Long mismatchLine = unmatched.stream().filter(l -> l.description() != null && l.description().contains(no2)).findFirst().orElseThrow().id();
+        org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> transferMatch.match(COMPANY, mismatchLine, jdbc.queryForObject("select id from channel_orders where channel_order_no = ? and company_id = 1", Long.class, no2), 1L, "MANUAL"));
+        org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> transferMatch.ignore(COMPANY, mismatchLine, " ", 1L));
+        transferMatch.ignore(COMPANY, mismatchLine, "Fark iade edilecek", 1L);
+        assertThat(transferMatch.lines(COMPANY, "IGNORED")).hasSize(1);
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
     }
 
     @Test
