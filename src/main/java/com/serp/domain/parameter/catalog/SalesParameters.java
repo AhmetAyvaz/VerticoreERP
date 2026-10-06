@@ -15,6 +15,14 @@ final class SalesParameters {
     private SalesParameters() {}
 
     static final List<ParameterDefinition> LIST = List.of(
+        of("STORE_CHEQUE_DELIVERY_DAYS", SALES, INTEGER, "7").title("Vitrin: Çek/Senet Teslim Süresi").unit("gün").range("1", "90")
+            .desc("Finans bayinin çek/senet bildirimini onayladıktan sonra fiziksel evrakın kaç gün içinde kuruma ulaşması beklenir? Süre dolunca aşağıdaki seçime göre uyarı verilir ya da sipariş iptal edilir.")
+            .consumedBy("service.StoreChequeService").build(),
+
+        of("STORE_CHEQUE_OVERDUE_ACTION", SALES, ENUM, "WARN").enumOpts("WARN,CANCEL").title("Vitrin: Çek/Senet Teslim Süresi Dolunca")
+            .desc("Teslim süresi dolduğunda WARN = Finans'a uyarı bildirimi (sipariş durur), CANCEL = sipariş otomatik iptal edilir ve bayiye bildirilir.")
+            .consumedBy("service.StoreChequeService").build(),
+
         of("STORE_CHEQUE_TERM_METHOD", SALES, ENUM, "WEIGHTED").enumOpts("WEIGHTED,SIMPLE").title("Vitrin: Çek/Senet Ortalama Vade Yöntemi")
             .desc("Bayi vitrinde birden çok çek/senet verdiğinde ortalama vade nasıl hesaplansın? WEIGHTED = tutarla ağırlıklı, SIMPLE = evrak sayısına göre basit ortalama. Carinin azami ortalama vadesiyle karşılaştırılır.")
             .consumedBy("service.StoreChequeIntake").build(),

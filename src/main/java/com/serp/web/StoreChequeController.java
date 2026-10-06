@@ -34,6 +34,11 @@ public class StoreChequeController {
         return service.list(CurrentUser.get().companyId(), status);
     }
 
+    @GetMapping("/attention")
+    public StoreChequeService.Attention attention() {
+        return service.attention(CurrentUser.get().companyId());
+    }
+
     @PutMapping("/{id}")
     public Submission update(@PathVariable Long id, @RequestBody Edit body) {
         return service.update(CurrentUser.get().companyId(), id, body);

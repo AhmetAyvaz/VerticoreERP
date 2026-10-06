@@ -58,6 +58,7 @@ public class StoreOrderCancellationService {
             systemActor.run(sf.getCompanyId(), () -> salesOrders.cancel(sf.getCompanyId(), salesOrderId));
         }
         channelOrders.cancelByCustomer(sf.getCompanyId(), id, why);
+        closeChequeSubmissions(sf.getCompanyId(), id, why);
         boolean paid = "PAID".equals(o.get("payment_status")) || "VERIFYING".equals(o.get("payment_status"));
         if ("CREDIT_CARD".equals(o.get("payment_method")) && paid) {
             payments.refund(sf, id, clientIp);
@@ -69,5 +70,37 @@ public class StoreOrderCancellationService {
         }
         notifications.orderEvent(sf.getCompanyId(), id, "CANCELLED");
         return channelOrders.get(sf.getCompanyId(), id); // iade sonrası güncel ödeme durumu
+    }
+
+    /**
+     * Kurum tarafı iptal (bkz. PROGRESS Faz T / T6c: çek teslim süresi dolması, karşılıksız çek): kargoya verilmemiş siparişin ERP siparişi iptal edilir (rezerv çözülür),
+     * kanal siparişi iptal olur, teslim alınmamış çek/senet bildirimleri kapanır, müşteriye bildirim gider. Ödeme iadesi yapılmaz (çek/senet siparişinde para alınmamıştır).
+     */
+    @Transactional
+    public OrderDto cancelByStore(Long companyId, Long id, String reason) {
+        Map<String, Object> o = jdbc.queryForMap("SELECT status, sales_order_id FROM channel_orders WHERE id = ? AND company_id = ?", id, companyId);
+        if ("CANCELLED".equals(o.get("status"))) {
+            return channelOrders.get(companyId, id);
+        }
+        if (jdbc.queryForObject("SELECT COUNT(*) FROM store_shipments WHERE channel_order_id = ?", Integer.class, id) > 0) {
+            throw new BusinessRuleViolationException("Kargoya verilmiş sipariş iptal edilemez.");
+        }
+        if (o.get("sales_order_id") != null) {
+            Long salesOrderId = ((Number) o.get("sales_order_id")).longValue();
+            String erpStatus = jdbc.queryForObject("SELECT status FROM sales_orders WHERE id = ? AND company_id = ?", String.class, salesOrderId, companyId);
+            if (!ERP_CANCELLABLE.contains(erpStatus)) {
+                throw new BusinessRuleViolationException("ERP siparişi hazırlığa alındığı için iptal edilemez.");
+            }
+            systemActor.run(companyId, () -> salesOrders.cancel(companyId, salesOrderId));
+        }
+        channelOrders.cancelByCustomer(companyId, id, reason);
+        closeChequeSubmissions(companyId, id, reason);
+        notifications.orderEvent(companyId, id, "CANCELLED");
+        return channelOrders.get(companyId, id);
+    }
+
+    private void closeChequeSubmissions(Long companyId, Long channelOrderId, String note) {
+        jdbc.update("UPDATE store_cheque_submissions SET status = 'CANCELLED', note = COALESCE(note, ?) WHERE channel_order_id = ? AND company_id = ? AND status IN ('SUBMITTED', 'APPROVED')",
+                note == null ? null : note.substring(0, Math.min(note.length(), 300)), channelOrderId, companyId);
     }
 }

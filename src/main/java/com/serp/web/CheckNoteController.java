@@ -68,6 +68,9 @@ public class CheckNoteController {
     @org.springframework.beans.factory.annotation.Autowired
     private com.serp.service.AccountMappingResolverService accountMappingResolverService;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.context.ApplicationEventPublisher events;
+
     private final CheckNoteRepository checkNoteRepository;
     private final CashBankAccountRepository cashBankAccountRepository;
     private final CustomerRepository customerRepository;
@@ -300,7 +303,11 @@ public class CheckNoteController {
                     }
 
                     checkNote.setStatus(newStatus);
-                    return ResponseEntity.ok(toDto(checkNoteRepository.save(checkNote)));
+                    CheckNoteDto result = toDto(checkNoteRepository.save(checkNote));
+                    if (newStatus == CheckStatus.KARSILIKSIZ) {
+                        events.publishEvent(new com.serp.service.CheckBouncedEvent(companyId, checkNote.getId()));
+                    }
+                    return ResponseEntity.ok(result);
                 })
                 .orElse(ResponseEntity.notFound().build());
     }

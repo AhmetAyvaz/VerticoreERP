@@ -291,6 +291,50 @@ class StoreQuoteTest {
         assertThat(jdbc.queryForObject("select status from store_cheque_submissions where channel_order_id = ?", String.class, co2)).isEqualTo("REJECTED");
     }
 
+    private Long approvedChequeOrder(String admin, String key) throws Exception {
+        addToCart(admin, 1); // 120 TL
+        Long front = uploadImage(admin, "FRONT");
+        Long back = uploadImage(admin, "BACK");
+        mvc.perform(as(admin, post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(chequeBody(key, "120.00", List.of(front, back), "CK-" + key + seq)))).andExpect(status().isOk());
+        Long coId = jdbc.queryForObject("select id from channel_orders where storefront_id = ? order by id desc limit 1", Long.class, sfId);
+        assertThat(systemActor.run(COMPANY, () -> cheques.approveOrder(COMPANY, coId, 1L)).status()).isEqualTo("PROCESSED");
+        return coId;
+    }
+
+    @Test
+    void chequeDeadline_warnsOrCancelsByParameter_andBouncedCheckCancelsOnlyUnshippedOrders() throws Exception {
+        setup();
+        String admin = account("ADMIN");
+        Long overdue = approvedChequeOrder(admin, "d1");
+        Long bounced = approvedChequeOrder(admin, "d2");
+        Long shipped = approvedChequeOrder(admin, "d3");
+        assertThat(cheques.attention(COMPANY).overdue()).isZero();
+
+        // süre dolmadı: hiçbiri iptal olmaz; dolunca WARN (varsayılan) yalnız uyarı sayar
+        jdbc.update("update store_cheque_submissions set reviewed_at = now() - interval '10 days' where channel_order_id = ?", overdue);
+        assertThat(cheques.attention(COMPANY).overdue()).isEqualTo(1);
+        cheques.enforceDeliveryDeadline();
+        assertThat(jdbc.queryForObject("select status from channel_orders where id = ?", String.class, overdue)).isEqualTo("PROCESSED");
+        // CANCEL: sipariş ve ERP siparişi iptal, evrak bildirimi kapanır
+        jdbc.update("update system_parameters set param_value = 'CANCEL' where company_id = 1 and param_key = 'STORE_CHEQUE_OVERDUE_ACTION'");
+        em.flush();
+        em.clear();
+        cheques.enforceDeliveryDeadline();
+        assertThat(jdbc.queryForObject("select status from channel_orders where id = ?", String.class, overdue)).isEqualTo("CANCELLED");
+        assertThat(jdbc.queryForObject("select status from sales_orders where id = (select sales_order_id from channel_orders where id = ?)", String.class, overdue)).isEqualTo("CANCELLED");
+        assertThat(jdbc.queryForObject("select status from store_cheque_submissions where channel_order_id = ?", String.class, overdue)).isEqualTo("CANCELLED");
+        assertThat(jdbc.queryForObject("select status from channel_orders where id = ?", String.class, bounced)).isEqualTo("PROCESSED"); // süresi dolmamış
+
+        // karşılıksız çek: sevk edilmemiş sipariş iptal, sevk edilmiş sipariş kalır
+        jdbc.update("update store_cheque_submissions set status = 'RECEIVED', check_note_id = 987001 where channel_order_id = ?", bounced);
+        jdbc.update("update store_cheque_submissions set status = 'RECEIVED', check_note_id = 987002 where channel_order_id = ?", shipped);
+        jdbc.update("insert into store_shipments (company_id, channel_order_id, carrier, tracking_no) values (1, ?, 'MNG', 'T1')", shipped);
+        cheques.onCheckBounced(new com.serp.service.CheckBouncedEvent(COMPANY, 987001L));
+        cheques.onCheckBounced(new com.serp.service.CheckBouncedEvent(COMPANY, 987002L));
+        assertThat(jdbc.queryForObject("select status from channel_orders where id = ?", String.class, bounced)).isEqualTo("CANCELLED");
+        assertThat(jdbc.queryForObject("select status from channel_orders where id = ?", String.class, shipped)).isEqualTo("PROCESSED");
+    }
+
     @Test
     void ordererOverLimit_goesToAdminApproval_thenOrderIsPlacedOnRequestersBehalf() throws Exception {
         setup();

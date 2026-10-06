@@ -3,6 +3,10 @@ package com.serp.service;
 import com.serp.web.CheckNoteController;
 import com.serp.web.dto.CheckNoteDto;
 import java.math.BigDecimal;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Scheduled;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -38,8 +42,18 @@ public class StoreChequeService {
     private final StoreOrderProcessor processor;
     private final StoreNotificationService notifications;
     private final CheckNoteController checkNotes;
+    private final SystemParameterService params;
+    private final StoreOrderCancellationService cancellations;
 
-    public StoreChequeService(JdbcTemplate jdbc, ChannelOrderService channelOrders, StoreOrderProcessor processor, StoreNotificationService notifications, CheckNoteController checkNotes) {
+    private static final Logger log = LoggerFactory.getLogger(StoreChequeService.class);
+
+    /** Finans üst çubuk bildirimi: teyit bekleyen ve teslim süresi geçmiş evrak sayıları. */
+    public record Attention(long awaitingReview, long overdue, String oldestOverdueOrderNo) {}
+
+    public StoreChequeService(JdbcTemplate jdbc, ChannelOrderService channelOrders, StoreOrderProcessor processor, StoreNotificationService notifications, CheckNoteController checkNotes,
+            SystemParameterService params, StoreOrderCancellationService cancellations) {
+        this.params = params;
+        this.cancellations = cancellations;
         this.checkNotes = checkNotes;
         this.jdbc = jdbc;
         this.channelOrders = channelOrders;
@@ -55,6 +69,60 @@ public class StoreChequeService {
     @Transactional(readOnly = true)
     public List<Submission> byOrder(Long companyId, Long channelOrderId) {
         return jdbc.query(SELECT + "WHERE s.company_id = ? AND s.channel_order_id = ? ORDER BY s.id", (rs, i) -> map(rs), companyId, channelOrderId);
+    }
+
+    int deliveryDays(Long companyId) {
+        return Math.max(1, params.getInteger(companyId, "STORE_CHEQUE_DELIVERY_DAYS", 7));
+    }
+
+    /** Onaylanmış ama fiziksel teslimi {@code STORE_CHEQUE_DELIVERY_DAYS} günü aşmış evrakı olan siparişler (sipariş no, şirket, kanal sipariş kimliği). */
+    private List<Map<String, Object>> overdueOrders(Long companyId) {
+        int days = deliveryDays(companyId);
+        return jdbc.queryForList("SELECT DISTINCT s.channel_order_id AS id, o.channel_order_no AS no, MIN(s.reviewed_at) AS since FROM store_cheque_submissions s JOIN channel_orders o ON o.id = s.channel_order_id "
+                + "WHERE s.company_id = ? AND s.status = 'APPROVED' AND s.reviewed_at < now() - make_interval(days => ?) GROUP BY s.channel_order_id, o.channel_order_no ORDER BY since", companyId, days);
+    }
+
+    @Transactional(readOnly = true)
+    public Attention attention(Long companyId) {
+        Integer waiting = jdbc.queryForObject("SELECT COUNT(DISTINCT channel_order_id) FROM store_cheque_submissions WHERE company_id = ? AND status = 'SUBMITTED'", Integer.class, companyId);
+        List<Map<String, Object>> overdue = overdueOrders(companyId);
+        return new Attention(waiting == null ? 0 : waiting, overdue.size(), overdue.isEmpty() ? null : (String) overdue.get(0).get("no"));
+    }
+
+    /** Teslim süresi dolan siparişlerde parametreye göre: CANCEL ise sipariş iptal edilir (bayiye bildirilir); WARN ise yalnız {@link #attention} uyarısı kalır. */
+    @Scheduled(initialDelay = 240_000, fixedDelay = 3_600_000)
+    public void enforceDeliveryDeadline() {
+        try {
+            for (Long companyId : jdbc.queryForList("SELECT DISTINCT company_id FROM store_cheque_submissions WHERE status = 'APPROVED'", Long.class)) {
+                if (!"CANCEL".equals(params.getString(companyId, "STORE_CHEQUE_OVERDUE_ACTION", "WARN"))) {
+                    continue;
+                }
+                for (Map<String, Object> o : overdueOrders(companyId)) {
+                    try {
+                        cancellations.cancelByStore(companyId, ((Number) o.get("id")).longValue(), "Çek/senet evrakları " + deliveryDays(companyId) + " gün içinde teslim edilmedi");
+                    } catch (RuntimeException e) {
+                        log.warn("Çek teslim süresi dolan sipariş {} iptal edilemedi: {}", o.get("no"), e.getMessage());
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn("Çek/senet teslim süresi kontrolü başarısız: {}", e.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * Çek karşılıksız çıktı (bkz. PROGRESS Faz T / T6c): borç ERP'nin ters kaydıyla cariye geri döner. Vitrin siparişi henüz sevk edilmediyse sipariş iptal edilir;
+     * sevk edilmişse sipariş olduğu gibi kalır (bayi yeni sipariş vermeye devam eder, tahsilat cari borçtan izlenir).
+     */
+    @EventListener
+    public void onCheckBounced(CheckBouncedEvent e) {
+        for (Long orderId : jdbc.queryForList("SELECT channel_order_id FROM store_cheque_submissions WHERE check_note_id = ? AND company_id = ?", Long.class, e.checkNoteId(), e.companyId())) {
+            Integer shipped = jdbc.queryForObject("SELECT COUNT(*) FROM store_shipments WHERE channel_order_id = ?", Integer.class, orderId);
+            if (shipped != null && shipped > 0) {
+                continue;
+            }
+            cancellations.cancelByStore(e.companyId(), orderId, "Çek/senet karşılıksız çıktı");
+        }
     }
 
     /** Vitrin siparişi çek/senet ödemeli mi (genel "Ödemeyi onayla" yolu bu siparişte kullanılamaz). */
