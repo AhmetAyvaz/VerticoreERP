@@ -177,6 +177,13 @@ public class CheckNoteController {
         checkNote.setPartyId(request.getPartyId());
         checkNote.setInstrumentNumber(request.getInstrumentNumber());
         checkNote.setBankName(request.getBankName());
+        checkNote.setBranchName(request.getBranchName());
+        checkNote.setAccountNo(request.getAccountNo());
+        checkNote.setDrawerName(request.getDrawerName());
+        checkNote.setDrawerTaxNo(request.getDrawerTaxNo());
+        checkNote.setIssueDate(request.getIssueDate());
+        checkNote.setIssuePlace(request.getIssuePlace());
+        checkNote.setGuarantorName(request.getGuarantorName());
         checkNote.setDueDate(request.getDueDate());
         checkNote.setAmount(request.getAmount());
         // bkz. PROGRESS madde 134 FAZ C ([TC-FIN-008]) - dövizli çek/senet: para birimi + deftere
@@ -441,6 +448,13 @@ public class CheckNoteController {
         dto.setPartyId(checkNote.getPartyId());
         dto.setInstrumentNumber(checkNote.getInstrumentNumber());
         dto.setBankName(checkNote.getBankName());
+        dto.setBranchName(checkNote.getBranchName());
+        dto.setAccountNo(checkNote.getAccountNo());
+        dto.setDrawerName(checkNote.getDrawerName());
+        dto.setDrawerTaxNo(checkNote.getDrawerTaxNo());
+        dto.setIssueDate(checkNote.getIssueDate());
+        dto.setIssuePlace(checkNote.getIssuePlace());
+        dto.setGuarantorName(checkNote.getGuarantorName());
         dto.setDueDate(checkNote.getDueDate());
         dto.setAmount(checkNote.getAmount());
         dto.setCurrency(checkNote.getCurrency());

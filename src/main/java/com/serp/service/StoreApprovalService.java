@@ -96,7 +96,7 @@ public class StoreApprovalService {
                     carts.add(sf, requester, (String) l.get("slug"), new BigDecimal(String.valueOf(l.get("quantity"))));
                 }
                 CheckoutRequest req = JSON.readValue((String) a.get("request_json"), CheckoutRequest.class);
-                OrderDto o = checkout.place(sf, requester, new CheckoutRequest("ap" + id, req.deliveryMethod(), req.addressId(), req.paymentMethod(), req.invoice(), req.cheque()));
+                OrderDto o = checkout.place(sf, requester, new CheckoutRequest("ap" + id, req.deliveryMethod(), req.addressId(), req.paymentMethod(), req.invoice(), req.cheques()));
                 orderNo = o.channelOrderNo();
             } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
                 throw new BusinessRuleViolationException("Onay isteği okunamadı.");

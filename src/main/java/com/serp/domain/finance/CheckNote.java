@@ -91,4 +91,26 @@ public class CheckNote {
 
     @Column(name = "endorsement_journal_entry_id")
     private Long endorsementJournalEntryId;
+
+    /** bkz. V352 - diğer ERP'lerdeki çek/senet ayrıntısı. */
+    @Column(name = "branch_name", length = 100)
+    private String branchName;
+
+    @Column(name = "account_no", length = 40)
+    private String accountNo;
+
+    @Column(name = "drawer_name", length = 200)
+    private String drawerName;
+
+    @Column(name = "drawer_tax_no", length = 20)
+    private String drawerTaxNo;
+
+    @Column(name = "issue_date")
+    private LocalDate issueDate;
+
+    @Column(name = "issue_place", length = 100)
+    private String issuePlace;
+
+    @Column(name = "guarantor_name", length = 200)
+    private String guarantorName;
 }

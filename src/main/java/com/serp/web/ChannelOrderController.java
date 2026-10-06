@@ -71,7 +71,9 @@ public class ChannelOrderController {
     @PostMapping("/{id}/approve")
     public OrderDto approve(@PathVariable Long id) {
         var u = CurrentUser.get();
-        cheques.registerIfCheque(u.companyId(), id); // çek/senetli sipariş: evrak ERP'ye alınmadan onay olmaz
+        if (cheques.isChequeOrder(u.companyId(), id)) {
+            throw new com.serp.service.BusinessRuleViolationException("Çek/senet ödemeli sipariş Finans > Çek/Senet Teyit ekranında fotoğraflarla incelenip onaylanır.");
+        }
         service.approvePayment(u.companyId(), id, u.userId());
         return processor.process(u.companyId(), id); // vitrin siparişi: ERP siparişi şimdi üretilir
     }
@@ -79,13 +81,17 @@ public class ChannelOrderController {
     @PostMapping("/{id}/reject")
     public OrderDto reject(@PathVariable Long id, @RequestBody Map<String, String> body) {
         var u = CurrentUser.get();
-        return service.rejectPayment(u.companyId(), id, body.get("reason"), u.userId());
+        var o = service.rejectPayment(u.companyId(), id, body.get("reason"), u.userId());
+        cheques.closeOpen(u.companyId(), id, "REJECTED", body.get("reason"));
+        return o;
     }
 
     @PostMapping("/{id}/cancel")
     public OrderDto cancel(@PathVariable Long id, @RequestBody Map<String, String> body) {
         var u = CurrentUser.get();
-        return service.cancel(u.companyId(), id, body.get("reason"), u.userId());
+        var o = service.cancel(u.companyId(), id, body.get("reason"), u.userId());
+        cheques.closeOpen(u.companyId(), id, "CANCELLED", body.get("reason"));
+        return o;
     }
 
     @PostMapping("/{id}/retry")

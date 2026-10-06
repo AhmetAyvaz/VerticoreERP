@@ -27,4 +27,11 @@ public class CheckNoteDto {
     private Long cashBankAccountId;
     private Long journalEntryId;
     private String journalEntryNumber;
+    private String branchName;
+    private String accountNo;
+    private String drawerName;
+    private String drawerTaxNo;
+    private java.time.LocalDate issueDate;
+    private String issuePlace;
+    private String guarantorName;
 }

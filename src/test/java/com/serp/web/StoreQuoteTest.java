@@ -24,6 +24,7 @@ import com.serp.service.StorefrontCatalogService.ProductEntryDto;
 import com.serp.service.StorefrontService;
 import com.serp.web.dto.StorefrontDto;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -200,37 +201,66 @@ class StoreQuoteTest {
         mvc.perform(as(admin, post("/api/store/quotes/" + quoteId + "/counter")).contentType(MediaType.APPLICATION_JSON).content("{\"message\":\"x\"}")).andExpect(status().is4xxClientError()); // sonuçlanmış
     }
 
+    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0};
+
+    private Long uploadImage(String token, String side) throws Exception {
+        String body = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/store/cheques/images")
+                .file(new org.springframework.mock.web.MockMultipartFile("file", "cek.png", "image/png", PNG)).param("side", side).header("X-Store-Host", host).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return JSON.readTree(body).get("id").asLong();
+    }
+
+    private Map<String, Object> chequeBody(String key, String amount, List<Long> images, String number) {
+        Map<String, Object> cheque = new java.util.HashMap<>(Map.of("type", "CEK", "number", number, "bankName", "Test Bankası", "drawerName", "Test Ticaret A.Ş.", "dueDate", java.time.LocalDate.now().plusDays(60).toString(),
+                "amount", new java.math.BigDecimal(amount), "imageIds", images));
+        return Map.of("idempotencyKey", key, "deliveryMethod", "PICKUP", "paymentMethod", "CHEQUE_NOTE", "cheques", List.of(cheque));
+    }
+
     @Test
-    void chequePayment_waitsForApproval_thenRegistersCheckNoteOnce() throws Exception {
+    void chequePayment_requiresPhotosAndMatchingTotal_thenFinanceReviewsAndApproves_orRejects() throws Exception {
         setup();
         String admin = account("ADMIN");
-        addToCart(admin, 2);
-        String due = java.time.LocalDate.now().plusDays(60).toString();
+        addToCart(admin, 2); // 240 TL
         Map<String, Object> bad = Map.of("idempotencyKey", "ch0", "deliveryMethod", "PICKUP", "paymentMethod", "CHEQUE_NOTE");
         mvc.perform(as(admin, post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(bad))).andExpect(status().is4xxClientError()); // evrak bilgisi yok
-        Map<String, Object> body = Map.of("idempotencyKey", "ch1", "deliveryMethod", "PICKUP", "paymentMethod", "CHEQUE_NOTE",
-                "cheque", Map.of("type", "CEK", "number", "CK-" + seq, "bankName", "Test Bankası", "dueDate", due));
-        mvc.perform(as(admin, post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(body))).andExpect(status().isOk())
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/store/cheques/images").file(new org.springframework.mock.web.MockMultipartFile("file", "x.txt", "text/plain", "merhaba".getBytes()))
+                .param("side", "FRONT").header("X-Store-Host", host).header("Authorization", "Bearer " + admin)).andExpect(status().is4xxClientError()); // fotoğraf değil
+
+        Long front = uploadImage(admin, "FRONT");
+        Long back = uploadImage(admin, "BACK");
+        mvc.perform(as(admin, post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(chequeBody("ch1", "240.00", List.of(front), "CK-" + seq)))).andExpect(status().is4xxClientError()); // arka yüz yok
+        mvc.perform(as(admin, post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(chequeBody("ch2", "100.00", List.of(front, back), "CK-" + seq)))).andExpect(status().is4xxClientError()); // toplam uyuşmuyor
+        assertThat(jdbc.queryForObject("select count(*) from channel_orders where storefront_id = ?", Integer.class, sfId)).isZero();
+
+        mvc.perform(as(admin, post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(chequeBody("ch3", "240.00", List.of(front, back), "CK-" + seq)))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PAYMENT_PENDING"));
         Long coId = jdbc.queryForObject("select id from channel_orders where storefront_id = ?", Long.class, sfId);
-        assertThat(jdbc.queryForObject("select count(*) from checks_notes where company_id = 1 and party_id = ?", Integer.class, dealer.getId())).isZero(); // onaya kadar ERP'ye alınmaz
+        assertThat(jdbc.queryForObject("select count(*) from store_cheque_submissions where channel_order_id = ? and status = 'SUBMITTED'", Integer.class, coId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from store_cheque_images where submission_id is not null and company_id = 1 and id in (?, ?)", Integer.class, front, back)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select count(*) from checks_notes where company_id = 1 and party_id = ?", Integer.class, dealer.getId())).isZero(); // fiziksel evrak gelene kadar ERP portföyünde yok
+        assertThat(jdbc.queryForObject("select count(*) from sales_orders where company_id = 1 and source_channel = 'B2B' and channel_order_no = (select channel_order_no from channel_orders where id = ?)", Integer.class, coId)).isZero();
 
-        // Kayıt ERP çek/senet kurallarından geçer: şirkette "Alınan Çekler" muhasebe hesap tanımı yoksa ERP kuralı hata verir (geliştirme DB'sindeki şirket 1 fixture'ında yok).
-        // Tanım varsa kayıt tek olmalı; yoksa hata mesajı ERP'nin kendi mesajı olmalı ve hiçbir kayıt kalmamalı.
-        boolean registered = systemActor.run(COMPANY, () -> {
-            try {
-                cheques.registerIfCheque(COMPANY, coId);
-                cheques.registerIfCheque(COMPANY, coId); // tekrar onay: çift kayıt yok
-                return true;
-            } catch (com.serp.service.BusinessRuleViolationException e) {
-                assertThat(e.getMessage()).contains("Muhasebe Hesap");
-                return false;
-            }
-        });
-        if (registered) {
-            assertThat(jdbc.queryForObject("select count(*) from checks_notes where company_id = 1 and party_id = ?", Integer.class, dealer.getId())).isEqualTo(1);
-            assertThat(jdbc.queryForObject("select amount from checks_notes where company_id = 1 and party_id = ?", java.math.BigDecimal.class, dealer.getId())).isEqualByComparingTo("240.00");
-        }
+        // Finans incelemesi: tutar hariç alan düzeltilir, onayda sipariş düşer
+        var sub = cheques.byOrder(COMPANY, coId).get(0);
+        assertThat(sub.images()).hasSize(2);
+        var edit = new com.serp.service.StoreChequeService.Edit(sub.number() + "-D", sub.bankName(), "Merkez Şube", "123456", sub.drawerName(), "1234567890", null, "İstanbul", null, sub.dueDate());
+        assertThat(cheques.update(COMPANY, sub.id(), edit).branchName()).isEqualTo("Merkez Şube");
+        assertThat(cheques.isChequeOrder(COMPANY, coId)).isTrue();
+        var done = systemActor.run(COMPANY, () -> cheques.approveOrder(COMPANY, coId, 1L));
+        assertThat(done.status()).isEqualTo("PROCESSED");
+        assertThat(jdbc.queryForObject("select count(*) from store_cheque_submissions where channel_order_id = ? and status = 'APPROVED'", Integer.class, coId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select payment_status from sales_orders where id = ?", String.class, done.salesOrderId())).isEqualTo("PAID");
+        org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> cheques.update(COMPANY, sub.id(), edit)); // onaylı evrak düzeltilemez
+
+        // ikinci sipariş reddedilir
+        addToCart(admin, 1); // 120 TL
+        Long f2 = uploadImage(admin, "FRONT");
+        Long b2 = uploadImage(admin, "BACK");
+        mvc.perform(as(admin, post("/api/store/checkout")).contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(chequeBody("ch4", "120.00", List.of(f2, b2), "CK-R" + seq)))).andExpect(status().isOk());
+        Long co2 = jdbc.queryForObject("select id from channel_orders where storefront_id = ? and grand_total = 120", Long.class, sfId);
+        org.junit.jupiter.api.Assertions.assertThrows(com.serp.service.BusinessRuleViolationException.class, () -> cheques.rejectOrder(COMPANY, co2, " ", 1L));
+        assertThat(cheques.rejectOrder(COMPANY, co2, "Çek okunmuyor", 1L).status()).isEqualTo("CANCELLED");
+        assertThat(jdbc.queryForObject("select status from store_cheque_submissions where channel_order_id = ?", String.class, co2)).isEqualTo("REJECTED");
     }
 
     @Test

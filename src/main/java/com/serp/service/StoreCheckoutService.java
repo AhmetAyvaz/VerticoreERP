@@ -41,10 +41,11 @@ public class StoreCheckoutService {
 
     public record Invoice(String type, String title, String taxNumber, String taxOffice) {}
 
-    /** Bayinin çek/senet bildirimi (CHEQUE_NOTE ödemesi): tutar sipariş toplamıdır, burada alınmaz. */
-    public record Cheque(String type, String number, String bankName, java.time.LocalDate dueDate) {}
+    /** Bayinin bildirdiği çek/senet (CHEQUE_NOTE ödemesi). Toplam tutar sipariş toplamına eşit olmalı; ön+arka fotoğraf ({@code imageIds}, önceden yüklenmiş) zorunlu. */
+    public record Cheque(String type, String number, String bankName, String branchName, String accountNo, String drawerName, String drawerTaxNo, java.time.LocalDate issueDate,
+            String issuePlace, String guarantorName, java.time.LocalDate dueDate, BigDecimal amount, List<Long> imageIds) {}
 
-    public record CheckoutRequest(String idempotencyKey, String deliveryMethod, Long addressId, String paymentMethod, Invoice invoice, Cheque cheque) {
+    public record CheckoutRequest(String idempotencyKey, String deliveryMethod, Long addressId, String paymentMethod, Invoice invoice, List<Cheque> cheques) {
         public CheckoutRequest(String idempotencyKey, String deliveryMethod, Long addressId, String paymentMethod, Invoice invoice) {
             this(idempotencyKey, deliveryMethod, addressId, paymentMethod, invoice, null);
         }
@@ -64,12 +65,15 @@ public class StoreCheckoutService {
     private final StoreShippingService shipping;
     private final StoreNotificationService notifications;
     private final StockReservationService reservations;
+    private final StoreChequeIntake cheques;
 
     /** ERP siparişi + (varsa) stok yetersizliği gerekçesi; gerekçe doluysa sipariş onaylanmadan taslak kalmıştır. */
     private record Created(Long salesOrderId, String shortage) {}
 
     public StoreCheckoutService(JdbcTemplate jdbc, StoreCartService carts, ChannelOrderService channelOrders, SalesOrderService salesOrders,
-            CustomerRepository customers, StoreSystemActor systemActor, StoreShippingService shipping, StoreNotificationService notifications, StockReservationService reservations) {
+            CustomerRepository customers, StoreSystemActor systemActor, StoreShippingService shipping, StoreNotificationService notifications, StockReservationService reservations,
+            StoreChequeIntake cheques) {
+        this.cheques = cheques;
         this.notifications = notifications;
         this.reservations = reservations;
         this.jdbc = jdbc;
@@ -120,7 +124,7 @@ public class StoreCheckoutService {
     // ───────────────────────────── sipariş ─────────────────────────────
 
     /** Doğrulanmış, kilitlenmiş sipariş bağlamı: sepet (fiyatlar bu andaki), teslimat, fatura. Kart akışında JSON olarak saklanıp ödeme sonrası aynen kullanılır. */
-    public record Prepared(boolean b2b, String method, String delivery, Cart cart, Address ship, Long customerId, String lockedAt, Invoice invoice, BigDecimal shippingFee, Cheque cheque) {}
+    public record Prepared(boolean b2b, String method, String delivery, Cart cart, Address ship, Long customerId, String lockedAt, Invoice invoice, BigDecimal shippingFee, List<Cheque> cheques) {}
 
     public record Totals(BigDecimal shippingFee, BigDecimal total) {}
 
@@ -139,6 +143,9 @@ public class StoreCheckoutService {
         }
         Prepared p = prepare(sf, who, r, false);
         OrderDto co = createOrder(sf, who.accountId(), p, externalRef, null);
+        if (p.cheques() != null) {
+            cheques.attach(sf.getCompanyId(), co.id(), p.cheques());
+        }
         carts.clear(sf, who);
         notifications.orderEvent(sf.getCompanyId(), co.id(), "PLACED");
         if ("RECEIVED".equals(co.status())) { // cari: ERP siparişi şimdi
@@ -177,7 +184,7 @@ public class StoreCheckoutService {
         }
         BigDecimal fee = shipping.quote(sf, cart, delivery, ship).total();
         return new Prepared(b2b, method, delivery, cart, ship, b2b ? who.customerId() : retailCustomerId(sf), LocalDateTime.now().toString(),
-                r.invoice() == null ? null : validInvoice(r.invoice()), fee, "CHEQUE_NOTE".equals(method) ? validCheque(r.cheque()) : null);
+                r.invoice() == null ? null : validInvoice(r.invoice()), fee, "CHEQUE_NOTE".equals(method) ? cheques.validate(sf.getCompanyId(), who.accountId(), r.cheques(), cart.gross().add(fee)) : null);
     }
 
     /** Ödeme adımında müşteriye gösterilecek kargo ücreti ve genel toplam (sunucu hesabı). */
@@ -241,7 +248,7 @@ public class StoreCheckoutService {
         o.setDeliveryMethod(p.delivery());
         o.setShippingFee(p.shippingFee() == null ? BigDecimal.ZERO : p.shippingFee());
         o.setPaymentMethod(method);
-        o.setPaymentStatus("CREDIT_CARD".equals(method) || "BANK_TRANSFER".equals(method) ? "PAID" : "ON_ACCOUNT".equals(method) ? "PENDING" : "NONE"); // havale: sipariş yalnız para geldikten sonra açılır
+        o.setPaymentStatus("CREDIT_CARD".equals(method) || "BANK_TRANSFER".equals(method) || "CHEQUE_NOTE".equals(method) ? "PAID" : "ON_ACCOUNT".equals(method) ? "PENDING" : "NONE"); // havale: sipariş yalnız para geldikten sonra açılır; çek/senet: finans teyidiyle açılır, tahsil ERP çek portföyünden izlenir
         o.setPaymentReference(co.channelOrderNo());
         o.setPriceLockedAt(LocalDateTime.parse(p.lockedAt()));
         o.setPriceLockSnapshot(co.channelOrderNo());
@@ -314,24 +321,12 @@ public class StoreCheckoutService {
         m.put("shipTo", p.ship());
         m.put("invoice", p.invoice());
         m.put("shippingFee", p.shippingFee());
-        m.put("cheque", p.cheque());
+        m.put("cheques", p.cheques());
         try {
             return JSON.writeValueAsString(m);
         } catch (JsonProcessingException e) {
             throw new BusinessRuleViolationException("Sipariş görüntüsü oluşturulamadı.");
         }
-    }
-
-    private static Cheque validCheque(Cheque c) {
-        if (c == null || !("CEK".equals(c.type()) || "SENET".equals(c.type()))) {
-            throw new BusinessRuleViolationException("Çek ya da senet türünü seçin.");
-        }
-        String number = required(c.number(), "Çek/senet numarası", 50);
-        String bank = "CEK".equals(c.type()) ? required(c.bankName(), "Banka", 100) : optional(c.bankName(), 100);
-        if (c.dueDate() == null || c.dueDate().isBefore(java.time.LocalDate.now()) || c.dueDate().isAfter(java.time.LocalDate.now().plusYears(1))) {
-            throw new BusinessRuleViolationException("Vade tarihi bugünden itibaren en fazla 1 yıl olmalıdır.");
-        }
-        return new Cheque(c.type(), number, bank, c.dueDate());
     }
 
     private Invoice validInvoice(Invoice i) {

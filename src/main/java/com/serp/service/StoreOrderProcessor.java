@@ -71,7 +71,7 @@ public class StoreOrderProcessor {
             Address ship = n.hasNonNull("shipTo") ? JSON.treeToValue(n.get("shipTo"), Address.class) : null;
             Invoice invoice = n.hasNonNull("invoice") ? JSON.treeToValue(n.get("invoice"), Invoice.class) : null;
             return new Prepared("B2B".equals(co.sourceChannel()), co.paymentMethod(), delivery, cart, ship, co.customerId(), n.get("lockedAt").asText(), invoice, co.shippingFee(),
-                    n.hasNonNull("cheque") ? JSON.treeToValue(n.get("cheque"), StoreCheckoutService.Cheque.class) : null);
+                    n.hasNonNull("cheques") ? JSON.readerForListOf(StoreCheckoutService.Cheque.class).readValue(n.get("cheques")) : null);
         } catch (Exception e) {
             throw new BusinessRuleViolationException("Sipariş görüntüsü okunamadı: " + e.getMessage());
         }

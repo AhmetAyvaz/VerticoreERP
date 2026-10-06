@@ -199,6 +199,56 @@ export function CartLineControls({ slug, quantity, step = 1 }: { slug: string; q
   )
 }
 
+/** bkz. PROGRESS Faz T / T6a - bayi çek/senet bildirimi: birden çok evrak, her biri için ön + arka fotoğraf (yüklenince kimlik alınır). */
+type ChequeRow = { type: string; number: string; bankName: string; branchName: string; accountNo: string; drawerName: string; drawerTaxNo: string; issueDate: string; issuePlace: string;
+  guarantorName: string; dueDate: string; amount: string; frontId?: number; backId?: number }
+const emptyCheque = (): ChequeRow => ({ type: 'CEK', number: '', bankName: '', branchName: '', accountNo: '', drawerName: '', drawerTaxNo: '', issueDate: '', issuePlace: '', guarantorName: '', dueDate: '', amount: '' })
+
+function ChequeFields({ rows, setRows, orderTotal }: { rows: ChequeRow[]; setRows: (r: ChequeRow[]) => void; orderTotal: number | null }) {
+  const [uploadError, setUploadError] = useState<string | null>(null)
+  const set = (i: number, patch: Partial<ChequeRow>) => setRows(rows.map((r, k) => (k === i ? { ...r, ...patch } : r)))
+  async function upload(i: number, side: 'FRONT' | 'BACK', file: File | undefined) {
+    if (!file) return
+    setUploadError(null)
+    const fd = new FormData()
+    fd.append('side', side)
+    fd.append('file', file)
+    const res = await fetch('/api/cheque-image', { method: 'POST', body: fd })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) { setUploadError(String(data.message ?? 'Fotoğraf yüklenemedi.')); return }
+    set(i, side === 'FRONT' ? { frontId: Number(data.id) } : { backId: Number(data.id) })
+  }
+  const sum = rows.reduce((a, r) => a + (Number(r.amount.replace(',', '.')) || 0), 0)
+  return (
+    <>
+      {rows.map((r, i) => (
+        <fieldset key={i}>
+          <legend>{i + 1}. evrak</legend>
+          <label>Tür<select value={r.type} onChange={(e) => set(i, { type: e.target.value })}><option value="CEK">Çek</option><option value="SENET">Senet</option></select></label>
+          <label>Çek/senet no<input required maxLength={50} value={r.number} onChange={(e) => set(i, { number: e.target.value })} /></label>
+          <label>Banka{r.type === 'CEK' ? '' : ' (varsa)'}<input required={r.type === 'CEK'} maxLength={100} value={r.bankName} onChange={(e) => set(i, { bankName: e.target.value })} /></label>
+          <label>Şube<input maxLength={100} value={r.branchName} onChange={(e) => set(i, { branchName: e.target.value })} /></label>
+          <label>Hesap no<input maxLength={40} value={r.accountNo} onChange={(e) => set(i, { accountNo: e.target.value })} /></label>
+          <label>Keşideci / borçlu unvanı<input required maxLength={200} value={r.drawerName} onChange={(e) => set(i, { drawerName: e.target.value })} /></label>
+          <label>Keşideci VKN/TCKN<input maxLength={20} value={r.drawerTaxNo} onChange={(e) => set(i, { drawerTaxNo: e.target.value })} /></label>
+          <label>Keşide tarihi<input type="date" value={r.issueDate} onChange={(e) => set(i, { issueDate: e.target.value })} /></label>
+          <label>Keşide yeri<input maxLength={100} value={r.issuePlace} onChange={(e) => set(i, { issuePlace: e.target.value })} /></label>
+          {r.type === 'SENET' && <label>Kefil (varsa)<input maxLength={200} value={r.guarantorName} onChange={(e) => set(i, { guarantorName: e.target.value })} /></label>}
+          <label>Vade tarihi<input type="date" required value={r.dueDate} onChange={(e) => set(i, { dueDate: e.target.value })} /></label>
+          <label>Tutar<input inputMode="decimal" required value={r.amount} onChange={(e) => set(i, { amount: e.target.value })} /></label>
+          <label>Ön yüz fotoğrafı {r.frontId ? '✓ yüklendi' : ''}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => upload(i, 'FRONT', e.target.files?.[0])} /></label>
+          <label>Arka yüz fotoğrafı {r.backId ? '✓ yüklendi' : ''}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => upload(i, 'BACK', e.target.files?.[0])} /></label>
+          {rows.length > 1 && <button type="button" onClick={() => setRows(rows.filter((_, k) => k !== i))}>Bu evrakı kaldır</button>}
+        </fieldset>
+      ))}
+      {rows.length < 10 && <button type="button" onClick={() => setRows([...rows, emptyCheque()])}>+ Evrak ekle</button>}
+      {uploadError && <p className="error" role="alert">{uploadError}</p>}
+      <p><small>Çek/senet tutarları toplamı sipariş tutarına eşit olmalıdır{orderTotal != null ? ` (${orderTotal.toLocaleString('tr-TR', { minimumFractionDigits: 2 })})` : ''}; girilen toplam: {sum.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}.
+        Evraklar finans ekibimizce fotoğraflarla kontrol edilir; onaylanınca siparişiniz oluşur, sevkiyat evrakların fiziksel tesliminden sonra yapılır.</small></p>
+    </>
+  )
+}
+
 /** bkz. Faz S / S5b - ödeme adımı. Tutar gönderilmez; sunucu güncel sepeti fiyatlar. İşlem anahtarı aynı istek tekrarında çift sipariş oluşmasını önler. */
 export type SavedAddress = { id: number; title: string; fullName: string; city: string; district: string; addressLine: string }
 
@@ -211,6 +261,7 @@ export function CheckoutForm({ addresses, methods }: { addresses: SavedAddress[]
   const card = useForm('checkout/card', (d) => { window.location.href = String(d.paymentPageUrl) })
   const [method, setMethod] = useState(methods[0]?.value ?? '')
   const [addressId, setAddressId] = useState<number | null>(addresses[0]?.id ?? null)
+  const [cheques, setCheques] = useState<ChequeRow[]>([emptyCheque()])
   const [totals, setTotals] = useState<{ shippingFee: number; total: number } | null>(null)
   // kargo ücreti sunucuda hesaplanır; seçim değişince yeniden sorulur
   useEffect(() => {
@@ -224,8 +275,8 @@ export function CheckoutForm({ addresses, methods }: { addresses: SavedAddress[]
   if (done) {
     return (
       <p role="status">
-        Siparişiniz alındı. Sipariş no: <strong>{done.orderNo}</strong>{done.status === 'PAYMENT_PENDING' ? ' — havale/EFT ödemeniz onaylandığında siparişiniz işleme alınacaktır.' : ''}{' '}
-        <a href={`/siparislerim/${done.orderNo}`}>{done.status === 'PAYMENT_PENDING' ? 'Havale bilgilerini görün' : 'Siparişi görüntüle'}</a>
+        Siparişiniz alındı. Sipariş no: <strong>{done.orderNo}</strong>{done.status === 'PAYMENT_PENDING' ? (method === 'CHEQUE_NOTE' ? ' — çek/senet bildiriminiz finans ekibimizce fotoğraflarla kontrol edildiğinde siparişiniz oluşturulacaktır.' : ' — havale/EFT ödemeniz hesabımıza geçtiğinde siparişiniz otomatik oluşturulacaktır.') : ''}{' '}
+        <a href={`/siparislerim/${done.orderNo}`}>{done.status === 'PAYMENT_PENDING' && method !== 'CHEQUE_NOTE' ? 'Havale bilgilerini görün' : 'Siparişi görüntüle'}</a>
       </p>
     )
   }
@@ -236,7 +287,8 @@ export function CheckoutForm({ addresses, methods }: { addresses: SavedAddress[]
         const fd = new FormData(e.currentTarget)
         const addressId = delivery === 'SHIPMENT' ? Number(val(fd, 'addressId')) || null : null
         if (method === 'CREDIT_CARD') await card.submit({ idempotencyKey: key, deliveryMethod: delivery, addressId, identityNumber: val(fd, 'identityNumber') })
-        else await f.submit({ idempotencyKey: key, deliveryMethod: delivery, addressId, paymentMethod: method, cheque: method === 'CHEQUE_NOTE' ? { type: val(fd, 'chequeType'), number: val(fd, 'chequeNumber'), bankName: val(fd, 'chequeBank'), dueDate: val(fd, 'chequeDue') } : null })
+        else await f.submit({ idempotencyKey: key, deliveryMethod: delivery, addressId, paymentMethod: method, cheques: method === 'CHEQUE_NOTE' ? cheques.map((c) => ({ type: c.type, number: c.number, bankName: c.bankName, branchName: c.branchName, accountNo: c.accountNo, drawerName: c.drawerName, drawerTaxNo: c.drawerTaxNo,
+          issueDate: c.issueDate || null, issuePlace: c.issuePlace, guarantorName: c.guarantorName, dueDate: c.dueDate, amount: Number(c.amount.replace(',', '.')) || 0, imageIds: [c.frontId, c.backId].filter((x): x is number => !!x) })) : null })
       }}>
         <fieldset>
           <legend>Teslimat</legend>
@@ -254,13 +306,7 @@ export function CheckoutForm({ addresses, methods }: { addresses: SavedAddress[]
           <legend>Ödeme</legend>
           {methods.map((m) => <label key={m.value}><input type="radio" name="paymentMethod" value={m.value} checked={method === m.value} onChange={() => setMethod(m.value)} /> {m.label}</label>)}
           {method === 'CHEQUE_NOTE' && (
-            <>
-              <label>Tür<select name="chequeType"><option value="CEK">Çek</option><option value="SENET">Senet</option></select></label>
-              <label>Çek/senet no<input name="chequeNumber" required maxLength={50} /></label>
-              <label>Banka (çek için)<input name="chequeBank" maxLength={100} /></label>
-              <label>Vade tarihi<input name="chequeDue" type="date" required /></label>
-              <p><small>Evrakı firmaya ulaştırdığınızda ödemeniz onaylanır ve siparişiniz işleme alınır.</small></p>
-            </>
+            <ChequeFields rows={cheques} setRows={setCheques} orderTotal={totals?.total ?? null} />
           )}
           {method === 'CREDIT_CARD' && (
             <label>T.C. kimlik no (kartlı ödemede yasal olarak istenir; yalnızca ödeme kuruluşuna iletilir, saklanmaz)

@@ -38,6 +38,7 @@ public class StoreCheckoutController {
 
     private final StoreContextResolver resolver;
     private final StoreRateLimiter limiter;
+    private final com.serp.service.StoreChequeIntake cheques;
     private final StoreCheckoutService checkout;
     private final StorePaymentService payments;
     private final StoreOrderQueryService orders;
@@ -46,7 +47,8 @@ public class StoreCheckoutController {
     private final StoreReturnService returns;
     private final com.serp.service.StoreApprovalService approvals;
 
-    public StoreCheckoutController(StoreContextResolver resolver, StoreRateLimiter limiter, StoreCheckoutService checkout, StorePaymentService payments, StoreOrderQueryService orders, StoreOrderCancellationService cancellations, StoreOrderEditService edits, StoreReturnService returns, com.serp.service.StoreApprovalService approvals) {
+    public StoreCheckoutController(StoreContextResolver resolver, StoreRateLimiter limiter, StoreCheckoutService checkout, StorePaymentService payments, StoreOrderQueryService orders, StoreOrderCancellationService cancellations, StoreOrderEditService edits, StoreReturnService returns, com.serp.service.StoreApprovalService approvals, com.serp.service.StoreChequeIntake cheques) {
+        this.cheques = cheques;
         this.approvals = approvals;
         this.edits = edits;
         this.returns = returns;
@@ -94,6 +96,18 @@ public class StoreCheckoutController {
         StoreContext c = resolver.resolve(req, false, true);
         limiter.check(c, "pay-complete", 30);
         return payments.complete(c.storefront(), body.token());
+    }
+
+    /** Çek/senet fotoğrafı yükler (JPEG/PNG/WEBP, en çok 3 MB); dönen kimlik sipariş isteğindeki {@code imageIds}'e konur. Yalnız B2B bayi hesabı. */
+    @PostMapping(value = "/cheques/images", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Map<String, Object> uploadChequeImage(HttpServletRequest req, @org.springframework.web.bind.annotation.RequestParam String side,
+            @org.springframework.web.bind.annotation.RequestParam org.springframework.web.multipart.MultipartFile file) throws java.io.IOException {
+        StoreContext c = resolver.resolve(req, true, false);
+        if (!"B2B".equals(c.storefront().getStorefrontType())) {
+            throw new com.serp.service.BusinessRuleViolationException("Çek/senet yalnız bayi portalında kullanılabilir.");
+        }
+        limiter.check(c, "cheque-image", 30);
+        return Map.of("id", cheques.storeImage(c.storefront().getCompanyId(), c.principal().accountId(), side, file.getBytes()));
     }
 
     /** iyzico webhook (Checkout Form). Host/oturum gerekmez; ödeme token'ıyla tanınır, sonuç iyzico'dan sorgulanır. Başarıda 200 döner (iyzico yalnız 2xx kabul sayar); imza yanlışsa reddedilir. */

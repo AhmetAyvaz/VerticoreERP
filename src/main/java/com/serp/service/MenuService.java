@@ -228,6 +228,7 @@ public class MenuService {
             MenuEntryDefinition.always("/finance/transactions", "Tahsilat/Ödeme Giriş Listesi", "FINANCE"),
             MenuEntryDefinition.always("/finance/check-portfolio", "Çek/Senet Portföyü", "FINANCE"),
             MenuEntryDefinition.always("/finance/transfer-matching", "Havale Eşleştirme", "FINANCE"),
+            MenuEntryDefinition.always("/finance/cheque-review", "Çek/Senet Teyit", "FINANCE"),
             // bkz. PROGRESS madde 144/11 - toplu "Finans Raporlari" giriş sayfası kaldırıldı;
             // finans raporlarına aşağıdaki bağımsız kayıtlardan erişilir.
             // bkz. "FİNANS MODÜLÜ RAPORLARI VE REFACTORING" master prompt bölüm 2/3 - 4 yeni

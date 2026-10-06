@@ -34,6 +34,7 @@ import { StorefrontProductsPage } from './pages/storefront/StorefrontProductsPag
 import { StorefrontContentPage } from './pages/storefront/StorefrontContentPage'
 import { StorefrontRequestsPage } from './pages/storefront/StorefrontRequestsPage'
 import { TransferMatchingPage } from './pages/finance/TransferMatchingPage'
+import { ChequeReviewPage } from './pages/finance/ChequeReviewPage'
 import { DealerApplicationsPage } from './pages/storefront/DealerApplicationsPage'
 import { StorefrontAccountsPage } from './pages/storefront/StorefrontAccountsPage'
 import { ExchangeRatesPage } from './pages/settings/ExchangeRatesPage'
@@ -392,6 +393,7 @@ function App() {
           <Route path="storefront/content" element={<StorefrontContentPage />} />
           <Route path="storefront/requests" element={<StorefrontRequestsPage />} />
           <Route path="finance/transfer-matching" element={<TransferMatchingPage />} />
+          <Route path="finance/cheque-review" element={<ChequeReviewPage />} />
           <Route path="storefront/applications" element={<DealerApplicationsPage />} />
           <Route path="storefront/accounts" element={<StorefrontAccountsPage />} />
           <Route path="settings/exchange-rates" element={<ExchangeRatesPage />} />
