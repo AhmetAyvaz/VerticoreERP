@@ -111,8 +111,8 @@ export function StorefrontProductsPage() {
           </ul>
         </div>
       )}
-      <div className="form-grid-2">
-        <StorefrontPicker value={storefrontId} onChange={setStorefrontId} />
+      <div className="page-filter-row">
+        <StorefrontPicker value={storefrontId} onChange={setStorefrontId} onOption={setStore} />
         {storefrontId != null && (
           <label>Toplu yayın: ürün türü
             <span style={{ display: 'flex', gap: 8 }}>

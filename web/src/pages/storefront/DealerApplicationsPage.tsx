@@ -116,7 +116,7 @@ export function DealerApplicationsPage() {
   return (
     <div>
       <PageHeader breadcrumb={['E-Ticaret', 'Bayi Başvuruları']} title="Bayi Başvuruları" badge={{ icon: UserCheck, text: 'B2B Portal' }} actions={<VisitButton base={b2b?.publicUrl} path="/giris" title="Bayi giriş sayfasını aç" />} />
-      <div className="form-grid-2">
+      <div className="page-filter-row">
         <label>Durum
           <select value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">Tümü</option>

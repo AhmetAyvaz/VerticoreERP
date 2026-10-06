@@ -89,7 +89,7 @@ export function StorefrontContentPage() {
   return (
     <div>
       <PageHeader breadcrumb={['E-Ticaret', 'Kategoriler ve İçerik']} title="Vitrin Kategorileri ve İçerik" badge={{ icon: FileText, text: 'Menü / Sayfalar' }} />
-      <div className="form-grid-2"><StorefrontPicker value={storefrontId} onChange={setStorefrontId} onOption={setStore} /></div>
+      <div className="page-filter-row"><StorefrontPicker value={storefrontId} onChange={setStorefrontId} onOption={setStore} /></div>
       {storefrontId != null && (
         <>
           <h3>Kategoriler</h3>

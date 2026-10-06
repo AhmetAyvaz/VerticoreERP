@@ -73,6 +73,7 @@ export function IntegrationsManager({ apiBase, providersApiBase, embedded }: { a
   const [pickerOpen, setPickerOpen] = useState(false)
   const [logsFor, setLogsFor] = useState<IntegrationConfig | null>(null)
   const [pinging, setPinging] = useState<number | null>(null)
+  const [loaded, setLoaded] = useState(false) // ilk yüklemede boş liste/soluk düğme yerine "Yükleniyor" gösterilir
 
   const load = () =>
     Promise.all([
@@ -81,6 +82,7 @@ export function IntegrationsManager({ apiBase, providersApiBase, embedded }: { a
     ]).then(([p, c]) => {
       setProviders(p.data)
       setConfigs(c.data)
+      setLoaded(true)
     })
 
   useEffect(() => {
@@ -233,7 +235,7 @@ export function IntegrationsManager({ apiBase, providersApiBase, embedded }: { a
         getRowId={(c) => c.id}
         searchPlaceholder="Tanım adı / sağlayıcı ara..."
         storageKey={embedded ? undefined : 'table_integrations_v1'}
-        emptyMessage='Henüz yapılandırılmış entegrasyon yok. "Yeni Entegrasyon" ile ekleyin.'
+        emptyMessage={loaded ? 'Henüz yapılandırılmış entegrasyon yok. "Yeni Entegrasyon" ile ekleyin.' : 'Yükleniyor...'}
         actionsWidth="170px"
         renderRowActions={(c) => {
           const provider = providers.find((p) => p.providerCode === c.providerCode)

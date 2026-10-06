@@ -4841,3 +4841,35 @@ fieldset { min-width: 0; }
 .announcement-banner span { flex: 1; }
 .announcement-banner button { background: transparent; border: 0; cursor: pointer; color: inherit; display: inline-flex; }
 .announcement-maintenance { background: #fffbeb; color: #92400e; }
+
+/* bkz. PROGRESS Faz T / T9 - E-Ticaret ekranları: sayfa üstü süzgeç satırı (etiket üstte, alanlar yan yana) ve açılır formlarda onay kutusu hizası. */
+.page-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem 1.25rem;
+  align-items: flex-end;
+  margin-bottom: 1rem;
+}
+.page-filter-row > label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  min-width: 220px;
+}
+.modal-body .form-grid-2 > label.field-checkbox,
+.modal-body .form-grid-3 > label.field-checkbox {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  align-self: end;
+  padding-top: 0.4rem;
+  font-weight: 500;
+}
+.modal-body .form-grid-2 > label.field-checkbox > input,
+.modal-body .form-grid-3 > label.field-checkbox > input {
+  width: auto;
+  margin-top: 0;
+}

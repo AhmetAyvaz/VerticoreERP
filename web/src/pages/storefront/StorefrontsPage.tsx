@@ -169,7 +169,7 @@ export function StorefrontsPage() {
               </select>
             </label>
             <label>Alan Adı <span className="form-hint">(örn. magaza.firma.com.tr)</span><input value={form.domain ?? ''} onChange={(e) => set('domain', e.target.value)} /></label>
-            <label>Geçici Adres <span className="form-hint">(alan adı alınana kadar IP:port, örn. 130.61.11.155:3100; alan adı girilince boşaltın)</span><input value={form.tempAddress ?? ''} maxLength={60} onChange={(e) => set('tempAddress', e.target.value)} /></label>
+            <label>Geçici Adres <span className="form-hint">(IP:port, örn. 130.61.11.155:3100)</span><input value={form.tempAddress ?? ''} maxLength={60} onChange={(e) => set('tempAddress', e.target.value)} /></label>
             <label>Stok Kaynağı Deposu<Select value={form.warehouseId} onChange={(v) => set('warehouseId', v)} options={warehouses} /></label>
             {form.storefrontType === 'B2C' && (
               <label>Google İstemci Kimliği <span className="form-hint">(boş = Google ile giriş kapalı)</span>

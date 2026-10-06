@@ -93,7 +93,7 @@ export function StorefrontAccountsPage() {
   return (
     <div>
       <PageHeader breadcrumb={['E-Ticaret', 'Vitrin Hesapları']} title="Vitrin Hesapları" badge={{ icon: Users, text: 'Üyeler / Bayi Kullanıcıları' }} actions={<VisitButton base={store?.publicUrl} path="/giris" title="Giriş sayfasını aç" />} />
-      <div className="form-grid-2">
+      <div className="page-filter-row">
         <StorefrontPicker value={storefrontId} onChange={setStorefrontId} onOption={setStore} />
         <label>Tür
           <select value={type} onChange={(e) => setType(e.target.value)}>
