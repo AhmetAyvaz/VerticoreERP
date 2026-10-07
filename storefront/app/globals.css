@@ -140,3 +140,34 @@ footer.site .foot-links b { color: #fff; margin-bottom: 4px; }
 @keyframes shimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+
+/* bkz. PROGRESS Faz T / T18 - mobil: başlık iki satıra iner (marka+bağlantılar / arama / kaydırılabilir kategori şeridi), ürünler 2 sütun, dokunma hedefi >= 44 px, tablolar yatay kaydırılır */
+@media (max-width: 720px) {
+  header.site .wrap { gap: 8px 12px; padding-top: 10px; padding-bottom: 10px; min-height: 0; }
+  header.site .brand { order: 1; flex: 1; min-width: 0; font-size: 1.05rem; }
+  header.site .actions-nav { order: 2; gap: 10px; }
+  header.site form { order: 3; flex: 1 1 100%; }
+  header.site form input { width: 0; min-width: 0; flex: 1 1 auto; }
+  header.site nav { order: 4; flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; scrollbar-width: none; margin: 0 -4px; }
+  header.site nav::-webkit-scrollbar { display: none; }
+  main { padding: 18px 0 40px; }
+  .hero { border-radius: var(--radius); }
+  .detail { gap: 20px; }
+  .summary, .form { max-width: none; }
+  main table:not(.attrs):not(.stack) { display: block; overflow-x: auto; white-space: nowrap; }
+  table.stack, table.stack tbody { display: block; }
+  table.stack thead { display: none; }
+  table.stack tr { display: block; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  table.stack td { display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 0; padding: 4px 0; }
+  table.stack td::before { content: attr(data-label); color: var(--muted); font-size: .85rem; }
+  footer.site .wrap { flex-direction: column; gap: 18px; }
+  footer.site .foot-brand, footer.site .foot-links { flex: none; min-width: 0; }
+}
+@media (max-width: 520px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .card .body { padding: 10px; }
+  .card .body > a { font-size: .92rem; }
+  .price { font-size: .98rem; }
+  .cat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (pointer: coarse) { button, .btn, header.site nav a, input:not([type=checkbox]):not([type=radio]), select { min-height: 44px; } .gallery .thumbs button { min-height: 0; } }

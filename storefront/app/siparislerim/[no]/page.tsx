@@ -56,9 +56,9 @@ export default async function OrderPage({ params }: { params: Promise<{ no: stri
       {s.paymentMethod === 'BANK_TRANSFER' && !d.transferAccounts?.length && d.cancellable && (
         <p className="error" role="alert">Havale bilgileri şu an görüntülenemiyor. Lütfen ödeme için mağaza ile iletişime geçin ve sipariş numaranızı ({s.orderNo}) iletin.</p>
       )}
-      <table>
+      <table className="stack">
         <thead><tr><th>Ürün</th><th>Miktar</th><th>Birim (KDV hariç)</th><th>Tutar (KDV hariç)</th></tr></thead>
-        <tbody>{d.lines?.map((l, i) => <tr key={i}><td>{l.name}</td><td>{l.quantity}</td><td>{money(l.unitNet, s.currency)}</td><td>{money(l.lineNet, s.currency)}</td></tr>)}</tbody>
+        <tbody>{d.lines?.map((l, i) => <tr key={i}><td data-label="Ürün">{l.name}</td><td data-label="Miktar">{l.quantity}</td><td data-label="Birim (KDV hariç)">{money(l.unitNet, s.currency)}</td><td data-label="Tutar (KDV hariç)">{money(l.lineNet, s.currency)}</td></tr>)}</tbody>
       </table>
       <p>Ara toplam: {money(s.net, s.currency)} · KDV: {money(s.vat, s.currency)}{s.shippingFee > 0 ? ` · Kargo: ${money(s.shippingFee, s.currency)}` : ''}</p>
       <p><strong>Genel toplam: {money(s.total, s.currency)}</strong></p>

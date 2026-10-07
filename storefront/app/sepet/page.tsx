@@ -26,15 +26,15 @@ export default async function CartPage() {
       <Steps current={1} />
       <h1>Sepetim</h1>
       {cart.warnings.map((w) => <p key={w} className="error" role="alert">{w}</p>)}
-      <div className="table-scroll"><table>
+      <div className="table-scroll"><table className="stack">
         <thead><tr><th>Ürün</th><th>Miktar</th><th>Birim (KDV hariç)</th><th>Tutar (KDV dahil)</th></tr></thead>
         <tbody>
           {cart.lines.map((l) => (
             <tr key={l.slug}>
-              <td><a href={`/urun/${l.slug}`}>{l.name}</a>{l.issue && <div className="error">{l.issue}</div>}</td>
-              <td><CartLineControls slug={l.slug} quantity={l.quantity} /></td>
-              <td>{money(l.unitNet, cart.currency)}</td>
-              <td>{money(l.lineGross, cart.currency)}</td>
+              <td data-label="Ürün"><a href={`/urun/${l.slug}`}>{l.name}</a>{l.issue && <div className="error">{l.issue}</div>}</td>
+              <td data-label="Miktar"><CartLineControls slug={l.slug} quantity={l.quantity} /></td>
+              <td data-label="Birim (KDV hariç)">{money(l.unitNet, cart.currency)}</td>
+              <td data-label="Tutar (KDV dahil)">{money(l.lineGross, cart.currency)}</td>
             </tr>
           ))}
         </tbody>

@@ -18,15 +18,15 @@ export default async function OrdersPage() {
     <>
       <h1>Siparişlerim</h1>
       {orders.length === 0 ? <p>Henüz siparişiniz yok.</p> : (
-        <table>
+        <table className="stack">
           <thead><tr><th>Sipariş no</th><th>Tarih</th><th>Durum</th><th>Tutar</th></tr></thead>
           <tbody>
             {orders.map((o) => (
               <tr key={o.orderNo}>
-                <td><a href={`/siparislerim/${o.orderNo}`}>{o.orderNo}</a></td>
-                <td>{new Date(o.createdAt).toLocaleString('tr-TR')}</td>
-                <td>{o.statusText}</td>
-                <td>{formatMoney(o.total, o.currency)}</td>
+                <td data-label="Sipariş no"><a href={`/siparislerim/${o.orderNo}`}>{o.orderNo}</a></td>
+                <td data-label="Tarih">{new Date(o.createdAt).toLocaleString('tr-TR')}</td>
+                <td data-label="Durum">{o.statusText}</td>
+                <td data-label="Tutar">{formatMoney(o.total, o.currency)}</td>
               </tr>
             ))}
           </tbody>
