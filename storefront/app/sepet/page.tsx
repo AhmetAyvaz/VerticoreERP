@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { CartLineControls, RequestQuoteForm } from '@/components/Forms'
 import { StoreApiError, storeFetch } from '@/lib/api'
+import { Steps } from '@/components/Steps'
 import { formatMoney } from '@/lib/format'
 
 export const metadata = { title: 'Sepetim', robots: { index: false } }
@@ -22,6 +23,7 @@ export default async function CartPage() {
   if (cart.lines.length === 0) return (<><h1>Sepetim</h1><p>Sepetiniz boş.</p><p><a href="/">Alışverişe başla</a></p></>)
   return (
     <>
+      <Steps current={1} />
       <h1>Sepetim</h1>
       {cart.warnings.map((w) => <p key={w} className="error" role="alert">{w}</p>)}
       <div className="table-scroll"><table>

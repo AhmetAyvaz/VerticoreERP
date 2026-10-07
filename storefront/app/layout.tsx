@@ -3,6 +3,7 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 import './globals.css'
 import { Analytics } from '@/components/Analytics'
+import { CartBadge, MotionRoot } from '@/components/Motion'
 import { Category, StoreApiError, StoreConfig, sessionToken, storeFetch, storeHost } from '@/lib/api'
 
 const FONTS: Record<string, string> = {
@@ -61,6 +62,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   if (!config.loginRequired || signedIn) {
     categories = await storeFetch<Category[]>('/categories').catch(() => [])
   }
+  // sepet rozeti: yalnız oturum açmışsa ve vitrin açıksa; hata sayfayı bozmaz
+  const cartCount = signedIn ? await storeFetch<{ lines: unknown[] }>('/cart').then((c) => c.lines.length).catch(() => 0) : 0
   const t = config.theme
   const style = {
     '--primary': t.primaryColor && COLOR.test(t.primaryColor) ? t.primaryColor : '#1f6feb',
@@ -72,28 +75,36 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang="tr">
       <body style={style}>
-        {config.test && <div className="banner">TEST MODU — gerçek sipariş/ödeme alınmaz.</div>}
-        <header className="site">
-          <div className="wrap">
-            <Link href="/" className="brand">{logo && <img src={logo} alt="" />}{config.name}</Link>
-            <nav>
-              {categories.map((c) => <Link key={c.slug} href={`/kategori/${c.slug}`}>{c.name}</Link>)}
-            </nav>
-            {(!config.loginRequired || signedIn) && (
-              <form action="/ara" method="get"><input name="q" placeholder="Ara…" aria-label="Ürün ara" /><button type="submit">Ara</button></form>
-            )}
-            {signedIn ? <><Link href="/sepet">Sepetim</Link><Link href="/hesap">Hesabım</Link></> : <><Link href="/giris">Giriş</Link>{config.type === 'B2C' ? <Link href="/kayit">Üye Ol</Link> : <Link href="/basvuru">Bayi Başvurusu</Link>}</>}
-          </div>
-        </header>
-        <main><div className="wrap">{children}</div></main>
-        {config.analytics && <Analytics ids={config.analytics} />}
-        {config.turnstileSiteKey && <div id="ts-config" data-key={config.turnstileSiteKey} hidden />}
-        <footer className="site">
-          <div className="wrap">
-            <span>© {new Date().getFullYear()} {config.name}</span>
-            {config.pages.filter((p) => p.footer).map((p) => <Link key={p.slug} href={`/sayfa/${p.slug}`}>{p.title}</Link>)}
-          </div>
-        </footer>
+        <noscript><style>{'[style*="opacity: 0"]{opacity:1!important;transform:none!important}'}</style></noscript>
+        <MotionRoot>
+          {config.test && <div className="banner">TEST MODU — gerçek sipariş/ödeme alınmaz.</div>}
+          <header className="site">
+            <div className="wrap">
+              <Link href="/" className="brand">{logo && <img src={logo} alt="" />}{config.name}</Link>
+              <nav>
+                {categories.map((c) => <Link key={c.slug} href={`/kategori/${c.slug}`}>{c.name}</Link>)}
+              </nav>
+              {(!config.loginRequired || signedIn) && (
+                <form action="/ara" method="get"><input name="q" placeholder="Ürün ara…" aria-label="Ürün ara" /><button type="submit">Ara</button></form>
+              )}
+              <div className="actions-nav">
+                {signedIn ? <><Link href="/sepet" className="cart-link">Sepetim<CartBadge count={cartCount} /></Link><Link href="/hesap">Hesabım</Link></> : <><Link href="/giris">Giriş</Link>{config.type === 'B2C' ? <Link href="/kayit">Üye Ol</Link> : <Link href="/basvuru">Bayi Başvurusu</Link>}</>}
+              </div>
+            </div>
+          </header>
+          <main><div className="wrap">{children}</div></main>
+          {config.analytics && <Analytics ids={config.analytics} />}
+          {config.turnstileSiteKey && <div id="ts-config" data-key={config.turnstileSiteKey} hidden />}
+          <footer className="site">
+            <div className="wrap">
+              <div className="foot-brand"><strong>{config.name}</strong><span>© {new Date().getFullYear()} Tüm hakları saklıdır.</span></div>
+              {config.pages.filter((p) => p.footer).length > 0 && (
+                <div className="foot-links"><b>Kurumsal</b>{config.pages.filter((p) => p.footer).map((p) => <Link key={p.slug} href={`/sayfa/${p.slug}`}>{p.title}</Link>)}</div>
+              )}
+              <div className="foot-links"><b>Hesabım</b>{signedIn ? <><Link href="/siparislerim">Siparişlerim</Link><Link href="/hesap">Hesabım</Link></> : <><Link href="/giris">Giriş</Link>{config.type === 'B2C' ? <Link href="/kayit">Üye Ol</Link> : <Link href="/basvuru">Bayi Başvurusu</Link>}</>}</div>
+            </div>
+          </footer>
+        </MotionRoot>
       </body>
     </html>
   )

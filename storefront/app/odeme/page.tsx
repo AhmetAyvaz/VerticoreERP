@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { CheckoutForm, SavedAddress } from '@/components/Forms'
 import { StoreApiError, storeFetch } from '@/lib/api'
+import { Steps } from '@/components/Steps'
 import { formatMoney } from '@/lib/format'
 
 export const metadata = { title: 'Ödeme', robots: { index: false } }
@@ -18,6 +19,7 @@ export default async function CheckoutPage() {
     if (cart.lines.length === 0 || !cart.checkoutAllowed) redirect('/sepet')
     return (
       <>
+        <Steps current={2} />
         <h1>Ödeme</h1>
         <p><strong>Sepet toplamı: {formatMoney(cart.gross, cart.currency)}</strong></p>
         <CheckoutForm addresses={addresses} methods={cfg.type === 'B2B' ? B2B : B2C} />

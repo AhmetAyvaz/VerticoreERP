@@ -1,7 +1,8 @@
 import Link from 'next/link'
+import { RevealItem } from './Motion'
 import { Product, ProductPage, imageUrl, money } from '@/lib/api'
 
-const STOCK = { IN_STOCK: ['Stokta', ''], LOW: ['Son birkaç adet', 'low'], OUT_OF_STOCK: ['Tükendi', 'out'] } as const
+const STOCK = { IN_STOCK: ['Stokta', 'in'], LOW: ['Son birkaç adet', 'low'], OUT_OF_STOCK: ['Tükendi', 'out'] } as const
 
 export function StockBadge({ p }: { p: Product }) {
   if (p.stockQuantity != null) return <span className="badge">Stok: {p.stockQuantity}</span>
@@ -30,7 +31,7 @@ export function ProductGrid({ data, basePath, query }: { data: ProductPage; base
   if (data.items.length === 0) return <p>Ürün bulunamadı.</p>
   return (
     <>
-      <div className="grid">{data.items.map((p) => <ProductCard key={p.slug} p={p} />)}</div>
+      <div className="grid">{data.items.map((p, i) => <RevealItem key={p.slug} index={i}><ProductCard p={p} /></RevealItem>)}</div>
       {pages > 1 && (
         <div className="pager">
           {data.page > 1 && <Link href={href(data.page - 1)} className="btn secondary">‹ Önceki</Link>}
