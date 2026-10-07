@@ -178,7 +178,7 @@ public class StoreCartService {
                 issue = lineIssue(sf, who, productId, qty);
             }
             Quote q = quotes.get(productId);
-            if (issue == null && q == null) {
+            if (issue == null && (q == null || q.unitNet().signum() <= 0)) {
                 issue = "Bu ürünün fiyatı belirlenemedi.";
             }
             if (issue != null) {

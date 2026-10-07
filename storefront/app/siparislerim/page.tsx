@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
 import { StoreApiError, storeFetch } from '@/lib/api'
+import { formatMoney } from '@/lib/format'
 
 export const metadata = { title: 'Siparişlerim', robots: { index: false } }
 
@@ -25,7 +26,7 @@ export default async function OrdersPage() {
                 <td><a href={`/siparislerim/${o.orderNo}`}>{o.orderNo}</a></td>
                 <td>{new Date(o.createdAt).toLocaleString('tr-TR')}</td>
                 <td>{o.statusText}</td>
-                <td>{o.total.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} {o.currency}</td>
+                <td>{formatMoney(o.total, o.currency)}</td>
               </tr>
             ))}
           </tbody>

@@ -1,4 +1,5 @@
 import { cookies, headers } from 'next/headers'
+import { formatMoney } from './format'
 
 /** bkz. Faz S / S4c - Store API istemcisi (YALNIZ sunucu tarafı). Vitrin, istekteki alan adından çözülür; oturum jetonu httpOnly çerezdedir. */
 export const API_URL = process.env.STORE_API_URL ?? 'http://localhost:8080'
@@ -85,8 +86,8 @@ export async function storeFetch<T>(path: string, init: RequestInit = {}): Promi
 }
 
 export function money(p: Product): string {
-  if (p.price == null) return 'Fiyat için iletişime geçin'
-  return `${p.price.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${p.currency === 'TRY' || !p.currency ? '₺' : p.currency}${p.vatIncluded === false ? ' + KDV' : ''}`
+  if (p.price == null || p.price <= 0) return 'Fiyat için iletişime geçin'
+  return `${formatMoney(p.price, p.currency)}${p.vatIncluded === false ? ' + KDV' : ''}`
 }
 
 export function imageUrl(slug: string, index = 0): string {

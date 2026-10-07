@@ -136,6 +136,15 @@ class StoreCartTest {
     }
 
     @Test
+    void zeroPricedProduct_isNotSellable() throws Exception {
+        shop();
+        Product p = publish("Fiyatsız", "0.00", "5");
+        String slug = slugOf(p);
+        mvc.perform(auth(post("/api/store/cart/items")).contentType(MediaType.APPLICATION_JSON).content("{\"slug\":\"" + slug + "\",\"quantity\":1}")).andExpect(status().isOk());
+        mvc.perform(auth(get("/api/store/cart"))).andExpect(jsonPath("$.lines[0].issue").value("Bu ürünün fiyatı belirlenemedi.")).andExpect(jsonPath("$.checkoutAllowed").value(false));
+    }
+
+    @Test
     void expiredCart_isEmptied() throws Exception {
         shop();
         Product p = publish("Eski", "10.00", "5");

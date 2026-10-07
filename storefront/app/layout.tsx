@@ -82,7 +82,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             {(!config.loginRequired || signedIn) && (
               <form action="/ara" method="get"><input name="q" placeholder="Ara…" aria-label="Ürün ara" /><button type="submit">Ara</button></form>
             )}
-            {signedIn ? <Link href="/hesap">Hesabım</Link> : <><Link href="/giris">Giriş</Link>{config.type === 'B2C' ? <Link href="/kayit">Üye Ol</Link> : <Link href="/basvuru">Bayi Başvurusu</Link>}</>}
+            {signedIn ? <><Link href="/sepet">Sepetim</Link><Link href="/hesap">Hesabım</Link></> : <><Link href="/giris">Giriş</Link>{config.type === 'B2C' ? <Link href="/kayit">Üye Ol</Link> : <Link href="/basvuru">Bayi Başvurusu</Link>}</>}
           </div>
         </header>
         <main><div className="wrap">{children}</div></main>

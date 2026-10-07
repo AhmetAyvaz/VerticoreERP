@@ -20,9 +20,21 @@ export default async function AccountPage() {
       {me.impersonated && <p className="badge">Bu oturum bir plasiyer tarafından sizin adınıza açılmıştır.</p>}
       <p>{me.fullName} · {me.email}</p>
       {me.totpSetupRequired && <p className="error" role="alert">Firmanız iki adımlı doğrulamayı zorunlu kıldı. <a href="/hesap/guvenlik">Şimdi kurun</a>; kurulana kadar diğer işlemler kapalıdır.</p>}
-      <p><a href="/hesap/guvenlik">İki adımlı doğrulama</a></p>
-      <p className="badge">{me.accountType === 'B2B_USER' ? `Bayi kullanıcısı (${me.dealerRole})` : 'Üye'}</p>
-      <p><a href="/siparislerim">Siparişlerim</a> · <a href="/hizli-siparis">Hızlı sipariş</a> · <a href="/favoriler">Favorilerim</a>{me.accountType === 'B2B_USER' && <> · <a href="/tekliflerim">Tekliflerim</a> · <a href="/onaylar">Onaylar</a></>}{me.dealerRole === 'ADMIN' && <> · <a href="/hesap/kullanicilar">Kullanıcılar</a></>}{me.dealerRole === 'ADMIN' && <> · <a href="/finans">Finans</a></>}</p>
+      {me.accountType === 'B2B_USER' && <p className="badge">Bayi kullanıcısı ({me.dealerRole})</p>}
+      <div className="actions">
+        <a className="btn secondary" href="/siparislerim">Siparişlerim</a>
+        <a className="btn secondary" href="/favoriler">Favorilerim</a>
+        {me.accountType === 'B2B_USER' && <>
+          <a className="btn secondary" href="/hizli-siparis">Hızlı sipariş</a>
+          <a className="btn secondary" href="/tekliflerim">Tekliflerim</a>
+          <a className="btn secondary" href="/onaylar">Onaylar</a>
+        </>}
+        {me.dealerRole === 'ADMIN' && <>
+          <a className="btn secondary" href="/hesap/kullanicilar">Kullanıcılar</a>
+          <a className="btn secondary" href="/finans">Finans</a>
+        </>}
+        <a className="btn secondary" href="/hesap/guvenlik">İki adımlı doğrulama</a>
+      </div>
       <LogoutButton />
     </>
   )

@@ -50,11 +50,13 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         <div>
           <h1>{p.name}</h1>
           {p.sku && <p className="badge">Stok kodu: {p.sku}</p>}
-          {favorite !== null && <FavoriteButton slug={p.slug} initial={favorite} />}
-          {favorite !== null && p.stock === 'OUT_OF_STOCK' && !p.purchasable && <StockAlertButton slug={p.slug} />}
-          {p.purchasable && <AddToCartButton slug={p.slug} step={p.quantityStep ?? 1} min={p.minQuantity ?? 1} />}
           <p className="price" style={{ fontSize: '1.5rem' }}>{money(p)}</p>
           <StockBadge p={p} />
+          <div className="actions">
+            {p.purchasable && <AddToCartButton slug={p.slug} step={p.quantityStep ?? 1} min={p.minQuantity ?? 1} />}
+            {favorite !== null && p.stock === 'OUT_OF_STOCK' && !p.purchasable && <StockAlertButton slug={p.slug} />}
+            {favorite !== null && <FavoriteButton slug={p.slug} initial={favorite} />}
+          </div>
           {p.minQuantity ? <p className="badge">Asgari sipariş: {p.minQuantity}</p> : null}
           {p.quantityStep ? <p className="badge">Adet adımı: {p.quantityStep}</p> : null}
           {p.description && <pre className="text">{p.description}</pre>}

@@ -1,28 +1,30 @@
 import { redirect } from 'next/navigation'
 import { CartLineControls, RequestQuoteForm } from '@/components/Forms'
 import { StoreApiError, storeFetch } from '@/lib/api'
+import { formatMoney } from '@/lib/format'
 
 export const metadata = { title: 'Sepetim', robots: { index: false } }
 
 type Line = { slug: string; name: string; quantity: number; unitNet?: number; lineGross?: number; issue?: string }
 type Cart = { lines: Line[]; net: number; vat: number; gross: number; currency: string; warnings: string[]; checkoutAllowed: boolean }
 
-const money = (n: number | undefined, c: string) => (n == null ? '-' : `${n.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} ${c}`)
+const money = (n: number | undefined, c: string) => (n == null ? '-' : formatMoney(n, c))
 
 export default async function CartPage() {
   let cart: Cart
+  let type: 'B2B' | 'B2C'
   try {
-    cart = await storeFetch<Cart>('/cart')
+    ;[cart, { type }] = await Promise.all([storeFetch<Cart>('/cart'), storeFetch<{ type: 'B2B' | 'B2C' }>('/config')])
   } catch (e) {
     if (e instanceof StoreApiError && e.status === 401) redirect('/giris')
     throw e
   }
-  if (cart.lines.length === 0) return (<><h1>Sepetim</h1><p>Sepetiniz boş.</p></>)
+  if (cart.lines.length === 0) return (<><h1>Sepetim</h1><p>Sepetiniz boş.</p><p><a href="/">Alışverişe başla</a></p></>)
   return (
     <>
       <h1>Sepetim</h1>
       {cart.warnings.map((w) => <p key={w} className="error" role="alert">{w}</p>)}
-      <table>
+      <div className="table-scroll"><table>
         <thead><tr><th>Ürün</th><th>Miktar</th><th>Birim (KDV hariç)</th><th>Tutar (KDV dahil)</th></tr></thead>
         <tbody>
           {cart.lines.map((l) => (
@@ -34,11 +36,17 @@ export default async function CartPage() {
             </tr>
           ))}
         </tbody>
-      </table>
-      <p>Ara toplam: {money(cart.net, cart.currency)} · KDV: {money(cart.vat, cart.currency)}</p>
-      <p><strong>Genel toplam: {money(cart.gross, cart.currency)}</strong></p>
-      {cart.checkoutAllowed && <p><a href="/odeme">Ödemeye geç</a></p>}
-      {cart.lines.length > 0 && <RequestQuoteForm />}
+      </table></div>
+      <div className="summary">
+        <p><span>Ara toplam</span><span>{money(cart.net, cart.currency)}</span></p>
+        <p><span>KDV</span><span>{money(cart.vat, cart.currency)}</span></p>
+        <p><strong>Genel toplam</strong><strong>{money(cart.gross, cart.currency)}</strong></p>
+      </div>
+      <div className="actions">
+        {cart.checkoutAllowed && <a className="btn" href="/odeme">Ödemeye geç</a>}
+        <a className="btn secondary" href="/">Alışverişe devam et</a>
+      </div>
+      {type === 'B2B' && <RequestQuoteForm />}
     </>
   )
 }

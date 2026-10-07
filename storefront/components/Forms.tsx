@@ -2,6 +2,7 @@
 
 import Script from 'next/script'
 import { useEffect, useState } from 'react'
+import { formatMoney } from '@/lib/format'
 
 /** bkz. Faz S / S4c - kimlik formları. Hepsi aynı kaynaktaki /api/... geçidine POST eder; jeton çerezde (httpOnly) kalır, burada görünmez. */
 async function post(path: string, body: unknown): Promise<{ ok: boolean; data: Record<string, unknown> }> {
@@ -164,6 +165,7 @@ export function ApplicationForm() {
       <label>Yetkili Telefon<input name="contactPhone" type="tel" /></label>
       <label>Banka referansı<textarea name="bankReference" rows={2} /></label>
       <label>Ticari referans<textarea name="tradeReference" rows={2} /></label>
+      <label className="check"><input type="checkbox" name="kvkkNotice" required /><span><a href="/sayfa/gizlilik-ve-kvkk" target="_blank">KVKK aydınlatma metnini</a> okudum.</span></label>
       {f.error && <p className="error" role="alert">{f.error}</p>}
       {f.info && <p className="ok">{f.info}</p>}
       <button type="submit" disabled={f.busy}>Başvur</button>
@@ -255,9 +257,13 @@ export type SavedAddress = { id: number; title: string; fullName: string; city: 
 export function CheckoutForm({ addresses, methods }: { addresses: SavedAddress[]; methods: { value: string; label: string }[] }) {
   const [key] = useState(() => crypto.randomUUID())
   const [delivery, setDelivery] = useState('SHIPMENT')
-  const [done, setDone] = useState<{ orderNo: string; status: string } | null>(null)
+  const [awaitingApproval, setAwaitingApproval] = useState(false)
   const addr = useForm('addresses')
-  const f = useForm('checkout', (d) => setDone({ orderNo: String(d.orderNo), status: String(d.status) }))
+  // alındı onayı + havale bilgileri sipariş sayfasında; yalnız bayi onayı bekleyen sipariş burada kalır
+  const f = useForm('checkout', (d) => {
+    if (String(d.status) === 'APPROVAL_REQUIRED') setAwaitingApproval(true)
+    else window.location.href = `/siparislerim/${encodeURIComponent(String(d.orderNo))}`
+  })
   const card = useForm('checkout/card', (d) => { window.location.href = String(d.paymentPageUrl) })
   const [method, setMethod] = useState(methods[0]?.value ?? '')
   const [addressId, setAddressId] = useState<number | null>(addresses[0]?.id ?? null)
@@ -269,20 +275,40 @@ export function CheckoutForm({ addresses, methods }: { addresses: SavedAddress[]
     post('checkout/quote', { deliveryMethod: delivery, addressId: delivery === 'SHIPMENT' ? addressId : null, paymentMethod: method })
       .then((r) => setTotals(r.ok ? (r.data as { shippingFee: number; total: number }) : null))
   }, [delivery, addressId, method])
-  if (done && done.status === 'APPROVAL_REQUIRED') {
+  if (awaitingApproval) {
     return <p role="status">Siparişiniz limitinizi aştığı için bayi yöneticinizin onayına gönderildi. Durumu <a href="/onaylar">Onaylar</a> sayfasından izleyebilirsiniz.</p>
   }
-  if (done) {
-    return (
-      <p role="status">
-        Siparişiniz alındı. Sipariş no: <strong>{done.orderNo}</strong>{done.status === 'PAYMENT_PENDING' ? (method === 'CHEQUE_NOTE' ? ' — çek/senet bildiriminiz finans ekibimizce fotoğraflarla kontrol edildiğinde siparişiniz oluşturulacaktır.' : ' — havale/EFT ödemeniz hesabımıza geçtiğinde siparişiniz otomatik oluşturulacaktır.') : ''}{' '}
-        <a href={`/siparislerim/${done.orderNo}`}>{done.status === 'PAYMENT_PENDING' && method !== 'CHEQUE_NOTE' ? 'Havale bilgilerini görün' : 'Siparişi görüntüle'}</a>
-      </p>
-    )
-  }
+  const addressForm = delivery === 'SHIPMENT' && (
+    <form className="form" onSubmit={async (e) => {
+      e.preventDefault()
+      const fd = new FormData(e.currentTarget)
+      await addr.submit({ title: val(fd, 'title'), fullName: val(fd, 'fullName'), phone: val(fd, 'phone'), city: val(fd, 'city'), district: val(fd, 'district'), neighborhood: val(fd, 'neighborhood'), addressLine: val(fd, 'addressLine'), postalCode: val(fd, 'postalCode') })
+      window.location.reload()
+    }}>
+      <label>Başlık<input name="title" required /></label>
+      <label>Ad soyad<input name="fullName" required /></label>
+      <label>Telefon (kargo firması alıcıya ulaşmak için ister)<input name="phone" type="tel" required /></label>
+      <label>İl<input name="city" required /></label>
+      <label>İlçe<input name="district" required /></label>
+      <label>Mahalle<input name="neighborhood" /></label>
+      <label>Açık adres<input name="addressLine" required /></label>
+      <label>Posta kodu<input name="postalCode" /></label>
+      {addr.error && <p className="error" role="alert">{addr.error}</p>}
+      <button type="submit" disabled={addr.busy}>Adresi kaydet</button>
+    </form>
+  )
   return (
     <>
-      <form className="form" onSubmit={async (e) => {
+      {/* kargo için kayıtlı adres yoksa önce adres alınır; varsa yeni adres formu açılır bölümde kalır */}
+      {delivery === 'SHIPMENT' && addresses.length === 0 && (
+        <>
+          <h2>Teslimat adresi</h2>
+          <p>Kargo ile teslimat için önce bir adres ekleyin ya da "Mağazadan teslim"i seçin.</p>
+          {addressForm}
+          <button type="button" className="secondary" onClick={() => setDelivery('PICKUP')}>Mağazadan teslim alacağım</button>
+        </>
+      )}
+      {(delivery !== 'SHIPMENT' || addresses.length > 0) && <form className="form" onSubmit={async (e) => {
         e.preventDefault()
         const fd = new FormData(e.currentTarget)
         const addressId = delivery === 'SHIPMENT' ? Number(val(fd, 'addressId')) || null : null
@@ -310,34 +336,15 @@ export function CheckoutForm({ addresses, methods }: { addresses: SavedAddress[]
           )}
           {method === 'CREDIT_CARD' && (
             <label>T.C. kimlik no (kartlı ödemede yasal olarak istenir; yalnızca ödeme kuruluşuna iletilir, saklanmaz)
-              <input name="identityNumber" inputMode="numeric" pattern="d{11}" maxLength={11} required autoComplete="off" />
+              <input name="identityNumber" inputMode="numeric" pattern="\d{11}" maxLength={11} required autoComplete="off" />
             </label>
           )}
         </fieldset>
-        {totals && <p>Kargo / hizmet bedeli: {totals.shippingFee.toLocaleString('tr-TR', { minimumFractionDigits: 2 })} · <strong>Ödenecek toplam: {totals.total.toLocaleString('tr-TR', { minimumFractionDigits: 2 })}</strong></p>}
+        {totals && <p>Kargo / hizmet bedeli: {formatMoney(totals.shippingFee)} · <strong>Ödenecek toplam: {formatMoney(totals.total)}</strong></p>}
         {(f.error || card.error) && <p className="error" role="alert">{f.error ?? card.error}</p>}
         <button type="submit" disabled={f.busy || card.busy}>{method === 'CREDIT_CARD' ? 'Ödemeye geç' : 'Siparişi onayla'}</button>
-      </form>
-      {delivery === 'SHIPMENT' && (
-        <form className="form" onSubmit={async (e) => {
-          e.preventDefault()
-          const fd = new FormData(e.currentTarget)
-          await addr.submit({ title: val(fd, 'title'), fullName: val(fd, 'fullName'), phone: val(fd, 'phone'), city: val(fd, 'city'), district: val(fd, 'district'), neighborhood: val(fd, 'neighborhood'), addressLine: val(fd, 'addressLine'), postalCode: val(fd, 'postalCode') })
-          window.location.reload()
-        }}>
-          <h2>Yeni adres</h2>
-          <label>Başlık<input name="title" required /></label>
-          <label>Ad soyad<input name="fullName" required /></label>
-          <label>Telefon (kargo firması alıcıya ulaşmak için ister)<input name="phone" type="tel" required /></label>
-          <label>İl<input name="city" required /></label>
-          <label>İlçe<input name="district" required /></label>
-          <label>Mahalle<input name="neighborhood" /></label>
-          <label>Açık adres<input name="addressLine" required /></label>
-          <label>Posta kodu<input name="postalCode" /></label>
-          {addr.error && <p className="error" role="alert">{addr.error}</p>}
-          <button type="submit" disabled={addr.busy}>Adresi kaydet</button>
-        </form>
-      )}
+      </form>}
+      {delivery === 'SHIPMENT' && addresses.length > 0 && <details><summary>Yeni adres ekle</summary>{addressForm}</details>}
     </>
   )
 }
@@ -345,11 +352,17 @@ export function CheckoutForm({ addresses, methods }: { addresses: SavedAddress[]
 /** bkz. Faz S / S7a - kargoya verilmeden sipariş iptali. */
 export function CancelOrderButton({ orderNo }: { orderNo: string }) {
   const f = useForm('orders/cancel', () => window.location.reload())
+  const [open, setOpen] = useState(false)
+  if (!open) return <button type="button" className="secondary" onClick={() => setOpen(true)}>Siparişi iptal et</button>
   return (
-    <>
-      <button type="button" disabled={f.busy} onClick={() => { if (window.confirm('Siparişi iptal etmek istediğinize emin misiniz?')) f.submit({ orderNo, reason: '' }) }}>Siparişi iptal et</button>
+    <form className="form" onSubmit={async (e) => { e.preventDefault(); await f.submit({ orderNo, reason: val(new FormData(e.currentTarget), 'reason') }) }}>
+      <label>İptal nedeni (isteğe bağlı)<input name="reason" maxLength={200} autoFocus /></label>
       {f.error && <p className="error" role="alert">{f.error}</p>}
-    </>
+      <div className="actions">
+        <button type="submit" disabled={f.busy}>Siparişi iptal et</button>
+        <button type="button" className="secondary" onClick={() => setOpen(false)}>Vazgeç</button>
+      </div>
+    </form>
   )
 }
 
@@ -436,7 +449,7 @@ export function ReorderButton({ orderNo }: { orderNo: string }) {
 export function FavoriteButton({ slug, initial }: { slug: string; initial: boolean }) {
   const [on, setOn] = useState(initial)
   const f = useForm('cart/favorite', () => setOn((v) => !v))
-  return <button type="button" disabled={f.busy} aria-pressed={on} onClick={() => f.submit({ slug, on: !on })}>{on ? '★ Favorilerde' : '☆ Favorilere ekle'}</button>
+  return <button type="button" className="secondary" disabled={f.busy} aria-pressed={on} onClick={() => f.submit({ slug, on: !on })}>{on ? '★ Favorilerde' : '☆ Favorilere ekle'}</button>
 }
 
 /** bkz. Faz S / S8c - bayi teklif talebi ve pazarlık. */
