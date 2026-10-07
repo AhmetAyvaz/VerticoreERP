@@ -162,7 +162,7 @@ export function StorefrontsPage() {
                 <option value="B2B">B2B Bayi Portalı</option>
               </select>
             </label>
-            <label>Durum
+            <label>Durum {(form.status ?? 'DRAFT') === 'DRAFT' && <span className="form-hint">(Taslak vitrin adresten açılmaz; denemek için Test seçin)</span>}
               <select value={form.status ?? 'DRAFT'} disabled={locked} onChange={(e) => set('status', e.target.value as Storefront['status'])}>
                 <option value="DRAFT">Taslak</option>
                 <option value="TEST">Test (sandbox ödeme, siparişler TEST etiketli)</option>
