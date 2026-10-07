@@ -268,6 +268,34 @@ class StoreCatalogTest {
     }
 
     @Test
+    void inactiveCategory_hidesItsProducts_parentCascades_andUncategorisedStays() throws Exception {
+        Shop s = shop("B2C", "STATUS", "CLOSE_SALE");
+        Long sfId = s.sf().getId();
+        CategoryDto root = content.createCategory(COMPANY, new CategoryDto(null, sfId, null, "Üst", null, 0, true));
+        CategoryDto child = content.createCategory(COMPANY, new CategoryDto(null, sfId, root.id(), "Alt", null, 0, true));
+        publish(s, product("Alt Ürün", "10.00", "9", true), child.id(), true);
+        publish(s, product("Üst Ürün", "10.00", "9", true), root.id(), true);
+        publish(s, product("Kategorisiz", "10.00", "9", true), null, true);
+        em.flush();
+        mvc.perform(get("/api/store/products").header("X-Store-Host", s.host())).andExpect(jsonPath("$.total").value(3));
+
+        content.updateCategory(COMPANY, child.id(), new CategoryDto(child.id(), sfId, root.id(), "Alt", child.slug(), 0, false));
+        em.flush();
+        mvc.perform(get("/api/store/products").header("X-Store-Host", s.host())).andExpect(jsonPath("$.total").value(2));
+        mvc.perform(get("/api/store/products/alt-urun").header("X-Store-Host", s.host())).andExpect(status().isNotFound());
+
+        content.updateCategory(COMPANY, root.id(), new CategoryDto(root.id(), sfId, null, "Üst", root.slug(), 0, false));
+        em.flush();
+        mvc.perform(get("/api/store/products").header("X-Store-Host", s.host())).andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].name").value("Kategorisiz"));
+
+        content.updateCategory(COMPANY, root.id(), new CategoryDto(root.id(), sfId, null, "Üst", root.slug(), 0, true));
+        content.updateCategory(COMPANY, child.id(), new CategoryDto(child.id(), sfId, root.id(), "Alt", child.slug(), 0, true));
+        em.flush();
+        mvc.perform(get("/api/store/products").header("X-Store-Host", s.host())).andExpect(jsonPath("$.total").value(3));
+    }
+
+    @Test
     void sitemap_isOnlyForLiveB2cStores_andListsPublishedUrlsOnly() throws Exception {
         Shop s = shop("B2C", "NONE", "CLOSE_SALE");
         publish(s, product("Yayında", "10.00", "5", true), null, true);

@@ -31,6 +31,11 @@ public class StorefrontController {
         return service.list(CurrentUser.get().companyId());
     }
 
+    @GetMapping("/allowed-types")
+    public List<String> allowedTypes() {
+        return service.allowedTypes(CurrentUser.get().companyId());
+    }
+
     @GetMapping("/{id}")
     public StorefrontDto get(@PathVariable Long id) {
         return service.get(CurrentUser.get().companyId(), id);

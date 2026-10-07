@@ -145,6 +145,21 @@ class StoreCartTest {
     }
 
     @Test
+    void productInInactiveCategory_isFlaggedInCart_andCannotBeAddedAgain() throws Exception {
+        shop();
+        var sfId = em.createQuery("select s.id from Storefront s where s.domain = :d", Long.class).setParameter("d", host).getSingleResult();
+        var cat = content.createCategory(COMPANY, new StorefrontCatalogService.CategoryDto(null, sfId, null, "Kat", null, 0, true));
+        Product p = publish("Kategorili", "10.00", "5");
+        em.createNativeQuery("update storefront_products set category_id = :c where product_id = :p").setParameter("c", cat.id()).setParameter("p", p.getId()).executeUpdate();
+        String slug = slugOf(p);
+        mvc.perform(auth(post("/api/store/cart/items")).contentType(MediaType.APPLICATION_JSON).content("{\"slug\":\"" + slug + "\",\"quantity\":1}")).andExpect(status().isOk());
+        content.updateCategory(COMPANY, cat.id(), new StorefrontCatalogService.CategoryDto(cat.id(), sfId, null, "Kat", cat.slug(), 0, false));
+        em.flush();
+        mvc.perform(auth(get("/api/store/cart"))).andExpect(jsonPath("$.lines[0].issue").value("Ürün artık satışta değil.")).andExpect(jsonPath("$.checkoutAllowed").value(false));
+        mvc.perform(auth(post("/api/store/cart/items")).contentType(MediaType.APPLICATION_JSON).content("{\"slug\":\"" + slug + "\",\"quantity\":1}")).andExpect(status().is4xxClientError());
+    }
+
+    @Test
     void expiredCart_isEmptied() throws Exception {
         shop();
         Product p = publish("Eski", "10.00", "5");

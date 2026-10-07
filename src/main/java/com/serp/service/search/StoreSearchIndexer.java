@@ -1,5 +1,6 @@
 package com.serp.service.search;
 
+import com.serp.service.StoreCatalogService;
 import com.serp.service.BusinessRuleViolationException;
 import com.serp.service.search.StoreSearchEngine.Doc;
 import java.util.ArrayList;
@@ -64,7 +65,7 @@ public class StoreSearchIndexer {
         // yeni/değişen
         List<Map<String, Object>> changed = jdbc.queryForList("SELECT sp.id, sp.display_name, p.stock_code, coalesce(sp.short_description, '') || ' ' || coalesce(sp.description, '') AS description, " + HASH + " AS h "
                 + "FROM storefront_products sp JOIN products p ON p.id = sp.product_id AND p.company_id = sp.company_id AND p.is_deleted = FALSE AND p.is_active = TRUE "
-                + "LEFT JOIN store_search_index_state s ON s.storefront_product_id = sp.id WHERE sp.storefront_id = ? AND sp.is_published = TRUE AND (s.content_hash IS NULL OR s.content_hash <> " + HASH + ") ORDER BY sp.id", storefrontId);
+                + "LEFT JOIN store_search_index_state s ON s.storefront_product_id = sp.id WHERE sp.storefront_id = ? AND sp.is_published = TRUE AND " + StoreCatalogService.IN_VISIBLE_CATEGORY + " AND (s.content_hash IS NULL OR s.content_hash <> " + HASH + ") ORDER BY sp.id", storefrontId);
         for (int i = 0; i < changed.size(); i += BATCH) {
             List<Map<String, Object>> part = changed.subList(i, Math.min(i + BATCH, changed.size()));
             List<Doc> docs = new ArrayList<>();

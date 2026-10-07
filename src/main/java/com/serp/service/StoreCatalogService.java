@@ -46,6 +46,9 @@ public class StoreCatalogService {
     public record Page(List<Map<String, Object>> items, int page, int size, long total, Map<String, Map<String, Integer>> facets) {}
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(StoreCatalogService.class);
+    /** Ürünün kategorisi ya da herhangi bir üst kategorisi pasifse vitrinde görünmez (kategorisiz ürün etkilenmez); `sp` = storefront_products takma adı. */
+    public static final String IN_VISIBLE_CATEGORY = "NOT EXISTS (WITH RECURSIVE anc(id, parent_id, is_active) AS (SELECT c.id, c.parent_id, c.is_active FROM storefront_categories c WHERE c.id = sp.category_id "
+            + "UNION ALL SELECT c.id, c.parent_id, c.is_active FROM storefront_categories c JOIN anc a ON c.id = a.parent_id) SELECT 1 FROM anc WHERE anc.is_active = FALSE)";
     private static final int MAX_CANDIDATES = 5000;
     private static final int MAX_SIZE = 48;
     /** Türkçe harfleri ASCII'ye katlayıp küçültür: veritabanı yerel ayarından bağımsız arama (Çorap = çorap = CORAP). */
@@ -144,7 +147,7 @@ public class StoreCatalogService {
             return m;
         }
         m.put("products", jdbc.queryForList("SELECT sp.slug FROM storefront_products sp JOIN products p ON p.id = sp.product_id AND p.is_deleted = FALSE AND p.is_active = TRUE "
-                + "WHERE sp.storefront_id = ? AND sp.company_id = ? AND sp.is_published = TRUE ORDER BY sp.id LIMIT 50000", String.class, sf.getId(), sf.getCompanyId()));
+                + "WHERE sp.storefront_id = ? AND sp.company_id = ? AND sp.is_published = TRUE AND " + IN_VISIBLE_CATEGORY + " ORDER BY sp.id LIMIT 50000", String.class, sf.getId(), sf.getCompanyId()));
         m.put("categories", jdbc.queryForList("SELECT slug FROM storefront_categories WHERE storefront_id = ? AND company_id = ? AND is_active = TRUE ORDER BY id", String.class, sf.getId(), sf.getCompanyId()));
         m.put("pages", jdbc.queryForList("SELECT slug FROM storefront_pages WHERE storefront_id = ? AND company_id = ? AND is_published = TRUE ORDER BY id", String.class, sf.getId(), sf.getCompanyId()));
         return m;
@@ -192,7 +195,7 @@ public class StoreCatalogService {
     private List<Long> searchIds(Storefront sf, String categorySlug, String q, List<String> attrs, boolean fuzzy, List<Long> restrictTo) {
         List<Object> args = new ArrayList<>(List.of(sf.getId(), sf.getCompanyId()));
         StringBuilder sql = new StringBuilder("SELECT sp.id FROM storefront_products sp JOIN products p ON p.id = sp.product_id AND p.company_id = sp.company_id "
-                + "AND p.is_deleted = FALSE AND p.is_active = TRUE WHERE sp.storefront_id = ? AND sp.company_id = ? AND sp.is_published = TRUE");
+                + "AND p.is_deleted = FALSE AND p.is_active = TRUE WHERE sp.storefront_id = ? AND sp.company_id = ? AND sp.is_published = TRUE AND " + IN_VISIBLE_CATEGORY + "");
         if (categorySlug != null && !categorySlug.isBlank()) {
             Set<Long> subtree = subtree(sf, categorySlug);
             if (subtree.isEmpty()) {
@@ -266,7 +269,7 @@ public class StoreCatalogService {
     @Transactional(readOnly = true)
     public Optional<Map<String, Object>> detail(Storefront sf, Viewer v, String slug) {
         List<Long> ids = jdbc.queryForList("SELECT sp.id FROM storefront_products sp JOIN products p ON p.id = sp.product_id AND p.is_deleted = FALSE AND p.is_active = TRUE "
-                + "WHERE sp.storefront_id = ? AND sp.company_id = ? AND sp.is_published = TRUE AND lower(sp.slug) = lower(?)", Long.class, sf.getId(), sf.getCompanyId(), slug);
+                + "WHERE sp.storefront_id = ? AND sp.company_id = ? AND sp.is_published = TRUE AND " + IN_VISIBLE_CATEGORY + " AND lower(sp.slug) = lower(?)", Long.class, sf.getId(), sf.getCompanyId(), slug);
         if (ids.isEmpty()) {
             return Optional.empty();
         }
@@ -322,7 +325,7 @@ public class StoreCatalogService {
     /** Vitrin ürününün n. görseli (bayt, içerik türü); yalnız yayındaki ürün. */
     @Transactional(readOnly = true)
     public Optional<Map.Entry<String, byte[]>> image(Storefront sf, String slug, int index) {
-        List<Long> pid = jdbc.queryForList("SELECT sp.product_id FROM storefront_products sp WHERE sp.storefront_id = ? AND sp.company_id = ? AND sp.is_published = TRUE AND lower(sp.slug) = lower(?)",
+        List<Long> pid = jdbc.queryForList("SELECT sp.product_id FROM storefront_products sp WHERE sp.storefront_id = ? AND sp.company_id = ? AND sp.is_published = TRUE AND " + IN_VISIBLE_CATEGORY + " AND lower(sp.slug) = lower(?)",
                 Long.class, sf.getId(), sf.getCompanyId(), slug);
         if (pid.isEmpty()) {
             return Optional.empty();
@@ -547,7 +550,7 @@ public class StoreCatalogService {
     private List<Map<String, Object>> variants(Storefront sf, Viewer v, Map<String, Object> row) {
         Long productId = ((Number) row.get("product_id")).longValue();
         List<Long> ids = jdbc.queryForList("SELECT sp.id FROM storefront_products sp JOIN products me ON me.id = ? JOIN products p ON p.id = sp.product_id AND p.is_deleted = FALSE AND p.is_active = TRUE "
-                + "WHERE sp.storefront_id = ? AND sp.company_id = ? AND sp.is_published = TRUE AND me.variant_group IS NOT NULL AND p.variant_group = me.variant_group AND p.id <> ? ORDER BY sp.sort_order, sp.id",
+                + "WHERE sp.storefront_id = ? AND sp.company_id = ? AND sp.is_published = TRUE AND " + IN_VISIBLE_CATEGORY + " AND me.variant_group IS NOT NULL AND p.variant_group = me.variant_group AND p.id <> ? ORDER BY sp.sort_order, sp.id",
                 Long.class, productId, sf.getId(), sf.getCompanyId(), productId);
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> r : load(sf, ids)) {
@@ -563,7 +566,7 @@ public class StoreCatalogService {
 
     private List<Map<String, Object>> related(Storefront sf, Viewer v, Long productId) {
         List<Long> ids = jdbc.queryForList("SELECT sp.id FROM product_relations r JOIN storefront_products sp ON sp.product_id = r.related_product_id AND sp.storefront_id = ? AND sp.company_id = r.company_id "
-                + "AND sp.is_published = TRUE JOIN products p ON p.id = sp.product_id AND p.is_deleted = FALSE AND p.is_active = TRUE "
+                + "AND sp.is_published = TRUE AND " + IN_VISIBLE_CATEGORY + " JOIN products p ON p.id = sp.product_id AND p.is_deleted = FALSE AND p.is_active = TRUE "
                 + "WHERE r.product_id = ? AND r.company_id = ? ORDER BY r.sort_order LIMIT 12", Long.class, sf.getId(), productId, sf.getCompanyId());
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> r : load(sf, ids)) {
@@ -581,7 +584,7 @@ public class StoreCatalogService {
         List<Long> ids = jdbc.queryForList("SELECT sp.id FROM (SELECT (l2->>'productId')::bigint AS pid, COUNT(*) AS c FROM (SELECT payload::jsonb AS pj FROM channel_orders WHERE storefront_id = ? AND company_id = ? "
                 + "AND status <> 'CANCELLED' AND payload IS NOT NULL ORDER BY id DESC LIMIT 2000) o, jsonb_array_elements(o.pj->'lines') l1, jsonb_array_elements(o.pj->'lines') l2 "
                 + "WHERE (l1->>'productId')::bigint = ? AND (l2->>'productId')::bigint <> ? GROUP BY 1) t JOIN storefront_products sp ON sp.product_id = t.pid AND sp.storefront_id = ? AND sp.company_id = ? "
-                + "AND sp.is_published = TRUE ORDER BY t.c DESC LIMIT 4", Long.class, sf.getId(), sf.getCompanyId(), productId, productId, sf.getId(), sf.getCompanyId());
+                + "AND sp.is_published = TRUE AND " + IN_VISIBLE_CATEGORY + " ORDER BY t.c DESC LIMIT 4", Long.class, sf.getId(), sf.getCompanyId(), productId, productId, sf.getId(), sf.getCompanyId());
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> r : load(sf, ids)) {
             card(sf, v, r, false).ifPresent(out::add);

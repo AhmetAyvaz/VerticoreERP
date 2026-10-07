@@ -45,7 +45,7 @@ public class StoreReviewService {
         if (body == null || body.isBlank() || body.trim().length() > 2000 || title != null && title.trim().length() > 100) {
             throw new BusinessRuleViolationException("Yorum metni zorunludur (en fazla 2000 karakter); başlık en fazla 100 karakter.");
         }
-        List<Map<String, Object>> sp = jdbc.queryForList("SELECT id, product_id FROM storefront_products WHERE storefront_id = ? AND company_id = ? AND is_published = TRUE AND lower(slug) = lower(?)",
+        List<Map<String, Object>> sp = jdbc.queryForList("SELECT sp.id, sp.product_id FROM storefront_products sp WHERE sp.storefront_id = ? AND sp.company_id = ? AND sp.is_published = TRUE AND " + StoreCatalogService.IN_VISIBLE_CATEGORY + " AND lower(sp.slug) = lower(?)",
                 sf.getId(), sf.getCompanyId(), slug);
         if (sp.isEmpty()) {
             throw new BusinessRuleViolationException("Ürün bulunamadı.");

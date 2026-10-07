@@ -73,6 +73,23 @@ class StorefrontCatalogServiceTest {
     }
 
     @Test
+    void listProducts_carriesErpStats_andAllowedTypesFollowEntitlements() {
+        StorefrontDto sf = storefront("B2C");
+        CategoryDto c = catalog.createCategory(COMPANY, cat(sf, null, "Filmaşin", null));
+        Product erp = erp("İstatistik", "GIYIM", true);
+        catalog.createProduct(COMPANY, entry(sf, erp, null, c.id(), true));
+        ProductEntryDto row = catalog.listProducts(COMPANY, sf.getId()).get(0);
+        assertThat(row.categoryName()).isEqualTo("Filmaşin");
+        assertThat(row.salesPrice()).isEqualByComparingTo("10");
+        assertThat(row.imageCount()).isZero();
+        assertThat(row.availableStock()).isEqualByComparingTo("0");
+        assertThat(catalog.publishedProductsUnder(COMPANY, c.id())).isEqualTo(1);
+
+        entitlements.setAllowedStorefrontTypes(COMPANY, false, true);
+        assertThat(storefronts.allowedTypes(COMPANY)).containsExactly("B2C");
+    }
+
+    @Test
     void productEntry_defaultsFromErp_uniqueSlugs_andGuards() {
         StorefrontDto sf = storefront("B2C");
         Product erp = erp("Kırmızı Tişört", "GIYIM", true);

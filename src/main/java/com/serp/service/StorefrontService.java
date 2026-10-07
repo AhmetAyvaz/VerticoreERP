@@ -103,6 +103,11 @@ public class StorefrontService {
         return toDto(repository.saveAndFlush(s));
     }
 
+    /** Şirketin açabileceği vitrin tipleri (ERP vitrin formunda yetkisiz tip listede gösterilmez). */
+    public List<String> allowedTypes(Long companyId) {
+        return entitlements.allowedStorefrontTypes(companyId);
+    }
+
     private void requireAllowedType(Long companyId, String type) {
         if (!entitlements.allowedStorefrontTypes(companyId).contains(type)) {
             throw new BusinessRuleViolationException("Bu şirket için " + type + " vitrin tipi tanımlı değil; platform ekibine başvurun.");

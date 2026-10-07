@@ -1,16 +1,20 @@
 package com.serp.service;
 
 import com.serp.domain.inventory.Product;
+import com.serp.domain.storefront.Storefront;
 import com.serp.domain.storefront.StorefrontCategory;
 import com.serp.domain.storefront.StorefrontPage;
 import com.serp.domain.storefront.StorefrontProduct;
+import com.serp.repository.ProductImageRepository;
 import com.serp.repository.ProductRepository;
 import com.serp.repository.StorefrontCategoryRepository;
 import com.serp.repository.StorefrontPageRepository;
 import com.serp.repository.StorefrontProductRepository;
 import com.serp.repository.StorefrontRepository;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -28,7 +32,20 @@ public class StorefrontCatalogService {
 
     public record ProductEntryDto(Long id, Long storefrontId, Long productId, String productCode, String productName, Long categoryId,
             String slug, String displayName, String shortDescription, String description, String seoTitle, String seoDescription,
-            Integer sortOrder, Boolean isPublished, Long version) {}
+            Integer sortOrder, Boolean isPublished, Long version, String categoryName, BigDecimal salesPrice, Integer imageCount, BigDecimal availableStock) {
+
+        /** Düzenleme ve oluşturma için: ERP'den okunan liste bilgileri (kategori adı, fiyat, görsel adedi, stok) boş kalır. */
+        public ProductEntryDto(Long id, Long storefrontId, Long productId, String productCode, String productName, Long categoryId, String slug, String displayName,
+                String shortDescription, String description, String seoTitle, String seoDescription, Integer sortOrder, Boolean isPublished, Long version) {
+            this(id, storefrontId, productId, productCode, productName, categoryId, slug, displayName, shortDescription, description, seoTitle, seoDescription,
+                    sortOrder, isPublished, version, null, null, null, null);
+        }
+
+        ProductEntryDto withStats(String categoryName, BigDecimal salesPrice, Integer imageCount, BigDecimal availableStock) {
+            return new ProductEntryDto(id, storefrontId, productId, productCode, productName, categoryId, slug, displayName, shortDescription, description, seoTitle,
+                    seoDescription, sortOrder, isPublished, version, categoryName, salesPrice, imageCount, availableStock);
+        }
+    }
 
     public record CategoryDto(Long id, Long storefrontId, Long parentId, String name, String slug, Integer sortOrder, Boolean isActive) {}
 
@@ -65,25 +82,38 @@ public class StorefrontCatalogService {
     private final StorefrontCategoryRepository categories;
     private final StorefrontPageRepository pages;
     private final ProductRepository erpProducts;
+    private final ProductImageRepository productImages;
+    private final StoreCatalogService storeCatalog;
 
     public StorefrontCatalogService(StorefrontRepository storefronts, StorefrontProductRepository products,
-            StorefrontCategoryRepository categories, StorefrontPageRepository pages, ProductRepository erpProducts) {
+            StorefrontCategoryRepository categories, StorefrontPageRepository pages, ProductRepository erpProducts,
+            ProductImageRepository productImages, StoreCatalogService storeCatalog) {
         this.storefronts = storefronts;
         this.products = products;
         this.categories = categories;
         this.pages = pages;
         this.erpProducts = erpProducts;
+        this.productImages = productImages;
+        this.storeCatalog = storeCatalog;
     }
 
     // ───────────────────────────── ürünler ─────────────────────────────
 
     @Transactional(readOnly = true)
     public List<ProductEntryDto> listProducts(Long companyId, Long storefrontId) {
-        storefront(companyId, storefrontId);
+        Storefront sf = storefronts.findByIdAndCompanyIdAndIsDeletedFalse(storefrontId, companyId)
+                .orElseThrow(() -> new BusinessRuleViolationException("Vitrin bulunamadı: id=" + storefrontId));
         List<StorefrontProduct> rows = products.findByCompanyIdAndStorefrontIdOrderBySortOrderAscIdAsc(companyId, storefrontId);
         Map<Long, Product> erp = new HashMap<>();
         erpProducts.findAllById(rows.stream().map(StorefrontProduct::getProductId).toList()).forEach(p -> erp.put(p.getId(), p));
-        return rows.stream().map(r -> toDto(r, erp.get(r.getProductId()))).toList();
+        Map<Long, String> categoryNames = new HashMap<>();
+        categories.findByCompanyIdAndStorefrontIdOrderBySortOrderAscIdAsc(companyId, storefrontId).forEach(c -> categoryNames.put(c.getId(), c.getName()));
+        return rows.stream().map(r -> {
+            Product p = erp.get(r.getProductId());
+            ProductEntryDto base = toDto(r, p);
+            return p == null ? base : base.withStats(r.getCategoryId() == null ? null : categoryNames.get(r.getCategoryId()), p.getSalesPrice(),
+                    (int) productImages.countByCompanyIdAndProductId(companyId, p.getId()), storeCatalog.available(sf, p));
+        }).toList();
     }
 
     @Transactional
@@ -351,6 +381,25 @@ public class StorefrontCatalogService {
     private Product erpProduct(Long companyId, Long productId) {
         return erpProducts.findByIdAndCompanyIdAndIsDeletedFalse(productId == null ? -1L : productId, companyId)
                 .orElseThrow(() -> new BusinessRuleViolationException("Ürün bulunamadı: id=" + productId));
+    }
+
+    /** Kategori (ve alt kategorileri) pasife alınırsa vitrinde gizlenecek yayındaki ürün sayısı. */
+    @Transactional(readOnly = true)
+    public int publishedProductsUnder(Long companyId, Long categoryId) {
+        StorefrontCategory c = category(companyId, categoryId);
+        List<StorefrontCategory> all = categories.findByCompanyIdAndStorefrontIdOrderBySortOrderAscIdAsc(companyId, c.getStorefrontId());
+        Set<Long> ids = new HashSet<>(Set.of(categoryId));
+        boolean grew = true;
+        while (grew) {
+            grew = false;
+            for (StorefrontCategory x : all) {
+                if (x.getParentId() != null && ids.contains(x.getParentId()) && ids.add(x.getId())) {
+                    grew = true;
+                }
+            }
+        }
+        return (int) products.findByCompanyIdAndStorefrontIdOrderBySortOrderAscIdAsc(companyId, c.getStorefrontId()).stream()
+                .filter(p -> Boolean.TRUE.equals(p.getIsPublished()) && p.getCategoryId() != null && ids.contains(p.getCategoryId())).count();
     }
 
     private StorefrontCategory category(Long companyId, Long id) {

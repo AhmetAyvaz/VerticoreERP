@@ -92,7 +92,7 @@ public class StoreCartService {
             throw new BusinessRuleViolationException("Miktar geçersiz.");
         }
         List<Map<String, Object>> sp = jdbc.queryForList("SELECT sp.id, sp.product_id FROM storefront_products sp JOIN products p ON p.id = sp.product_id AND p.is_deleted = FALSE AND p.is_active = TRUE "
-                + "WHERE sp.storefront_id = ? AND sp.company_id = ? AND sp.is_published = TRUE AND lower(sp.slug) = lower(?)", sf.getId(), sf.getCompanyId(), slug);
+                + "WHERE sp.storefront_id = ? AND sp.company_id = ? AND sp.is_published = TRUE AND " + StoreCatalogService.IN_VISIBLE_CATEGORY + " AND lower(sp.slug) = lower(?)", sf.getId(), sf.getCompanyId(), slug);
         if (sp.isEmpty()) {
             throw new BusinessRuleViolationException("Ürün bulunamadı ya da satışta değil.");
         }
@@ -207,7 +207,7 @@ public class StoreCartService {
     }
 
     private String publishedIssue(Storefront sf, long storefrontProductId) {
-        Integer ok = jdbc.queryForObject("SELECT COUNT(*) FROM storefront_products WHERE id = ? AND storefront_id = ? AND is_published = TRUE", Integer.class, storefrontProductId, sf.getId());
+        Integer ok = jdbc.queryForObject("SELECT COUNT(*) FROM storefront_products sp WHERE sp.id = ? AND sp.storefront_id = ? AND sp.is_published = TRUE AND " + StoreCatalogService.IN_VISIBLE_CATEGORY, Integer.class, storefrontProductId, sf.getId());
         return ok != null && ok > 0 ? null : "Ürün artık satışta değil.";
     }
 

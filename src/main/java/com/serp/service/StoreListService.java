@@ -46,7 +46,7 @@ public class StoreListService {
         for (LineInput l : lines) {
             String key = l.sku() == null ? "" : l.sku().trim();
             List<String> slugs = key.isEmpty() ? List.of() : jdbc.queryForList("SELECT sp.slug FROM storefront_products sp JOIN products p ON p.id = sp.product_id WHERE sp.storefront_id = ? AND sp.company_id = ? "
-                    + "AND sp.is_published = TRUE AND (lower(p.stock_code) = lower(?) OR lower(sp.slug) = lower(?))", String.class, sf.getId(), sf.getCompanyId(), key, key);
+                    + "AND sp.is_published = TRUE AND " + StoreCatalogService.IN_VISIBLE_CATEGORY + " AND (lower(p.stock_code) = lower(?) OR lower(sp.slug) = lower(?))", String.class, sf.getId(), sf.getCompanyId(), key, key);
             if (slugs.isEmpty()) {
                 out.add(new LineResult(key, false, "Ürün bulunamadı."));
                 continue;
@@ -88,12 +88,12 @@ public class StoreListService {
     @Transactional(readOnly = true)
     public List<Favorite> favorites(Storefront sf, SessionPrincipal who) {
         return jdbc.query("SELECT sp.slug, sp.display_name FROM store_favorites f JOIN storefront_products sp ON sp.id = f.storefront_product_id WHERE f.account_id = ? AND sp.storefront_id = ? "
-                + "AND sp.is_published = TRUE ORDER BY f.created_at DESC", (rs, i) -> new Favorite(rs.getString(1), rs.getString(2)), who.accountId(), sf.getId());
+                + "AND sp.is_published = TRUE AND " + StoreCatalogService.IN_VISIBLE_CATEGORY + " ORDER BY f.created_at DESC", (rs, i) -> new Favorite(rs.getString(1), rs.getString(2)), who.accountId(), sf.getId());
     }
 
     @Transactional
     public void setFavorite(Storefront sf, SessionPrincipal who, String slug, boolean on) {
-        List<Long> ids = jdbc.queryForList("SELECT id FROM storefront_products WHERE storefront_id = ? AND company_id = ? AND is_published = TRUE AND lower(slug) = lower(?)", Long.class, sf.getId(), sf.getCompanyId(), slug);
+        List<Long> ids = jdbc.queryForList("SELECT sp.id FROM storefront_products sp WHERE sp.storefront_id = ? AND sp.company_id = ? AND sp.is_published = TRUE AND " + StoreCatalogService.IN_VISIBLE_CATEGORY + " AND lower(sp.slug) = lower(?)", Long.class, sf.getId(), sf.getCompanyId(), slug);
         if (ids.isEmpty()) {
             throw new BusinessRuleViolationException("Ürün bulunamadı.");
         }

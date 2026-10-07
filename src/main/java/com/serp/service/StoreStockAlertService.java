@@ -40,7 +40,7 @@ public class StoreStockAlertService {
 
     @Transactional
     public void subscribe(Storefront sf, SessionPrincipal who, String slug, boolean on) {
-        List<Long> ids = jdbc.queryForList("SELECT id FROM storefront_products WHERE storefront_id = ? AND company_id = ? AND is_published = TRUE AND lower(slug) = lower(?)", Long.class, sf.getId(), sf.getCompanyId(), slug);
+        List<Long> ids = jdbc.queryForList("SELECT sp.id FROM storefront_products sp WHERE sp.storefront_id = ? AND sp.company_id = ? AND sp.is_published = TRUE AND " + StoreCatalogService.IN_VISIBLE_CATEGORY + " AND lower(sp.slug) = lower(?)", Long.class, sf.getId(), sf.getCompanyId(), slug);
         if (ids.isEmpty()) {
             throw new BusinessRuleViolationException("Ürün bulunamadı.");
         }
@@ -68,7 +68,7 @@ public class StoreStockAlertService {
     public int process() {
         int sent = 0;
         List<Map<String, Object>> rows = jdbc.queryForList("SELECT al.account_id, al.storefront_product_id, sp.storefront_id, sp.product_id, sp.slug, sp.display_name, a.email, a.status FROM store_stock_alerts al "
-                + "JOIN storefront_products sp ON sp.id = al.storefront_product_id JOIN storefront_accounts a ON a.id = al.account_id WHERE sp.is_published = TRUE");
+                + "JOIN storefront_products sp ON sp.id = al.storefront_product_id JOIN storefront_accounts a ON a.id = al.account_id WHERE sp.is_published = TRUE AND " + StoreCatalogService.IN_VISIBLE_CATEGORY);
         for (Map<String, Object> r : rows) {
             Storefront sf = storefronts.findById(((Number) r.get("storefront_id")).longValue()).filter(s -> !Boolean.TRUE.equals(s.getIsDeleted())).orElse(null);
             Product p = products.findById(((Number) r.get("product_id")).longValue()).orElse(null);

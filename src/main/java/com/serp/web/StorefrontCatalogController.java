@@ -82,6 +82,11 @@ public class StorefrontCatalogController {
         return service.createCategory(company(), body);
     }
 
+    @GetMapping("/categories/{id}/impact")
+    public java.util.Map<String, Object> categoryImpact(@PathVariable Long id) {
+        return java.util.Map.of("publishedProducts", service.publishedProductsUnder(company(), id));
+    }
+
     @PutMapping("/categories/{id}")
     public CategoryDto updateCategory(@PathVariable Long id, @RequestBody CategoryDto body) {
         return service.updateCategory(company(), id, body);
