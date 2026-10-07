@@ -52,6 +52,12 @@ main table:not(.attrs) th { text-align: left; font-weight: 600; color: var(--mut
 main table:not(.attrs) th, main table:not(.attrs) td { padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
 .actions > .form { flex-basis: 100%; }
+.gallery .thumbs { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.gallery .thumbs button { width: 64px; height: 64px; padding: 0; background: #f6f8fa; border: 2px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.gallery .thumbs button.active { border-color: var(--primary); }
+.gallery .thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.breadcrumb { font-size: .9rem; color: var(--muted); margin: 0 0 12px; }
+.specs { margin: 16px 0; }
 .table-scroll { overflow-x: auto; }
 a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .summary { max-width: 440px; margin: 12px 0; }

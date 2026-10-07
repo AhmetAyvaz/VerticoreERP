@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -283,11 +284,39 @@ public class StoreCatalogService {
         d.put("attributes", jdbc.queryForList("SELECT attr_name AS name, attr_value AS value FROM product_attributes WHERE product_id = ? AND company_id = ? ORDER BY sort_order",
                 productId, sf.getCompanyId()));
         d.put("imageCount", images.countByCompanyIdAndProductId(sf.getCompanyId(), productId));
+        products.findByIdAndCompanyIdAndIsDeletedFalse(productId, sf.getCompanyId()).ifPresent(p -> putSpecs(d, p, sf.getCompanyId()));
+        if (row.get("category_id") != null) {
+            jdbc.queryForList("SELECT name, slug FROM storefront_categories WHERE id = ? AND storefront_id = ? AND company_id = ? AND is_active = TRUE",
+                    ((Number) row.get("category_id")).longValue(), sf.getId(), sf.getCompanyId()).stream().findFirst().ifPresent(c -> d.put("category", c));
+        }
         d.put("variants", variants(sf, v, row));
         d.put("related", related(sf, v, productId));
         d.put("alsoBought", alsoBought(sf, v, productId));
         d.put("reviews", reviews.summary(sf, ((Number) row.get("sp_id")).longValue()));
         return Optional.of(d);
+    }
+
+    /** Teknik bilgiler (birim, ağırlık, ebat, termin, menşe): yalnız dolu alanlar yanıta girer, boş alan vitrinde satır açmaz. */
+    private void putSpecs(Map<String, Object> d, Product p, Long companyId) {
+        // Product.unit çoğu kayıtta birim KODU (ör. BR-0003) tutar; gösterilecek ad birim tablosundan gelir
+        if (p.getUnitId() != null) {
+            jdbc.queryForList("SELECT name FROM units WHERE id = ? AND company_id = ?", String.class, p.getUnitId(), companyId).stream().findFirst().ifPresent(n -> d.put("unit", n));
+        }
+        BigDecimal weight = p.getNetWeightKg() != null ? p.getNetWeightKg() : p.getGrossWeightKg();
+        if (weight != null && weight.signum() > 0) {
+            d.put("weightKg", weight.stripTrailingZeros().toPlainString());
+        }
+        List<String> dims = Stream.of(p.getWidthCm(), p.getHeightCm(), p.getDepthCm())
+                .filter(x -> x != null && x.signum() > 0).map(x -> x.stripTrailingZeros().toPlainString()).toList();
+        if (!dims.isEmpty()) {
+            d.put("dimensionsCm", String.join(" × ", dims));
+        }
+        if (p.getLeadTimeDays() != null && p.getLeadTimeDays() > 0) {
+            d.put("leadTimeDays", p.getLeadTimeDays());
+        }
+        if (p.getOriginCountry() != null && !p.getOriginCountry().isBlank()) {
+            d.put("originCountry", p.getOriginCountry());
+        }
     }
 
     /** Vitrin ürününün n. görseli (bayt, içerik türü); yalnız yayındaki ürün. */

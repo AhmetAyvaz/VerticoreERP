@@ -2,8 +2,9 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { AddToCartButton, FavoriteButton, ReviewForm, StockAlertButton } from '@/components/Forms'
+import { Gallery } from '@/components/Gallery'
 import { ProductCard, StockBadge } from '@/components/ProductGrid'
-import { Product, StoreApiError, imageUrl, money, sessionToken, storeFetch } from '@/lib/api'
+import { Product, StoreApiError, money, sessionToken, storeFetch } from '@/lib/api'
 
 async function load(slug: string): Promise<Product> {
   try {
@@ -42,15 +43,25 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const p = await load((await params).slug)
   // oturum açmış üyede favori durumu (anonim ziyaretçide düğme gösterilmez)
   const favorite = (await sessionToken()) ? (await storeFetch<{ slug: string }[]>("/cart/favorites").catch(() => [])).some((f) => f.slug === p.slug) : null
+  const specs: [string, string][] = [
+    ...(p.attributes ?? []).map((a): [string, string] => [a.name, a.value]),
+    ...(p.weightKg ? [['Ağırlık', `${p.weightKg} kg`] as [string, string]] : []),
+    ...(p.dimensionsCm ? [['Ebat (cm)', p.dimensionsCm] as [string, string]] : []),
+    ...(p.originCountry ? [['Menşe', p.originCountry] as [string, string]] : []),
+    ...(p.leadTimeDays ? [['Termin', `${p.leadTimeDays} gün`] as [string, string]] : []),
+  ]
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(p) }} />
+      <nav className="breadcrumb" aria-label="Sayfa yolu">
+        <Link href="/">Ana sayfa</Link>{p.category && <> › <Link href={`/kategori/${p.category.slug}`}>{p.category.name}</Link></>} › {p.name}
+      </nav>
       <div className="detail">
-        <div className="card"><div className="img">{p.hasImage ? <img src={imageUrl(p.slug)} alt={p.name} /> : <span>Görsel yok</span>}</div></div>
+        <Gallery key={p.slug} slug={p.slug} name={p.name} count={p.imageCount ?? (p.hasImage ? 1 : 0)} />
         <div>
           <h1>{p.name}</h1>
           {p.sku && <p className="badge">Stok kodu: {p.sku}</p>}
-          <p className="price" style={{ fontSize: '1.5rem' }}>{money(p)}</p>
+          <p className="price" style={{ fontSize: '1.5rem' }}>{money(p)}{p.unit && p.price != null && p.price > 0 ? <small> / {p.unit}</small> : null}</p>
           <StockBadge p={p} />
           <div className="actions">
             {p.purchasable && <AddToCartButton slug={p.slug} step={p.quantityStep ?? 1} min={p.minQuantity ?? 1} />}
@@ -60,8 +71,11 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           {p.minQuantity ? <p className="badge">Asgari sipariş: {p.minQuantity}</p> : null}
           {p.quantityStep ? <p className="badge">Adet adımı: {p.quantityStep}</p> : null}
           {p.description && <pre className="text">{p.description}</pre>}
-          {p.attributes && p.attributes.length > 0 && (
-            <table className="attrs"><tbody>{p.attributes.map((a) => <tr key={a.name}><td>{a.name}</td><td>{a.value}</td></tr>)}</tbody></table>
+          {specs.length > 0 && (
+            <section className="specs">
+              <h3>Teknik özellikler</h3>
+              <table className="attrs"><tbody>{specs.map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}</tbody></table>
+            </section>
           )}
           {p.variants && p.variants.length > 0 && (
             <>

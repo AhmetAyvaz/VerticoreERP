@@ -1,6 +1,7 @@
 package com.serp.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -47,6 +48,7 @@ class StoreCatalogTest {
     @Autowired ProductCommerceService commerce;
     @Autowired ProductRepository productRepository;
     @Autowired ProductImageRepository imageRepository;
+    @Autowired com.serp.service.ProductImageService imageService;
     @Autowired CustomerRepository customerRepository;
     @Autowired StorefrontAccountService accounts;
     @Autowired CompanyEntitlementService entitlements;
@@ -225,6 +227,44 @@ class StoreCatalogTest {
         mvc.perform(get("/api/store/products/ana-urun/images/1").header("X-Store-Host", s.host())).andExpect(status().isNotFound());
         mvc.perform(get("/api/store/products/gizli-iliskili").header("X-Store-Host", s.host())).andExpect(status().isNotFound());
         mvc.perform(get("/api/store/products/yok").header("X-Store-Host", s.host())).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void detail_exposesOnlyFilledSpecsAndCategory() throws Exception {
+        Shop s = shop("B2C", "STATUS", "CLOSE_SALE");
+        CategoryDto cat = content.createCategory(COMPANY, new CategoryDto(null, s.sf().getId(), null, "Filmaşin", null, 0, true));
+        Product full = product("Dolu Ürün", "50.00", "9", true);
+        Long unitId = jdbc.queryForObject("INSERT INTO units (company_id, code, name, unit_no) VALUES (?, ?, ?, ?) RETURNING id", Long.class, COMPANY, "TST-" + seq, "Ton", "TST-" + seq);
+        full.setUnitId(unitId);
+        full.setNetWeightKg(new BigDecimal("12.500"));
+        full.setWidthCm(new BigDecimal("10"));
+        full.setHeightCm(new BigDecimal("4.50"));
+        full.setLeadTimeDays(3);
+        productRepository.saveAndFlush(full);
+        Product bare = product("Boş Ürün", "50.00", "9", true);
+        bare.setUnit(null);
+        productRepository.saveAndFlush(bare);
+        publish(s, full, cat.id(), true);
+        publish(s, bare, null, true);
+        em.flush();
+
+        mvc.perform(get("/api/store/products/dolu-urun").header("X-Store-Host", s.host())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.unit").value("Ton")).andExpect(jsonPath("$.weightKg").value("12.5"))
+                .andExpect(jsonPath("$.dimensionsCm").value("10 × 4.5")).andExpect(jsonPath("$.leadTimeDays").value(3))
+                .andExpect(jsonPath("$.category.name").value("Filmaşin"));
+        mvc.perform(get("/api/store/products/bos-urun").header("X-Store-Host", s.host())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.unit").doesNotExist()).andExpect(jsonPath("$.weightKg").doesNotExist())
+                .andExpect(jsonPath("$.dimensionsCm").doesNotExist()).andExpect(jsonPath("$.category").doesNotExist());
+    }
+
+    @Test
+    void productImageUpload_acceptsRasterTypesOnly() {
+        Product p = product("Görselli", "10.00", "9", true);
+        assertThat(imageService.add(COMPANY, p.getId(), PNG_1PX).getProductId()).isEqualTo(p.getId());
+        assertThatThrownBy(() -> imageService.add(COMPANY, p.getId(), "data:image/svg+xml;base64,PHN2Zy8+"))
+                .isInstanceOf(com.serp.service.BusinessRuleViolationException.class).hasMessageContaining("JPEG");
+        assertThatThrownBy(() -> imageService.add(COMPANY, p.getId(), "data:image/png,not-base64"))
+                .isInstanceOf(com.serp.service.BusinessRuleViolationException.class);
     }
 
     @Test

@@ -40,6 +40,12 @@ export type Product = {
   variants?: Product[]
   related?: Product[]
   imageCount?: number
+  unit?: string
+  weightKg?: string
+  dimensionsCm?: string
+  leadTimeDays?: number
+  originCountry?: string
+  category?: { name: string; slug: string }
   alsoBought?: Product[]
   reviews?: { count: number; average: number; items: { rating: number; title?: string | null; body: string; author: string; createdAt: string }[] }
 }
