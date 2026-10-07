@@ -44,7 +44,7 @@ public class StoreAuthController {
     public record DocBody(String fileName, String contentType, String base64) {}
 
     public record ApplicationBody(String companyName, String taxNumber, String taxOffice, String address, String city, String district, String phone,
-            String contactName, String contactEmail, String contactPhone, String bankReference, String tradeReference, List<DocBody> documents) {}
+            String contactName, String contactEmail, String contactPhone, String bankReference, String tradeReference, Boolean kvkkNotice, List<DocBody> documents) {}
 
     private final StoreContextResolver resolver;
     private final StoreRateLimiter limiter;
@@ -133,7 +133,7 @@ public class StoreAuthController {
         limiter.check(ctx, "application", 5);
         List<DocumentUpload> docs = (b.documents() == null ? List.<DocBody>of() : b.documents()).stream().map(d -> new DocumentUpload(d.fileName(), d.contentType(), decode(d.base64()))).toList();
         Long id = applications.submit(ctx.companyId(), ctx.storefrontId(), new SubmitRequest(b.companyName(), b.taxNumber(), b.taxOffice(), b.address(), b.city(),
-                b.district(), b.phone(), b.contactName(), b.contactEmail(), b.contactPhone(), b.bankReference(), b.tradeReference()), docs);
+                b.district(), b.phone(), b.contactName(), b.contactEmail(), b.contactPhone(), b.bankReference(), b.tradeReference(), Boolean.TRUE.equals(b.kvkkNotice()), ctx.clientIp()), docs);
         return Map.of("applicationId", id);
     }
 

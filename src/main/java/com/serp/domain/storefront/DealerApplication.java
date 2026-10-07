@@ -88,6 +88,16 @@ public class DealerApplication {
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
+    /** KVKK aydınlatma metni onayı: zaman, metnin sürümü (SHA-256) ve istemci IP'si. */
+    @Column(name = "kvkk_accepted_at")
+    private LocalDateTime kvkkAcceptedAt;
+
+    @Column(name = "kvkk_text_hash", length = 64)
+    private String kvkkTextHash;
+
+    @Column(name = "kvkk_ip", length = 45)
+    private String kvkkIp;
+
     @Version
     @Column(name = "row_version", nullable = false)
     private Long rowVersion;

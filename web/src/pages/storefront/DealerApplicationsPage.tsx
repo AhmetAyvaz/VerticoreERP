@@ -29,6 +29,7 @@ interface Application {
   customerId?: number | null
   linkedExistingCustomer?: boolean
   createdAt: string
+  kvkkAcceptedAt?: string | null
   documents: Doc[]
 }
 interface Option { id: number; label: string }
@@ -137,6 +138,7 @@ export function DealerApplicationsPage() {
             <label className="doc-col-2">Yetkili E-posta<input disabled value={detail.contactEmail} /></label>
             {detail.bankReference && <label className="doc-col-2">Banka Referansı<textarea disabled rows={2} value={detail.bankReference} /></label>}
             {detail.tradeReference && <label className="doc-col-2">Ticari Referans<textarea disabled rows={2} value={detail.tradeReference} /></label>}
+            <label className="doc-col-2">KVKK aydınlatma onayı<input disabled value={detail.kvkkAcceptedAt ? detail.kvkkAcceptedAt.replace('T', ' ').slice(0, 16) : 'Kayıt yok (eski başvuru)'} /></label>
           </div>
           {detail.documents.length > 0 && (
             <>

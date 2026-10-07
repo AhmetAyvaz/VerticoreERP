@@ -34,7 +34,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class DealerApplicationService {
 
     public record SubmitRequest(String companyName, String taxNumber, String taxOffice, String address, String city, String district,
-            String phone, String contactName, String contactEmail, String contactPhone, String bankReference, String tradeReference) {}
+            String phone, String contactName, String contactEmail, String contactPhone, String bankReference, String tradeReference,
+            boolean kvkkNotice, String clientIp) {}
 
     public record DocumentUpload(String fileName, String contentType, byte[] data) {}
 
@@ -43,7 +44,7 @@ public class DealerApplicationService {
     public record ApplicationDto(Long id, Long storefrontId, String status, String companyName, String taxNumber, String taxOffice, String address,
             String city, String district, String phone, String contactName, String contactEmail, String contactPhone, String bankReference,
             String tradeReference, String rejectReason, Long customerId, Boolean linkedExistingCustomer, LocalDateTime decidedAt,
-            LocalDateTime createdAt, List<DocumentInfo> documents) {}
+            LocalDateTime createdAt, LocalDateTime kvkkAcceptedAt, List<DocumentInfo> documents) {}
 
     /** Boş bırakılan alan vitrin cari şablonundan alınır. */
     public record ApprovalOptions(Long customerGroupId, Long priceListId, Long paymentTermId, BigDecimal riskLimit, String salesmanCode, Long taxOfficeId) {}
@@ -65,10 +66,11 @@ public class DealerApplicationService {
     private final PaymentTermRepository paymentTerms;
     private final MasterDataLinkResolver masterData;
     private final JdbcTemplate jdbc;
+    private final StorefrontConsentService consents;
 
     public DealerApplicationService(DealerApplicationRepository applications, StorefrontRepository storefronts,
             StorefrontAccountService accountService, CustomerRepository customers, CustomerController customerController,
-            PaymentTermRepository paymentTerms, MasterDataLinkResolver masterData, JdbcTemplate jdbc) {
+            PaymentTermRepository paymentTerms, MasterDataLinkResolver masterData, JdbcTemplate jdbc, StorefrontConsentService consents) {
         this.applications = applications;
         this.storefronts = storefronts;
         this.accountService = accountService;
@@ -77,6 +79,7 @@ public class DealerApplicationService {
         this.paymentTerms = paymentTerms;
         this.masterData = masterData;
         this.jdbc = jdbc;
+        this.consents = consents;
     }
 
     // ───────────────────────────── bayi (herkese açık) ─────────────────────────────
@@ -88,6 +91,10 @@ public class DealerApplicationService {
         if (!"B2B".equals(sf.getStorefrontType()) || !Set.of("TEST", "LIVE").contains(sf.getStatus())) {
             throw new BusinessRuleViolationException("Bu vitrin bayi başvurusu almıyor.");
         }
+        if (!r.kvkkNotice()) {
+            throw new BusinessRuleViolationException("Başvuru için KVKK aydınlatma metnini okuduğunuzu onaylamanız gerekir.");
+        }
+        var legal = consents.publishedLegalVersion(companyId, storefrontId, "LEGAL_PRIVACY");
         String name = text(r.companyName(), 200, "Unvan", true);
         String tax = r.taxNumber() == null ? "" : r.taxNumber().trim();
         if (!tax.chars().allMatch(Character::isDigit) || !(tax.length() == 10 || tax.length() == 11) || !TcknValidator.isValidTcknOrVkn(tax)) {
@@ -123,6 +130,9 @@ public class DealerApplicationService {
         a.setContactPhone(text(r.contactPhone(), 30, "Yetkili telefonu", false));
         a.setBankReference(text(r.bankReference(), 1000, "Banka referansı", false));
         a.setTradeReference(text(r.tradeReference(), 1000, "Ticari referans", false));
+        a.setKvkkAcceptedAt(LocalDateTime.now());
+        a.setKvkkTextHash(legal.textHash());
+        a.setKvkkIp(r.clientIp() == null ? null : r.clientIp().substring(0, Math.min(r.clientIp().length(), 45)));
         DealerApplication saved = applications.saveAndFlush(a);
         for (DocumentUpload d : docs) {
             jdbc.update("INSERT INTO dealer_application_documents (application_id, file_name, content_type, size_bytes, data) VALUES (?, ?, ?, ?, ?)",
@@ -297,6 +307,6 @@ public class DealerApplicationService {
                 (rs, i) -> new DocumentInfo(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getInt(4)), a.getId());
         return new ApplicationDto(a.getId(), a.getStorefrontId(), a.getStatus(), a.getCompanyName(), a.getTaxNumber(), a.getTaxOffice(), a.getAddress(),
                 a.getCity(), a.getDistrict(), a.getPhone(), a.getContactName(), a.getContactEmail(), a.getContactPhone(), a.getBankReference(),
-                a.getTradeReference(), a.getRejectReason(), a.getCustomerId(), a.getLinkedExistingCustomer(), a.getDecidedAt(), a.getCreatedAt(), docs);
+                a.getTradeReference(), a.getRejectReason(), a.getCustomerId(), a.getLinkedExistingCustomer(), a.getDecidedAt(), a.getCreatedAt(), a.getKvkkAcceptedAt(), docs);
     }
 }

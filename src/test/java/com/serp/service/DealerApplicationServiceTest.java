@@ -41,6 +41,7 @@ class DealerApplicationServiceTest {
     @Autowired CompanyEntitlementService entitlements;
     @Autowired CustomerRepository customerRepository;
     @Autowired JdbcTemplate jdbc;
+    @Autowired StorefrontCatalogService catalog;
 
     private long seq = System.nanoTime() % 100000;
 
@@ -62,7 +63,15 @@ class DealerApplicationServiceTest {
         d.setStorefrontType("B2B");
         d.setDefaultRiskLimit(new BigDecimal("25000"));
         StorefrontDto created = storefronts.create(COMPANY, d);
-        return "DRAFT".equals(status) ? created : storefronts.setStatusByPlatform(COMPANY, created.getId(), status);
+        if ("DRAFT".equals(status)) {
+            return created;
+        }
+        StorefrontDto open = storefronts.setStatusByPlatform(COMPANY, created.getId(), status);
+        // KVKK aydınlatma metni yayında olmadan başvuru alınmaz
+        for (var p : catalog.listPages(COMPANY, open.getId())) {
+            catalog.updatePage(COMPANY, p.id(), new StorefrontCatalogService.PageDto(p.id(), p.storefrontId(), p.pageType(), p.slug(), p.title(), "Metin v1", true, true, p.sortOrder(), p.isRequired()));
+        }
+        return open;
     }
 
     /** Sağlama basamağı geçerli rastgele VKN üretir. */
@@ -91,7 +100,25 @@ class DealerApplicationServiceTest {
 
     private SubmitRequest request(String tax, String email) {
         return new SubmitRequest("Örnek Tic. Ltd. Şti. " + seq, tax, "Kadıköy", "Atatürk Cad. No:5", "İstanbul", "Kadıköy", "02161112233",
-                "Veli Bayi", email, "05321112233", "Garanti Bankası ref. 123", "Tedarikçi: ABC A.Ş.");
+                "Veli Bayi", email, "05321112233", "Garanti Bankası ref. 123", "Tedarikçi: ABC A.Ş.", true, "10.0.0.1");
+    }
+
+    @Test
+    void submit_requiresKvkkNoticeAndStoresProof() {
+        StorefrontDto open = b2b("TEST");
+        String tax = vkn();
+        String email = "kvkk" + seq + "@ornek.com";
+        SubmitRequest ok = request(tax, email);
+        SubmitRequest noNotice = new SubmitRequest(ok.companyName(), tax, ok.taxOffice(), ok.address(), ok.city(), ok.district(), ok.phone(), ok.contactName(), email, ok.contactPhone(),
+                ok.bankReference(), ok.tradeReference(), false, "10.0.0.1");
+        assertThatThrownBy(() -> service.submit(COMPANY, open.getId(), noNotice, null)).hasMessageContaining("KVKK aydınlatma metnini");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dealer_applications WHERE storefront_id = ?", Integer.class, open.getId())).isZero();
+
+        Long id = service.submit(COMPANY, open.getId(), ok, null);
+        var row = jdbc.queryForMap("SELECT kvkk_accepted_at, kvkk_text_hash, kvkk_ip FROM dealer_applications WHERE id = ?", id);
+        assertThat(row.get("kvkk_accepted_at")).isNotNull();
+        assertThat((String) row.get("kvkk_text_hash")).hasSize(64);
+        assertThat(row.get("kvkk_ip")).isEqualTo("10.0.0.1");
     }
 
     @Test
@@ -105,7 +132,7 @@ class DealerApplicationServiceTest {
         assertThatThrownBy(() -> service.submit(COMPANY, open.getId(), request(invalidVkn(tax), email), null)).hasMessageContaining("Vergi numarası");
         assertThatThrownBy(() -> service.submit(COMPANY, open.getId(), request("abc", email), null)).hasMessageContaining("Vergi numarası");
         assertThatThrownBy(() -> service.submit(COMPANY, open.getId(), request(tax, "yanlis"), null)).hasMessageContaining("e-posta");
-        assertThatThrownBy(() -> service.submit(COMPANY, open.getId(), new SubmitRequest(" ", tax, null, null, null, null, null, "Ad", email, null, null, null), null))
+        assertThatThrownBy(() -> service.submit(COMPANY, open.getId(), new SubmitRequest(" ", tax, null, null, null, null, null, "Ad", email, null, null, null, true, null), null))
                 .hasMessageContaining("Unvan");
         assertThatThrownBy(() -> service.submit(COMPANY, open.getId(), request(tax, email), List.of(new DocumentUpload("a.pdf", "application/pdf", "MZ-exe".getBytes()))))
                 .hasMessageContaining("PDF, PNG ve JPEG"); // uzantı/başlık PDF, içerik değil

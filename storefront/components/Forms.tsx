@@ -151,6 +151,7 @@ export function ApplicationForm() {
         companyName: val(fd, 'companyName'), taxNumber: val(fd, 'taxNumber'), taxOffice: val(fd, 'taxOffice'), address: val(fd, 'address'), city: val(fd, 'city'),
         district: val(fd, 'district'), phone: val(fd, 'phone'), contactName: val(fd, 'contactName'), contactEmail: val(fd, 'contactEmail'),
         contactPhone: val(fd, 'contactPhone'), bankReference: val(fd, 'bankReference'), tradeReference: val(fd, 'tradeReference'),
+        kvkkNotice: fd.get('kvkkNotice') === 'on',
       }, 'Başvurunuz alındı. Değerlendirildikten sonra yetkili e-posta adresinize davet gönderilecektir.')
     }}>
       <label>Unvan<input name="companyName" required /></label>
