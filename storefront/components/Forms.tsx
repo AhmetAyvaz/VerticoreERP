@@ -22,11 +22,12 @@ function useForm(path: string, onOk?: (data: Record<string, unknown>) => void) {
     if (!r.ok) {
       setCode(String(r.data.errorCode ?? ''))
       setError(String(r.data.message ?? 'İşlem başarısız.'))
-      return
+      return false
     }
     setCode(null)
     if (okMessage) setInfo(okMessage)
     onOk?.(r.data)
+    return true
   }
   return { error, info, busy, code, submit, fail: (m: string) => setError(m) }
 }
@@ -347,6 +348,35 @@ export function CheckoutForm({ addresses, methods }: { addresses: SavedAddress[]
       </form>}
       {delivery === 'SHIPMENT' && addresses.length > 0 && <details><summary>Yeni adres ekle</summary>{addressForm}</details>}
     </>
+  )
+}
+
+/** bkz. PROGRESS Faz T / T16 - Hesabım: ticari elektronik ileti izinleri (kanal bazlı, istenen an açılıp kapatılır; her değişim sunucuda ispat defterine eklenir). */
+const CONSENT_CHANNELS = [['EMAIL', 'E-posta'], ['SMS', 'SMS'], ['CALL', 'Telefon araması']] as const
+
+export function ConsentSettings({ initial }: { initial: Record<string, boolean> }) {
+  const [state, setState] = useState(initial)
+  const f = useForm('account/consents')
+  return (
+    <section>
+      <h2>İletişim izinlerim</h2>
+      <p>Kampanya ve duyuru iletileri almak zorunlu değildir; izni istediğiniz an kapatabilirsiniz. Sipariş ve hesap bildirimleri bu izne bağlı değildir.</p>
+      <div className="form">
+        {CONSENT_CHANNELS.map(([channel, label]) => (
+          <label key={channel}>
+            <input type="checkbox" checked={!!state[channel]} disabled={f.busy} onChange={async (e) => {
+              const granted = e.target.checked
+              setState((p) => ({ ...p, [channel]: granted }))
+              const ok = await f.submit({ channel, granted }, 'İzin tercihiniz kaydedildi.')
+              if (!ok) setState((p) => ({ ...p, [channel]: !granted }))
+            }} />
+            <span>{label} ile kampanya ve duyuru almak istiyorum</span>
+          </label>
+        ))}
+      </div>
+      {f.error && <p className="error" role="alert">{f.error}</p>}
+      {f.info && <p className="ok" role="status">{f.info}</p>}
+    </section>
   )
 }
 

@@ -1,10 +1,10 @@
 import { redirect } from 'next/navigation'
-import { LogoutButton } from '@/components/Forms'
+import { ConsentSettings, LogoutButton } from '@/components/Forms'
 import { StoreApiError, storeFetch } from '@/lib/api'
 
 export const metadata = { title: 'Hesabım' }
 
-type Me = { email: string; fullName?: string; accountType: string; dealerRole?: string; impersonated: boolean; totpSetupRequired?: boolean }
+type Me = { email: string; fullName?: string; accountType: string; dealerRole?: string; impersonated: boolean; totpSetupRequired?: boolean; consents?: { consentType: string; channel: string | null; granted: boolean }[] }
 
 export default async function AccountPage() {
   let me: Me
@@ -35,6 +35,7 @@ export default async function AccountPage() {
         </>}
         <a className="btn secondary" href="/hesap/guvenlik">İki adımlı doğrulama</a>
       </div>
+      <ConsentSettings initial={Object.fromEntries((me.consents ?? []).filter((c) => c.consentType === 'COMMERCIAL_MESSAGE' && c.channel).map((c) => [c.channel, c.granted]))} />
       <LogoutButton />
     </>
   )
