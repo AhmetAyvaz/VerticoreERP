@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { PackageCheck } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
@@ -25,7 +26,22 @@ interface Entry {
   sortOrder?: number
   isPublished?: boolean
   version?: number
+  /** ERP'den okunan liste bilgileri (yalnız listede dolu): kategori adı, satış fiyatı (KDV hariç), görsel adedi, vitrin deposuna göre kullanılabilir stok. */
+  categoryName?: string | null
+  salesPrice?: number | null
+  imageCount?: number | null
+  availableStock?: number | null
 }
+
+/** Eksik veri uyarıları: vitrinde "Fiyat için iletişime geçin" / görselsiz / menüde görünmeyen / satılamayan ürünü yönetici baştan görsün. */
+const ISSUES = [
+  { key: 'Fiyatsız', tone: 'status-cancelled', test: (r: Entry) => r.salesPrice != null && r.salesPrice <= 0 },
+  { key: 'Görselsiz', tone: 'status-badge-amber', test: (r: Entry) => r.imageCount === 0 },
+  { key: 'Kategorisiz', tone: 'status-badge-amber', test: (r: Entry) => r.categoryId == null },
+  { key: 'Stoksuz', tone: 'status-cancelled', test: (r: Entry) => r.availableStock != null && r.availableStock <= 0 },
+] as const
+const issuesOf = (r: Entry) => ISSUES.filter((i) => i.test(r))
+const money = (n: number | null | undefined) => (n == null ? '' : n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
 interface Cat { id: number; name: string }
 interface PendingReview { id: number; productName: string; rating: number; title?: string | null; body: string; status: string }
 interface ErpProduct { id: number; stockCode?: string; productName: string }
@@ -41,6 +57,7 @@ export function StorefrontProductsPage() {
   const [form, setForm] = useState<Entry | null>(null)
   const [store, setStore] = useState<StorefrontOption | null>(null)
   const [bulkType, setBulkType] = useState('')
+  const [issueFilter, setIssueFilter] = useState('')
 
   const load = () => {
     if (storefrontId == null) { setRows([]); setCats([]); return }
@@ -60,6 +77,8 @@ export function StorefrontProductsPage() {
 
   const save = async () => {
     if (!form) return
+    const missing = form.isPublished ? issuesOf(form).filter((i) => i.key === 'Fiyatsız' || i.key === 'Görselsiz').map((i) => i.key) : []
+    if (missing.length > 0 && !(await confirmDialog(`Bu ürün yayında ama eksik: ${missing.join(', ')}. Yine de kaydedilsin mi?`))) return
     try {
       if (form.id) await apiClient.put(`/api/storefront/products/${form.id}`, form)
       else await apiClient.post('/api/storefront/products', form)
@@ -81,8 +100,15 @@ export function StorefrontProductsPage() {
     { key: 'productCode', header: 'Stok Kodu', accessor: (r) => r.productCode ?? '', filterType: 'text' },
     { key: 'displayName', header: 'Vitrin Adı', accessor: (r) => r.displayName ?? '', filterType: 'text' },
     { key: 'slug', header: 'Adres', accessor: (r) => r.slug ?? '', filterType: 'text' },
-    { key: 'isPublished', header: 'Yayın', accessor: (r) => (r.isPublished ? 'Yayında' : 'Taslak'), filterType: 'text' },
+    { key: 'isPublished', header: 'Yayın', accessor: (r) => (r.isPublished ? 'Yayında' : 'Taslak'), filterType: 'text', width: '110px' },
+    { key: 'categoryName', header: 'Kategori', accessor: (r) => r.categoryName ?? '', filterType: 'text' },
+    { key: 'salesPrice', header: 'Satış Fiyatı', headerTooltip: 'ERP satış fiyatı (KDV hariç). Fiyat listesi ve kampanya kuralları vitrinde farklı sonuç verebilir.', accessor: (r) => r.salesPrice ?? null, render: (r) => money(r.salesPrice), filterType: 'numberRange', width: '130px' },
+    { key: 'imageCount', header: 'Görsel', accessor: (r) => r.imageCount ?? null, filterType: 'numberRange', width: '90px' },
+    { key: 'availableStock', header: 'Stok', headerTooltip: 'Vitrin stok kaynağı deposuna göre kullanılabilir stok', accessor: (r) => r.availableStock ?? null, render: (r) => (r.availableStock == null ? '' : r.availableStock.toLocaleString('tr-TR')), filterType: 'numberRange', width: '100px' },
+    { key: 'issues', header: 'Uyarılar', accessor: (r) => issuesOf(r).map((i) => i.key).join(', '), render: (r) => <span style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>{issuesOf(r).map((i) => <span key={i.key} className={`status-badge ${i.tone}`}>{i.key}</span>)}</span>, filterType: 'text', width: '220px' },
   ]
+  const issueCounts = ISSUES.map((i) => ({ ...i, count: rows.filter(i.test).length })).filter((i) => i.count > 0)
+  const shownRows = issueFilter ? rows.filter((r) => issuesOf(r).some((i) => i.key === issueFilter)) : rows
 
   const [reviews, setReviews] = useState<PendingReview[]>([])
   const loadReviews = () => apiClient.get<PendingReview[]>('/api/storefront/products/reviews', { params: { status: 'PENDING' } }).then((r) => setReviews(r.data))
@@ -125,9 +151,18 @@ export function StorefrontProductsPage() {
           </label>
         )}
       </div>
+      {storefrontId != null && issueCounts.length > 0 && (
+        <div className="page-filter-row" role="group" aria-label="Eksik veri süzgeci">
+          <span className="form-hint">Eksik veri:</span>
+          {issueCounts.map((i) => (
+            <button key={i.key} type="button" className={`btn btn-sm ${issueFilter === i.key ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setIssueFilter(issueFilter === i.key ? '' : i.key)}>{i.count} {i.key.toLowerCase()}</button>
+          ))}
+          {issueFilter && <button type="button" className="btn btn-sm btn-secondary" onClick={() => setIssueFilter('')}>Tümünü göster</button>}
+        </div>
+      )}
       {storefrontId != null && (
         <DataTable
-          rows={rows}
+          rows={shownRows}
           columns={columns}
           getRowId={(r) => r.id ?? 0}
           renderRowActions={(r) => <VisitButton base={store?.publicUrl} path={`/urun/${r.slug}`} title="Vitrinde gör" />}
@@ -161,6 +196,7 @@ export function StorefrontProductsPage() {
             <label>SEO Açıklaması <span className="form-hint">(en fazla 160)</span><input value={form.seoDescription ?? ''} maxLength={160} onChange={(e) => set('seoDescription', e.target.value)} /></label>
             <label>Sıra<input type="number" value={form.sortOrder ?? 0} onChange={(e) => set('sortOrder', Number(e.target.value))} /></label>
             <label className="field-checkbox"><input type="checkbox" checked={!!form.isPublished} onChange={(e) => set('isPublished', e.target.checked)} /> Yayında</label>
+            {form.id != null && issuesOf(form).length > 0 && <p className="form-hint doc-col-2">Bu üründe eksik: {issuesOf(form).map((i) => i.key).join(', ')}. Yayında kalsa da vitrinde eksik görünür.</p>}
           </div>
           <div className="card-actions">
             <button type="button" className="btn btn-secondary" onClick={() => setForm(null)}>Vazgeç</button>

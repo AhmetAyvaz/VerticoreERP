@@ -4876,3 +4876,13 @@ fieldset { min-width: 0; }
   width: auto;
   margin-top: 0;
 }
+
+/* bkz. PROGRESS Faz T / T21 - renk seçici: tarayıcı varsayılanında çizgiye dönüşüyordu (vitrin teması formu). */
+input[type="color"] {
+  height: 40px;
+  padding: 3px;
+  cursor: pointer;
+  border: 1px solid var(--color-border-strong, #d0d7de);
+  border-radius: 8px;
+  background: var(--color-surface, #fff);
+}

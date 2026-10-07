@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { FileText } from 'lucide-react'
 import { apiClient } from '../../api/client'
 import { DataTable, deleteWithConfirm, type ColumnDef } from '../../components/DataTable'
+import { confirmDialog } from '../../components/ConfirmDialog'
 import { Modal } from '../../components/Modal'
 import { PageHeader } from '../../components/PageHeader'
 import { useNotification } from '../../layout/NotificationContext'
@@ -59,6 +60,11 @@ export function StorefrontContentPage() {
   const saveCat = async () => {
     if (!cat) return
     try {
+      // aktif kategori pasife alınıyorsa: yayındaki ürünler vitrinde gizlenecek, önce haber ver
+      if (cat.id && cat.isActive === false && cats.find((c) => c.id === cat.id)?.isActive !== false) {
+        const n = (await apiClient.get<{ publishedProducts: number }>(`/api/storefront/categories/${cat.id}/impact`)).data.publishedProducts
+        if (n > 0 && !(await confirmDialog(`Bu kategoride (ve alt kategorilerinde) ${n} yayınlı ürün var; kategori pasifken vitrinde gizlenecekler. Devam edilsin mi?`))) return
+      }
       if (cat.id) await apiClient.put(`/api/storefront/categories/${cat.id}`, cat)
       else await apiClient.post('/api/storefront/categories', cat)
       setCat(null); load()

@@ -76,10 +76,13 @@ export function StorefrontsPage() {
   const [groups, setGroups] = useState<Option[]>([])
   const [gateways, setGateways] = useState<Option[]>([])
   const [bankAccounts, setBankAccounts] = useState<Option[]>([])
+  /** Şirketin açabileceği vitrin tipleri (platform yetkisi); boşken yükleniyor sayılır ve iki tip de gösterilir. */
+  const [allowedTypes, setAllowedTypes] = useState<string[] | null>(null)
 
   const load = () => apiClient.get<Storefront[]>('/api/storefront/storefronts').then((r) => setRows(r.data))
   useEffect(() => {
     load()
+    apiClient.get<string[]>('/api/storefront/storefronts/allowed-types').then((r) => setAllowedTypes(r.data)).catch(() => {})
     const opt = <T,>(url: string, map: (x: T) => Option, set: (o: Option[]) => void, filter?: (x: T) => boolean) =>
       apiClient.get<T[]>(url).then((r) => set(r.data.filter(filter ?? (() => true)).map(map))).catch(() => {})
     opt<{ id: number; warehouseName: string }>('/api/inventory/warehouses', (x) => ({ id: x.id, label: x.warehouseName }), setWarehouses)
@@ -158,8 +161,8 @@ export function StorefrontsPage() {
             <label>Ad *<input value={form.name} maxLength={150} onChange={(e) => set('name', e.target.value)} /></label>
             <label>Tip *
               <select value={form.storefrontType} disabled={draftOnly} onChange={(e) => set('storefrontType', e.target.value as Storefront['storefrontType'])}>
-                <option value="B2C">B2C Mağaza</option>
-                <option value="B2B">B2B Bayi Portalı</option>
+                {(allowedTypes == null || allowedTypes.includes('B2C') || form.storefrontType === 'B2C') && <option value="B2C">B2C Mağaza</option>}
+                {(allowedTypes == null || allowedTypes.includes('B2B') || form.storefrontType === 'B2B') && <option value="B2B">B2B Bayi Portalı</option>}
               </select>
             </label>
             <label>Durum {(form.status ?? 'DRAFT') === 'DRAFT' && <span className="form-hint">(Taslak vitrin adresten açılmaz; denemek için Test seçin)</span>}
@@ -238,10 +241,10 @@ export function StorefrontsPage() {
                   <input placeholder="İl (boş = tümü)" value={r.city ?? ''} onChange={(e) => set('shippingRates', (form.shippingRates ?? []).map((x, j) => (j === i ? { ...x, city: e.target.value } : x)))} />
                   <input type="number" min={0} step="0.01" placeholder="Desi üst sınırı" value={r.maxDesi} onChange={(e) => set('shippingRates', (form.shippingRates ?? []).map((x, j) => (j === i ? { ...x, maxDesi: Number(e.target.value) } : x)))} />
                   <input type="number" min={0} step="0.01" placeholder="Ücret" value={r.fee} onChange={(e) => set('shippingRates', (form.shippingRates ?? []).map((x, j) => (j === i ? { ...x, fee: Number(e.target.value) } : x)))} />
-                  <button type="button" onClick={() => set('shippingRates', (form.shippingRates ?? []).filter((_, j) => j !== i))}>Sil</button>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => set('shippingRates', (form.shippingRates ?? []).filter((_, j) => j !== i))}>Sil</button>
                 </div>
               ))}
-              <button type="button" style={{ marginTop: 6 }} onClick={() => set('shippingRates', [...(form.shippingRates ?? []), { city: '', maxDesi: 10, fee: 0 }])}>Basamak Ekle</button>
+              <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: 6 }} onClick={() => set('shippingRates', [...(form.shippingRates ?? []), { city: '', maxDesi: 10, fee: 0 }])}>Basamak Ekle</button>
             </div>
             {isB2B && (
               <>
@@ -251,7 +254,7 @@ export function StorefrontsPage() {
                     <option value="MANUAL">Elle onay</option>
                   </select>
                 </label>
-                <label><input type="checkbox" checked={!!form.requireDealerTotp} onChange={(e) => set('requireDealerTotp', e.target.checked)} /> Bayi yöneticileri için iki adımlı doğrulama (TOTP) zorunlu</label>
+                <label className="field-checkbox"><input type="checkbox" checked={!!form.requireDealerTotp} onChange={(e) => set('requireDealerTotp', e.target.checked)} /> Bayi yöneticileri için iki adımlı doğrulama (TOTP) zorunlu</label>
                 <label>Sepet
                   <select value={form.checkoutMode ?? 'ORDER'} onChange={(e) => set('checkoutMode', e.target.value as Storefront['checkoutMode'])}>
                     <option value="ORDER">Doğrudan sipariş</option>
